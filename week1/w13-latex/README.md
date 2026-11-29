@@ -25,6 +25,19 @@
 不覆盖（刻意不做，写进 `unresolved`）：论文用词与论证质量、公式语义正确性、
 模板页边距字号行距的完整合规、PDF 排版美观、图像内容。
 
+## 合同字段的形态
+
+`result.json` 的合同字段装的是内容，不是文件名（`answer_contract.py` 负责）：
+
+| 字段 | 形态 |
+|---|---|
+| `revised` | `{path, text, lines, engine, passes, compile_status, pdf, pdf_bytes}` |
+| `changes` / `checklist` / `source_map` | `{count, items[]}`（`checklist` 另带 `documentclass` 与 `missing[]`） |
+| `diagnosis` | `{engine, count, by_kind, items[], unhandled_high}` |
+| `check` / `review` / `compile` | 指标与问题清单 / `{path, text}` / 编译结论与产物 |
+
+两个状态：`compile_status`（真编译结论）与 `case_status`（本次交付能否直接用），各自独立。
+
 ## 退出码
 
 | 码 | 含义 |
@@ -33,6 +46,10 @@
 | 2 | 材料不可用（无 case / 无材料 / 空 / 读不出 / 无 `.tex`）或交付稿缺失 |
 
 `reason` 取值：`no_case`、`no_material`、`empty_material`、`unreadable_material`、`no_tex`、`engine_timeout`。
+
+## 自检
+
+`python tests/selftest.py --json tests/selftest-report.json` → 期望 23/23 通过。
 
 ## 目录
 

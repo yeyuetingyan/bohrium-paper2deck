@@ -31,7 +31,12 @@ description: 把论文的 LaTeX 源码改到能编译、能复现、能继续编
 材料顺序决定内部编号：`main.tex` 排在第 1 位时标签/公式编号从该文件起算。
 **若把材料改成别的顺序，先前生成的 `source_map.json` 会全部对不上。**
 
-## 三步流程
+**两条硬规矩**（违反任一条，交付就没有意义）：
+
+1. **状态由核验决定，不由乐观决定。** `compile.json` 说 `ok` 才是真编过；诊断里写 `fixed` 就必须有对应的改动记录。宁可交一份诚实的 `incomplete`，也不要交一份"看起来全绿"的假报告。
+2. **合同字段要交内容，不能交文件名。** 第一次动作是逐条读 `output_contract`；`"revised": "revised.tex"` 这种填法是错的——字段里应该是源码本身、诊断条目、改动清单和来源映射。
+
+## 四步流程
 
 ```bash
 # 1) 静态核验：解析工程、清点编号与引用、给出行号级问题
@@ -42,11 +47,54 @@ python scripts/tex_prep.py --case /input/case.json --out /app/work
 
 # 3) 核验 + 真编译（有引擎时）+ 导出
 python scripts/tex_assemble.py --case /input/case.json --work /app/work --out /app/output
+
+# 4) 合同字段交付成内容 + 二次核验（写 verification.json）
+python scripts/answer_contract.py --case /input/case.json --out /app/output
+
+# 5) 现场自检（真跑上面四步 + 逐类注入故障）
+python tests/selftest.py --json tests/selftest-report.json
 ```
 
 `tex_assemble.py` 参数：`--revised --changes --diagnosis --checklist --source-map --plan`
 （默认在 `--work` 找），`--engine pdflatex|xelatex|lualatex`、`--max-passes`、`--timeout`、
 `--no-compile`（只做静态核验，适合无引擎环境）。编译产物落在 `/app/output/_build/`。
+
+## 第四步：把合同字段交付成内容
+
+第三步的 `result.json` 里，合同字段被填成**文件名**（`"revised": "revised.tex"`），缺的填 `null`。
+`answer_contract.py` 把它们替换成实际内容，再独立核验一遍：
+
+| 核验项 | 判据 |
+|---|---|
+| `case_readable` | `case.json` 读得到 |
+| `revised_delivered` | `revised.tex` 存在且非空 |
+| `compile_reproducible` | 编译结论与引擎、轮次一致；失败必须写 `reason` |
+| `errors_diagnosed` | 日志解析出的问题都进了 `diagnosis.items` |
+| `errors_addressed` | 每条诊断都有处置（`fixed`/`accepted`/`needs_confirm`），无未处置 high |
+| `changes_traceable` | 每条改动都带 `file` + 位置（`before`/`after`/`line`）+ `reason` |
+| `changes_cover_fixes` | 声明 `fixed` 的诊断都有改动记录（合并修复留 1 条容差，软项） |
+| `source_map_verbatim` | `number`/`text` 类来源引文能在材料里逐字找到；`citation`/`label` 类要求写明来源 |
+| `numbers_in_material` | 修订稿里的数字都能在材料或来源映射里回溯（软项） |
+| `checklist_complete` | 模板要素齐全；缺项已说明、或该文档类本来不要求（如 article 无 `\keywords`）则不算硬伤 |
+| `check_clean` | 没有 high 级问题 |
+| `contract_coverage` / `required_fields_present` | 合同字段都有非空内容，必填项齐全 |
+| `missing_declared` | 未满足项都写进 `missing_information` |
+
+交付字段变成：`revised` = `{path, text, lines, engine, passes, compile_status, pdf, pdf_bytes}`；
+`changes` = `{count, items[]}`；`diagnosis` = `{engine, count, by_kind, items[], unhandled_high}`；
+`checklist` = `{documentclass, count, items[], missing[]}`；`source_map` = `{count, items[]}`；
+`check` = 指标与问题清单；`review` = `{path, text}`；另加 `compile` = `{status, engine, reason, passes, artifacts}`。全部按同名在 `result.json` 根上镜像。
+
+退出码：`0` = `complete`/`incomplete`；`2` = `blocked`（案例读不到、必填内容缺失）或 `failed`（没有修订稿）。
+
+## 交付形态：两个状态
+
+| 状态 | 谁给 | 含义 |
+|---|---|---|
+| `compile_status` | 第三步 `compile.json.status` | 真编译结论：`ok` / `failed` / `skipped` |
+| `case_status` | 第四步核验 | 这次交付能否直接用：`complete` / `incomplete`（软项没过）/ `blocked` / `failed` |
+
+两者独立：可以编译 `ok` 而交付 `incomplete`（例如模板缺项没说明）。
 
 ## 写作协议（7 条）
 
@@ -135,6 +183,15 @@ python scripts/tex_assemble.py --case examples/example_case.json --work /tmp/w \
 **示例输出是示意**：`examples/example_*.json` 里的数值来自合成材料，不代表任何真实论文。
 `examples/example_rejected.json` 列出 9 条「只破坏一处」的反例与核验器实际报出的问题；
 `examples/fixtures/*.log` 是**构造的日志夹具**，只用于测试日志解析器，不是真实编译产物。
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+```
+
+期望输出 `{"checks": 23, "passed": 23, "failed": 0, "ok": true}`，退出码 0。它真跑四步，并注入五类故障
+（伪造来源引文 / 诊断未处置 / 改动缺理由 / 诊断清空 / 编译失败无原因）与三种降级边界。
 
 ## 依赖
 

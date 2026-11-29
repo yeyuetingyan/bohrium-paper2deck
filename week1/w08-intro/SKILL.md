@@ -27,7 +27,12 @@ description: 依据科研材料与文献库撰写论文的「引言与相关工�
 
 工作目录 `/app/work`，产物写 `/app/output`。
 
-## 三步流程
+**两条硬规矩**（违反任一条，交付就没有意义）：
+
+1. **状态由核验决定，不由乐观决定。** 说得出"四节齐全、论断带证据、引用能落表"才写 `complete`；说不出就写 `blocked` 并列出缺什么。宁可交一份诚实的 `incomplete`，也不要交一份自相矛盾的 `complete`。
+2. **合同字段要交内容，不能交文件名。** 第一次动作是把 `output_contract` 逐条读一遍，问自己"这个字段下游要看到什么"；`"introduction": "introduction.md"` 这种填法是错的——字段里应该是正文、条目和元数据本身。
+
+## 四步流程
 
 ### 第一步：`scripts/intro_prep.py`（确定性，不调用模型）
 
@@ -67,6 +72,43 @@ python scripts/intro_assemble.py --case /input/case.json --work /app/work --out 
 ```
 
 产出 `introduction.md`、`citation_map.json`、`claims.jsonl`、`contributions.jsonl`、`groups.jsonl`、`gaps.jsonl`、`diff.md`、`check.json`、`review.md`、`result.json`；退出码 `0`=ok/partial，`2`=材料不可用或缺少正文。
+
+### 第四步：`scripts/answer_contract.py`（把合同字段交付成内容 + 二次核验）
+
+```bash
+python scripts/answer_contract.py --case /input/case.json --out /app/output
+```
+
+第三步的 `result.json` 里，合同字段会被填成**文件名**（`"introduction": "introduction.md"`）。本步把它们替换成实际内容，再独立核验一遍，并写 `verification.json`：
+
+| 核验项 | 判据 |
+|---|---|
+| `case_readable` | `case.json` 读得到，`output_contract` 或材料非空 |
+| `introduction_sections_present` | 正文里能定位到研究背景 / 相关工作 / 研究空白 / 贡献四节（中英标题都认） |
+| `claims_have_evidence` | 每条论断都有 `source.quote` |
+| `evidence_quote_verbatim` | 每条引文都能在材料原文里逐字找到（去空白与标点后比对） |
+| `citations_resolve` | 论断与正文里出现的引用都能落到 `citation_map` 上（`[3]`、`n:3`、BibTeX key 都归一） |
+| `citation_map_complete` | 每条文献都有作者、年份、来源/标题 |
+| `groups_comparative` | 每组都有 `dimension` / `compare_on` / 成员 / 比较结论 |
+| `groups_have_comparison` | 过半分组在同一维度上比较了 ≥2 篇工作（软项） |
+| `gaps_cited` | 每条空白都有 `from_refs`，且引用都在表内 |
+| `contributions_anchored` | 每条贡献都有锚点，锚点引文能定位到正文或材料 |
+| `contract_coverage` / `required_fields_present` | 合同字段都有非空内容，必填项齐全 |
+| `missing_declared` | 所有未满足项都写进 `missing_information`（软项） |
+
+交付字段变成：`introduction` = `{path, text, sections[{id,heading,text}], sections_present, word_count}`；`claims`/`contributions`/`groups`/`gaps` = `{count, items[]}`（条目原样带证据与锚点）；`citation_map` = `{count, by_key{key→authors/year/venue/title/doi}}`；`check` = 指标与问题清单；`review` = `{path, text}`。同时按同名在 `result.json` 根上镜像一份，下游不必二次拼装。
+
+退出码：`0` = `complete`/`incomplete`；`2` = `blocked`（案例读不到、必填内容缺失）或 `failed`（没有任何产物）。
+
+## 交付形态：两个状态
+
+| 状态 | 谁给 | 含义 |
+|---|---|---|
+| `writing_status` | 第三步 `check.json.status` | 正文本身的质量结论：`ok` / `partial` / `failed` |
+| `case_status` | 第四步核验 | 这次交付能不能直接用：`complete` / `incomplete`（软项没过）/ `blocked`（缺必填内容或案例读不到）/ `failed`（无产物） |
+
+两者**独立**：正文可以 `ok` 而交付 `blocked`（例如问答题没答、案例字段没对上）。不要把 `writing_status` 当成"全部通过"。
+
 
 ## 写作协议（七条）
 
@@ -121,7 +163,15 @@ python scripts/intro_prep.py --case examples/example_case.json --out /app/work
 
 # 3) 硬核验 + 导出
 python scripts/intro_assemble.py --case examples/example_case.json --work /app/work --out /app/output
+
+# 4) 合同字段交付成内容 + 二次核验（写 verification.json）
+python scripts/answer_contract.py --case examples/example_case.json --out /app/output
+
+# 5) 现场自检（真跑上面四步 + 逐类注入故障，约 3 秒）
+python tests/selftest.py --json tests/selftest-report.json
 ```
+
+`tests/selftest.py` 期望输出 `{"checks": 25, "passed": 25, "failed": 0, "ok": true}`，退出码 0。
 
 `examples/` 里给出了同一案例的完整输入与产出（`example_material.md`、`example_bibliography.bib`、`example_introduction.md`、`example_claims.json`、`example_contributions.json`、`example_groups.json`、`example_citation_map.json`、`example_gaps.json`、`example_terms.json`），以及**九条"只破坏一处"的反例**（`example_rejected.json`）——每条都标注了预期命中的检查项。**示例中的科研内容是合成的示意材料**，不代表真实文献结论。
 
@@ -137,5 +187,8 @@ python scripts/intro_assemble.py --case examples/example_case.json --work /app/w
 | Agent 没写 `introduction.md` | `reason: introduction_missing` | 2 |
 | 有 high 级问题 | `status: partial` | 0 |
 | 无误 | `status: ok` | 0 |
+| 第四步：案例读不到 / 必填内容缺失 | `case_status: blocked` + `missing_information` | 2 |
+| 第四步：没有产出任何正文 | `case_status: failed` | 2 |
+| 第四步：只有软项没过 | `case_status: incomplete` | 0 |
 
 **退出码 2 = 输入没得写，不是脚本坏了**；修好输入后重跑，不要对同一份坏输入反复重试。
