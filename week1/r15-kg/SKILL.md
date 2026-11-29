@@ -54,8 +54,14 @@ relations.json     导出用的关系表
 query_results.json 每条查询的问题 / 结果行 / 答案 / 是否带证据
 check.json         schema=kgkit/1.0、metrics、issues、unresolved、conflicts_preserved
 review.md          需要人跟进的条目清单
-result.json        status / primary_result / evidence / uncertainty / artifacts + 契约字段
+verification.json  交付核验明细（11 项检查逐条 status + detail）
+result.json        graph_status / case_status / primary_result / evidence / uncertainty / artifacts + 契约字段（内容形态）
 ```
+
+**两条硬规矩（先读这两条，再读流程）**
+
+1. **`graph_status` 与 `case_status` 是两个独立状态。** `graph_status` 说"图建得怎么样"（ok / partial / failed）；`case_status` 说"这个案例能不能交"（complete / incomplete / blocked / failed）。**状态由校验决定，不由乐观决定**：缺节点标签、边没有证据、关系出词表、查询没答案、合同字段没交付——任一条就把 `case_status` 拉下来，绝不用 `status=ok` 掩盖空答案。
+2. **第一次动作是逐条读 `output_contract`**，不是先跑脚本。合同字段必须以**内容**出现在 `result.json` 根上：`graph` 交 `{nodes, edges, must_not_merge, caveats}`，`entities` / `relations` / `queries` 交列表，`check` 交指标字典。**填 `"graph": "graph.json"` 这种文件名等于没交付**。合同里有映射不到的字段时，写 `missing_information` 说明原因，不许用 null 占位。
 
 ## 流程
 
@@ -73,9 +79,37 @@ cp work/relation_vocab.json work/entity_types.json /app/work/   # 需要时用 r
 # 3) 逐字核验 + 合并裁决 + 导出图谱 + 跑查询（确定性，不调模型）
 python3 scripts/kg_assemble.py --case /input/case.json --work /app/work --out /app/output
 
-# 4) 需要临时追问时，直接查已导出的图谱（确定性）
+# 4) 按 output_contract 交付 + 11 项交付核验（确定性，不调模型）
+python3 scripts/answer_contract.py --case /input/case.json --work /app/work --out /app/output
+
+# 5) 需要临时追问时，直接查已导出的图谱（确定性）
 python3 scripts/kg_query.py --graph /app/output/graph.json --label MAPbI3 --type neighbors
 ```
+
+### 第 4 步做什么（交付与核验）
+
+| 检查 | 判据 | 不通过时 |
+|---|---|---|
+| `nodes_present` | 至少一个节点（空列表不算通过） | `case_status=incomplete` / `failed` |
+| `node_fields_complete` | 每个节点都有 `id` / `label` / `type` | 逐条列出缺哪个字段 |
+| `entity_types_in_vocab` | 节点类型都在 `references/entity_types.json` 受控表内 | 列出词表外类型 |
+| `edge_evidence_bound` | 每条边至少一条 `evidence` | 列出无证据的边 |
+| `relations_in_vocab` | 关系名都在 `references/relation_vocab.json` 内 | 列出词表外关系 |
+| `evidence_quote_verbatim` | 每条证据 `quote` 能在材料原文里逐字找到（去空白标点后） | 标 `quote_not_in_material` / `empty_quote` |
+| `queries_answered` | ≥3 条查询且每条都有 `rows` 或 `answer` | 列出空查询 |
+| `merges_resolved` | 每个合并候选都有 `action`，且 `unaddressed == 0` | 列出未裁决项 |
+| `contract_coverage` | 合同每个字段都在结果里交付 | 缺 → `blocked`，原因进 `missing_information` |
+| `case_status` | 由上面硬项汇总 | — |
+
+### 两个状态怎么读
+
+| 组合 | 含义 | 下一步 |
+|---|---|---|
+| `graph_status=ok` + `case_status=complete` | 图建好、11 项核验全过 | 可以交付 |
+| `graph_status=ok` + `case_status=incomplete` | 图在，但有硬项没过（缺标签、边无证据、查询空、合同字段缺） | 按 `verification.json` 逐条修 |
+| 任意 + `case_status=blocked` | 合同里的判断类字段没答案，或字段无从映射 | 写 `answers.json` 或声明 `missing_information` |
+| `graph_status=failed` + `case_status=failed` | 没有段落 / 材料不可读 / 没有产物 | 换可读材料，不要重试同一份文件 |
+
 
 ## 建图协议（第二步必须遵守）
 
@@ -125,8 +159,25 @@ python3 scripts/kg_query.py --graph /app/output/graph.json --label MAPbI3 --type
 | 只有一篇材料（题面要求两篇） | 正常跑，`prep_check.json` 记提示 | 只做单篇图谱，`note` 里说明缺第二篇 | `status=partial`（缺跨篇证据），把该情况写进 `uncertainty` |
 | 段落缺 `paragraph_id` | 按序编号 `<source_id>#p0001` 并写 `warnings` | 引用时用脚本给的编号 | 正常核验 |
 | 没有关系可核验 | 正常出候选 | — | `reason=no_relations`，退出码 2 |
+| 合同里的判断类字段（读图结论/评述/verdict） | 第 4 步记 `missing_information[].reason=question_not_answered`、`case_status=blocked`、**退出码 2** | 不猜答案；给 `--answers` 补上后回 `complete` |
+| 合同里的字段无从映射到产物 | 记 `reason=no_artifact_maps_to_field`，`case_status=blocked`，绝不填占位值 | 在结果里说明该字段缺什么材料 |
+| 第 4 步报 `evidence_quote_verbatim` 失败 | 不是脚本 bug：引文被改写过或跨段拼接了。回 `work/relations.jsonl` 换成原文连续片段，重跑第 3、4 步 | 保留原句，不要"顺一下"引文 |
 
-退出码约定：`0` 正常（`ok` / `partial`）；`1` 参数或环境问题；`2` 材料不可用或没有可用产物（`reason` 与 `hint` 写在 `prep.json` / `result.json` 里，**不要对同一份坏材料反复重试**）。
+退出码约定：`0` 正常（`ok` / `partial`）；`1` 参数或环境问题；`2` 材料不可用、合同字段缺答或没有可用产物（`reason` 与 `hint` 写在 `prep.json` / `result.json` 里，**不要对同一份坏材料反复重试**）。
+
+## 自检（改完脚本请跑这一条）
+
+```bash
+python3 tests/selftest.py --json tests/selftest-report.json
+# → {"checks": 22, "passed": 22, "failed": 0, "ok": true}
+```
+
+自检真跑「生成两篇合成材料 → 抽取 → 装配 → 交付核验」，覆盖四类：
+- **基线**：19 节点 / 9 边 / 7 查询、11 项核验全过、合同字段以内容镜像到根、`graph` 不是文件名；
+- **反例**：词表外关系、边缺证据、伪造引文（`quote_not_in_material`）、节点缺 `label`、查询无结果、合并候选未裁决、判断题缺答（`blocked` + 退出码 2）、补答案后回 `complete`、字段无从映射；
+- **降级**：空产物目录 → `case_status=failed` + 退出码 2。
+
+自检失败时会指出是哪一条断言，`tests/selftest-report.json` 里带 `failures` 明细。
 
 ## 依赖
 

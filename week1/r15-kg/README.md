@@ -16,9 +16,16 @@ python3 scripts/kg_prep.py --case /input/case.json --out /app/work --max-paragra
 # 3) 确定性核验 + 导出图谱 + 跑查询（不调模型）
 python3 scripts/kg_assemble.py --case /input/case.json --work /app/work --out /app/output
 
-# 4) 临时追问
+# 4) 按 output_contract 交付 + 11 项交付核验（不调模型）
+python3 scripts/answer_contract.py --case /input/case.json --work /app/work --out /app/output
+
+# 5) 临时追问
 python3 scripts/kg_query.py --graph /app/output/graph.json --label MAPbI3 --type neighbors
 ```
+
+第 4 步是**交付层**：合同字段以真实内容写进 `result.json` 根（`graph` 是 `{nodes, edges, must_not_merge, caveats}`、`entities`/`relations`/`queries` 是列表、`check` 是指标），
+跑 11 项交付核验，并给出 `graph_status`（图建得怎么样）与 `case_status`（能不能交）两个独立状态。
+合同里的判断类字段必须由 Agent 在 `answers.json` 里给，否则 `case_status=blocked` 且退出码 2——**旧版"合同字段填文件名"的行为已废弃**。
 
 本地跑通（含合成语料）：
 
@@ -40,6 +47,9 @@ scripts/kgkit.py         共用核：schema 宽容读取、段落切分、指标
 scripts/kg_prep.py       第一步：确定性切段落 + 抽实体/别名/关系/冲突候选
 scripts/kg_assemble.py   第三步：核验（实体/关系/合并/查询）+ 导出图谱 + 跑查询
 scripts/kg_query.py      查询器：九类查询，结果行强制带证据
+scripts/answer_contract.py 第四步：按 output_contract 交付内容 + 11 项交付核验 + 双状态
+tests/selftest.py        22 项断言：真跑全链路 + 9 类故障注入 + 降级
+tests/selftest-report.json 最近一次自检结果
 references/entity_types.json  受控实体类型（8 类）
 references/relation_vocab.json 受控关系词表（14 个有向关系）
 references/field-dictionary.md 四份输入文件与导出字段的完整定义

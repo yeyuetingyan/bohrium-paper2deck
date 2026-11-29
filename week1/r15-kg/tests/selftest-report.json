@@ -1,0 +1,123 @@
+{
+ "schema": "literature-kg-selftest/1.0",
+ "checks": [
+  {
+   "name": "A0 生成样例语料与 case.json",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "name": "A1 抽取两篇论文且切出 26 段",
+   "status": "pass",
+   "detail": "{\"status\": \"ok_with_conflicts\", \"papers\": 2, \"paragraphs\": 26, \"entities\": 76, \"entity_by_type\": {\"condition\": 17, \"metric\": 10, \"material\": 18, \"task\": 6, \"method\": 14, \"acronym\": 5, \"researcher\": 6}"
+  },
+  {
+   "name": "A2 装配 status=ok（19 节点 / 9 关系 / 7 查询）",
+   "status": "pass",
+   "detail": "{\"status\": \"ok\", \"nodes\": 19, \"edges\": 9, \"queries\": 7, \"issues\": {\"high\": 0, \"medium\": 0, \"low\": 3}, \"result\": \"result.json\"}"
+  },
+  {
+   "name": "B1 交付成功 case_status=complete 且退出码 0",
+   "status": "pass",
+   "detail": "rc=0 "
+  },
+  {
+   "name": "B2 五个合同字段全部交付",
+   "status": "pass",
+   "detail": "5"
+  },
+  {
+   "name": "B3 十项核验全过",
+   "status": "pass",
+   "detail": "[]"
+  },
+  {
+   "name": "B4 graph 交付的是图内容（nodes/edges 列表）而不是文件名",
+   "status": "pass",
+   "detail": "dict"
+  },
+  {
+   "name": "B5 entities / relations 交付为列表且条数正确",
+   "status": "pass",
+   "detail": "19/9"
+  },
+  {
+   "name": "B6 queries 交付为带答案的查询结果列表",
+   "status": "pass",
+   "detail": "7"
+  },
+  {
+   "name": "B7 两个状态都在且值独立",
+   "status": "pass",
+   "detail": "ok/complete"
+  },
+  {
+   "name": "B8 verification.json 落盘且十项",
+   "status": "pass",
+   "detail": "10"
+  },
+  {
+   "name": "B9 evidence 每条都带 source_id/paragraph_id/quote",
+   "status": "pass",
+   "detail": "9"
+  },
+  {
+   "name": "C1 词表外关系被判 relations_in_vocab",
+   "status": "pass",
+   "detail": "[\"relations_in_vocab\"]"
+  },
+  {
+   "name": "C2 关系缺证据被判 edge_evidence_bound",
+   "status": "pass",
+   "detail": "[\"edge_evidence_bound\"]"
+  },
+  {
+   "name": "C3 伪造引文被判 evidence_quote_verbatim",
+   "status": "pass",
+   "detail": "[{\"check\": \"evidence_quote_verbatim\", \"status\": \"fail\", \"detail\": \"1 条证据在材料里逐字找不到\", \"unverified\": [{\"relation\": \"r2\", \"why\": \"quote_not_in_material\", \"quote\": \"This sentence never appears in either pa"
+  },
+  {
+   "name": "C4 节点缺 label 被判 node_fields_complete",
+   "status": "pass",
+   "detail": "[\"node_fields_complete\"]"
+  },
+  {
+   "name": "C5 查询无结果被判 queries_answered",
+   "status": "pass",
+   "detail": "[\"queries_answered\"]"
+  },
+  {
+   "name": "C6 合并候选未处理被判 merges_resolved",
+   "status": "pass",
+   "detail": "[\"merges_resolved\"]"
+  },
+  {
+   "name": "C7 判断题缺答 → question_not_answered + blocked + rc2",
+   "status": "pass",
+   "detail": "rc=2 reasons=['question_not_answered']"
+  },
+  {
+   "name": "C8 补齐答案后回 complete 且字段真的写进结果",
+   "status": "pass",
+   "detail": "rc=0 note=两篇材料的同名指标条件不同，已按 keep_separate 保留来源。"
+  },
+  {
+   "name": "C9 无法映射的字段 → no_artifact_maps_to_field 且 blocked",
+   "status": "pass",
+   "detail": "rc=2 reasons=['no_artifact_maps_to_field']"
+  },
+  {
+   "name": "C10 无任何产物 → case_status=failed 且 rc2",
+   "status": "pass",
+   "detail": "rc=2 {'schema': 'kgkit/answer/1.0', 'case_id': 'synth-damp-heat-2papers', 'graph_status': 'failed', 'case_status': 'failed', 'nodes': 0, 'edges': 0, 'queries': 0, 'contract_fields': 5, 'checks_passed': 7, 'checks_total': 10, 'failed_checks': ['nodes_present', 'queries_answered'], 'missing_information': []}"
+  }
+ ],
+ "summary": {
+  "checks": 22,
+  "passed": 22,
+  "failed": 0
+ },
+ "failures": [],
+ "wall_time_s": 3.78,
+ "ok": true
+}
