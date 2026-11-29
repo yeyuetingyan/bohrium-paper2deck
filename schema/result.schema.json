@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "paper2deck-result/1.0",
+  "title": "result.json —— 结构化结果",
+  "description": "make_result.py 的产物。平台按 output_contract 回填；本 schema 列出本 Skill 保证存在的字段，便于下游消费与静态校验。",
+  "type": "object",
+  "required": ["schema", "case_id", "status", "primary_result", "artifacts", "uncertainty"],
+  "properties": {
+    "schema": {"type": "string", "const": "paper2deck-result/1.0"},
+    "case_id": {"type": "string", "description": "原样来自 /input/case.json"},
+    "status": {"enum": ["ok", "partial", "failed"]},
+    "skill": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "const": "paper2deck"},
+        "version": {"type": "string"}
+      }
+    },
+    "primary_result": {
+      "type": "object",
+      "required": ["deck", "slide_count"],
+      "properties": {
+        "deck": {"type": "string", "description": "deck.pptx 的相对路径"},
+        "pdf": {"type": ["string", "null"]},
+        "slide_count": {"type": "integer", "minimum": 1},
+        "editable": {"type": "boolean", "description": "文本框可编辑（非整页图片）"},
+        "has_notes": {"type": "boolean"},
+        "figures_used": {"type": "integer"},
+        "tables_used": {"type": "integer"},
+        "slides_with_evidence": {"type": "integer"},
+        "slides_with_notes": {"type": "integer"},
+        "evidence_checked": {"type": "integer"},
+        "evidence_verified": {"type": "integer"}
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slide_id": {"type": "string"},
+          "title": {"type": "string"},
+          "claim": {"type": "string"},
+          "has_notes": {"type": "boolean"},
+          "evidence": {"type": "array"}
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {"slide": {"type": "string"}, "claim": {"type": "string"}}
+      }
+    },
+    "evidence_map": {"type": "object", "description": "页级证据映射（与 evidence.json 一致）"},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "path"],
+        "properties": {
+          "role": {"type": "string", "examples": ["deck", "pdf", "preview", "evidence", "check", "render"]},
+          "path": {"type": "string"},
+          "bytes": {"type": "integer"},
+          "item": {"type": "string"}
+        }
+      }
+    },
+    "check_status": {"type": ["string", "null"]},
+    "evidence_check_status": {"type": ["string", "null"]},
+    "render_status": {"type": ["string", "null"]},
+    "summary": {"type": "string"},
+    "uncertainty": {
+      "type": "array",
+      "description": "每条写清：缺什么、影响哪一页/哪个产物",
+      "items": {
+        "type": "object",
+        "properties": {
+          "reason": {"type": "string"},
+          "impact": {"type": "string"}
+        }
+      }
+    },
+    "change_log": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action": {"type": "string"},
+          "item": {"type": "string"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

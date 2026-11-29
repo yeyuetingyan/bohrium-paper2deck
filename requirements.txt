@@ -1,0 +1,22 @@
+# paper2deck 运行依赖
+#
+# 全部脚本只用 Python 标准库 + 两个第三方包；渲染预览另外依赖本机 Office 套件，见下。
+python>=3.9
+
+# PDF 文字层、图形/图片区域、页面几何（extract_paper.py、verify_evidence.py）
+pymupdf>=1.23
+
+# 生成可编辑 PPTX（build_deck.py、check_deck.py）
+python-pptx>=0.6.23
+
+# ---------------------------------------------------------------
+# 渲染预览（render_preview.py）—— 非 Python 依赖，缺失时不影响出片
+#   优先：LibreOffice（soffice / soffice.bin）
+#   回退：Windows 上的 WPS Office（COM 自动化）
+#   两者都没有 → render.json 记 status=no_renderer，result.json 的 status 降为 partial
+#
+# 字体：正文期望 Arial 与 Noto Sans CJK SC。缺字体不会报错，但会导致导出行距变化，
+#      交付前务必看一眼 preview/slide-*.png。
+#
+# 不依赖：pandas / numpy（表格用 python-pptx 原生表格或渲染图）
+#         任何模型 SDK（本 Skill 的脚本不调用模型）

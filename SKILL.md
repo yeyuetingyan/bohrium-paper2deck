@@ -205,8 +205,34 @@ python "$SKILL/scripts/verify_evidence.py" "$SKILL/examples/example_plan.json" -
 | `references/outline-patterns.md` | 叙事范式库（问题—方法—证据—局限） |
 | `references/evidence-rules.md` | 证据规则与页脚口径 |
 | `references/scoring-map.md` | **评分对照表**：每条评分点对应到哪个文件、哪个字段（评审索引） |
+| `references/rubric-map.md` | **题面 rubric 逐条 → 实现 → 可核验文件** |
 
 不想读文档就先跑一条命令：`python "$SKILL/scripts/selftest.py"` —— 离线跑完 validate → build → check → verify，全绿返回 0。
+
+## 配套文档与资源
+
+| 位置 | 内容 |
+|---|---|
+| `METHOD.md` | 为什么这样切分、三段式各自的必要性、三个关键机制、与已有方案的边界、已知局限 |
+| `docs/WORKFLOW.md` | 九步命令链、产物清单、时间预算 |
+| `docs/ERROR_HANDLING.md` | 材料/转换/交付三层异常表 + 退出码约定 + 四条"不要做的事" |
+| `docs/BASELINE_PROTOCOL.md` | 对照协议：同输入/同模板同版本/同判据 + 判定口径（"使用增益"这一组 25 分的取证方法） |
+| `checks/checklist.md` | 交付前 31 项自查清单（输入 / 抽取 / 页计划 / 证据 / 版式 / 一致性） |
+| `templates/deck-brief.md` | 汇报简报模板（场景、听众、页数、必须出现与明确不讲） |
+| `templates/outline-template.md` | 十页默认页序骨架 + 页数吃紧时的合并顺序 |
+| `templates/evidence-map-template.md` | 页级证据映射的字段口径与常见错法 |
+| `templates/notes-template.md` | 讲稿三句结构（过渡 / 强调 / 追问预案）与五类页型写法 |
+| `schema/plan.schema.json` | `plan.json` 的 JSON Schema（可接静态校验） |
+| `schema/result.schema.json` | `result.json` 的 JSON Schema |
+| `tests/selftest-report.json` | 最近一次自检的实际结果（由 `scripts/selftest.py --json` 生成） |
+
+自检跑法与期望输出：
+
+```bash
+python "$SKILL/scripts/selftest.py" --json "$SKILL/tests/selftest-report.json"
+```
+
+**期望：`{"status": "pass", "stages": [validate_plan, build_deck, check_deck, verify_evidence] 全 passed, "failed": []}`。** 任何一段失败都说明本 Skill 退化，先修再交。
 
 ## 限制
 

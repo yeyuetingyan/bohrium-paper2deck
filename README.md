@@ -6,8 +6,10 @@
 
 ```text
 .
-├── SKILL.md                    # 入口：触发条件、输入输出、7 步流程、异常处理
+├── SKILL.md                    # 入口：触发条件、输入输出、9 步流程、异常处理
 ├── README.md                   # 本文件：安装、依赖、用法、限制、维护
+├── METHOD.md                   # 方法说明：为什么这样切分、边界与已知局限
+├── requirements.txt            # 依赖声明（Python 包 + 渲染器/字体说明）
 ├── scripts/
 │   ├── extract_paper.py        # PDF → paper.json + 裁剪图 + 表格渲染图（含矢量图区域渲染、字符级空格修复）
 │   ├── plan_assist.py          # paper.json → 可核验的 plan.json 骨架 + assist.json 待办
@@ -15,11 +17,23 @@
 │   ├── build_deck.py           # plan.json → deck.pptx（内置版式 / 模板模式）
 │   ├── render_preview.py       # pptx → PDF + 逐页 PNG（LibreOffice 优先，WPS 回退）
 │   ├── check_deck.py           # 溢出、缺讲稿、页码越界、证据一致性自检
-│   └── make_result.py          # 汇总为 result.json
+│   ├── verify_evidence.py      # 重开 PDF，逐条断言引文真在该页
+│   ├── make_result.py          # 汇总为 result.json
+│   └── selftest.py             # 离线自检：validate → build → check → verify
+├── docs/
+│   ├── WORKFLOW.md             # 九步命令链、产物清单、时间预算
+│   ├── ERROR_HANDLING.md       # 材料/转换/交付三层异常表 + 退出码约定
+│   └── BASELINE_PROTOCOL.md    # 对照协议（"使用增益"这一组 25 分怎么取证）
+├── checks/checklist.md         # 交付前 31 项自查清单
+├── templates/                  # 简报 / 页大纲 / 证据映射 / 讲稿 四份可复用模板
+├── schema/                     # plan.json 与 result.json 的 JSON Schema
+├── tests/selftest-report.json  # 最近一次自检的实际结果
 ├── references/
 │   ├── plan-schema.md          # 页计划字段与约束
 │   ├── outline-patterns.md     # 叙事骨架选择（问题—方法—证据—局限 等）
-│   └── evidence-rules.md       # 证据映射与引用规则
+│   ├── evidence-rules.md       # 证据映射与引用规则
+│   ├── scoring-map.md          # 每条评分点 → 文件与字段
+│   └── rubric-map.md           # 题面 rubric 逐条 → 实现 → 可核验文件
 └── examples/example_plan.json  # 4 页示意计划（示例数据，非正式案例结果）
 ```
 

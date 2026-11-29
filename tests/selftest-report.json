@@ -1,0 +1,32 @@
+{
+  "schema": "paper2deck-selftest/v1",
+  "status": "pass",
+  "stages": [
+    {
+      "stage": "validate_plan",
+      "passed": true,
+      "verdict": "",
+      "returncode": 0
+    },
+    {
+      "stage": "build_deck",
+      "passed": true,
+      "verdict": "ok",
+      "returncode": 0
+    },
+    {
+      "stage": "check_deck",
+      "passed": true,
+      "verdict": "",
+      "returncode": 0
+    },
+    {
+      "stage": "verify_evidence",
+      "passed": true,
+      "verdict": "pass",
+      "returncode": 0
+    }
+  ],
+  "tmp_dir": null,
+  "detail": []
+}
