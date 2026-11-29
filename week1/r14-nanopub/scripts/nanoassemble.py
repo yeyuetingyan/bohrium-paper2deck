@@ -103,13 +103,17 @@ def load_assertions(path):
         raw = f.read().strip()
     if not raw:
         return []
-    if raw.startswith("{"):
+    if raw.startswith("{") or raw.startswith("["):
         try:
             doc = json.loads(raw)
-            if isinstance(doc, dict) and "assertions" in doc:
-                return list(doc["assertions"])
         except Exception:
-            pass
+            doc = None
+        if isinstance(doc, list):
+            return [r for r in doc if isinstance(r, dict)]
+        if isinstance(doc, dict):
+            for key in ("assertions", "records", "items"):
+                if isinstance(doc.get(key), list):
+                    return [r for r in doc[key] if isinstance(r, dict)]
     for line in raw.split("\n"):
         line = line.strip()
         if not line or line.startswith("//"):

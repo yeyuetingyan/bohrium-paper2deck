@@ -48,7 +48,10 @@ assertions.tsv        同上的表格视图，便于人工抽查
 nanopublications.md   人读版：每条一条，断言 / 证据 / 出处 / 命中的问题
 check.json            schema=nanokit/1.0、metrics、unresolved、sources_summary
 review.md             需要人跟进的条目清单（unresolved）
-result.json           status / primary_result / evidence / uncertainty / artifacts + 契约字段
+verification.json     7 项交付核验的逐条 pass/fail（由 answer_contract.py 写）
+result.json           extraction_status / case_status / primary_result / verification / evidence /
+                      uncertainty / missing_information / artifacts，**并把 output_contract 的
+                      每个字段按真实内容镜像到根上**（断言是断言、证据是证据，不是文件名）
 ```
 
 ## 流程
@@ -62,7 +65,39 @@ python3 scripts/nanoextract.py --case /input/case.json --out /app/work --max-pag
 
 # 3) 逐字核验 + 质量检查 + 导出（确定性，不调模型）
 python3 scripts/nanoassemble.py --case /input/case.json --work /app/work --out /app/output
+
+# 4) 按 output_contract 交付 + 7 项核验 + 双状态（确定性，不调模型）
+python3 scripts/answer_contract.py --case /input/case.json --work /app/work --out /app/output
+#    若合同里有判断类字段（explain / why / summary / verdict 等），先把答案写成
+#    {"answers": {"<field>": "<依据证据的答复>"}} 再传给 --answers；没有答案就让它记
+#    missing_information + case_status=blocked，**不要自己编**。
 ```
+
+## 交付与核验（第 4 步做什么）
+
+`answer_contract.py` 按 `case.json` 的 `output_contract` 把**真实内容**放到 `result.json` 根上
+（`assertions` 是断言列表、`evidence` 是证据列表、`check` 是指标、`table` 是表格行……），
+然后逐条跑下面 7 项检查，写进 `result.json.verification` 与 `verification.json`：
+
+| 检查 | 通过条件 |
+|---|---|
+| `assertions_present` | 至少有一条断言（空列表不算通过） |
+| `required_fields_present` | 每条断言都有 statement / subject / relation / object |
+| `contract_coverage` | 合同的每个字段都有内容；判断类字段有答案 |
+| `quote_verbatim` | 每条证据都能在同一 `src_id` 正文里逐字找到 |
+| `number_traceable` | 断言里出现的数字都出现在它的证据片段里 |
+| `relation_in_vocab` | 关系取自受控词表 |
+| `provenance_complete` | 页 / 来源指纹 / 论文名或 src_id 齐全 |
+| `missing_declared` | 有问题的断言都已进 `review` 清单 |
+
+## 两个状态怎么读
+
+- `extraction_status`：`ok` / `partial` / `failed` —— 抽取得怎么样（来自 `check.json`）。
+- `case_status`：`complete` / `incomplete` / `blocked` / `failed` —— 这个案例能不能当答案用：
+  硬项（`assertions_present` / `required_fields_present` / `contract_coverage` / `quote_verbatim` /
+  `relation_in_vocab` / `provenance_complete`）全过才是 `complete`；缺必填答案 → `blocked`
+  （退出码 2），此时 `result.json.missing_information` 会逐条写出缺哪个字段、为什么缺。
+
 
 ## 断言协议（第二步必须遵守）
 
@@ -109,6 +144,21 @@ python3 scripts/nanoassemble.py --case /input/case.json --work /app/work --out /
 | 有文字层但抽不出候选 | `reason: no_candidates`，退出码 2；可放宽 `--min-score` 重跑 |
 | Agent 没写 `assertions.jsonl` | `result.json` 写 `status=failed, reason=no_assertions` + `hint`，退出码 2 |
 | 上游 `prep.json` 是 failed | `result.json` 一路带上 `reason`/`hint`，状态降为 `failed` |
+| 合同里有判断类字段但没答案 | `case_status=blocked` + `missing_information` 逐条列出，**退出码 2**，绝不猜 |
+| 合同字段既不是产物名也没有答案 | 同上：进 `missing_information`，原因写 `no_artifact_maps_to_field` |
+
+## 自检
+
+```bash
+python3 tests/selftest.py                     # 24 项断言，约 8 秒
+python3 tests/selftest.py --json tests/selftest-report.json
+```
+
+自检现造一份 `sources.json` 与 4 条断言，验证：基线交付为 `complete` 且 8 项检查全过、
+合同字段按内容镜像到根上、证据带页码与校验标记；并确认核验器**真的会拦**——伪造证据、
+数字不在证据里、词表外关系、缺页码来源、判断题没作答（→ `blocked`，退出码 2）、
+断言列表为空（→ `assertions_present` 失败）共 6 个反例；另含 3 条降级（缺 `sources.json`、
+空工作目录、空合同）。
 
 退出码约定：`0` 正常，`1` 参数/环境错误，`2` 材料或输入不可用（**不是脚本坏了**）。
 
@@ -118,11 +168,17 @@ python3 scripts/nanoassemble.py --case /input/case.json --work /app/work --out /
 # 造一份合成论文（仅用于演示，接入真实案例时不需要）
 python3 examples/make_sample_paper.py /tmp/sample.pdf
 
-# 两步跑通
+# 三步跑通
 python3 scripts/nanoextract.py  --pdf /tmp/sample.pdf --out /tmp/work
 python3 scripts/nanoassemble.py --work /tmp/work \
         --assertions examples/example_assertions.json --out /tmp/out
 # => {"status":"ok","assertions":20,"quote_verified_rate":1.0,"minimal_evidence_rate":1.0,…}
+
+# 交付 + 核验
+python3 scripts/answer_contract.py --case examples/example_case.json \
+        --work /tmp/work --out /tmp/out
+# => {"extraction_status":"ok","case_status":"complete","assertions":20,
+#     "contract_fields":6,"checks_passed":8,"checks_total":8,"failed_checks":[]}
 
 # 看核验器抓得到什么：5 条故意被拒的样例
 python3 scripts/nanoassemble.py --work /tmp/work \

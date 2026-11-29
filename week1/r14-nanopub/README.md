@@ -46,7 +46,11 @@ r14-nanopub/
 ├── scripts/
 │   ├── paperkit.py               共用解析核：版面解析、段落/表格抽取、锚点、结果输出（与同系列 Skill 共用）
 │   ├── nanoextract.py            切分原文 + 抽候选断言 + 自检（确定性，无模型调用）
-│   └── nanoassemble.py           逐字核验 + 质量检查 + 导出 nanopublication（确定性，无模型调用）
+│   ├── nanoassemble.py           逐字核验 + 质量检查 + 导出 nanopublication（确定性，无模型调用）
+│   └── answer_contract.py        按 output_contract 交付 + 7 项核验 + 双状态（确定性，无模型调用）
+├── tests/
+│   ├── selftest.py               现场自检：24 项断言真跑装配→交付→反例→降级
+│   └── selftest-report.json      最近一次自检报告
 └── examples/
     ├── make_sample_paper.py      合成演示论文（纯标准库手写 PDF，不依赖任何真实文献）
     ├── example_case.json         最小 case（含 output_contract）
@@ -72,7 +76,21 @@ python3 scripts/nanoassemble.py --work /tmp/work \
         --assertions /tmp/work/assertions.jsonl --out /tmp/output
 #   => {"status":"ok","assertions":20,"quote_verified_rate":1.0,"minimal_evidence_rate":1.0,
 #       "relation_vocab_rate":1.0,"provenance_complete_rate":1.0,"candidate_coverage":0.68}
+
+# 第四步：按 output_contract 交付 + 7 项核验
+python3 scripts/answer_contract.py --case /input/case.json \
+        --work /tmp/work --out /tmp/output
+#   => {"extraction_status":"ok","case_status":"complete","assertions":20,
+#       "contract_fields":6,"checks_passed":8,"checks_total":8,"failed_checks":[]}
+#
+#   合同里有判断类字段（explain / why / summary / verdict…）时，先把答案写成
+#   {"answers":{"<field>":"<依据证据的答复>"}} 再传 --answers；
+#   没有答案就让它记 missing_information + case_status=blocked（退出码 2），不要编。
 ```
+
+`result.json` 现在把合同的每个字段按**真实内容**镜像到根上（断言是断言列表、证据是证据列表），
+并同时给出 `extraction_status`（抽取得怎么样）与 `case_status`（这个案例能不能当答案用）。
+`verification.json` 是 8 项检查的逐条 pass/fail。
 
 看核验器抓得到什么：
 
