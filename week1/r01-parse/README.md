@@ -1,12 +1,16 @@
 # PaperParse：文献文档解析 Skill
 
-把科研 PDF 还原成**可回溯的结构化 Markdown**：标题层级、段落顺序、GFM 表格、图表题注与图片、页码锚点，附块级锚点表与自检报告。属于玻尔产品周赛北化分站赛第一期「阅读01｜文献文档解析」参赛作品，只含 Skill 与运行资源，不含预制案例答案。
+把科研 PDF 还原成**可回溯的结构化 Markdown**（标题层级、段落顺序、GFM 表格、图表题注与图片、页码锚点），并**按 `output_contract` 逐条作答且核验到原文**。属于玻尔产品周赛北化分站赛第一期「阅读01｜文献文档解析」参赛作品，只含 Skill 与运行资源，不含预制案例答案。
+
+设计主线是一句话：**状态由校验决定，不由乐观决定**——`parse.status`（文档能不能读）与 `case_status`（合同答没答完）分离，骨架一律 `incomplete`，缺答案记 `missing_information`/`blocked`，只有全部必填字段通过「页码 + 逐字引用 + 数字溯源 + 表格行列」四项核验才允许 `complete`。
 
 ## 1. 适用条件
 
 - 输入是文本型论文 PDF（期刊、会议、预印本），要求转 Markdown / 结构化文本；
 - 关注双栏顺序、页眉页脚、章节层级、表格行列、图表题注、逐块定位；
-- 不适用：扫描件（需 OCR）、公式 LaTeX 还原、语义理解与结论抽取（那是别的题）。
+- 需要"回答问题并给出依据"：合同字段要按题作答，答案必须能指回原文页码与逐字片段；
+- 不适用：扫描件（需 OCR）、公式 LaTeX 还原、跨文献比较。
+
 
 ## 2. 依赖
 
@@ -25,12 +29,28 @@ python -m pip install pymupdf
 ## 3. 调用
 
 ```bash
+# ① 解析
 python scripts/parse_document.py --case /input/case.json --out /app/output
-# 或
-python scripts/parse_document.py --pdf paper.pdf --out out --max-pages 40
+# ② 作答（Agent 写 answers.json：每个合同字段一条 value + page + quote）
+python scripts/answer_case.py --case /input/case.json --work /app/output \
+    --answers /app/output/answers.json --out /app/output
+# ②' 没有 Agent 答案时，只用确定性规则填结构类字段（结果通常为 blocked，这是诚实结果）
+python scripts/answer_case.py --case /input/case.json --work /app/output --auto --out /app/output
+# ③ 自查
+python tests/selftest.py
 ```
 
-`case.json` 字段容错：`paper_path` / `pdf` / `input.paper` 均可；`max_pages` 限页；`output_contract` 的字段会原样保留在 `result.json`（缺失的字段填 `null` 并写入 `uncertainty`）。
+`case.json` 字段容错：`paper_path` / `pdf` / `input.paper` 均可；`max_pages` 限页；`output_contract` 的每个 key 都会出现在 `result.json` 根上（有答案填值，无答案填 `null` + `missing_information`）。
+
+`answers.json` 形态：
+
+```json
+{"answers": [
+  {"key": "answer", "value": "…", "page": 3, "quote": "原文逐字片段"},
+  {"key": "table_value", "value": "23.75", "page": 5, "quote": "同行原文",
+   "table": {"row": 2, "column": "R@10"}}
+]}
+```
 
 ## 4. 产物
 
@@ -40,7 +60,12 @@ python scripts/parse_document.py --pdf paper.pdf --out out --max-pages 40
 | `blocks.json` | 块级锚点（`p3b12` 形式），含 page / kind / quote / hash |
 | `figures/*.png` | 图与不可靠表格的页面渲染图（180 dpi） |
 | `check.json` | 逐页块数、空页、表格可用性、扫描页、题名/作者、被剔除的版式行数 |
-| `result.json` | `case_id` / `status` / `primary_result` / `evidence` / `uncertainty` / `artifacts` |
+| `answers.json` | （Agent 写）合同字段的答案与引用 |
+| `result.json` | `parse`/`case_status`/`primary_result`/`document_structure`/`answers`/`verification`/`evidence`/`uncertainty`，合同字段在根上镜像一份 |
+| `verification.json` | 7 项核验逐条 pass/fail（与 `result.json.verification` 同源） |
+| `tests/selftest-report.json` | 19 项自检的真实运行报告 |
+
+7 项核验：`required_fields_present` / `contract_coverage` / `page_range` / `quote_verbatim` / `number_traceable` / `table_cell_consistency` / `missing_declared`。
 
 ## 5. 示例复现
 
@@ -49,6 +74,7 @@ python scripts/parse_document.py --pdf paper.pdf --out out --max-pages 40
 ```bash
 python examples/make_sample_pdf.py examples/sample.pdf      # 纯标准库，两页合成论文
 python scripts/parse_document.py --case examples/example_case.json --out /tmp/demo
+python scripts/answer_case.py --case examples/example_case.json --work /tmp/demo --auto --out /tmp/demo
 ```
 
 生成物是合成文本（虚构的稀疏注意力实验），仅用于验证标题、段落、表格、页锚点是否正确还原，不参与评分。
@@ -71,7 +97,9 @@ python scripts/parse_document.py --case examples/example_case.json --out /tmp/de
 
 ## 8. 自查
 
-跑完先看 `check.json`：`empty_pages` 应为空、`scanned_pages` 应为空、`tables_markdown + tables_as_image` 等于表数；再看 `document.md` 的标题列表是否与论文目录一致；最后抽查 3 个 `blocks.json` 条目，按页码回原文核对 `quote`。
+跑完先看 `check.json`：`empty_pages` 应为空、`scanned_pages` 应为空、`tables_markdown + tables_as_image` 等于表数；再看 `verification.json` 的 7 项是否全 pass（只要有一项 fail，`case_status` 就不是 `complete`）；然后看 `document.md` 的标题列表是否与论文目录一致；最后抽查 3 个 `blocks.json` 条目，按页码回原文核对 `quote`。
+
+想连核验链路一起验：`python tests/selftest.py` —— 19 项断言，真跑「解析 → 作答 → 核验 → 降级」四段，含四个反例（伪造引用、数字无来源、缺必填答案、页码越界）必须被抓到，报告写到 `tests/selftest-report.json`。
 
 ## 9. 维护
 
