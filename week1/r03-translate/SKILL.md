@@ -31,10 +31,16 @@ output/
 ├── glossary.tsv      锁定后的术语表（term / zh / 出现次数 / 页码 / 状态）
 ├── check.json        核验汇总：覆盖率、不变量通过率、术语一致率、否定保留率、待确认清单
 ├── review.md         待人工确认清单（人读版）
-└── result.json       case_id / status / primary_result / evidence / uncertainty / artifacts
+├── verification.json 交付核验明细（10 项检查逐条 status + detail）
+└── result.json       case_id / translation_status / case_status / primary_result / evidence / uncertainty / artifacts
 ```
 
-## 三步流程
+**两条硬规矩（先读这两条，再读流程）**
+
+1. **`translation_status` 与 `case_status` 是两个独立状态。** `translation_status` 说"译文装配得怎么样"（ok / partial / failed）；`case_status` 说"这个案例能不能交"（complete / incomplete / blocked / failed）。**状态由校验决定，不由乐观决定**：`decide` 只看硬项检查，缺一项必填就 `incomplete`，判断题没答就 `blocked`，没有产物就 `failed`——绝不用 `status=ok` 掩盖空答案。
+2. **第一次动作是逐条读 `output_contract`**，不是先跑脚本。合同里的每个字段都要以**真实内容**出现在 `result.json` 根上：`bilingual` 交逐段的 `{seg_id, page, source, target}` 列表（**不是**文件名 `"bilingual.md"`），`glossary` 交 term→译名 字典，`check` 交指标字典，`segments` 交段级列表。合同里有脚本映射不到的字段时，结果里写 `missing_information` 说明原因，不许填空交差。
+
+## 四步流程
 
 ```bash
 SKILL=/skills/weekly-skill          # 或本目录
@@ -49,9 +55,39 @@ python "$SKILL/scripts/translate_prep.py" --case /input/case.json --out /app/wor
 python "$SKILL/scripts/translate_assemble.py" --case /input/case.json \
     --segments /app/work/segments.json --translations /app/work/translations.json \
     --glossary /app/work/glossary_draft.tsv --out /app/output
+
+# 4) 按 output_contract 交付 + 10 项交付核验（确定性，无模型调用）
+python "$SKILL/scripts/answer_contract.py" --case /input/case.json \
+    --work /app/work --out /app/output [--answers /app/work/answers.json]
 ```
 
-若第 3 步 `check.json` 里 `unresolved` 非空，按 `review.md` 修 `translations.json` 对应段后**重跑第 3 步**（不用重新切段）。
+若第 3 步 `check.json` 里 `unresolved` 非空，按 `review.md` 修 `translations.json` 对应段后**重跑第 3、4 步**（不用重新切段）。
+
+### 第 4 步做什么（交付与核验）
+
+| 检查 | 判据 | 不通过时 |
+|---|---|---|
+| `segments_present` | 有可核验的译文段（空列表不算通过） | `case_status=incomplete` |
+| `required_fields_present` | 每段 `source` 与 `target` 都非空 | 同上，段号写进 `missing_segments` |
+| `contract_coverage` | 合同每个字段都在结果里交付 | 缺 → `blocked`，原因进 `missing_information` |
+| `glossary_locked` | 原文出现锁定术语时，译文必须出现词表译名 | 逐条列出 `seg_id/term/expected` |
+| `number_kept` | 原文里的数字都出现在译文里（允许千分位/全角差异） | 列出 `seg_id` 与丢掉的数字 |
+| `invariants_pass` | `check.json.metrics.invariant_pass_rate ≥ 1.0` | 指向 `review.md` 待确认项 |
+| `term_consistency` | `term_consistency_rate ≥ 1.0` | 指向 `check.json.unresolved` |
+| `coverage_complete` | `coverage_rate ≥ 1.0` | 指向 `missing_translations` |
+| `missing_declared` | 上游待确认项随 `review` 一起交付 | — |
+| `case_status` | 由上面硬项汇总 | — |
+
+`bilingual` / `glossary` / `check` / `segments` 四个合同字段的内容形态见 `references/verification-rules.md` 的"交付形态"一节。
+
+### 两个状态怎么读
+
+| 组合 | 含义 | 下一步 |
+|---|---|---|
+| `translation_status=ok` + `case_status=complete` | 全部段译出，10 项核验全过 | 可以交付 |
+| `translation_status=ok` + `case_status=incomplete` | 译了，但有硬项没过（术语漂移、数字丢失、段空白） | 按 `verification.json` 逐条修 |
+| 任意 + `case_status=blocked` | 合同里的判断类字段没答案，或字段无从映射 | 写 `answers.json` 或声明 `missing_information` |
+| `translation_status=failed` + `case_status=failed` | 材料不可读 / 没有产物 | 换可读副本或先做 OCR，不要重试同一份文件 |
 
 | 脚本 | 参数 | 默认 | 说明 |
 |---|---|---|---|
@@ -65,6 +101,11 @@ python "$SKILL/scripts/translate_assemble.py" --case /input/case.json \
 | | `--translations` | 必填 | Agent 写的逐段译文 |
 | | `--glossary` | 同目录自动查找 | `glossary_locked.tsv` → `glossary_draft.tsv` |
 | | `--out` | `/app/output` | 结果目录 |
+| `answer_contract.py` | `--case` | `/input/case.json` | 读 `output_contract` 决定交付哪些字段 |
+| | `--work` | `/app/work` | 第 1 步中间产物 |
+| | `--out` | `/app/output` | 第 3 步产物目录，读写同一处 |
+| | `--answers` | 无 | 判断题字段的答案（可选） |
+| `tests/selftest.py` | `--json` | 无 | 20 项断言的现场自检，真跑全链路 |
 
 ## 翻译协议（Agent 必须遵守）
 
@@ -112,6 +153,9 @@ python "$SKILL/scripts/translate_assemble.py" --case /input/case.json \
 | 表格抽取失败 | 表格区域不参与挖除，单元格文本作为正文段翻译，`warnings` 记录 |
 | 译文 JSON 不合法 | 脚本报错退出（非 0），按报错行修正后重跑第 3 步 |
 | 未译段 / 术语未锁定 | `status=partial`，`review.md` 列出段号与缺失术语 |
+| 合同里有判断类字段（评注/总结/verdict） | 第 4 步记 `missing_information[].reason=question_not_answered`、`case_status=blocked`、**退出码 2**；不猜答案。给 `--answers` 补上后回 `complete` |
+| 合同里的字段无从映射到产物 | 记 `reason=no_artifact_maps_to_field`，`case_status=blocked`，绝不填占位值 |
+| 第 4 步报 `glossary_locked` / `number_kept` 失败 | 不是脚本 bug：回去改 `translations.json` 对应段（换回锁定译名 / 补回数字），然后重跑第 3、4 步 |
 
 **材料不可读时怎么办**：`prep` 退出码 2 表示"没得翻，不是脚本坏了"——不要再重试同一份文件，直接让第 3 步照常运行（它会把 `prep.json` 的 `reason`/`hint`/`skipped_pages` 一路带进 `result.json.uncertainty`），交付一份诚实的 `status=failed` 结果，并在此说明需换可读副本或先做 OCR。
 
@@ -128,6 +172,21 @@ python scripts/translate_assemble.py --segments /tmp/work/segments.json \
 ```
 
 `examples/` 里的 `example_translations.json`、`example_glossary.txt` 都是**演示样例**（原文由脚本现场生成，非任何真实论文），用来演示接口与全流程；正式案例的原文与答案由评测平台提供。
+
+## 自检（改完脚本请跑这一条）
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+# → {"checks": 20, "passed": 20, "failed": 0, "ok": true}
+```
+
+自检真跑「生成样例 → 切段 → 装配 → 交付核验」，覆盖四类：
+- **基线**：18 段全译、四项率全 1.0、10 项核验全过、合同字段镜像到根、双语对照是内容不是文件名；
+- **反例**：术语漂移（`glossary_locked`）、数字丢失（`number_kept`）、空白译文（`required_fields_present`）、判断题缺答（`blocked` + 退出码 2）、补答案后回 `complete`、字段无从映射（`no_artifact_maps_to_field`）；
+- **不误报**：没有术语表时 `glossary_locked` 明确写"跳过"而不是判失败；
+- **降级**：空产物目录 → `case_status=failed` + 退出码 2。
+
+自检失败时的报错行会指出是哪一项断言，`tests/selftest-report.json` 里带 `failures` 明细。
 
 ## 依赖
 

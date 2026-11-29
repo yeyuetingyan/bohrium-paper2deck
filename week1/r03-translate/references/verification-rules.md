@@ -47,3 +47,30 @@
 - `review.md`：人读，按段列出"原文摘句 / 当前译文 / 期望 / 建议动作"，供译者扫一遍就能改。
 
 修改后**只需重跑第 3 步**（`translate_assemble.py`），切段结果不必重算——这样"核验—修正"循环的成本很低，也是本 Skill 能反复自我收敛的原因。
+
+## 六、交付形态（第 4 步 `answer_contract.py` 写进 result.json 的内容长什么样）
+
+合同字段只认**内容**，不认文件名。把"bilingual.md 这个文件存在"写进结果会被判成空交付。
+
+| 合同字段 | 交付形态 | 反例（会被判没交付） |
+|---|---|---|
+| `bilingual` | 列表，每项 `{seg_id, page, kind, source, target, terms_locked, status}` | `"bilingual.md"`（文件名） |
+| `segments` | 列表，同上（段级索引） | `{"path": "segments.json"}` |
+| `glossary` | 字典 `term → 译名`，只含已锁定术语 | `"glossary.tsv"` |
+| `check` | 指标字典（覆盖率/不变量/术语一致/否定保留/detected 计数） | `"check.json"` |
+| `review` | `{status, items[]}`，`items` 来自 `check.json.unresolved` | 散文一句"详见 review.md" |
+| `target_text` / `plain` | 纯译文字符串（不是路径） | `"translation.zh.md"` |
+| 计数类（`count` / `segment_count`） | 真实整数 | `null` |
+
+**判断类字段**（键名命中 answer/question/verdict/summary/critique/assessment 等）脚本不会自造内容：
+要么由 Agent 写进 `--answers answers.json` 的 `{"answers": {字段: 值}}`，要么在 `result.json.missing_information`
+里写明 `reason`（`question_not_answered` / `no_artifact_maps_to_field`），此时 `case_status=blocked`、退出码 2。
+**不允许**用 `null`、空字符串或"见某某文件"占位——那正是自评里最容易掉档的地方。
+
+## 七、两个状态的口径
+
+- `translation_status`：只描述装配结果（`ok` / `partial` / `failed`），来自 `check.json.status`；
+- `case_status`：只描述这次能不能交付，由硬项检查决定——
+  `segments_present`、`required_fields_present`、`contract_coverage`、`glossary_locked`、`number_kept` 任一失败 → `incomplete`；
+  合同字段缺答 → `blocked`；没有产物 / 材料不可读 → `failed`；全过 → `complete`。
+- 两个状态**互不覆盖**：`translation_status=ok` 而 `case_status=incomplete` 是正常结果（译文都在，但有硬项没过），照常交付并逐条列出未过项。

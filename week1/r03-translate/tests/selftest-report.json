@@ -1,0 +1,113 @@
+{
+ "schema": "paper-translate-selftest/1.0",
+ "checks": [
+  {
+   "name": "A0 生成样例 PDF",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "name": "A1 抽取成功且切出 18 段",
+   "status": "pass",
+   "detail": "{\"status\": \"ok\", \"page_count\": 2, \"segment_count\": 18, \"by_kind\": {\"title\": 1, \"body\": 7, \"abstract\": 1, \"heading\": 4, \"table\": 1, \"table_row\": 4}, \"candidate_terms\": 17, \"locked_terms\": 0, \"already_t"
+  },
+  {
+   "name": "A2 装配 status=ok 且覆盖/不变量/术语一致均 1.0",
+   "status": "pass",
+   "detail": "{\"status\": \"ok\", \"segments_total\": 18, \"segments_translated\": 18, \"coverage_rate\": 1.0, \"invariant_pass_rate\": 1.0, \"term_consistency_rate\": 1.0, \"negation_kept_rate\": 1.0, \"terms_locked\": 9, \"terms_with_hits\": 9}"
+  },
+  {
+   "name": "B1 交付成功 case_status=complete 且退出码 0",
+   "status": "pass",
+   "detail": "rc=0 "
+  },
+  {
+   "name": "B2 四个合同字段全部交付",
+   "status": "pass",
+   "detail": "4"
+  },
+  {
+   "name": "B3 十项核验全过",
+   "status": "pass",
+   "detail": "[]"
+  },
+  {
+   "name": "B4 双语对照是内容（列表，含 source/target）而不是文件名",
+   "status": "pass",
+   "detail": "list"
+  },
+  {
+   "name": "B5 术语表交付为 term→译名 字典且 9 条",
+   "status": "pass",
+   "detail": "9"
+  },
+  {
+   "name": "B6 两个状态都在且值独立",
+   "status": "pass",
+   "detail": "ok/complete"
+  },
+  {
+   "name": "B7 verification.json 落盘且十项",
+   "status": "pass",
+   "detail": "10"
+  },
+  {
+   "name": "B8 段数计数器为真实数字 18",
+   "status": "pass",
+   "detail": "18"
+  },
+  {
+   "name": "B9 evidence 每条都带页码与原文片段",
+   "status": "pass",
+   "detail": "18"
+  },
+  {
+   "name": "C1 术语未按词表译出被判 glossary_locked",
+   "status": "pass",
+   "detail": "[\"glossary_locked\"]"
+  },
+  {
+   "name": "C2 原文数字在译文里丢失被判 number_kept",
+   "status": "pass",
+   "detail": "[\"number_kept\"]"
+  },
+  {
+   "name": "C3 空白译文被判 required_fields_present",
+   "status": "pass",
+   "detail": "[\"required_fields_present\"]"
+  },
+  {
+   "name": "C4 判断题缺答 → question_not_answered + blocked + rc2",
+   "status": "pass",
+   "detail": "rc=2 reasons=['question_not_answered']"
+  },
+  {
+   "name": "C5 补齐答案后回 complete 且字段真的写进结果",
+   "status": "pass",
+   "detail": "rc=0 note=译文忠实、术语统一，长句已按中文语序切分。"
+  },
+  {
+   "name": "C6 无法映射的字段 → no_artifact_maps_to_field 且 blocked",
+   "status": "pass",
+   "detail": "rc=2 reasons=['no_artifact_maps_to_field']"
+  },
+  {
+   "name": "C7 无术语表时 glossary_locked 跳过而不误报失败",
+   "status": "pass",
+   "detail": "[{\"check\": \"glossary_locked\", \"status\": \"pass\", \"detail\": \"未提供术语表，跳过\", \"drifted\": []}]"
+  },
+  {
+   "name": "C8 无任何产物 → case_status=failed 且 rc2",
+   "status": "pass",
+   "detail": "rc=2 {'schema': 'translatekit/answer/1.0', 'case_id': 'example-synthetic-paper', 'translation_status': 'failed', 'case_status': 'failed', 'segments': 0, 'glossary_terms': 0, 'contract_fields': 4, 'checks_passed': 8, 'checks_total': 10, 'failed_checks': ['segments_present'], 'missing_information': []}"
+  }
+ ],
+ "summary": {
+  "checks": 20,
+  "passed": 20,
+  "failed": 0
+ },
+ "failures": [],
+ "wall_time_s": 7.72,
+ "ok": true
+}

@@ -22,16 +22,20 @@
 
 ```
 r03-translate/
-├── SKILL.md                      Skill 主文档（触发条件 / 输入输出 / 三步流程 / 翻译协议 / 规则 / 降级）
+├── SKILL.md                      Skill 主文档（触发条件 / 输入输出 / 四步流程 / 翻译协议 / 规则 / 降级 / 自检）
 ├── README.md                     本文件
 ├── GITHUB_URL.txt                公开仓库链接（评审免登录可打开）
 ├── references/
 │   ├── glossary-format.md        术语表格式与"从候选到锁定"的操作步骤、一致性算法
-│   └── verification-rules.md     核验口径：每项检查的判据、刻意宽容处、刻意不检查处
+│   └── verification-rules.md     核验口径：每项检查的判据、刻意宽容处、刻意不检查处、交付形态
 ├── scripts/
 │   ├── paperkit.py               共用解析核：版面解析、段落/表格抽取、锚点、结果输出（与同系列 Skill 共用）
 │   ├── translate_prep.py         切段 + 抽候选术语 + 自检（确定性，无模型调用）
-│   └── translate_assemble.py     双语装配 + 不变量核验 + 出 result.json（确定性，无模型调用）
+│   ├── translate_assemble.py     双语装配 + 不变量核验 + 出 result.json（确定性，无模型调用）
+│   └── answer_contract.py        按 output_contract 交付内容 + 10 项交付核验 + 双状态（确定性）
+├── tests/
+│   ├── selftest.py               20 项断言：真跑全链路 + 6 类故障注入 + 降级
+│   └── selftest-report.json      最近一次自检结果
 └── examples/
     ├── make_sample_paper.py      合成演示论文（纯标准库手写 PDF，不依赖任何真实文献）
     ├── example_case.json         最小 case（含 output_contract）
@@ -54,9 +58,17 @@ python "$SKILL/scripts/translate_prep.py" --case /input/case.json --out /app/wor
 python "$SKILL/scripts/translate_assemble.py" --case /input/case.json \
     --segments /app/work/segments.json --translations /app/work/translations.json \
     --glossary /app/work/glossary_draft.tsv --out /app/output
+
+# 4) 按 output_contract 交付 + 交付核验（确定性）
+python "$SKILL/scripts/answer_contract.py" --case /input/case.json \
+    --work /app/work --out /app/output
 ```
 
 `--case` 缺省 `/input/case.json`，不存在时退化到 `/input` 下首个 `.pdf`，再退化到 `.md` / `.txt`。依赖只有标准库 + `PyMuPDF`（`fitz`）。
+
+第 4 步是**交付层**：它把合同字段以真实内容写进 `result.json` 根（`bilingual` 是逐段对照列表、`glossary` 是 term→译名、`check` 是指标、`segments` 是段级列表），
+跑 10 项交付核验，并给出 `translation_status`（译得怎么样）与 `case_status`（能不能交）两个独立状态。
+合同里的判断类字段（评注/总结/verdict）必须由 Agent 在 `answers.json` 里给，否则 `case_status=blocked` 且退出码 2——**旧版"合同字段填 null / 填文件名"的行为已废弃**。
 
 ## 现场复现（本目录自带，非正式案例结果）
 
@@ -93,7 +105,18 @@ assemble {"status":"ok","coverage_rate":1.0,"invariant_pass_rate":1.0,
 | `glossary.tsv` | 人 | 锁定后的术语表（含出现次数、页码、状态、译法依据） |
 | `check.json` | 机器 | 覆盖率 / 不变量通过率 / 术语一致率 / 否定保留率 / `unresolved` |
 | `review.md` | 人 | 待人工确认清单（原文摘句 / 当前译文 / 期望 / 建议动作） |
-| `result.json` | 平台 | `case_id` / `status` / `primary_result` / `evidence` / `uncertainty` / `artifacts`（含 sha256） |
+| `verification.json` | 机器 | 10 项交付核验逐条 status + detail + `missing_information` |
+| `result.json` | 平台 | `case_id` / `translation_status` / `case_status` / `primary_result` / 合同字段（内容形态）/ `evidence` / `uncertainty` / `artifacts`（含 sha256） |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+# → {"checks": 20, "passed": 20, "failed": 0, "ok": true}
+```
+
+20 项断言分三段：基线 9 项（全链路 + 合同字段镜像 + 双语对照是内容而非文件名）、反例 7 项（术语漂移 / 数字丢失 / 空白译文 / 判断题缺答 → blocked+rc2 / 补答案回 complete / 字段无从映射 / 无术语表不误报）、降级 1 项（空产物 → failed+rc2）。
+自检真实运行 `translate_prep.py` / `translate_assemble.py` / `answer_contract.py`，不是对固定字符串的断言。
 
 ## 诚实边界
 
