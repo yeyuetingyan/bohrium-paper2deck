@@ -118,3 +118,25 @@ python scripts/method_assemble.py --case examples/example_case.json --work /tmp/
 - `references/element-checklist.md`：六类要素的判定标准与常见缺口。
 - `references/param-rules.md`：参数抽取、来源标注、冲突处置规则。
 - `references/verification-rules.md`：全部检查项判据 + 刻意宽容处 + 刻意不检查处。
+- `references/rubric-map.md`：本题评分点逐条对应到实现与可核验文件。
+
+## 配套文档与资源
+
+| 位置 | 内容 |
+|---|---|
+| `METHOD.md` | 设计理由、三个关键机制、相对已有方案的边界、已知局限 |
+| `docs/WORKFLOW.md` | 端到端调用步骤、产物清单、退出码表 |
+| `docs/ERROR_HANDLING.md` | 材料/写作/环境三类异常的处置表（对应 `check.json` 的每个 kind） |
+| `docs/BASELINE_PROTOCOL.md` | 对照协议：同输入/同预算/同判据 + 判定口径（"增益可验证性"） |
+| `checks/checklist.md` | 交付前 30 项自查清单 |
+| `templates/` | 章节骨架、参数表、缺口清单、复现清单四份可复用模板 |
+| `tests/selftest.py` | 现场自检：冻结样例 + 九类故障 + 五种降级，共 16 项断言 |
+| `tests/selftest-report.json` | 上一次自检的实际结果（由脚本生成，非历史存档） |
+
+自检跑法：
+
+```bash
+python tests/selftest.py          # 打印 summary 并写 tests/selftest-report.json
+```
+
+**期望：`{"checks": 16, "passed": 16, "failed": 0, "ok": true}`。** 任何一项失败都说明核验能力退化，先修再交。

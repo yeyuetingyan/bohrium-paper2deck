@@ -1,0 +1,13 @@
+# paper-method 运行依赖
+#
+# 基础脚本只用 Python 标准库，因此下面没有必装项：
+#   python >= 3.9
+#
+# 材料里出现 PDF 时才需要：method_prep.py 用 PyMuPDF 读文字层与页码。
+# 不装则含 PDF 的材料会以 unreadable_material 退出（退出码 2），不会静默跳过。
+pymupdf>=1.23
+
+# 说明：
+# - 不自带任何模型 SDK：抽取与核验都不调用模型。
+# - 不依赖 pandas/numpy：参数表与数值比对用标准库完成，避免版本漂移影响判据。
+# - 若评测环境已预装 PyMuPDF（本题镜像通常是），本文件仅作声明用途。

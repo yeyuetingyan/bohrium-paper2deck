@@ -1,0 +1,202 @@
+{
+ "schema": "paper-method-selftest/1.0",
+ "started_at": "2026-11-29T01:04:40Z",
+ "python": "3.14.6",
+ "checks": [
+  {
+   "check": "prep_example",
+   "exit_code": 0,
+   "status": "ok",
+   "facts": null,
+   "pass": true,
+   "note": "}"
+  },
+  {
+   "check": "baseline_ok",
+   "exit_code": 0,
+   "status": "ok",
+   "issues": [
+    "source_quote_not_in_methods"
+   ],
+   "metrics": {
+    "sections_found": 6,
+    "sections_expected": 6,
+    "paragraphs": 28,
+    "body_paragraphs": 21,
+    "numbers_in_text": 40,
+    "numbers_unverified": 0,
+    "numbers_verified_rate": 1.0,
+    "params_rows": 27,
+    "param_candidates": 68,
+    "steps_candidates": 23,
+    "baselines": 2,
+    "limits": 3,
+    "limits_concrete": 2,
+    "splits": 1,
+    "conflicts": 1,
+    "facts": 32,
+    "mapped_facts": 24,
+    "protect_mismatch": 0,
+    "issues_high": 0,
+    "issues_medium": 0,
+    "issues_low": 1,
+    "version": "method_assemble/1.0"
+   },
+   "pass": true
+  },
+  {
+   "check": "b1_number_not_in_material",
+   "expect_kind": "number_not_in_material",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "number_not_in_material",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b2_param_value_not_in_material",
+   "expect_kind": "param_value_not_in_material",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "param_value_not_in_material",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b3_seed_missing",
+   "expect_kind": "seed_missing",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "seed_missing",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b4_section_missing",
+   "expect_kind": "section_missing",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "section_missing",
+    "split_mismatch",
+    "split_terms_incomplete",
+    "element_not_written",
+    "source_quote_not_in_methods",
+    "source_quote_not_in_methods",
+    "source_quote_not_in_methods",
+    "source_quote_not_in_methods",
+    "source_quote_not_in_methods",
+    "paragraph_unmapped"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b5_source_quote_fabricated",
+   "expect_kind": "source_quote_not_found",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "source_quote_not_found",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b6_source_fact_unknown",
+   "expect_kind": "source_fact_unknown",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "source_fact_unknown",
+    "source_fact_unknown",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b7_split_mismatch",
+   "expect_kind": "split_mismatch",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "split_mismatch",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b8_limit_vague",
+   "expect_kind": "limit_too_vague",
+   "exit_code": 0,
+   "status": "ok",
+   "observed_kinds": [
+    "limit_not_written",
+    "limit_too_vague",
+    "source_quote_not_in_methods",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "b9_repro_incomplete",
+   "expect_kind": "repro_incomplete",
+   "exit_code": 0,
+   "status": "partial",
+   "observed_kinds": [
+    "repro_incomplete",
+    "source_quote_not_in_methods"
+   ],
+   "pass": true
+  },
+  {
+   "check": "degrade_no_case",
+   "why": "case 文件根本不存在",
+   "exit_code": 2,
+   "reason": "no_case",
+   "pass": true
+  },
+  {
+   "check": "degrade_no_material",
+   "why": "case 里没有任何材料路径",
+   "exit_code": 2,
+   "reason": "no_material",
+   "pass": true
+  },
+  {
+   "check": "degrade_empty_material",
+   "why": "材料文件是空的",
+   "exit_code": 2,
+   "reason": "empty_material",
+   "pass": true
+  },
+  {
+   "check": "degrade_unreadable_material",
+   "why": "PDF 打不开，读不出文字层",
+   "exit_code": 2,
+   "reason": "unreadable_material",
+   "pass": true
+  },
+  {
+   "check": "degrade_no_paragraphs",
+   "why": "材料只剩标题，凑不出正文",
+   "exit_code": 2,
+   "reason": "no_paragraphs",
+   "pass": true
+  }
+ ],
+ "failures": [],
+ "rtk_note": "本报告由 tests/selftest.py 现场跑出；每一次改动后请重跑，不要把它当历史存档。",
+ "wall_time_s": 4.68,
+ "summary": {
+  "checks": 16,
+  "passed": 16,
+  "failed": 0,
+  "ok": true
+ }
+}
