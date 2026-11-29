@@ -24,11 +24,21 @@ python -m pip install pymupdf
 ## 3. 调用
 
 ```bash
+# 第 1 步：建笔记（确定性，不消耗模型请求）
 python scripts/build_notes.py --case /input/case.json --out /app/output
 python scripts/build_notes.py --pdf paper.pdf --out out --max-pages 40
+
+# 第 2 步：按输出合同作答（结构类字段自动填，判断题由 Agent 写 answers.json）
+python scripts/answer_notes.py --case /input/case.json --work /app/output \
+       --answers /app/output/answers.json --out /app/output
+
+# 兜底：没有 Agent 答案时只填确定性骨架，其余字段声明缺失并记 blocked
+python scripts/answer_notes.py --case /input/case.json --work /app/output --auto --out /app/output
 ```
 
-`case.json` 字段容错：`paper_path` / `pdf` / `input.paper` 均可；`max_pages` 限页；`output_contract` 的字段会原样保留在 `result.json`（缺失字段填 `null` 并写入 `uncertainty`）。
+`case.json` 字段容错：`paper_path` / `pdf` / `input.paper` 均可；`max_pages` 限页。
+
+**关于 `output_contract`**（旧版行为已废弃）：合同字段**不再**填 `null` 了事。`answer_notes.py` 会按字段语义分两路——结构类（题名/作者/年份/章节/字段/计数/术语）由确定性规则填，并附上来源页与逐字引用；判断题（`summary` / `conclusion` 等）必须由 Agent 在 `answers.json` 里给出 `value + page + quote`，缺了就写 `missing_information` 并把 `case_status` 记 `blocked`。合同字段会同时出现在 `answers[]` 与 `result.json` 根上。
 
 ## 4. 产物
 
@@ -40,7 +50,9 @@ python scripts/build_notes.py --pdf paper.pdf --out out --max-pages 40
 | `concepts.json` | 术语：缩写、定义句、连字符复合词、中文高频术语，含首次出现位置 |
 | `index.json` | 倒排索引（词 → 块号），上限 4000 词，用于后续检索 |
 | `check.json` | 自检：锚点命中率、字段覆盖、结构识别、扫描页、被跳过的章节 |
-| `result.json` | `case_id` / `status` / `primary_result` / `evidence` / `uncertainty` / `artifacts` |
+| `answers.json` | Agent 写的合同答案（每条 value + page + quote，可留档复核） |
+| `verification.json` | 7 项核验的逐条 pass/fail 结果 |
+| `result.json` | `case_id` / `notes_status` / `case_status` / `primary_result` / `document_structure` / `answers` / `verification` / `evidence` / `uncertainty` / `artifacts`，并镜像全部合同字段 |
 
 ## 5. 方法要点
 
@@ -84,13 +96,25 @@ python scripts/build_notes.py --pdf paper.pdf --out out --max-pages 40
 
 ## 8. 自查
 
+```bash
+python tests/selftest.py            # 23 项断言：基线 + 正例 + 6 个必抓反例 + 3 条降级
+```
+
+手动核对四步：
+
 1. `check.json.anchor_valid == anchor_checked`（否则看 `anchor_invalid_examples`）；
 2. `field_coverage` 五项是否有 false——有就说明该论文没有报告，或线索词没覆盖，需人工看对应章节；
 3. `section_titles` 与论文目录逐条对照，多出来的多半是标题误判，少了的多半是标题被版式吞掉；
 4. 抽查 `notes.md` 中 3 条发现，按 `[p12b345]` 回原文核对数值。
 
+## 8.1 两个状态怎么读
+
+- `notes_status`：`ok`（笔记建好了）/ `partial`（有扫描页或锚点未命中）/ `failed`（读不出文字层、加密）。
+- `case_status`：`complete`（合同答完且 7 项核验无硬失败）/ `incomplete`（答了但有非硬项失败）/ `blocked`（有必填字段没答，需要人或 Agent 补）/ `failed`（笔记就没建起来）。
+- `case_status=complete` 是**唯一**表示"这份结果可以当答案用"的状态；其余都要在 `uncertainty` 里交代原因。
+
 ## 9. 维护
 
-- 版本 `noteskit/1.0`（2026-11-25）；解析内核 `scripts/paperkit.py`，笔记逻辑 `scripts/noteskit.py`，入口 `scripts/build_notes.py`；
+- 版本 `noteskit/answer/1.0`（2026-11-29）；解析内核 `scripts/paperkit.py`，笔记逻辑 `scripts/noteskit.py`，建笔记入口 `scripts/build_notes.py`，合同作答与核验 `scripts/answer_notes.py`，现场自检 `tests/selftest.py`；
 - 增补线索词只需改 `noteskit.py` 顶部的正则常量，不动流程；
 - 新增版式支持改 `heading_ok()` / `clean_headings()`，并在 `examples/` 增加对应样本说明。
