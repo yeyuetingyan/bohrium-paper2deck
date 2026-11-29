@@ -24,9 +24,12 @@
 python scripts/run_cite.py --case /input/case.json --out /app/output
 python scripts/run_cite.py --manuscript paper.md --library refs.bib --out out
 python scripts/run_cite.py --manuscript paper.tex --library refs.bib --format plain --out out
+# 需要插入引用（计划由人/Agent 给，落点与重排自动化）
+python scripts/run_cite.py --manuscript paper.md --library refs.bib --insert insert.json --out out
 ```
 
 `case.json` 字段容错见 `SKILL.md`；`--library` 可重复传入多个库文件。
+`insert.json` 模板见 `templates/insert-plan.md`，schema 见 `schema/insert.schema.json`。
 
 ## 4. 产物
 
@@ -35,9 +38,43 @@ python scripts/run_cite.py --manuscript paper.tex --library refs.bib --format pl
 | `manuscript_revised.md/.tex/.txt` | 重排编号后的稿件；docx 输入转为 md |
 | `references_gbt7714.txt` | GB/T 7714—2015 文末表，按新编号排序 |
 | `references_deduped.bib` | 去重后的 BibTeX（字段互补合并后的结果） |
-| `citation_map.json` | 旧号→新号、合并依据、未解析引用 |
-| `check.json` | 悬空引用、未被引用、重复 DOI、字段缺失、待补引用候选 |
+| `citation_map.json` | 旧号→新号、合并依据、插入记录（`insertions`）、未解析引用 |
+| `check.json` | 悬空引用、未被引用、重复 DOI、字段缺失、插入锚点失败、待补引用候选 |
 | `result.json` | 结构化结果与产物哈希 |
+
+## 4.1 文件地图
+
+```
+SKILL.md                     技能入口（触发条件、输入、规则、异常、限制）
+METHOD.md                    方法论：三段式、三个关键机制、与已有方案的边界
+README.md                    本文件
+GITHUB_URL.txt               仓库链接
+scripts/
+  run_cite.py                流程主脚本（解析→去重→插入→重排→格式化→检查→组装）
+  citekit.py                 解析 / 去重 / 重排 / GB/T 格式化 / 一致性检查
+  paperkit.py                case 读取、文本归一化、产物哈希与 result 组装
+  compare_baseline.py        按对照协议算 gain_verified
+docs/
+  WORKFLOW.md                六步工作流 + 三处必须人工确认 + 时间预算
+  ERROR_HANDLING.md          退出码语义 + 四层异常表 + 三条"不要做"
+  BASELINE_PROTOCOL.md       对照实验三硬约束 / 指标 / 预登记判定规则
+checks/checklist.md          交稿前 32 项核对
+references/rubric-map.md     五维 rubric → 实现 → 可核验文件
+templates/                   插入计划 / 去重裁决记录 / GB/T 7714 速查
+schema/                      insert.schema.json、check.schema.json
+examples/                    合成稿件、刻意做乱的文献库、case 与预期形态
+tests/                       selftest.py（33 项断言）、自检报告、对照真值样例
+requirements.txt             可选依赖说明（核心只用标准库）
+```
+
+## 4.2 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+# {"summary": {"checks": 33, "passed": 33, "failed": 0}, "failed": []}
+```
+
+33 项断言 = 自带样例基线 + 八组构造输入（证明检查器会拦）+ 三条降级路径。改动脚本后必须先过它。
 
 ## 5. 方法要点
 
@@ -45,7 +82,8 @@ python scripts/run_cite.py --manuscript paper.tex --library refs.bib --format pl
 2. **重排**：首次出现定序，区间压缩（`[1,2,3]`→`[1-3]`），只动标记不动句子；
 3. **去重**：DOI → 题名相似度 ≥0.90 且同年 → 首作者+年，三档判据，逐一记录依据；
 4. **GB/T 7714—2015**：姓氏大写、名缩写、>3 人 `et al`/`等`、类型标识、卷期页、DOI 形态；
-5. **检查**：悬空引用（错误级）、未引用条目（警告级）、重复 DOI（错误级）、字段缺失（警告级）；含数字断言却无引用的句子进入候选清单。
+5. **检查**：悬空引用（错误级）、未引用条目（警告级）、重复 DOI（错误级）、字段缺失（警告级）；含数字断言却无引用的句子进入候选清单；
+6. **插入（可选）**：`--insert` 接收人给的"锚点→文献 key"计划，工具插在锚点后第一个句末标点之前、合并已有标记、参与重排、写 `citation_map.json.insertions`；锚点不唯一或找不到报 `insert_anchor_not_found` 而不是猜。
 
 ## 6. 实测记录（合成样例，非正式案例）
 

@@ -100,6 +100,71 @@ def candidate_sentences(text):
     return out
 
 
+SENT_END = "。．.!?！？"
+
+
+def apply_insertions(text, plan, by_key, by_old, style):
+    """按**人工/Agent 提供的**插入计划把引用标记落到句末。
+
+    工具只做机械动作（定位句末、合并已有标记、写改动记录），
+    "这句该不该引、引哪篇"始终由调用方决定——计划里给什么就插什么。
+    """
+    inserted, missed = [], []
+    for i, item in enumerate(plan or []):
+        anchor = (item.get("anchor") or "").strip()
+        key = (item.get("key") or "").strip()
+        old = item.get("old")
+        if not anchor or (not key and old is None):
+            missed.append({"index": i, "reason": "anchor/key missing"})
+            continue
+        pos = text.find(anchor)
+        if pos < 0:
+            missed.append({"index": i, "anchor": anchor[:80], "reason": "anchor not found"})
+            continue
+        if text.find(anchor, pos + 1) >= 0:
+            missed.append({"index": i, "anchor": anchor[:80], "reason": "anchor not unique"})
+            continue
+        entry = by_key.get(key) if key else by_old.get(old)
+        if not entry:
+            missed.append({"index": i, "key": key, "old": old, "reason": "reference not in library"})
+            continue
+        # 落点：anchor 之后的第一个句末标点之前；没有句末标点则用 anchor 结尾
+        end = pos + len(anchor)
+        cut = len(text)
+        for j in range(end, len(text)):
+            if text[j] in SENT_END:
+                cut = j
+                break
+        before = text[max(0, cut - 60):cut + 1]
+        if style == "latex":
+            marker = "\\cite{%s}" % entry.get("key")
+            tail = text[cut - 12:cut]
+            if tail.rstrip().endswith("}"):        # 已有 \cite{}
+                already = re.search(r"\\cite\{([^}]*)\}\s*$", text[:cut])
+                if already:
+                    new_block = "\\cite{%s,%s}" % (already.group(1), entry.get("key"))
+                    text = text[:cut - len(already.group(0))] + new_block + text[cut:]
+                else:
+                    text = text[:cut] + marker + text[cut:]
+            else:
+                text = text[:cut] + marker + text[cut:]
+        else:
+            old_idx = entry.get("old_index")
+            already = re.search(r"\[([\d,\s\-–]+)\]\s*$", text[:cut])
+            if already:
+                nums = [n.strip() for n in already.group(1).split(",") if n.strip()]
+                if str(old_idx) not in nums:
+                    nums.append(str(old_idx))
+                new_block = "[%s]" % ",".join(nums)
+                text = text[:cut - len(already.group(0))] + new_block + text[cut:]
+            else:
+                text = text[:cut] + "[%d]" % old_idx + text[cut:]
+        after = text[max(0, cut - 60):cut + 14]
+        inserted.append({"anchor": anchor[:80], "key": entry.get("key"),
+                         "old": entry.get("old_index"), "before": before, "after": after})
+    return text, inserted, missed
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", default="/input/case.json")
@@ -107,6 +172,8 @@ def main():
     ap.add_argument("--library", action="append", default=None)
     ap.add_argument("--out", default="/app/output")
     ap.add_argument("--format", default="gbt7714", choices=["gbt7714", "plain"])
+    ap.add_argument("--insert", default=None,
+                    help="插入计划 json：{\"items\":[{\"anchor\":\"句子片段\",\"key\":\"bib key\"}]}")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -131,6 +198,18 @@ def main():
                             "impact": "citation resolution impossible; numbers left untouched"})
 
     merged, groups = ck.dedupe(entries) if entries else ([], [])
+    by_key = {e.get("key"): e for e in entries if e.get("key")}
+    by_old = {e.get("old_index"): e for e in entries}
+    insertions, insert_missed = [], []
+    if args.insert:
+        try:
+            plan = json.load(open(args.insert, encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            plan = {"items": []}
+            insert_missed = [{"index": -1, "reason": "insert plan unreadable: %s" % e}]
+        pre_style = "latex" if re.search(r"\\cite\{", text) else "numeric"
+        text, insertions, insert_missed = apply_insertions(
+            text, plan.get("items") or plan.get("insert") or [], by_key, by_old, pre_style)
     cits = ck.scan_citations(text)
     styles = sorted({c["kind"] for c in cits})
     style = "numeric" if "numeric" in styles else ("latex" if "latex" in styles else
@@ -201,13 +280,20 @@ def main():
             f.write(render_bib(e) + "\n\n")
 
     report = ck.check_entries(merged, cits, mapping, unresolved, groups)
+    for m in insert_missed:
+        report["issues"].append({"level": "error", "kind": "insert_anchor_not_found",
+                                 "detail": m})
+    if insert_missed:
+        report["status"] = "fail"
     report["style"] = style
     report["input_format"] = in_ext
     report["candidates_needing_citation"] = candidate_sentences(text)
     map_path = os.path.join(args.out, "citation_map.json")
     with open(map_path, "w", encoding="utf-8") as f:
         json.dump({"style": style, "renumbered": map_rows, "merged": groups,
-                   "order": order, "unresolved": unresolved}, f, ensure_ascii=False, indent=1)
+                   "order": order, "unresolved": unresolved,
+                   "insertions": insertions, "insert_missed": insert_missed},
+                  f, ensure_ascii=False, indent=1)
 
     check = {"schema": "citekit/check/v1", **report}
     check_path = os.path.join(args.out, "check.json")
@@ -223,6 +309,11 @@ def main():
     if style == "latex":
         uncertainty.append({"item": "LaTeX \\cite keys kept; numbering left to the bibliography style",
                             "impact": "use references_deduped.bib and citation_map.json to update the .bbl"})
+    # 两条恒定限制：不联网、不做挂载判断。始终写明，避免"没有不确定项"的错误印象。
+    uncertainty.append({"item": "DOI existence not verified online",
+                        "impact": "only format and cross-entry consistency were checked"})
+    uncertainty.append({"item": "which claim needs a citation is a scholarly judgement",
+                        "impact": "candidates are listed in check.json but never inserted automatically"})
 
     status = "ok"
     if not merged:
@@ -234,6 +325,9 @@ def main():
                  "title": r["title"]} for r in map_rows[:20]]
     evidence += [{"kind": "dedupe", "kept": g.get("kept"), "merged": g.get("merged"),
                   "basis": g.get("basis")} for g in groups[:10]]
+    evidence += [{"kind": "insert", "anchor": r["anchor"], "key": r["key"],
+                  "old": r["old"], "before": r["before"], "after": r["after"]}
+                 for r in insertions[:20]]
 
     pk.emit_result(os.path.join(args.out, "result.json"), case_id, status,
                    {"manuscript": os.path.basename(revised_path),
@@ -244,6 +338,8 @@ def main():
                     "duplicates_merged": len(groups),
                     "citations": len(cits),
                     "renumbered": len(map_rows),
+                    "inserted": len(insertions),
+                    "insert_missed": len(insert_missed),
                     "unresolved": len(unresolved),
                     "uncited": report["uncited"]},
                    evidence=evidence,

@@ -46,6 +46,19 @@ python "$SKILL/scripts/run_cite.py" --manuscript paper.md --library refs.bib --o
 
 一次调用完成解析、去重、重排、格式化、自检与结果组装；不联网。
 
+### 需要插入引用时（可选）
+
+"哪句该引哪篇"是学术判断，工具不替你做；但你给出计划后，**落点、合并、重排、记账**全自动：
+
+```bash
+python "$SKILL/scripts/run_cite.py" --manuscript paper.md --library refs.bib \
+  --insert insert.json --out out
+```
+
+`insert.json` 形如 `{"items":[{"anchor":"长序列场景仍受限","key":"child2019sparse"}]}`（模板见 `templates/insert-plan.md`，schema 见 `schema/insert.schema.json`）。
+落点规则：插在 `anchor` 之后**第一个句末标点之前**（`……仍受限[9]。`）；该位置已有标记则合并为 `[6,9]`；LaTeX 插/合并 `\cite{}`。
+`anchor` 找不到或**不唯一**时报 `insert_anchor_not_found`（`error`），不猜位置。
+
 ## 规则（评分要点）
 
 1. **原编号的含义**：顺序编码制下，正文 `[n]` 指文献库中第 n 条（去重前）。去重后保留 `old_index` 与 `aliases`，因此 `[4]` 若指向被合并的重复条目，会正确落到保留条目上。
@@ -91,3 +104,30 @@ python scripts/run_cite.py --manuscript examples/manuscript.md --library example
 - 著者-出版年样式的重排（如 APA 字母序）不做，只做解析与匹配；
 - 复杂英文姓名（复姓、粒子、缩写混合）可能切分不准，输出后需抽查前 5 条；
 - docx 只读不写，回填需按 `citation_map.json` 在 Word 中执行。
+
+## 配套文档与资源
+
+| 文件 | 内容 | 什么时候看 |
+|---|---|---|
+| `METHOD.md` | 为什么这样切三段；三个关键机制；与 Zotero / bibtex-tidy / pandoc-citeproc / 投稿预检的边界；已知局限 | 想懂设计取舍 |
+| `docs/WORKFLOW.md` | 六步：准备 → 跑 → 读产物 → **三处必须人工确认** → 回填 → 自检；时间预算 | 第一次用 |
+| `docs/ERROR_HANDLING.md` | 退出码语义（**失败也退出 0**）、材料/解析/判定/输出四层异常表、三条"不要做" | 跑不通时 |
+| `docs/BASELINE_PROTOCOL.md` | 与人工/朴素脚本对照的三硬约束、指标、**预先登记的判定规则**、已知负结果 | 要主张"使用增益"时 |
+| `checks/checklist.md` | 交稿前 32 项核对（A 输入 / B 编号 / C 去重 / D 格式 / E 一致性 / F 交付） | 定稿前 |
+| `references/rubric-map.md` | 五维 rubric 每一分 → 实现 → 可核验文件 | 自查得分点 |
+| `templates/insert-plan.md` | `--insert` 计划模板与落点规则 | 要插入引用 |
+| `templates/dedupe-decision-log.md` | 去重裁决记录表（三档判据 + 三条硬规则 + 反例） | 逐条复核合并 |
+| `templates/gbt7714-cheatsheet.md` | GB/T 7714—2015 速查（作者/类型标识/常见错误对照） | 改格式 |
+| `schema/insert.schema.json` | 插入计划 schema | 机器校验计划 |
+| `schema/check.schema.json` | `check.json` schema（issue kind 全表） | 集成 / 写下游 |
+| `scripts/compare_baseline.py` | 按对照协议算 `gain_verified`（缺真值时不自我认证） | 要出对照结论 |
+| `tests/selftest.py` | 33 项断言：样例基线 + 八组构造输入 + 三条降级 | 改动后回归 |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+```
+
+期望输出 `{"summary": {"checks": 33, "passed": 33, "failed": 0}, "failed": []}`。
+它真跑脚本，不是只跑样例：`mutation_b1..b8` 分别构造"新增悬空引用 / 重复 DOI / 标记内乱序 / 全篇无引用 / 缺年份 / `\cite{}` 形态 / 插入落点 / 锚点找不到"，证明检查器**真的会拦**；`degrade_*` 三条验降级路径。

@@ -1,0 +1,179 @@
+{
+ "schema": "cite-manager-selftest/1.0",
+ "status": "pass",
+ "summary": {
+  "checks": 33,
+  "passed": 33,
+  "failed": 0
+ },
+ "wall_time_s": 4.54,
+ "checks": [
+  {
+   "name": "artifact_manuscript_revised.md",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "artifact_references_gbt7714.txt",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "artifact_references_deduped.bib",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "artifact_citation_map.json",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "artifact_check.json",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "artifact_result.json",
+   "passed": true,
+   "detail": "files=['check.json', 'citation_map.json', 'manuscript_revised.md', 'references_deduped.bib', 'references_gbt7714.txt', 'result.json']"
+  },
+  {
+   "name": "dedupe_one",
+   "passed": true,
+   "detail": "merged=1 entries=10"
+  },
+  {
+   "name": "dangling_12",
+   "passed": true,
+   "detail": "dangling=[12]"
+  },
+  {
+   "name": "uncited_9_10",
+   "passed": true,
+   "detail": "uncited=[9, 10]"
+  },
+  {
+   "name": "missing_year_reported",
+   "passed": true,
+   "detail": "issues=['dangling_citation', 'uncited_entry', 'missing_fields']"
+  },
+  {
+   "name": "status_partial",
+   "passed": true,
+   "detail": "status=partial"
+  },
+  {
+   "name": "case_id_present",
+   "passed": true,
+   "detail": "case_id=case"
+  },
+  {
+   "name": "evidence_present",
+   "passed": true,
+   "detail": "evidence 为空"
+  },
+  {
+   "name": "uncertainty_present",
+   "passed": true,
+   "detail": "uncertainty 为空"
+  },
+  {
+   "name": "renumber_first_appearance",
+   "passed": true,
+   "detail": "首次出现序列=[1, 2, 3, 4, 5, 6, 7, 8, 12]"
+  },
+  {
+   "name": "dangling_kept_as_is",
+   "passed": true,
+   "detail": "悬空引用被改动或删除"
+  },
+  {
+   "name": "gbt_numbered",
+   "passed": true,
+   "detail": "首个不合规行=[1] BAHDANAU D, CHO K, BENGIO Y. Neural Machine Translation by Jointly Learning to Align and Translate[J]. arXiv preprint arXiv:1409.0473, 2015. DOI: 10.48550/arxiv.1409.0473."
+  },
+  {
+   "name": "gbt_author_uppercase",
+   "passed": true,
+   "detail": "作者姓未全大写"
+  },
+  {
+   "name": "gbt_et_al",
+   "passed": true,
+   "detail": "超过 3 位作者未用 et al"
+  },
+  {
+   "name": "gbt_doi_form",
+   "passed": true,
+   "detail": "DOI 形态不合 'DOI: 10.xxxx/...'"
+  },
+  {
+   "name": "mutation_b1_dangling",
+   "passed": true,
+   "detail": "dangling=[99]"
+  },
+  {
+   "name": "mutation_b2_dup_doi",
+   "passed": true,
+   "detail": "merged=2 entries=10"
+  },
+  {
+   "name": "mutation_b2_merge_basis",
+   "passed": true,
+   "detail": "citation_map keys=['style', 'renumbered', 'merged', 'order', 'unresolved', 'insertions', 'insert_missed']"
+  },
+  {
+   "name": "mutation_b3_range_compress",
+   "passed": true,
+   "detail": "revised=A [1-3]. B [4]."
+  },
+  {
+   "name": "mutation_b4_all_uncited",
+   "passed": true,
+   "detail": "uncited=10 entries=10"
+  },
+  {
+   "name": "mutation_b5_missing_fields",
+   "passed": true,
+   "detail": "kinds=['missing_fields']"
+  },
+  {
+   "name": "mutation_b6_latex_untouched",
+   "passed": true,
+   "detail": "revised=见 \\cite{vaswani2017attention} 与 \\cite{devlin2019bert}."
+  },
+  {
+   "name": "mutation_b7_insert_applied",
+   "passed": true,
+   "detail": "revised=自注意力替代循环结构，在翻译上取得提升。\n另有研究把注意力用于图像分类，显示出跨模态潜力[1]。"
+  },
+  {
+   "name": "mutation_b7_insert_recorded",
+   "passed": true,
+   "detail": "insertions=1"
+  },
+  {
+   "name": "mutation_b8_anchor_miss_reported",
+   "passed": true,
+   "detail": "kinds=['uncited_entry', 'missing_fields', 'insert_anchor_not_found'] status=partial"
+  },
+  {
+   "name": "degrade_no_library",
+   "passed": true,
+   "detail": "status=failed"
+  },
+  {
+   "name": "degrade_empty_library",
+   "passed": true,
+   "detail": "status=failed"
+  },
+  {
+   "name": "degrade_no_manuscript",
+   "passed": true,
+   "detail": "status=failed"
+  }
+ ],
+ "failures": [],
+ "tmp_dir": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\w04-selftest-jp7ebcvu"
+}
