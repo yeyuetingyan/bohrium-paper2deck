@@ -34,6 +34,21 @@
       "detail": "contract_fields=7"
     },
     {
+      "name": "A8 写作侧预检对成稿全过",
+      "ok": true,
+      "detail": "rc=0 errors=[]"
+    },
+    {
+      "name": "A9 对照矩阵可复算且判定增益",
+      "ok": true,
+      "detail": "rc=0 verdict=gain_verified"
+    },
+    {
+      "name": "A10 对照是真对照（基线确有更差处）",
+      "ok": true,
+      "detail": "baseline evidence=0.0 issues_high=5"
+    },
+    {
       "name": "B1 introduction 交付的是内容不是文件名",
       "ok": true,
       "detail": "type=dict len=2651"
@@ -130,9 +145,9 @@
     }
   ],
   "summary": {
-    "total": 25,
-    "passed": 25,
+    "total": 28,
+    "passed": 28,
     "failed": 0
   },
-  "wall_time_s": 3.36
+  "wall_time_s": 4.31
 }

@@ -61,3 +61,10 @@ scripts/tex_assemble.py  第三步：核验 + 真编译 + 导出
 examples/                合成工程（带真缺陷）+ 已修好的六份交付物 + 日志夹具 + 反例清单
 references/              字段字典、日志解析、不变量、核验规则
 ```
+
+## 对照与自检
+
+- `docs/BASELINE_PROTOCOL.md` 先登记口径，`bench/run_matrix.py` 再跑矩阵（修订稿 vs 原始工程）。
+  上一轮 `gain_verified`：A 编译 `ok`、14/14 核验通过；B 编译 `failed`、9 条 high 问题。
+- `scripts/compare_baseline.py` 只用两份交付目录就能复核，没给 `--truth` 时拒绝自证增益。
+- `tests/selftest.py` 现场自检 27 项，含五类故障注入与对照复算。

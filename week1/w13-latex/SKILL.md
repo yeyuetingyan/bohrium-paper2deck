@@ -206,3 +206,22 @@ Python ≥ 3.9（纯标准库即可完成静态核验与导出）。
 - `references/log-parsing.md`：日志解析规则与连锁错误归并口径
 - `references/invariants.md`：不变量（数值/引用/编号）的记账口径
 - `references/verification-rules.md`：全部检查项、宽容处与不检查处
+
+## 配套文档与资源
+
+| 文件 | 用途 |
+|---|---|
+| `docs/BASELINE_PROTOCOL.md` | 对照口径（同工程 / 同引擎 / 同判据）、指标方向与判定规则 |
+| `bench/run_matrix.py` | 对照矩阵：修订稿 vs 原始工程，同引擎真编译，产 `bench/RESULTS.md` |
+| `bench/RESULTS.md` | 上一轮对照（`gain_verified`：A 编译 ok / 14 项核验全过，B 编译 failed / 9 条 high） |
+| `scripts/compare_baseline.py` | 只用两份交付目录复核一次；无 `--truth` 时拒绝自证增益 |
+| `tests/selftest.py` | 现场自检 27 项：真跑四步 + 五类故障注入 + 对照矩阵断言 |
+| `references/` | 字段字典、不变量、日志解析、核验规则（写手与复核者共用） |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json     # 期望 27/27
+python bench/run_matrix.py --json bench/result.json            # 期望 gain_verified（需本机 LaTeX）
+python scripts/compare_baseline.py bench/runs/A bench/runs/B --truth examples/example_case.json
+```

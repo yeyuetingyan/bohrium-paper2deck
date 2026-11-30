@@ -1,0 +1,13 @@
+{
+  "schema": "intro-precheck/1.0",
+  "introduction": "example_introduction.md",
+  "sections_missing": [],
+  "citations_total": 28,
+  "citations_unresolved": [],
+  "claims": 15,
+  "claims_bad_evidence": 0,
+  "groups": 6,
+  "errors": [],
+  "warnings": [],
+  "ok": true
+}

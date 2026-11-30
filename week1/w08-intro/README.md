@@ -122,3 +122,10 @@ answer_contract: {"writing_status":"ok","case_status":"complete","checks_passed"
 
 - Python ≥ 3.9，纯标准库；读 `.pdf` 需要 `PyMuPDF`。
 - 跑脚本时设置 `PYTHONDONTWRITEBYTECODE=1`。
+
+## 对照与自检
+
+- `docs/BASELINE_PROTOCOL.md` 先登记口径，`bench/run_matrix.py` 再跑矩阵（本 Skill vs 朴素基线），
+  结果写 `bench/RESULTS.md`：上一轮 `gain_verified`，A `complete` 13/13 对 B `incomplete` 5/13。
+- `scripts/verify_intro.py` 是写作侧预检（四节 / 引用闭环 / 证据逐字 / 分组可比），装配前先过一遍。
+- `tests/selftest.py` 现场自检 28 项，含七类故障注入与对照复算。

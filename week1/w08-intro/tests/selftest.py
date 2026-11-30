@@ -149,6 +149,32 @@ def main(argv=None):
     check("A6 合同字段数 ≥ 6", (ans.get("contract_fields") or 0) >= 6,
           "contract_fields=%s" % ans.get("contract_fields"))
 
+    # ------------------------------------------------- 预检与对照（现场可复算）
+    rc_v, so_v, _ = run([os.path.join(SCRIPTS, "verify_intro.py"),
+                         "--introduction", os.path.join(EXAMPLES, "example_introduction.md"),
+                         "--claims", os.path.join(EXAMPLES, "example_claims.json"),
+                         "--citation-map", os.path.join(EXAMPLES, "example_citation_map.json"),
+                         "--groups", os.path.join(EXAMPLES, "example_groups.json"),
+                         "--material", os.path.join(EXAMPLES, "example_material.md"),
+                         "--json", os.path.join(HERE, "precheck-report.json")])
+    pre = last_json(so_v)
+    check("A8 写作侧预检对成稿全过", rc_v == 0 and pre.get("ok") is True,
+          "rc=%s errors=%s" % (rc_v, (pre.get("errors") or [])[:1]))
+
+    bench_json = os.path.join(work, "bench.json")
+    rc_b, so_b, _ = run([os.path.join(ROOT, "bench", "run_matrix.py"),
+                         "--out", os.path.join(work, "runs"), "--json", bench_json])
+    bench = load(bench_json, {}) or {}
+    check("A9 对照矩阵可复算且判定增益", rc_b == 0 and bench.get("verdict") == "gain_verified",
+          "rc=%s verdict=%s" % (rc_b, bench.get("verdict")))
+    rows = {r["metric"]: r for r in (bench.get("rows") or [])}
+    check("A10 对照是真对照（基线确有更差处）",
+          (rows.get("claims_source_verified_rate", {}).get("baseline") == 0.0) and
+          (rows.get("issues_high", {}).get("baseline") or 0) > 0,
+          "baseline evidence=%s issues_high=%s"
+          % (rows.get("claims_source_verified_rate", {}).get("baseline"),
+             rows.get("issues_high", {}).get("baseline")))
+
     # ---------------------------------------------------------------- B 正例
     doc = load(os.path.join(out, "result.json"), {}) or {}
     intro = doc.get("introduction")

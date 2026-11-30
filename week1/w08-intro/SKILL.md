@@ -192,3 +192,27 @@ python tests/selftest.py --json tests/selftest-report.json
 | 第四步：只有软项没过 | `case_status: incomplete` | 0 |
 
 **退出码 2 = 输入没得写，不是脚本坏了**；修好输入后重跑，不要对同一份坏输入反复重试。
+
+## 配套文档与资源
+
+| 文件 | 用途 |
+|---|---|
+| `docs/WORKFLOW.md` | 四步流程的展开：每步输入、命令、产物、判据，以及出问题先看哪里 |
+| `docs/BASELINE_PROTOCOL.md` | 对照口径（同输入 / 同版本 / 同判据）、指标方向与判定规则 |
+| `bench/run_matrix.py` | 对照矩阵：本 Skill vs 朴素基线，同案例同判据，产 `bench/RESULTS.md` |
+| `bench/RESULTS.md` | 上一轮对照结果（`gain_verified`：A 13/13 对 B 5/13） |
+| `scripts/verify_intro.py` | 写作侧预检：四节 / 引用闭环 / 证据逐字 / 分组可比，装配前就能拦住 |
+| `scripts/compare_baseline.py` | 只用两份产物目录复核一次对照；没有真值时拒绝自证增益 |
+| `tests/selftest.py` | 现场自检：真跑四步 + 七类故障注入 + 对照矩阵断言（28 项） |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+python bench/run_matrix.py --json bench/result.json
+python scripts/verify_intro.py --introduction examples/example_introduction.md \
+  --claims examples/example_claims.json --citation-map examples/example_citation_map.json \
+  --groups examples/example_groups.json --material examples/example_material.md
+```
+
+期望：自检 `{"checks": 28, "passed": 28, "failed": 0}`；对照 `gain_verified`；预检 `ok: true`。

@@ -39,6 +39,26 @@
       "detail": "contract_fields=7"
     },
     {
+      "name": "A8 对照矩阵可复算且判定增益",
+      "ok": true,
+      "detail": "rc=0 verdict=gain_verified"
+    },
+    {
+      "name": "A9 对照是真对照（基线编译失败）",
+      "ok": true,
+      "detail": "A=ok B=failed"
+    },
+    {
+      "name": "A10 compare_baseline 判定与矩阵一致",
+      "ok": true,
+      "detail": "rc=0 gain=True reasons=['本 Skill 编译通过，基线编译失败']"
+    },
+    {
+      "name": "A11 无真值时拒绝自证增益",
+      "ok": true,
+      "detail": "未提供 --truth 时应退出 1"
+    },
+    {
       "name": "B1 revised 交付的是内容不是文件名",
       "ok": true,
       "detail": "type=dict len=2314"
@@ -120,9 +140,9 @@
     }
   ],
   "summary": {
-    "total": 23,
-    "passed": 23,
+    "total": 27,
+    "passed": 27,
     "failed": 0
   },
-  "wall_time_s": 10.34
+  "wall_time_s": 17.28
 }

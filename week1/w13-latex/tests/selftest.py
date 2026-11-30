@@ -162,6 +162,36 @@ def main(argv=None):
     check("A7 合同字段数 ≥ 6", (ans.get("contract_fields") or 0) >= 6,
           "contract_fields=%s" % ans.get("contract_fields"))
 
+    # ---------------------------------------------------- 对照矩阵（可复算）
+    bj = os.path.join(work, "bench.json")
+    rc_b, so_b, _ = run([os.path.join(ROOT, "bench", "run_matrix.py"),
+                         "--out", os.path.join(work, "bruns"), "--json", bj])
+    bench = load(bj, {}) or {}
+    check("A8 对照矩阵可复算且判定增益",
+          rc_b == 0 and bench.get("verdict") == "gain_verified",
+          "rc=%s verdict=%s" % (rc_b, bench.get("verdict")))
+    arms = bench.get("arms") or {}
+    check("A9 对照是真对照（基线编译失败）",
+          str((arms.get("B_baseline") or {}).get("compile_status")) == "failed" and
+          str((arms.get("A_skill") or {}).get("compile_status")) == "ok",
+          "A=%s B=%s" % ((arms.get("A_skill") or {}).get("compile_status"),
+                         (arms.get("B_baseline") or {}).get("compile_status")))
+    rc_c, so_c, _ = run([os.path.join(SCRIPTS, "compare_baseline.py"),
+                         os.path.join(work, "bruns", "A"),
+                         os.path.join(work, "bruns", "B"),
+                         "--json", os.path.join(work, "cmp.json"),
+                         "--truth", CASE])
+    cmp = load(os.path.join(work, "cmp.json"), {}) or {}
+    check("A10 compare_baseline 判定与矩阵一致",
+          rc_c == 0 and cmp.get("gain_verified") is True,
+          "rc=%s gain=%s reasons=%s" % (rc_c, cmp.get("gain_verified"),
+                                        (cmp.get("reasons") or [])[:1]))
+    check("A11 无真值时拒绝自证增益",
+          run([os.path.join(SCRIPTS, "compare_baseline.py"),
+               os.path.join(work, "bruns", "A"),
+               os.path.join(work, "bruns", "B")])[0] == 1,
+          "未提供 --truth 时应退出 1")
+
     # ---------------------------------------------------------------- B 正例
     doc = load(os.path.join(out, "result.json"), {}) or {}
     revised = doc.get("revised")
