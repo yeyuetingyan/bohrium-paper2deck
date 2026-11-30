@@ -1,0 +1,67 @@
+{
+ "schema": "kgkit/answer/1.0",
+ "case_id": "synth-damp-heat-2papers",
+ "graph_status": "ok",
+ "case_status": "complete",
+ "checks": [
+  {
+   "check": "nodes_present",
+   "status": "pass",
+   "detail": "19 个节点"
+  },
+  {
+   "check": "node_fields_complete",
+   "status": "pass",
+   "detail": "19 个节点字段齐备",
+   "bad_nodes": []
+  },
+  {
+   "check": "entity_types_in_vocab",
+   "status": "pass",
+   "detail": "全部命中 8 个受控类型",
+   "bad_types": []
+  },
+  {
+   "check": "edge_evidence_bound",
+   "status": "pass",
+   "detail": "9 条关系都带证据",
+   "edges_without_evidence": []
+  },
+  {
+   "check": "relations_in_vocab",
+   "status": "pass",
+   "detail": "全部命中 14 个受控关系",
+   "bad_relations": []
+  },
+  {
+   "check": "evidence_quote_verbatim",
+   "status": "pass",
+   "detail": "证据全部可回查原文",
+   "unverified": []
+  },
+  {
+   "check": "queries_answered",
+   "status": "pass",
+   "detail": "7 条查询都有结果",
+   "empty_queries": []
+  },
+  {
+   "check": "merges_resolved",
+   "status": "pass",
+   "detail": "12 条合并候选都有裁决（16 条冲突保留来源）",
+   "undecided": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "5 个合同字段全部有内容",
+   "missing_fields": []
+  },
+  {
+   "check": "case_status",
+   "status": "pass",
+   "detail": "case_status=complete"
+  }
+ ],
+ "missing_information": []
+}

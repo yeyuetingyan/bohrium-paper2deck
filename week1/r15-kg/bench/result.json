@@ -1,0 +1,155 @@
+{
+  "schema": "kg-bench/1.0",
+  "case": "examples/make_sample_corpus.py → corpus/case.json",
+  "naive_relations": 113,
+  "arms": {
+    "A_skill": {
+      "tag": "A",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "assemble_tail": "{\"status\": \"ok\", \"nodes\": 19, \"edges\": 9, \"queries\": 7, \"issues\": {\"high\": 0, \"medium\": 0, \"low\": 3}, \"result\": \"result.json\"}",
+      "answer_tail": "{\"schema\": \"kgkit/answer/1.0\", \"case_id\": \"synth-damp-heat-2papers\", \"graph_status\": \"ok\", \"case_status\": \"complete\", \"nodes\": 19, \"edges\": 9, \"queries\": 7, \"contract_fields\": 5, \"checks_passed\": 10, ",
+      "graph_status": "ok",
+      "case_status": "complete",
+      "metrics": {
+        "entity_count": 19,
+        "relation_count": 9,
+        "entity_by_type": {
+          "condition": 4,
+          "material": 5,
+          "method": 5,
+          "metric": 3,
+          "researcher": 1,
+          "task": 1
+        },
+        "relation_by_type": {
+          "compares_with": 1,
+          "degrades": 1,
+          "improves": 2,
+          "measures": 2,
+          "uses": 3
+        },
+        "relation_vocab_rate": 1.0,
+        "evidence_verified_rate": 1.0,
+        "cross_paper_edges": 0,
+        "nodes_cross_paper": 2,
+        "conditions_kept_rate": 0.3333,
+        "merge_candidates": 12,
+        "merge_addressed": 12,
+        "conflicts_preserved": 16,
+        "query_count": 7,
+        "queries_with_results": 7,
+        "queries_with_evidence": 6,
+        "issues_high": 0,
+        "issues_medium": 0,
+        "issues_low": 3
+      },
+      "checks_passed": 10,
+      "checks_total": 10,
+      "failed_checks": [],
+      "stderr_tail": ""
+    },
+    "B_baseline": {
+      "tag": "B",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "assemble_tail": "{\"status\": \"partial\", \"nodes\": 43, \"edges\": 113, \"queries\": 7, \"issues\": {\"high\": 226, \"medium\": 25, \"low\": 0}, \"result\": \"result.json\"}",
+      "answer_tail": "{\"schema\": \"kgkit/answer/1.0\", \"case_id\": \"synth-damp-heat-2papers\", \"graph_status\": \"partial\", \"case_status\": \"incomplete\", \"nodes\": 43, \"edges\": 113, \"queries\": 7, \"contract_fields\": 5, \"checks_pass",
+      "graph_status": "partial",
+      "case_status": "incomplete",
+      "metrics": {
+        "entity_count": 43,
+        "relation_count": 113,
+        "entity_by_type": {
+          "acronym": 1,
+          "condition": 10,
+          "material": 11,
+          "method": 10,
+          "metric": 6,
+          "researcher": 1,
+          "task": 4
+        },
+        "relation_by_type": {
+          "related_to": 113
+        },
+        "relation_vocab_rate": 0.0,
+        "evidence_verified_rate": 0.0,
+        "cross_paper_edges": 26,
+        "nodes_cross_paper": 7,
+        "conditions_kept_rate": 0.0,
+        "merge_candidates": 12,
+        "merge_addressed": 12,
+        "conflicts_preserved": 16,
+        "query_count": 7,
+        "queries_with_results": 6,
+        "queries_with_evidence": 5,
+        "issues_high": 226,
+        "issues_medium": 25,
+        "issues_low": 0
+      },
+      "checks_passed": 6,
+      "checks_total": 10,
+      "failed_checks": [
+        "entity_types_in_vocab",
+        "relations_in_vocab",
+        "evidence_quote_verbatim",
+        "case_status"
+      ],
+      "stderr_tail": ""
+    }
+  },
+  "rows": [
+    {
+      "metric": "relation_vocab_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "evidence_verified_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "conditions_kept_rate",
+      "skill": 0.3333,
+      "baseline": 0.0,
+      "delta": 0.3333
+    },
+    {
+      "metric": "merge_addressed",
+      "skill": 12,
+      "baseline": 12,
+      "delta": 0.0
+    },
+    {
+      "metric": "queries_with_results",
+      "skill": 7,
+      "baseline": 6,
+      "delta": 1.0
+    },
+    {
+      "metric": "queries_with_evidence",
+      "skill": 6,
+      "baseline": 5,
+      "delta": 1.0
+    },
+    {
+      "metric": "issues_high",
+      "skill": 0,
+      "baseline": 226,
+      "delta": -226.0
+    },
+    {
+      "metric": "issues_medium",
+      "skill": 0,
+      "baseline": 25,
+      "delta": -25.0
+    }
+  ],
+  "verdict": "gain_verified",
+  "why": "A 交付 complete、B 为 incomplete，主指标更高项数 5",
+  "wall_time_s": 1.3,
+  "note": "同一份 prep 结果与同一版脚本、同一批合并裁决；差别只在关系与证据：B 的关系名在受控词表外（related_to）、引文掏空、条件全丢。"
+}

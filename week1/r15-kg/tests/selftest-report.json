@@ -107,17 +107,42 @@
    "detail": "rc=2 reasons=['no_artifact_maps_to_field']"
   },
   {
+   "name": "D1 对照矩阵可复算且判定增益",
+   "status": "pass",
+   "detail": "rc=0 verdict=gain_verified"
+  },
+  {
+   "name": "D2 对照是真对照（基线词表命中与引文回查均为 0）",
+   "status": "pass",
+   "detail": "A vocab=1.0 B vocab=0.0 B ev=0.0"
+  },
+  {
+   "name": "D3 条数不是主指标（基线条数并不更少）",
+   "status": "pass",
+   "detail": "A rel=9 B rel=113"
+  },
+  {
+   "name": "D4 compare_baseline 判定与矩阵一致",
+   "status": "pass",
+   "detail": "rc=0"
+  },
+  {
+   "name": "D5 无真值时拒绝自证增益",
+   "status": "pass",
+   "detail": "rc=1"
+  },
+  {
    "name": "C10 无任何产物 → case_status=failed 且 rc2",
    "status": "pass",
    "detail": "rc=2 {'schema': 'kgkit/answer/1.0', 'case_id': 'synth-damp-heat-2papers', 'graph_status': 'failed', 'case_status': 'failed', 'nodes': 0, 'edges': 0, 'queries': 0, 'contract_fields': 5, 'checks_passed': 7, 'checks_total': 10, 'failed_checks': ['nodes_present', 'queries_answered'], 'missing_information': []}"
   }
  ],
  "summary": {
-  "checks": 22,
-  "passed": 22,
+  "checks": 27,
+  "passed": 27,
   "failed": 0
  },
  "failures": [],
- "wall_time_s": 3.78,
+ "wall_time_s": 4.7,
  "ok": true
 }

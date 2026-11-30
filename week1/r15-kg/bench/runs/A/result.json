@@ -1,0 +1,2398 @@
+{
+ "schema": "kgkit/answer/1.0",
+ "case_id": "synth-damp-heat-2papers",
+ "status": "ok",
+ "graph_status": "ok",
+ "case_status": "complete",
+ "primary_result": {
+  "graph_status": "ok",
+  "case_status": "complete",
+  "node_count": 19,
+  "edge_count": 9,
+  "query_count": 7,
+  "merge_decisions": 16,
+  "metrics": {
+   "entity_count": 19,
+   "relation_count": 9,
+   "entity_by_type": {
+    "condition": 4,
+    "material": 5,
+    "method": 5,
+    "metric": 3,
+    "researcher": 1,
+    "task": 1
+   },
+   "relation_by_type": {
+    "compares_with": 1,
+    "degrades": 1,
+    "improves": 2,
+    "measures": 2,
+    "uses": 3
+   },
+   "relation_vocab_rate": 1.0,
+   "evidence_verified_rate": 1.0,
+   "cross_paper_edges": 0,
+   "nodes_cross_paper": 2,
+   "conditions_kept_rate": 0.3333,
+   "merge_candidates": 12,
+   "merge_addressed": 12,
+   "conflicts_preserved": 16,
+   "query_count": 7,
+   "queries_with_results": 7,
+   "queries_with_evidence": 6,
+   "issues_high": 0,
+   "issues_medium": 0,
+   "issues_low": 3
+  },
+  "verification": [
+   {
+    "check": "nodes_present",
+    "status": "pass",
+    "detail": "19 个节点"
+   },
+   {
+    "check": "node_fields_complete",
+    "status": "pass",
+    "detail": "19 个节点字段齐备",
+    "bad_nodes": []
+   },
+   {
+    "check": "entity_types_in_vocab",
+    "status": "pass",
+    "detail": "全部命中 8 个受控类型",
+    "bad_types": []
+   },
+   {
+    "check": "edge_evidence_bound",
+    "status": "pass",
+    "detail": "9 条关系都带证据",
+    "edges_without_evidence": []
+   },
+   {
+    "check": "relations_in_vocab",
+    "status": "pass",
+    "detail": "全部命中 14 个受控关系",
+    "bad_relations": []
+   },
+   {
+    "check": "evidence_quote_verbatim",
+    "status": "pass",
+    "detail": "证据全部可回查原文",
+    "unverified": []
+   },
+   {
+    "check": "queries_answered",
+    "status": "pass",
+    "detail": "7 条查询都有结果",
+    "empty_queries": []
+   },
+   {
+    "check": "merges_resolved",
+    "status": "pass",
+    "detail": "12 条合并候选都有裁决（16 条冲突保留来源）",
+    "undecided": []
+   },
+   {
+    "check": "contract_coverage",
+    "status": "pass",
+    "detail": "5 个合同字段全部有内容",
+    "missing_fields": []
+   },
+   {
+    "check": "case_status",
+    "status": "pass",
+    "detail": "case_status=complete"
+   }
+  ]
+ },
+ "verification": [
+  {
+   "check": "nodes_present",
+   "status": "pass",
+   "detail": "19 个节点"
+  },
+  {
+   "check": "node_fields_complete",
+   "status": "pass",
+   "detail": "19 个节点字段齐备",
+   "bad_nodes": []
+  },
+  {
+   "check": "entity_types_in_vocab",
+   "status": "pass",
+   "detail": "全部命中 8 个受控类型",
+   "bad_types": []
+  },
+  {
+   "check": "edge_evidence_bound",
+   "status": "pass",
+   "detail": "9 条关系都带证据",
+   "edges_without_evidence": []
+  },
+  {
+   "check": "relations_in_vocab",
+   "status": "pass",
+   "detail": "全部命中 14 个受控关系",
+   "bad_relations": []
+  },
+  {
+   "check": "evidence_quote_verbatim",
+   "status": "pass",
+   "detail": "证据全部可回查原文",
+   "unverified": []
+  },
+  {
+   "check": "queries_answered",
+   "status": "pass",
+   "detail": "7 条查询都有结果",
+   "empty_queries": []
+  },
+  {
+   "check": "merges_resolved",
+   "status": "pass",
+   "detail": "12 条合并候选都有裁决（16 条冲突保留来源）",
+   "undecided": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "5 个合同字段全部有内容",
+   "missing_fields": []
+  },
+  {
+   "check": "case_status",
+   "status": "pass",
+   "detail": "case_status=complete"
+  }
+ ],
+ "verification_summary": {
+  "checks": 10,
+  "passed": 10,
+  "failed": []
+ },
+ "evidence": [
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-2-001",
+   "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2",
+   "relation": "uses",
+   "subject": "spin-coating",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-3-003",
+   "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h",
+   "relation": "measures",
+   "subject": "XRD",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-secondary-0002",
+   "paragraph_id": "p-2-001",
+   "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation.",
+   "relation": "uses",
+   "subject": "methylamine",
+   "object": "Cs0.05FA0.95PbI3"
+  },
+  {
+   "source_id": "synth-secondary-0002",
+   "paragraph_id": "p-3-003",
+   "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%.",
+   "relation": "improves",
+   "subject": "MA vapor treatment",
+   "object": "power conversion efficiency"
+  },
+  {
+   "source_id": "synth-secondary-0002",
+   "paragraph_id": "p-3-003",
+   "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%.",
+   "relation": "improves",
+   "subject": "MA vapor treatment",
+   "object": "grain size"
+  },
+  {
+   "source_id": "synth-secondary-0002",
+   "paragraph_id": "p-2-002",
+   "quote": "Encapsulation used a glass-to-glass epoxy seal",
+   "relation": "uses",
+   "subject": "encapsulation",
+   "object": "epoxy seal"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-2-003",
+   "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency.",
+   "relation": "measures",
+   "subject": "stability test",
+   "object": "T80"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic.",
+   "relation": "degrades",
+   "subject": "humid air",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-secondary-0002",
+   "paragraph_id": "p-4-003",
+   "quote": "We conclude that the humidity threshold reported for MAPbI3 cannot be transferred to Cs0.05FA0.95PbI3 devices without re-measuring the full profile.",
+   "relation": "compares_with",
+   "subject": "Cs0.05FA0.95PbI3",
+   "object": "MAPbI3"
+  }
+ ],
+ "uncertainty": [],
+ "missing_information": [],
+ "artifacts": [
+  {
+   "path": "graph.json",
+   "bytes": 29662
+  },
+  {
+   "path": "entities.json",
+   "bytes": 10270
+  },
+  {
+   "path": "relations.json",
+   "bytes": 5569
+  },
+  {
+   "path": "query_results.json",
+   "bytes": 19934
+  },
+  {
+   "path": "check.json",
+   "bytes": 16208
+  },
+  {
+   "path": "graph.md",
+   "bytes": 12668
+  },
+  {
+   "path": "review.md",
+   "bytes": 437
+  },
+  {
+   "path": "verification.json",
+   "bytes": 1495
+  }
+ ],
+ "contract_fields": [
+  "check",
+  "entities",
+  "graph",
+  "queries",
+  "relations"
+ ],
+ "graph": {
+  "schema": "kgkit-graph/1.0",
+  "corpus": [
+   "synth-primary-0001",
+   "synth-secondary-0002"
+  ],
+  "nodes": [
+   {
+    "id": "e-mapbi3",
+    "label": "MAPbI3",
+    "type": "material",
+    "aliases": [
+     "CH3NH3PbI3",
+     "Methylammonium lead iodide"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     }
+    ],
+    "degree": 4,
+    "note": "原文以 CH3NH3PbI3 全称定义，后文一律用 MAPbI3，同一物质"
+   },
+   {
+    "id": "e-cs-fa",
+    "label": "Cs0.05FA0.95PbI3",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     }
+    ],
+    "degree": 2,
+    "note": ""
+   },
+   {
+    "id": "e-spin",
+    "label": "spin-coating",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-encap",
+    "label": "encapsulation",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-ma-vapor",
+    "label": "MA vapor treatment",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 2,
+    "note": "此处的 MA 指 methylamine（后文第 p-1-003 段明确），不是 methylammonium"
+   },
+   {
+    "id": "e-seal",
+    "label": "epoxy seal",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-methylamine",
+    "label": "methylamine",
+    "type": "material",
+    "aliases": [
+     "MA"
+    ],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+     }
+    ],
+    "degree": 1,
+    "note": "仅指 secondary 这篇的处理剂；primary 里的 methylammonium 是另一回事，见 merges 的 keep_separate"
+   },
+   {
+    "id": "e-methylammonium",
+    "label": "methylammonium",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ],
+    "degree": 0,
+    "note": ""
+   },
+   {
+    "id": "e-xrd",
+    "label": "XRD",
+    "type": "method",
+    "aliases": [
+     "X-ray diffraction"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     }
+    ],
+    "degree": 1,
+    "note": "原文以「X-ray diffraction (XRD)」定义缩写"
+   },
+   {
+    "id": "e-psc",
+    "label": "Perovskite solar cells",
+    "type": "task",
+    "aliases": [
+     "PSC"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-001",
+      "quote": "Perovskite solar cells (PSC) have reached certified power conversion efficiencies above 25%, yet their operational stability remains the main obstacle to commercialization."
+     }
+    ],
+    "degree": 0,
+    "note": "两篇共用的上位任务术语：只表示研究领域，不代表同一物理样品"
+   },
+   {
+    "id": "e-t80",
+    "label": "T80",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-pce",
+    "label": "power conversion efficiency",
+    "type": "metric",
+    "aliases": [
+     "PCE",
+     "efficiency"
+    ],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "The pristine MAPbI3 devices reached an average power conversion efficiency (PCE) of 18.4% with a short-circuit current density of 22.1 mA cm-2 and an open-circuit voltage of 1.05 V."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-grain",
+    "label": "grain size",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-humid-air",
+    "label": "humid air",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-damp-heat",
+    "label": "damp heat",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": "Our damp-heat results conflict with the claim that humidity always accelerates degradation: with encapsulation, humidity exposure for 1000 h did not degrade the device."
+     }
+    ],
+    "degree": 0,
+    "note": ""
+   },
+   {
+    "id": "e-rh45",
+    "label": "45%",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     }
+    ],
+    "degree": 0,
+    "note": "primary 的测试湿度：45% relative humidity"
+   },
+   {
+    "id": "e-rh85",
+    "label": "85%",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-003",
+      "quote": "Damp-heat testing followed the same protocol as the earlier MAPbI3 work, at 25 C and 85% relative humidity under 1 sun."
+     }
+    ],
+    "degree": 0,
+    "note": "secondary 的测试湿度：85% relative humidity"
+   },
+   {
+    "id": "e-stab-test",
+    "label": "stability test",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     }
+    ],
+    "degree": 1,
+    "note": ""
+   },
+   {
+    "id": "e-zhang",
+    "label": "Zhang",
+    "type": "researcher",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%"
+     }
+    ],
+    "degree": 0,
+    "note": "primary 正文转述的前人工作（Zhang et al.），不是本文作者"
+   }
+  ],
+  "edges": [
+   {
+    "id": "r1",
+    "relation": "uses",
+    "subject": "e-spin",
+    "object": "e-mapbi3",
+    "subject_label": "spin-coating",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2"
+     }
+    ],
+    "note": "工艺-材料：本文直接实施的制备步骤"
+   },
+   {
+    "id": "r2",
+    "relation": "measures",
+    "subject": "e-xrd",
+    "object": "e-mapbi3",
+    "subject_label": "XRD",
+    "object_label": "MAPbI3",
+    "conditions": [
+     "300 h"
+    ],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h"
+     }
+    ],
+    "note": "宾语以别名 CH3NH3PbI3 出现在原文，位置可逐字回查"
+   },
+   {
+    "id": "r3",
+    "relation": "uses",
+    "subject": "e-methylamine",
+    "object": "e-cs-fa",
+    "subject_label": "methylamine",
+    "object_label": "Cs0.05FA0.95PbI3",
+    "conditions": [
+     "30 s"
+    ],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     }
+    ],
+    "note": "此处 MA 指 methylamine：不得与 primary 的 methylammonium 合并"
+   },
+   {
+    "id": "r4",
+    "relation": "improves",
+    "subject": "e-ma-vapor",
+    "object": "e-pce",
+    "subject_label": "MA vapor treatment",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "note": "方向：处理使效率上升"
+   },
+   {
+    "id": "r5",
+    "relation": "improves",
+    "subject": "e-ma-vapor",
+    "object": "e-grain",
+    "subject_label": "MA vapor treatment",
+    "object_label": "grain size",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "r6",
+    "relation": "uses",
+    "subject": "e-encap",
+    "object": "e-seal",
+    "subject_label": "encapsulation",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": "Encapsulation used a glass-to-glass epoxy seal"
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "r7",
+    "relation": "measures",
+    "subject": "e-stab-test",
+    "object": "e-t80",
+    "subject_label": "stability test",
+    "object_label": "T80",
+    "conditions": [
+     "25 C",
+     "45%"
+    ],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     }
+    ],
+    "note": "条件必须随关系一起保留：45% RH / 25 C 下的 T80"
+   },
+   {
+    "id": "r8",
+    "relation": "degrades",
+    "subject": "e-humid-air",
+    "object": "e-mapbi3",
+    "subject_label": "humid air",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "reported",
+    "confidence": "medium",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ],
+    "note": "evidence_kind=reported：这是本文引述的既有认识，不是本文实验结果"
+   },
+   {
+    "id": "r9",
+    "relation": "compares_with",
+    "subject": "e-cs-fa",
+    "object": "e-mapbi3",
+    "subject_label": "Cs0.05FA0.95PbI3",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": "high",
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-003",
+      "quote": "We conclude that the humidity threshold reported for MAPbI3 cannot be transferred to Cs0.05FA0.95PbI3 devices without re-measuring the full profile."
+     }
+    ],
+    "note": "只表示两者被放在同一比较语境中，不承诺优劣；湿度阈值不可迁移"
+   }
+  ],
+  "must_not_merge": [
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-001",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-002",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-002",
+      "quote": "T80"
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-002",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-003",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-004",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-005",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-006",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-007",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇都报 T80，但条件是 45% RH（primary）与 85% RH（secondary）：条件不同的数值不得合并成一个结论，图谱里保留两条各自带条件的边。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "MA",
+     "methylamine",
+     "methylammonium"
+    ],
+    "kind": "agent_declared",
+    "reason": "secondary 明说其 MA 指 methylamine（p-1-003），而 primary 的 methylammonium 是钙钛矿的 A 位阳离子：同名不同物，合并会造出错误结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "Cs0.05FA0.95PbI3",
+     "MAPbI3"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇的吸收层不同（三元阳离子 vs 甲胺铅碘）；相同通用术语「钙钛矿」不代表同一物理样品，不得合并节点或把条件/数值合成一个结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 same_metric_different_conditions）：两篇出现同名指标，但报告条件不同：数值与结论不得合并证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-002"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-003"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-004"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-005"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-006"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-007"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   }
+  ],
+  "caveats": [
+   "位置口径为组织方段落 ID，不含 PDF 页码",
+   "conditions 不参与合并：条件不同的数值与结论各自保留",
+   "evidence_kind=reported 的边只表示原文转述，不代表本文实验结论"
+  ]
+ },
+ "entities": [
+  {
+   "id": "e-mapbi3",
+   "label": "MAPbI3",
+   "type": "material",
+   "aliases": [
+    "CH3NH3PbI3",
+    "Methylammonium lead iodide"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-001",
+     "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+    }
+   ],
+   "degree": 4,
+   "note": "原文以 CH3NH3PbI3 全称定义，后文一律用 MAPbI3，同一物质"
+  },
+  {
+   "id": "e-cs-fa",
+   "label": "Cs0.05FA0.95PbI3",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-001",
+     "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+    }
+   ],
+   "degree": 2,
+   "note": ""
+  },
+  {
+   "id": "e-spin",
+   "label": "spin-coating",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-001",
+     "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-encap",
+   "label": "encapsulation",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-ma-vapor",
+   "label": "MA vapor treatment",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 2,
+   "note": "此处的 MA 指 methylamine（后文第 p-1-003 段明确），不是 methylammonium"
+  },
+  {
+   "id": "e-seal",
+   "label": "epoxy seal",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-methylamine",
+   "label": "methylamine",
+   "type": "material",
+   "aliases": [
+    "MA"
+   ],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+    }
+   ],
+   "degree": 1,
+   "note": "仅指 secondary 这篇的处理剂；primary 里的 methylammonium 是另一回事，见 merges 的 keep_separate"
+  },
+  {
+   "id": "e-methylammonium",
+   "label": "methylammonium",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+    }
+   ],
+   "degree": 0,
+   "note": ""
+  },
+  {
+   "id": "e-xrd",
+   "label": "XRD",
+   "type": "method",
+   "aliases": [
+    "X-ray diffraction"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+    }
+   ],
+   "degree": 1,
+   "note": "原文以「X-ray diffraction (XRD)」定义缩写"
+  },
+  {
+   "id": "e-psc",
+   "label": "Perovskite solar cells",
+   "type": "task",
+   "aliases": [
+    "PSC"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-001",
+     "quote": "Perovskite solar cells (PSC) have reached certified power conversion efficiencies above 25%, yet their operational stability remains the main obstacle to commercialization."
+    }
+   ],
+   "degree": 0,
+   "note": "两篇共用的上位任务术语：只表示研究领域，不代表同一物理样品"
+  },
+  {
+   "id": "e-t80",
+   "label": "T80",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-pce",
+   "label": "power conversion efficiency",
+   "type": "metric",
+   "aliases": [
+    "PCE",
+    "efficiency"
+   ],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-001",
+     "quote": "The pristine MAPbI3 devices reached an average power conversion efficiency (PCE) of 18.4% with a short-circuit current density of 22.1 mA cm-2 and an open-circuit voltage of 1.05 V."
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-grain",
+   "label": "grain size",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-humid-air",
+   "label": "humid air",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-damp-heat",
+   "label": "damp heat",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": "Our damp-heat results conflict with the claim that humidity always accelerates degradation: with encapsulation, humidity exposure for 1000 h did not degrade the device."
+    }
+   ],
+   "degree": 0,
+   "note": ""
+  },
+  {
+   "id": "e-rh45",
+   "label": "45%",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    }
+   ],
+   "degree": 0,
+   "note": "primary 的测试湿度：45% relative humidity"
+  },
+  {
+   "id": "e-rh85",
+   "label": "85%",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-003",
+     "quote": "Damp-heat testing followed the same protocol as the earlier MAPbI3 work, at 25 C and 85% relative humidity under 1 sun."
+    }
+   ],
+   "degree": 0,
+   "note": "secondary 的测试湿度：85% relative humidity"
+  },
+  {
+   "id": "e-stab-test",
+   "label": "stability test",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    }
+   ],
+   "degree": 1,
+   "note": ""
+  },
+  {
+   "id": "e-zhang",
+   "label": "Zhang",
+   "type": "researcher",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%"
+    }
+   ],
+   "degree": 0,
+   "note": "primary 正文转述的前人工作（Zhang et al.），不是本文作者"
+  }
+ ],
+ "relations": [
+  {
+   "id": "r1",
+   "relation": "uses",
+   "subject": "e-spin",
+   "object": "e-mapbi3",
+   "subject_label": "spin-coating",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-001",
+     "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2"
+    }
+   ],
+   "note": "工艺-材料：本文直接实施的制备步骤"
+  },
+  {
+   "id": "r2",
+   "relation": "measures",
+   "subject": "e-xrd",
+   "object": "e-mapbi3",
+   "subject_label": "XRD",
+   "object_label": "MAPbI3",
+   "conditions": [
+    "300 h"
+   ],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h"
+    }
+   ],
+   "note": "宾语以别名 CH3NH3PbI3 出现在原文，位置可逐字回查"
+  },
+  {
+   "id": "r3",
+   "relation": "uses",
+   "subject": "e-methylamine",
+   "object": "e-cs-fa",
+   "subject_label": "methylamine",
+   "object_label": "Cs0.05FA0.95PbI3",
+   "conditions": [
+    "30 s"
+   ],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-001",
+     "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+    }
+   ],
+   "note": "此处 MA 指 methylamine：不得与 primary 的 methylammonium 合并"
+  },
+  {
+   "id": "r4",
+   "relation": "improves",
+   "subject": "e-ma-vapor",
+   "object": "e-pce",
+   "subject_label": "MA vapor treatment",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "note": "方向：处理使效率上升"
+  },
+  {
+   "id": "r5",
+   "relation": "improves",
+   "subject": "e-ma-vapor",
+   "object": "e-grain",
+   "subject_label": "MA vapor treatment",
+   "object_label": "grain size",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "r6",
+   "relation": "uses",
+   "subject": "e-encap",
+   "object": "e-seal",
+   "subject_label": "encapsulation",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": "Encapsulation used a glass-to-glass epoxy seal"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "r7",
+   "relation": "measures",
+   "subject": "e-stab-test",
+   "object": "e-t80",
+   "subject_label": "stability test",
+   "object_label": "T80",
+   "conditions": [
+    "25 C",
+    "45%"
+   ],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    }
+   ],
+   "note": "条件必须随关系一起保留：45% RH / 25 C 下的 T80"
+  },
+  {
+   "id": "r8",
+   "relation": "degrades",
+   "subject": "e-humid-air",
+   "object": "e-mapbi3",
+   "subject_label": "humid air",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "reported",
+   "confidence": "medium",
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+    }
+   ],
+   "note": "evidence_kind=reported：这是本文引述的既有认识，不是本文实验结果"
+  },
+  {
+   "id": "r9",
+   "relation": "compares_with",
+   "subject": "e-cs-fa",
+   "object": "e-mapbi3",
+   "subject_label": "Cs0.05FA0.95PbI3",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": "high",
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-003",
+     "quote": "We conclude that the humidity threshold reported for MAPbI3 cannot be transferred to Cs0.05FA0.95PbI3 devices without re-measuring the full profile."
+    }
+   ],
+   "note": "只表示两者被放在同一比较语境中，不承诺优劣；湿度阈值不可迁移"
+  }
+ ],
+ "queries": [
+  {
+   "id": "q1",
+   "type": "entity",
+   "question": "两篇材料里关于 MAPbI3 有哪些可回查的原始位置？",
+   "args": {
+    "entity": "MAPbI3"
+   },
+   "row_count": 1,
+   "rows": [
+    {
+     "entity": "MAPbI3",
+     "type": "material",
+     "aliases": [
+      "CH3NH3PbI3",
+      "Methylammonium lead iodide"
+     ],
+     "occurrences": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-001",
+       "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      }
+     ],
+     "degree": 4
+    }
+   ],
+   "answer": "返回该节点的别名、所有 occurrence 与全部关联边（含引文）",
+   "has_evidence": true
+  },
+  {
+   "id": "q2",
+   "type": "neighbors",
+   "question": "与 T80 直接相连的有哪些实体、各由谁报告？",
+   "args": {
+    "entity": "T80",
+    "depth": 1
+   },
+   "row_count": 1,
+   "rows": [
+    {
+     "relation": "measures",
+     "subject": "stability test",
+     "object": "T80",
+     "conditions": [
+      "25 C",
+      "45%"
+     ],
+     "direction": "in",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+      }
+     ],
+     "from": "T80",
+     "to": "stability test"
+    }
+   ],
+   "answer": "两条边：stability test—measures→T80（45% 条件）、T80 的相关来源",
+   "has_evidence": true
+  },
+  {
+   "id": "q3",
+   "type": "relation",
+   "question": "图谱里所有 improves 边，以及它们各自的原文依据是什么？",
+   "args": {
+    "relation": "improves"
+   },
+   "row_count": 2,
+   "rows": [
+    {
+     "relation": "improves",
+     "subject": "MA vapor treatment",
+     "object": "power conversion efficiency",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-003",
+       "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+      }
+     ]
+    },
+    {
+     "relation": "improves",
+     "subject": "MA vapor treatment",
+     "object": "grain size",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-003",
+       "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+      }
+     ]
+    }
+   ],
+   "answer": "MA vapor treatment 两条边，各带 secondary 的引文与位置",
+   "has_evidence": true
+  },
+  {
+   "id": "q4",
+   "type": "path",
+   "question": "从 MA vapor treatment 到 grain size 有没有带证据的路径？",
+   "args": {
+    "from": "MA vapor treatment",
+    "to": "grain size"
+   },
+   "row_count": 1,
+   "rows": [
+    {
+     "relation": "improves",
+     "subject": "MA vapor treatment",
+     "object": "grain size",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-003",
+       "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+      }
+     ]
+    }
+   ],
+   "answer": "返回路径上的边；若无路径则明确说没有，而不是编造",
+   "has_evidence": true
+  },
+  {
+   "id": "q5",
+   "type": "conflicts",
+   "question": "跨篇的冲突/不可合并分歧有哪些？",
+   "args": {},
+   "row_count": 16,
+   "rows": [
+    {
+     "kind": "same_metric_different_conditions",
+     "labels": [
+      "T80"
+     ],
+     "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "T80"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-002",
+       "quote": "T80"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-002",
+       "quote": "T80"
+      }
+     ]
+    },
+    {
+     "kind": "same_metric_different_conditions",
+     "labels": [
+      "efficiency"
+     ],
+     "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "T80"
+     ],
+     "reason": "两篇都报 T80，但条件是 45% RH（primary）与 85% RH（secondary）：条件不同的数值不得合并成一个结论，图谱里保留两条各自带条件的边。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "MA",
+      "methylamine",
+      "methylammonium"
+     ],
+     "reason": "secondary 明说其 MA 指 methylamine（p-1-003），而 primary 的 methylammonium 是钙钛矿的 A 位阳离子：同名不同物，合并会造出错误结论。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-003",
+       "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "Cs0.05FA0.95PbI3",
+      "MAPbI3"
+     ],
+     "reason": "两篇的吸收层不同（三元阳离子 vs 甲胺铅碘）；相同通用术语「钙钛矿」不代表同一物理样品，不得合并节点或把条件/数值合成一个结论。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-2-001",
+       "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-001",
+       "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "efficiency"
+     ],
+     "reason": "自动裁决（候选类型 same_metric_different_conditions）：两篇出现同名指标，但报告条件不同：数值与结论不得合并证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    }
+   ],
+   "answer": "conflicts_with 边（encapsulation vs damp heat）与 must_not_merge 记录",
+   "has_evidence": true
+  },
+  {
+   "id": "q6",
+   "type": "keyword",
+   "question": "哪些位置提到 humidity/湿度相关的条件？",
+   "args": {
+    "keyword": "humidity"
+   },
+   "row_count": 2,
+   "rows": [
+    {
+     "kind": "edge",
+     "relation": "measures",
+     "subject": "stability test",
+     "object": "T80",
+     "conditions": [
+      "25 C",
+      "45%"
+     ],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+      }
+     ]
+    },
+    {
+     "kind": "edge",
+     "relation": "compares_with",
+     "subject": "Cs0.05FA0.95PbI3",
+     "object": "MAPbI3",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-4-003",
+       "quote": "We conclude that the humidity threshold reported for MAPbI3 cannot be transferred to Cs0.05FA0.95PbI3 devices without re-measuring the full profile."
+      }
+     ]
+    }
+   ],
+   "answer": "命中条件节点与带 condition 的引文位置",
+   "has_evidence": true
+  },
+  {
+   "id": "q7",
+   "type": "stats",
+   "question": "图谱规模与关系类型分布？",
+   "args": {},
+   "row_count": 1,
+   "rows": [
+    {
+     "nodes": 19,
+     "edges": 9,
+     "by_type": {
+      "material": 5,
+      "method": 5,
+      "task": 1,
+      "metric": 3,
+      "condition": 4,
+      "researcher": 1
+     },
+     "by_relation": {
+      "uses": 3,
+      "measures": 2,
+      "improves": 2,
+      "degrades": 1,
+      "compares_with": 1
+     },
+     "edges_with_evidence": 9
+    }
+   ],
+   "answer": "节点/边计数与按类型的分布，全部边都有证据",
+   "has_evidence": false
+  }
+ ],
+ "check": {
+  "entity_count": 19,
+  "relation_count": 9,
+  "entity_by_type": {
+   "condition": 4,
+   "material": 5,
+   "method": 5,
+   "metric": 3,
+   "researcher": 1,
+   "task": 1
+  },
+  "relation_by_type": {
+   "compares_with": 1,
+   "degrades": 1,
+   "improves": 2,
+   "measures": 2,
+   "uses": 3
+  },
+  "relation_vocab_rate": 1.0,
+  "evidence_verified_rate": 1.0,
+  "cross_paper_edges": 0,
+  "nodes_cross_paper": 2,
+  "conditions_kept_rate": 0.3333,
+  "merge_candidates": 12,
+  "merge_addressed": 12,
+  "conflicts_preserved": 16,
+  "query_count": 7,
+  "queries_with_results": 7,
+  "queries_with_evidence": 6,
+  "issues_high": 0,
+  "issues_medium": 0,
+  "issues_low": 3
+ }
+}

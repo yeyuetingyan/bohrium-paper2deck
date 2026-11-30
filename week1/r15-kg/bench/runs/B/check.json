@@ -1,0 +1,1936 @@
+{
+ "schema": "kg_assemble/1.0",
+ "status": "partial",
+ "metrics": {
+  "entity_count": 43,
+  "relation_count": 113,
+  "entity_by_type": {
+   "acronym": 1,
+   "condition": 10,
+   "material": 11,
+   "method": 10,
+   "metric": 6,
+   "researcher": 1,
+   "task": 4
+  },
+  "relation_by_type": {
+   "related_to": 113
+  },
+  "relation_vocab_rate": 0.0,
+  "evidence_verified_rate": 0.0,
+  "cross_paper_edges": 26,
+  "nodes_cross_paper": 7,
+  "conditions_kept_rate": 0.0,
+  "merge_candidates": 12,
+  "merge_addressed": 12,
+  "conflicts_preserved": 16,
+  "query_count": 7,
+  "queries_with_results": 6,
+  "queries_with_evidence": 5,
+  "issues_high": 226,
+  "issues_medium": 25,
+  "issues_low": 0
+ },
+ "issues": [
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#1 Methylammonium -related_to-> Methylammonium lead iodide",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#1 Methylammonium -related_to-> Methylammonium lead iodide",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#2 Methylammonium -related_to-> CH3NH3PbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#2 Methylammonium -related_to-> CH3NH3PbI3",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#3 Methylammonium -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#3 Methylammonium -related_to-> absorber",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#4 Methylammonium -related_to-> humid air",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#4 Methylammonium -related_to-> humid air",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#5 Methylammonium lead iodide -related_to-> CH3NH3PbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#5 Methylammonium lead iodide -related_to-> CH3NH3PbI3",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#6 Methylammonium lead iodide -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#6 Methylammonium lead iodide -related_to-> absorber",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#7 Methylammonium lead iodide -related_to-> humid air",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#7 Methylammonium lead iodide -related_to-> humid air",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#8 CH3NH3PbI3 -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#8 CH3NH3PbI3 -related_to-> absorber",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#9 CH3NH3PbI3 -related_to-> humid air",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#9 CH3NH3PbI3 -related_to-> humid air",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#10 absorber -related_to-> humid air",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#10 absorber -related_to-> humid air",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#11 relative humidity -related_to-> humidity",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#11 relative humidity -related_to-> humidity",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#12 relative humidity -related_to-> lifetime",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#12 relative humidity -related_to-> lifetime",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#13 humidity -related_to-> lifetime",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#13 humidity -related_to-> lifetime",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#14 SEM -related_to-> X-ray diffraction",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#14 SEM -related_to-> X-ray diffraction",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#15 SEM -related_to-> XRD",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#15 SEM -related_to-> XRD",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#16 X-ray diffraction -related_to-> XRD",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#16 X-ray diffraction -related_to-> XRD",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#17 SEM -related_to-> 300 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#17 SEM -related_to-> 300 h",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#18 SEM -related_to-> open-circuit voltage",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#18 SEM -related_to-> open-circuit voltage",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#19 300 h -related_to-> open-circuit voltage",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#19 300 h -related_to-> open-circuit voltage",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#20 humidity -related_to-> MAPbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#20 humidity -related_to-> MAPbI3",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#21 humidity -related_to-> Methylammonium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#21 humidity -related_to-> Methylammonium",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#22 humidity -related_to-> open-circuit voltage",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#22 humidity -related_to-> open-circuit voltage",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#23 MAPbI3 -related_to-> Methylammonium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#23 MAPbI3 -related_to-> Methylammonium",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#24 MAPbI3 -related_to-> open-circuit voltage",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#24 MAPbI3 -related_to-> open-circuit voltage",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#25 Methylammonium -related_to-> open-circuit voltage",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#25 Methylammonium -related_to-> open-circuit voltage",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#26 encapsulation -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#26 encapsulation -related_to-> absorber",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#27 encapsulation -related_to-> T80",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#27 encapsulation -related_to-> T80",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#28 encapsulation -related_to-> MAPbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#28 encapsulation -related_to-> MAPbI3",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#29 absorber -related_to-> T80",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#29 absorber -related_to-> T80",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#30 absorber -related_to-> MAPbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#30 absorber -related_to-> MAPbI3",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#31 T80 -related_to-> MAPbI3",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#31 T80 -related_to-> MAPbI3",
+   "detail": "p-1-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#32 We note that methylamine -related_to-> vapor treatment",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#32 We note that methylamine -related_to-> vapor treatment",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#33 We note that methylamine -related_to-> recrystallize",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#33 We note that methylamine -related_to-> recrystallize",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#34 vapor treatment -related_to-> recrystallize",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#34 vapor treatment -related_to-> recrystallize",
+   "detail": "p-1-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#35 encapsulation -related_to-> epoxy seal",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#35 encapsulation -related_to-> epoxy seal",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#36 encapsulation -related_to-> desiccant",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#36 encapsulation -related_to-> desiccant",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#37 encapsulation -related_to-> nitrogen glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#37 encapsulation -related_to-> nitrogen glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#38 encapsulation -related_to-> glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#38 encapsulation -related_to-> glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#39 encapsulation -related_to-> 20 C",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#39 encapsulation -related_to-> 20 C",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#40 epoxy seal -related_to-> desiccant",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#40 epoxy seal -related_to-> desiccant",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#41 epoxy seal -related_to-> nitrogen glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#41 epoxy seal -related_to-> nitrogen glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#42 epoxy seal -related_to-> glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#42 epoxy seal -related_to-> glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#43 epoxy seal -related_to-> 20 C",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#43 epoxy seal -related_to-> 20 C",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#44 desiccant -related_to-> nitrogen glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#44 desiccant -related_to-> nitrogen glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#45 desiccant -related_to-> glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#45 desiccant -related_to-> glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#46 desiccant -related_to-> 20 C",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#46 desiccant -related_to-> 20 C",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#47 nitrogen glovebox -related_to-> glovebox",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#47 nitrogen glovebox -related_to-> glovebox",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#48 nitrogen glovebox -related_to-> 20 C",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#48 nitrogen glovebox -related_to-> 20 C",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#49 glovebox -related_to-> 20 C",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#49 glovebox -related_to-> 20 C",
+   "detail": "p-2-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#50 T80 -related_to-> damp-heat",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#50 T80 -related_to-> damp-heat",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#51 T80 -related_to-> damp-heat",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#51 T80 -related_to-> damp-heat",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#52 T80 -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#52 T80 -related_to-> absorber",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#53 damp-heat -related_to-> damp-heat",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#53 damp-heat -related_to-> damp-heat",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#54 damp-heat -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#54 damp-heat -related_to-> absorber",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#55 damp-heat -related_to-> absorber",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#55 damp-heat -related_to-> absorber",
+   "detail": "p-3-002 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#56 MA vapor -related_to-> MA vapor treatment",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#56 MA vapor -related_to-> MA vapor treatment",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#57 MA vapor -related_to-> vapor treatment",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#57 MA vapor -related_to-> vapor treatment",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#58 MA vapor -related_to-> grain size",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#58 MA vapor -related_to-> grain size",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#59 MA vapor -related_to-> power conversion efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#59 MA vapor -related_to-> power conversion efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#60 MA vapor -related_to-> efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#60 MA vapor -related_to-> efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#61 MA vapor treatment -related_to-> vapor treatment",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#61 MA vapor treatment -related_to-> vapor treatment",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#62 MA vapor treatment -related_to-> grain size",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#62 MA vapor treatment -related_to-> grain size",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#63 MA vapor treatment -related_to-> power conversion efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#63 MA vapor treatment -related_to-> power conversion efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#64 MA vapor treatment -related_to-> efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#64 MA vapor treatment -related_to-> efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#65 vapor treatment -related_to-> grain size",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#65 vapor treatment -related_to-> grain size",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#66 vapor treatment -related_to-> power conversion efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#66 vapor treatment -related_to-> power conversion efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#67 vapor treatment -related_to-> efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#67 vapor treatment -related_to-> efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#68 grain size -related_to-> power conversion efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#68 grain size -related_to-> power conversion efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#69 grain size -related_to-> efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#69 grain size -related_to-> efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#70 power conversion efficiency -related_to-> efficiency",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#70 power conversion efficiency -related_to-> efficiency",
+   "detail": "p-3-003 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#71 damp-heat -related_to-> damp-heat",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#71 damp-heat -related_to-> damp-heat",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#72 damp-heat -related_to-> stability",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#72 damp-heat -related_to-> stability",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#73 damp-heat -related_to-> stability",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#73 damp-heat -related_to-> stability",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#74 damp-heat -related_to-> epoxy seal",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#74 damp-heat -related_to-> epoxy seal",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#75 damp-heat -related_to-> water ingress",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#75 damp-heat -related_to-> water ingress",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#76 damp-heat -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#76 damp-heat -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#77 damp-heat -related_to-> stability",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#77 damp-heat -related_to-> stability",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#78 damp-heat -related_to-> stability",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#78 damp-heat -related_to-> stability",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#79 damp-heat -related_to-> epoxy seal",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#79 damp-heat -related_to-> epoxy seal",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#80 damp-heat -related_to-> water ingress",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#80 damp-heat -related_to-> water ingress",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#81 damp-heat -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#81 damp-heat -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#82 stability -related_to-> stability",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#82 stability -related_to-> stability",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#83 stability -related_to-> epoxy seal",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#83 stability -related_to-> epoxy seal",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#84 stability -related_to-> water ingress",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#84 stability -related_to-> water ingress",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#85 stability -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#85 stability -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#86 stability -related_to-> epoxy seal",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#86 stability -related_to-> epoxy seal",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#87 stability -related_to-> water ingress",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#87 stability -related_to-> water ingress",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#88 stability -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#88 stability -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#89 epoxy seal -related_to-> water ingress",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#89 epoxy seal -related_to-> water ingress",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#90 epoxy seal -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#90 epoxy seal -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#91 water ingress -related_to-> cesium",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#91 water ingress -related_to-> cesium",
+   "detail": "p-3-004 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#92 damp-heat -related_to-> damp-heat",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#92 damp-heat -related_to-> damp-heat",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#93 damp-heat -related_to-> humidity",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#93 damp-heat -related_to-> humidity",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#94 damp-heat -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#94 damp-heat -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#95 damp-heat -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#95 damp-heat -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#96 damp-heat -related_to-> encapsulation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#96 damp-heat -related_to-> encapsulation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#97 damp-heat -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#97 damp-heat -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#98 damp-heat -related_to-> humidity",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#98 damp-heat -related_to-> humidity",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#99 damp-heat -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#99 damp-heat -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#100 damp-heat -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#100 damp-heat -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#101 damp-heat -related_to-> encapsulation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#101 damp-heat -related_to-> encapsulation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#102 damp-heat -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#102 damp-heat -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#103 humidity -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#103 humidity -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#104 humidity -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#104 humidity -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#105 humidity -related_to-> encapsulation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#105 humidity -related_to-> encapsulation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#106 humidity -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#106 humidity -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#107 degradation -related_to-> degradation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#107 degradation -related_to-> degradation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#108 degradation -related_to-> encapsulation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#108 degradation -related_to-> encapsulation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#109 degradation -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#109 degradation -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#110 degradation -related_to-> encapsulation",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#110 degradation -related_to-> encapsulation",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#111 degradation -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#111 degradation -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#112 encapsulation -related_to-> 1000 h",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#112 encapsulation -related_to-> 1000 h",
+   "detail": "p-4-001 里找不到引文：''"
+  },
+  {
+   "level": "high",
+   "kind": "relation_not_in_vocab",
+   "where": "relation#113 absorber -related_to-> T80",
+   "detail": "'related_to' 不在受控关系表 ['applied_to', 'causes', 'compares_with', 'conflicts_with', 'degrades', 'extends', 'improves', 'measures', 'outperforms', 'part_of', 'reported_value', 'requires', 'supports', 'uses']；请改用表内关系或并入最近的语义"
+  },
+  {
+   "level": "high",
+   "kind": "relation_quote_not_found",
+   "where": "relation#113 absorber -related_to-> T80",
+   "detail": "p-4-002 里找不到引文：''"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-methylammonium -related_to-> e-mapbi3",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-mapbi3 -related_to-> auto-023",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-mapbi3 -related_to-> e-humid-air",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-038 -related_to-> e-xrd",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-t80 -related_to-> e-damp-heat",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-023",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-032 -related_to-> e-pce",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-ma-vapor -related_to-> e-pce",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-040 -related_to-> e-pce",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-grain -related_to-> e-pce",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-039",
+   "detail": "同一段落里重复 4 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> e-seal",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-041",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-024",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-039 -related_to-> e-seal",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-039 -related_to-> auto-041",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-039 -related_to-> auto-024",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-030",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-026",
+   "detail": "同一段落里重复 4 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> e-encap",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "e-damp-heat -related_to-> auto-020",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-030 -related_to-> auto-026",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-026 -related_to-> e-encap",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "relation_duplicate",
+   "where": "auto-026 -related_to-> auto-020",
+   "detail": "同一段落里重复 2 次，请合并"
+  },
+  {
+   "level": "medium",
+   "kind": "query_no_result",
+   "where": "query q3",
+   "detail": "图谱里所有 improves 边，以及它们各自的原文依据是什么？ → 无结果"
+  }
+ ],
+ "merge_decisions": {
+  "candidates": 12,
+  "addressed": 12,
+  "unaddressed": 0,
+  "stats": {
+   "merge": 5,
+   "keep_separate": 9,
+   "unaddressed": 0
+  },
+  "conflicts_preserved": [
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-001",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-002",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-002",
+      "quote": "T80"
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-002",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-003",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-004",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-005",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-006",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-007",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇都报 T80，但条件是 45% RH（primary）与 85% RH（secondary）：条件不同的数值不得合并成一个结论，图谱里保留两条各自带条件的边。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "MA",
+     "methylamine",
+     "methylammonium"
+    ],
+    "kind": "agent_declared",
+    "reason": "secondary 明说其 MA 指 methylamine（p-1-003），而 primary 的 methylammonium 是钙钛矿的 A 位阳离子：同名不同物，合并会造出错误结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "Cs0.05FA0.95PbI3",
+     "MAPbI3"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇的吸收层不同（三元阳离子 vs 甲胺铅碘）；相同通用术语「钙钛矿」不代表同一物理样品，不得合并节点或把条件/数值合成一个结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 same_metric_different_conditions）：两篇出现同名指标，但报告条件不同：数值与结论不得合并证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-002"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-003"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-004"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-005"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-006"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-007"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   }
+  ]
+ },
+ "unresolved": [
+  "语义级判断不在自动核验范围内：断言是否真的被原文支持、方法是否被正确归类，需要人工复核。",
+  "同名不同物（例如两篇都用 MA 但指代不同）只能靠 evidence 与 conditions 暴露，不能由脚本断言。",
+  "图谱只覆盖输入材料中出现的对象；未出现的对象不应被补全，也不在本次结果里。",
+  "有 226 条 high 级问题未解决，结果状态降为 partial，详见 check.json 的 issues 与 review.md。"
+ ],
+ "vocab_version": "kgkit-relation-vocab/1.0",
+ "source_papers": [
+  "synth-primary-0001",
+  "synth-secondary-0002"
+ ]
+}

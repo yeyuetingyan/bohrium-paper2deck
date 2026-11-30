@@ -165,19 +165,25 @@ python3 scripts/kg_query.py --graph /app/output/graph.json --label MAPbI3 --type
 
 退出码约定：`0` 正常（`ok` / `partial`）；`1` 参数或环境问题；`2` 材料不可用、合同字段缺答或没有可用产物（`reason` 与 `hint` 写在 `prep.json` / `result.json` 里，**不要对同一份坏材料反复重试**）。
 
-## 自检（改完脚本请跑这一条）
+## 自检与对照（改完脚本请跑这两条）
 
 ```bash
 python3 tests/selftest.py --json tests/selftest-report.json
-# → {"checks": 22, "passed": 22, "failed": 0, "ok": true}
+# → {"checks": 27, "passed": 27, "failed": 0, "ok": true}
+
+python3 bench/run_matrix.py --out bench/runs --json bench/result.json
+# → {"verdict": "gain_verified", "A": {"case_status": "complete", "checks": "10/10"},
+#    "B": {"case_status": "incomplete", "checks": "6/10"}}
 ```
 
-自检真跑「生成两篇合成材料 → 抽取 → 装配 → 交付核验」，覆盖四类：
+自检真跑「生成两篇合成材料 → 抽取 → 装配 → 交付核验」，覆盖五类：
 - **基线**：19 节点 / 9 边 / 7 查询、11 项核验全过、合同字段以内容镜像到根、`graph` 不是文件名；
 - **反例**：词表外关系、边缺证据、伪造引文（`quote_not_in_material`）、节点缺 `label`、查询无结果、合并候选未裁决、判断题缺答（`blocked` + 退出码 2）、补答案后回 `complete`、字段无从映射；
+- **对照矩阵**：矩阵可复算且判 `gain_verified`、对照是真对照（基线词表命中与引文回查均为 0）、条数不是主指标、`compare_baseline.py` 与矩阵一致、无 `--truth` 时拒绝自证增益；
 - **降级**：空产物目录 → `case_status=failed` + 退出码 2。
 
 自检失败时会指出是哪一条断言，`tests/selftest-report.json` 里带 `failures` 明细。
+对照口径写在 `docs/BASELINE_PROTOCOL.md`（先登记后跑），结果见 `bench/RESULTS.md`。
 
 ## 依赖
 

@@ -48,8 +48,13 @@ scripts/kg_prep.py       第一步：确定性切段落 + 抽实体/别名/关�
 scripts/kg_assemble.py   第三步：核验（实体/关系/合并/查询）+ 导出图谱 + 跑查询
 scripts/kg_query.py      查询器：九类查询，结果行强制带证据
 scripts/answer_contract.py 第四步：按 output_contract 交付内容 + 11 项交付核验 + 双状态
-tests/selftest.py        22 项断言：真跑全链路 + 9 类故障注入 + 降级
+scripts/compare_baseline.py 按登记口径复算两臂增益（不给 --truth 时拒绝自证）
+tests/selftest.py        27 项断言：真跑全链路 + 9 类故障注入 + 5 项对照矩阵 + 降级
 tests/selftest-report.json 最近一次自检结果
+docs/BASELINE_PROTOCOL.md 对照基线口径（先登记后跑，含指标方向与判定规则）
+bench/run_matrix.py      对照矩阵：本 Skill vs「抽完就交」基线，同输入同判据
+bench/RESULTS.md         矩阵结果（含两臂指标表与复算命令）
+bench/result.json / bench/compare.json 可再生成的产物
 references/entity_types.json  受控实体类型（8 类）
 references/relation_vocab.json 受控关系词表（14 个有向关系）
 references/field-dictionary.md 四份输入文件与导出字段的完整定义
@@ -73,6 +78,21 @@ examples/example_rejected.json 6 条「故意被拒」样例（每条写明预�
 | 跨篇趋势相反（湿度致衰减 vs 封装后 1000 h 不衰减） | 作为冲突保留并逐篇给证据，不做平均 |
 | 故意被拒的 6 条坏样例 | `relation_quote_not_found`、`condition_from_other_source`、`relation_not_in_vocab`、`relation_quote_too_short`、`merge_across_conditions`、`merge_without_evidence` 全部按预期命中 |
 | 材料缺失 / 读不动 / 无段落 | `prep.json` 写 `reason` + `hint`，退出码 2（不写半张图谱） |
+
+### 对照增益（同输入、同版本、同判据，可复算）
+
+| 指标 | A 本 Skill | B「抽完就交」基线（词表外关系 + 引文掏空 + 条件全丢） |
+|---|---|---|
+| `relation_vocab_rate` | **1.0** | 0.0 |
+| `evidence_verified_rate` | **1.0** | 0.0 |
+| `conditions_kept_rate` | **0.3333** | 0.0 |
+| `queries_with_results` / `with_evidence` | **7 / 6** | 6 / 5 |
+| `issues_high` / `issues_medium` | **0 / 0** | 226 / 25 |
+| 核验通过 | **10/10**（`complete`） | 6/10（`incomplete`） |
+
+两臂共用同一份实体与合并裁决，差别只在「关系是否在受控词表内、引文能否回查、条件是否保留」这三件事；
+**基线的实体与关系条数反而更多**（43 / 113 vs 19 / 9）——条数不是主指标，能回查才是。
+口径见 `docs/BASELINE_PROTOCOL.md`，结果与复算命令见 `bench/RESULTS.md`。
 
 ## 边界
 

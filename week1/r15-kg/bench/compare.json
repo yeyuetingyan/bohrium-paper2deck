@@ -1,0 +1,63 @@
+{
+  "schema": "kg-baseline-compare/1.0",
+  "skill_out": "A",
+  "baseline_out": "B",
+  "rows": [
+    {
+      "metric": "relation_vocab_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "evidence_verified_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "conditions_kept_rate",
+      "skill": 0.3333,
+      "baseline": 0.0,
+      "delta": 0.3333
+    },
+    {
+      "metric": "merge_addressed",
+      "skill": 12,
+      "baseline": 12,
+      "delta": 0.0
+    },
+    {
+      "metric": "queries_with_results",
+      "skill": 7,
+      "baseline": 6,
+      "delta": 1.0
+    },
+    {
+      "metric": "queries_with_evidence",
+      "skill": 6,
+      "baseline": 5,
+      "delta": 1.0
+    },
+    {
+      "metric": "issues_high",
+      "skill": 0,
+      "baseline": 226,
+      "delta": -226.0
+    },
+    {
+      "metric": "issues_medium",
+      "skill": 0,
+      "baseline": 25,
+      "delta": -25.0
+    }
+  ],
+  "skill_case_status": "complete",
+  "baseline_case_status": "incomplete",
+  "skill_checks": "10/10",
+  "baseline_checks": "6/10",
+  "gain_verified": true,
+  "reasons": [
+    "本 Skill 交付 complete，基线 incomplete，主指标更高项数 5"
+  ]
+}

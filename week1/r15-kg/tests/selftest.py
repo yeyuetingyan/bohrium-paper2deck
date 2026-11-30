@@ -245,6 +245,48 @@ def main(argv=None):
                "no_artifact_maps_to_field" in reasons and sm.get("case_status") == "blocked",
                f"rc={rc} reasons={reasons}")
 
+        # D 对照矩阵：本 Skill vs「抽完就交」基线
+        bdir = os.path.join(tmp, "bench")
+        os.makedirs(bdir, exist_ok=True)
+        bjson = os.path.join(bdir, "result.json")
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "bench", "run_matrix.py"),
+             "--out", os.path.join(bdir, "runs"), "--json", bjson],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        bench = load(bjson) or {}
+        record("D1 对照矩阵可复算且判定增益",
+               proc.returncode == 0 and bench.get("verdict") == "gain_verified",
+               f"rc={proc.returncode} verdict={bench.get('verdict')}")
+        arms = bench.get("arms") or {}
+        am = (arms.get("A_skill") or {}).get("metrics") or {}
+        bm = (arms.get("B_baseline") or {}).get("metrics") or {}
+        record("D2 对照是真对照（基线词表命中与引文回查均为 0）",
+               bm.get("relation_vocab_rate") == 0.0
+               and bm.get("evidence_verified_rate") == 0.0
+               and am.get("relation_vocab_rate") == 1.0
+               and am.get("evidence_verified_rate") == 1.0,
+               f"A vocab={am.get('relation_vocab_rate')} B vocab={bm.get('relation_vocab_rate')} "
+               f"B ev={bm.get('evidence_verified_rate')}")
+        record("D3 条数不是主指标（基线条数并不更少）",
+               (bm.get("relation_count") or 0) >= (am.get("relation_count") or 0),
+               f"A rel={am.get('relation_count')} B rel={bm.get('relation_count')}")
+        cjson = os.path.join(bdir, "compare.json")
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "scripts", "compare_baseline.py"),
+             os.path.join(bdir, "runs", "A"), os.path.join(bdir, "runs", "B"),
+             "--json", cjson, "--truth", os.path.join(ROOT, "examples", "example_case.json")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        cmp_doc = load(cjson) or {}
+        record("D4 compare_baseline 判定与矩阵一致",
+               proc.returncode == 0 and cmp_doc.get("gain_verified") is True,
+               f"rc={proc.returncode}")
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "scripts", "compare_baseline.py"),
+             os.path.join(bdir, "runs", "A"), os.path.join(bdir, "runs", "B")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        record("D5 无真值时拒绝自证增益", proc.returncode == 1,
+               f"rc={proc.returncode}")
+
         # C10 空产物目录 → failed + 退出码 2
         empty = os.path.join(tmp, "empty")
         os.makedirs(empty, exist_ok=True)

@@ -1,0 +1,8379 @@
+{
+ "schema": "kgkit/answer/1.0",
+ "case_id": "synth-damp-heat-2papers",
+ "status": "partial",
+ "graph_status": "partial",
+ "case_status": "incomplete",
+ "primary_result": {
+  "graph_status": "partial",
+  "case_status": "incomplete",
+  "node_count": 43,
+  "edge_count": 113,
+  "query_count": 7,
+  "merge_decisions": 16,
+  "metrics": {
+   "entity_count": 43,
+   "relation_count": 113,
+   "entity_by_type": {
+    "acronym": 1,
+    "condition": 10,
+    "material": 11,
+    "method": 10,
+    "metric": 6,
+    "researcher": 1,
+    "task": 4
+   },
+   "relation_by_type": {
+    "related_to": 113
+   },
+   "relation_vocab_rate": 0.0,
+   "evidence_verified_rate": 0.0,
+   "cross_paper_edges": 26,
+   "nodes_cross_paper": 7,
+   "conditions_kept_rate": 0.0,
+   "merge_candidates": 12,
+   "merge_addressed": 12,
+   "conflicts_preserved": 16,
+   "query_count": 7,
+   "queries_with_results": 6,
+   "queries_with_evidence": 5,
+   "issues_high": 226,
+   "issues_medium": 25,
+   "issues_low": 0
+  },
+  "verification": [
+   {
+    "check": "nodes_present",
+    "status": "pass",
+    "detail": "43 个节点"
+   },
+   {
+    "check": "node_fields_complete",
+    "status": "pass",
+    "detail": "43 个节点字段齐备",
+    "bad_nodes": []
+   },
+   {
+    "check": "entity_types_in_vocab",
+    "status": "fail",
+    "detail": "词表外类型：acronym",
+    "bad_types": [
+     "acronym"
+    ]
+   },
+   {
+    "check": "edge_evidence_bound",
+    "status": "pass",
+    "detail": "113 条关系都带证据",
+    "edges_without_evidence": []
+   },
+   {
+    "check": "relations_in_vocab",
+    "status": "fail",
+    "detail": "词表外关系：related_to",
+    "bad_relations": [
+     "related_to"
+    ]
+   },
+   {
+    "check": "evidence_quote_verbatim",
+    "status": "fail",
+    "detail": "113 条证据在材料里逐字找不到",
+    "unverified": [
+     {
+      "relation": "b001",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b002",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b003",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b004",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b005",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b006",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b007",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b008",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b009",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b010",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b011",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b012",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b013",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b014",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b015",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b016",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b017",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b018",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b019",
+      "why": "empty_quote"
+     },
+     {
+      "relation": "b020",
+      "why": "empty_quote"
+     }
+    ]
+   },
+   {
+    "check": "queries_answered",
+    "status": "pass",
+    "detail": "7 条查询都有结果",
+    "empty_queries": []
+   },
+   {
+    "check": "merges_resolved",
+    "status": "pass",
+    "detail": "12 条合并候选都有裁决（16 条冲突保留来源）",
+    "undecided": []
+   },
+   {
+    "check": "contract_coverage",
+    "status": "pass",
+    "detail": "5 个合同字段全部有内容",
+    "missing_fields": []
+   },
+   {
+    "check": "case_status",
+    "status": "fail",
+    "detail": "case_status=incomplete"
+   }
+  ]
+ },
+ "verification": [
+  {
+   "check": "nodes_present",
+   "status": "pass",
+   "detail": "43 个节点"
+  },
+  {
+   "check": "node_fields_complete",
+   "status": "pass",
+   "detail": "43 个节点字段齐备",
+   "bad_nodes": []
+  },
+  {
+   "check": "entity_types_in_vocab",
+   "status": "fail",
+   "detail": "词表外类型：acronym",
+   "bad_types": [
+    "acronym"
+   ]
+  },
+  {
+   "check": "edge_evidence_bound",
+   "status": "pass",
+   "detail": "113 条关系都带证据",
+   "edges_without_evidence": []
+  },
+  {
+   "check": "relations_in_vocab",
+   "status": "fail",
+   "detail": "词表外关系：related_to",
+   "bad_relations": [
+    "related_to"
+   ]
+  },
+  {
+   "check": "evidence_quote_verbatim",
+   "status": "fail",
+   "detail": "113 条证据在材料里逐字找不到",
+   "unverified": [
+    {
+     "relation": "b001",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b002",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b003",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b004",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b005",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b006",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b007",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b008",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b009",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b010",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b011",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b012",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b013",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b014",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b015",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b016",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b017",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b018",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b019",
+     "why": "empty_quote"
+    },
+    {
+     "relation": "b020",
+     "why": "empty_quote"
+    }
+   ]
+  },
+  {
+   "check": "queries_answered",
+   "status": "pass",
+   "detail": "7 条查询都有结果",
+   "empty_queries": []
+  },
+  {
+   "check": "merges_resolved",
+   "status": "pass",
+   "detail": "12 条合并候选都有裁决（16 条冲突保留来源）",
+   "undecided": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "5 个合同字段全部有内容",
+   "missing_fields": []
+  },
+  {
+   "check": "case_status",
+   "status": "fail",
+   "detail": "case_status=incomplete"
+  }
+ ],
+ "verification_summary": {
+  "checks": 10,
+  "passed": 6,
+  "failed": [
+   "entity_types_in_vocab",
+   "relations_in_vocab",
+   "evidence_quote_verbatim"
+  ]
+ },
+ "evidence": [
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "methylammonium",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "methylammonium",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "methylammonium",
+   "object": "absorber"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "methylammonium",
+   "object": "humid air"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "MAPbI3",
+   "object": "MAPbI3"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "MAPbI3",
+   "object": "absorber"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "MAPbI3",
+   "object": "humid air"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "MAPbI3",
+   "object": "absorber"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "MAPbI3",
+   "object": "humid air"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "absorber",
+   "object": "humid air"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-003",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "relative humidity",
+   "object": "humidity"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-003",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "relative humidity",
+   "object": "lifetime"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-1-003",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "humidity",
+   "object": "lifetime"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-2-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "SEM",
+   "object": "XRD"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-2-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "SEM",
+   "object": "XRD"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-2-002",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "XRD",
+   "object": "XRD"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-3-004",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "SEM",
+   "object": "300 h"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-3-004",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "SEM",
+   "object": "open-circuit voltage"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-3-004",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "300 h",
+   "object": "open-circuit voltage"
+  },
+  {
+   "source_id": "synth-primary-0001",
+   "paragraph_id": "p-4-001",
+   "quote": "",
+   "relation": "related_to",
+   "subject": "humidity",
+   "object": "MAPbI3"
+  }
+ ],
+ "uncertainty": [
+  {
+   "item": "交付核验未全过：entity_types_in_vocab, relations_in_vocab, evidence_quote_verbatim",
+   "impact": "逐条细节见 verification.json"
+  }
+ ],
+ "missing_information": [],
+ "artifacts": [
+  {
+   "path": "graph.json",
+   "bytes": 85708
+  },
+  {
+   "path": "entities.json",
+   "bytes": 25707
+  },
+  {
+   "path": "relations.json",
+   "bytes": 46180
+  },
+  {
+   "path": "query_results.json",
+   "bytes": 22584
+  },
+  {
+   "path": "check.json",
+   "bytes": 86525
+  },
+  {
+   "path": "graph.md",
+   "bytes": 22275
+  },
+  {
+   "path": "review.md",
+   "bytes": 54030
+  },
+  {
+   "path": "verification.json",
+   "bytes": 2885
+  }
+ ],
+ "contract_fields": [
+  "check",
+  "entities",
+  "graph",
+  "queries",
+  "relations"
+ ],
+ "graph": {
+  "schema": "kgkit-graph/1.0",
+  "corpus": [
+   "synth-primary-0001",
+   "synth-secondary-0002"
+  ],
+  "nodes": [
+   {
+    "id": "e-mapbi3",
+    "label": "MAPbI3",
+    "type": "material",
+    "aliases": [
+     "CH3NH3PbI3",
+     "Methylammonium lead iodide"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     }
+    ],
+    "degree": 14,
+    "note": "原文以 CH3NH3PbI3 全称定义，后文一律用 MAPbI3，同一物质"
+   },
+   {
+    "id": "e-cs-fa",
+    "label": "Cs0.05FA0.95PbI3",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     }
+    ],
+    "degree": 0,
+    "note": ""
+   },
+   {
+    "id": "e-spin",
+    "label": "spin-coating",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     }
+    ],
+    "degree": 0,
+    "note": ""
+   },
+   {
+    "id": "e-encap",
+    "label": "encapsulation",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+     }
+    ],
+    "degree": 14,
+    "note": ""
+   },
+   {
+    "id": "e-ma-vapor",
+    "label": "MA vapor treatment",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 5,
+    "note": "此处的 MA 指 methylamine（后文第 p-1-003 段明确），不是 methylammonium"
+   },
+   {
+    "id": "e-seal",
+    "label": "epoxy seal",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+     }
+    ],
+    "degree": 11,
+    "note": ""
+   },
+   {
+    "id": "e-methylamine",
+    "label": "methylamine",
+    "type": "material",
+    "aliases": [
+     "MA"
+    ],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+     }
+    ],
+    "degree": 0,
+    "note": "仅指 secondary 这篇的处理剂；primary 里的 methylammonium 是另一回事，见 merges 的 keep_separate"
+   },
+   {
+    "id": "e-methylammonium",
+    "label": "methylammonium",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ],
+    "degree": 7,
+    "note": ""
+   },
+   {
+    "id": "e-xrd",
+    "label": "XRD",
+    "type": "method",
+    "aliases": [
+     "X-ray diffraction"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     }
+    ],
+    "degree": 4,
+    "note": "原文以「X-ray diffraction (XRD)」定义缩写"
+   },
+   {
+    "id": "e-psc",
+    "label": "Perovskite solar cells",
+    "type": "task",
+    "aliases": [
+     "PSC"
+    ],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-001",
+      "quote": "Perovskite solar cells (PSC) have reached certified power conversion efficiencies above 25%, yet their operational stability remains the main obstacle to commercialization."
+     }
+    ],
+    "degree": 0,
+    "note": "两篇共用的上位任务术语：只表示研究领域，不代表同一物理样品"
+   },
+   {
+    "id": "e-t80",
+    "label": "T80",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ],
+    "degree": 7,
+    "note": ""
+   },
+   {
+    "id": "e-pce",
+    "label": "power conversion efficiency",
+    "type": "metric",
+    "aliases": [
+     "PCE",
+     "efficiency"
+    ],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "The pristine MAPbI3 devices reached an average power conversion efficiency (PCE) of 18.4% with a short-circuit current density of 22.1 mA cm-2 and an open-circuit voltage of 1.05 V."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 10,
+    "note": ""
+   },
+   {
+    "id": "e-grain",
+    "label": "grain size",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+     }
+    ],
+    "degree": 5,
+    "note": ""
+   },
+   {
+    "id": "e-humid-air",
+    "label": "humid air",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ],
+    "degree": 4,
+    "note": ""
+   },
+   {
+    "id": "e-damp-heat",
+    "label": "damp heat",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": "Our damp-heat results conflict with the claim that humidity always accelerates degradation: with encapsulation, humidity exposure for 1000 h did not degrade the device."
+     }
+    ],
+    "degree": 30,
+    "note": ""
+   },
+   {
+    "id": "e-rh45",
+    "label": "45%",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     }
+    ],
+    "degree": 0,
+    "note": "primary 的测试湿度：45% relative humidity"
+   },
+   {
+    "id": "e-rh85",
+    "label": "85%",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-003",
+      "quote": "Damp-heat testing followed the same protocol as the earlier MAPbI3 work, at 25 C and 85% relative humidity under 1 sun."
+     }
+    ],
+    "degree": 0,
+    "note": "secondary 的测试湿度：85% relative humidity"
+   },
+   {
+    "id": "e-stab-test",
+    "label": "stability test",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     }
+    ],
+    "degree": 0,
+    "note": ""
+   },
+   {
+    "id": "e-zhang",
+    "label": "Zhang",
+    "type": "researcher",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%"
+     }
+    ],
+    "degree": 0,
+    "note": "primary 正文转述的前人工作（Zhang et al.），不是本文作者"
+   },
+   {
+    "id": "auto-020",
+    "label": "1000 h",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "char_start": 85,
+      "char_end": 91,
+      "quote": "1000 h"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "char_start": 134,
+      "char_end": 140,
+      "quote": "1000 h"
+     }
+    ],
+    "degree": 6,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-021",
+    "label": "20 C",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "char_start": 104,
+      "char_end": 108,
+      "quote": "20 C"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-022",
+    "label": "300 h",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "char_start": 66,
+      "char_end": 71,
+      "quote": "300 h"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "char_start": 55,
+      "char_end": 60,
+      "quote": "300 h"
+     }
+    ],
+    "degree": 2,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-023",
+    "label": "absorber",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "char_start": 60,
+      "char_end": 68,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "char_start": 147,
+      "char_end": 155,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-002",
+      "char_start": 124,
+      "char_end": 132,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-001",
+      "char_start": 14,
+      "char_end": 22,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "char_start": 66,
+      "char_end": 74,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "char_start": 160,
+      "char_end": 168,
+      "quote": "absorber"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-002",
+      "char_start": 40,
+      "char_end": 48,
+      "quote": "absorber"
+     }
+    ],
+    "degree": 11,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-024",
+    "label": "cesium",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "char_start": 122,
+      "char_end": 128,
+      "quote": "cesium"
+     }
+    ],
+    "degree": 6,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-025",
+    "label": "CH3NH3PbI3",
+    "type": "acronym",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "char_start": 28,
+      "char_end": 38,
+      "quote": "CH3NH3PbI3"
+     }
+    ],
+    "degree": 0,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-026",
+    "label": "degradation",
+    "type": "task",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "char_start": 79,
+      "char_end": 90,
+      "quote": "degradation"
+     }
+    ],
+    "degree": 12,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-027",
+    "label": "desiccant",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "char_start": 54,
+      "char_end": 63,
+      "quote": "desiccant"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-028",
+    "label": "efficiency",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "char_start": 166,
+      "char_end": 176,
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "char_start": 64,
+      "char_end": 74,
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "char_start": 68,
+      "char_end": 78,
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "char_start": 112,
+      "char_end": 122,
+      "quote": "efficiency"
+     }
+    ],
+    "degree": 0,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-029",
+    "label": "glovebox",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "char_start": 92,
+      "char_end": 100,
+      "quote": "glovebox"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-030",
+    "label": "humidity",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "char_start": 62,
+      "char_end": 70,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "char_start": 77,
+      "char_end": 85,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-002",
+      "char_start": 23,
+      "char_end": 31,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "char_start": 26,
+      "char_end": 34,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-002",
+      "char_start": 79,
+      "char_end": 87,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-003",
+      "char_start": 43,
+      "char_end": 51,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-003",
+      "char_start": 98,
+      "char_end": 106,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "char_start": 136,
+      "char_end": 144,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "char_start": 51,
+      "char_end": 59,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "char_start": 112,
+      "char_end": 120,
+      "quote": "humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-003",
+      "char_start": 21,
+      "char_end": 29,
+      "quote": "humidity"
+     }
+    ],
+    "degree": 11,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-031",
+    "label": "lifetime",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "char_start": 105,
+      "char_end": 113,
+      "quote": "lifetime"
+     }
+    ],
+    "degree": 2,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-032",
+    "label": "MA vapor",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "char_start": 4,
+      "char_end": 12,
+      "quote": "MA vapor"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-033",
+    "label": "Methylammonium lead iodide",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "char_start": 0,
+      "char_end": 26,
+      "quote": "Methylammonium lead iodide"
+     }
+    ],
+    "degree": 0,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-034",
+    "label": "nitrogen glovebox",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "char_start": 83,
+      "char_end": 100,
+      "quote": "nitrogen glovebox"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-035",
+    "label": "open-circuit voltage",
+    "type": "metric",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "char_start": 150,
+      "char_end": 170,
+      "quote": "open-circuit voltage"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "char_start": 109,
+      "char_end": 129,
+      "quote": "open-circuit voltage"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "char_start": 122,
+      "char_end": 142,
+      "quote": "open-circuit voltage"
+     }
+    ],
+    "degree": 5,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-036",
+    "label": "recrystallize",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "char_start": 63,
+      "char_end": 76,
+      "quote": "recrystallize"
+     }
+    ],
+    "degree": 2,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-037",
+    "label": "relative humidity",
+    "type": "condition",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "char_start": 53,
+      "char_end": 70,
+      "quote": "relative humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "char_start": 68,
+      "char_end": 85,
+      "quote": "relative humidity"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-002",
+      "char_start": 14,
+      "char_end": 31,
+      "quote": "relative humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-003",
+      "char_start": 89,
+      "char_end": 106,
+      "quote": "relative humidity"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "char_start": 127,
+      "char_end": 144,
+      "quote": "relative humidity"
+     }
+    ],
+    "degree": 2,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-038",
+    "label": "SEM",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-002",
+      "char_start": 67,
+      "char_end": 70,
+      "quote": "SEM"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "char_start": 0,
+      "char_end": 3,
+      "quote": "SEM"
+     }
+    ],
+    "degree": 4,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-039",
+    "label": "stability",
+    "type": "task",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001",
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-001",
+      "char_start": 115,
+      "char_end": 124,
+      "quote": "stability"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "char_start": 0,
+      "char_end": 9,
+      "quote": "Stability"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "char_start": 36,
+      "char_end": 45,
+      "quote": "stability"
+     }
+    ],
+    "degree": 12,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-040",
+    "label": "vapor treatment",
+    "type": "method",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "char_start": 30,
+      "char_end": 45,
+      "quote": "vapor treatment"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "char_start": 106,
+      "char_end": 121,
+      "quote": "vapor treatment"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "char_start": 7,
+      "char_end": 22,
+      "quote": "vapor treatment"
+     }
+    ],
+    "degree": 7,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-041",
+    "label": "water ingress",
+    "type": "task",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "char_start": 73,
+      "char_end": 86,
+      "quote": "water ingress"
+     }
+    ],
+    "degree": 6,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-042",
+    "label": "We note that methylamine",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-secondary-0002"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "char_start": 0,
+      "char_end": 24,
+      "quote": "We note that methylamine"
+     }
+    ],
+    "degree": 2,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   },
+   {
+    "id": "auto-043",
+    "label": "X-ray diffraction",
+    "type": "material",
+    "aliases": [],
+    "source_ids": [
+     "synth-primary-0001"
+    ],
+    "occurrences": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-002",
+      "char_start": 97,
+      "char_end": 114,
+      "quote": "X-ray diffraction"
+     }
+    ],
+    "degree": 0,
+    "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+   }
+  ],
+  "edges": [
+   {
+    "id": "b001",
+    "relation": "related_to",
+    "subject": "e-methylammonium",
+    "object": "e-mapbi3",
+    "subject_label": "methylammonium",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b002",
+    "relation": "related_to",
+    "subject": "e-methylammonium",
+    "object": "e-mapbi3",
+    "subject_label": "methylammonium",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b003",
+    "relation": "related_to",
+    "subject": "e-methylammonium",
+    "object": "auto-023",
+    "subject_label": "methylammonium",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b004",
+    "relation": "related_to",
+    "subject": "e-methylammonium",
+    "object": "e-humid-air",
+    "subject_label": "methylammonium",
+    "object_label": "humid air",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b005",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "e-mapbi3",
+    "subject_label": "MAPbI3",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b006",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "auto-023",
+    "subject_label": "MAPbI3",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b007",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "e-humid-air",
+    "subject_label": "MAPbI3",
+    "object_label": "humid air",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b008",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "auto-023",
+    "subject_label": "MAPbI3",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b009",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "e-humid-air",
+    "subject_label": "MAPbI3",
+    "object_label": "humid air",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b010",
+    "relation": "related_to",
+    "subject": "auto-023",
+    "object": "e-humid-air",
+    "subject_label": "absorber",
+    "object_label": "humid air",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b011",
+    "relation": "related_to",
+    "subject": "auto-037",
+    "object": "auto-030",
+    "subject_label": "relative humidity",
+    "object_label": "humidity",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b012",
+    "relation": "related_to",
+    "subject": "auto-037",
+    "object": "auto-031",
+    "subject_label": "relative humidity",
+    "object_label": "lifetime",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b013",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "auto-031",
+    "subject_label": "humidity",
+    "object_label": "lifetime",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b014",
+    "relation": "related_to",
+    "subject": "auto-038",
+    "object": "e-xrd",
+    "subject_label": "SEM",
+    "object_label": "XRD",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b015",
+    "relation": "related_to",
+    "subject": "auto-038",
+    "object": "e-xrd",
+    "subject_label": "SEM",
+    "object_label": "XRD",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b016",
+    "relation": "related_to",
+    "subject": "e-xrd",
+    "object": "e-xrd",
+    "subject_label": "XRD",
+    "object_label": "XRD",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b017",
+    "relation": "related_to",
+    "subject": "auto-038",
+    "object": "auto-022",
+    "subject_label": "SEM",
+    "object_label": "300 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b018",
+    "relation": "related_to",
+    "subject": "auto-038",
+    "object": "auto-035",
+    "subject_label": "SEM",
+    "object_label": "open-circuit voltage",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b019",
+    "relation": "related_to",
+    "subject": "auto-022",
+    "object": "auto-035",
+    "subject_label": "300 h",
+    "object_label": "open-circuit voltage",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b020",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "e-mapbi3",
+    "subject_label": "humidity",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b021",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "e-methylammonium",
+    "subject_label": "humidity",
+    "object_label": "methylammonium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b022",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "auto-035",
+    "subject_label": "humidity",
+    "object_label": "open-circuit voltage",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b023",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "e-methylammonium",
+    "subject_label": "MAPbI3",
+    "object_label": "methylammonium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b024",
+    "relation": "related_to",
+    "subject": "e-mapbi3",
+    "object": "auto-035",
+    "subject_label": "MAPbI3",
+    "object_label": "open-circuit voltage",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b025",
+    "relation": "related_to",
+    "subject": "e-methylammonium",
+    "object": "auto-035",
+    "subject_label": "methylammonium",
+    "object_label": "open-circuit voltage",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b026",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-023",
+    "subject_label": "encapsulation",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b027",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "e-t80",
+    "subject_label": "encapsulation",
+    "object_label": "T80",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b028",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "e-mapbi3",
+    "subject_label": "encapsulation",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b029",
+    "relation": "related_to",
+    "subject": "auto-023",
+    "object": "e-t80",
+    "subject_label": "absorber",
+    "object_label": "T80",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b030",
+    "relation": "related_to",
+    "subject": "auto-023",
+    "object": "e-mapbi3",
+    "subject_label": "absorber",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b031",
+    "relation": "related_to",
+    "subject": "e-t80",
+    "object": "e-mapbi3",
+    "subject_label": "T80",
+    "object_label": "MAPbI3",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b032",
+    "relation": "related_to",
+    "subject": "auto-042",
+    "object": "auto-040",
+    "subject_label": "We note that methylamine",
+    "object_label": "vapor treatment",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b033",
+    "relation": "related_to",
+    "subject": "auto-042",
+    "object": "auto-036",
+    "subject_label": "We note that methylamine",
+    "object_label": "recrystallize",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b034",
+    "relation": "related_to",
+    "subject": "auto-040",
+    "object": "auto-036",
+    "subject_label": "vapor treatment",
+    "object_label": "recrystallize",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b035",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "e-seal",
+    "subject_label": "encapsulation",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b036",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-027",
+    "subject_label": "encapsulation",
+    "object_label": "desiccant",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b037",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-034",
+    "subject_label": "encapsulation",
+    "object_label": "nitrogen glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b038",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-029",
+    "subject_label": "encapsulation",
+    "object_label": "glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b039",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-021",
+    "subject_label": "encapsulation",
+    "object_label": "20 C",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b040",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-027",
+    "subject_label": "epoxy seal",
+    "object_label": "desiccant",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b041",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-034",
+    "subject_label": "epoxy seal",
+    "object_label": "nitrogen glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b042",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-029",
+    "subject_label": "epoxy seal",
+    "object_label": "glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b043",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-021",
+    "subject_label": "epoxy seal",
+    "object_label": "20 C",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b044",
+    "relation": "related_to",
+    "subject": "auto-027",
+    "object": "auto-034",
+    "subject_label": "desiccant",
+    "object_label": "nitrogen glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b045",
+    "relation": "related_to",
+    "subject": "auto-027",
+    "object": "auto-029",
+    "subject_label": "desiccant",
+    "object_label": "glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b046",
+    "relation": "related_to",
+    "subject": "auto-027",
+    "object": "auto-021",
+    "subject_label": "desiccant",
+    "object_label": "20 C",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b047",
+    "relation": "related_to",
+    "subject": "auto-034",
+    "object": "auto-029",
+    "subject_label": "nitrogen glovebox",
+    "object_label": "glovebox",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b048",
+    "relation": "related_to",
+    "subject": "auto-034",
+    "object": "auto-021",
+    "subject_label": "nitrogen glovebox",
+    "object_label": "20 C",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b049",
+    "relation": "related_to",
+    "subject": "auto-029",
+    "object": "auto-021",
+    "subject_label": "glovebox",
+    "object_label": "20 C",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b050",
+    "relation": "related_to",
+    "subject": "e-t80",
+    "object": "e-damp-heat",
+    "subject_label": "T80",
+    "object_label": "damp heat",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b051",
+    "relation": "related_to",
+    "subject": "e-t80",
+    "object": "e-damp-heat",
+    "subject_label": "T80",
+    "object_label": "damp heat",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b052",
+    "relation": "related_to",
+    "subject": "e-t80",
+    "object": "auto-023",
+    "subject_label": "T80",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b053",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-damp-heat",
+    "subject_label": "damp heat",
+    "object_label": "damp heat",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b054",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-023",
+    "subject_label": "damp heat",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b055",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-023",
+    "subject_label": "damp heat",
+    "object_label": "absorber",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b056",
+    "relation": "related_to",
+    "subject": "auto-032",
+    "object": "e-ma-vapor",
+    "subject_label": "MA vapor",
+    "object_label": "MA vapor treatment",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b057",
+    "relation": "related_to",
+    "subject": "auto-032",
+    "object": "auto-040",
+    "subject_label": "MA vapor",
+    "object_label": "vapor treatment",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b058",
+    "relation": "related_to",
+    "subject": "auto-032",
+    "object": "e-grain",
+    "subject_label": "MA vapor",
+    "object_label": "grain size",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b059",
+    "relation": "related_to",
+    "subject": "auto-032",
+    "object": "e-pce",
+    "subject_label": "MA vapor",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b060",
+    "relation": "related_to",
+    "subject": "auto-032",
+    "object": "e-pce",
+    "subject_label": "MA vapor",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b061",
+    "relation": "related_to",
+    "subject": "e-ma-vapor",
+    "object": "auto-040",
+    "subject_label": "MA vapor treatment",
+    "object_label": "vapor treatment",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b062",
+    "relation": "related_to",
+    "subject": "e-ma-vapor",
+    "object": "e-grain",
+    "subject_label": "MA vapor treatment",
+    "object_label": "grain size",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b063",
+    "relation": "related_to",
+    "subject": "e-ma-vapor",
+    "object": "e-pce",
+    "subject_label": "MA vapor treatment",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b064",
+    "relation": "related_to",
+    "subject": "e-ma-vapor",
+    "object": "e-pce",
+    "subject_label": "MA vapor treatment",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b065",
+    "relation": "related_to",
+    "subject": "auto-040",
+    "object": "e-grain",
+    "subject_label": "vapor treatment",
+    "object_label": "grain size",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b066",
+    "relation": "related_to",
+    "subject": "auto-040",
+    "object": "e-pce",
+    "subject_label": "vapor treatment",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b067",
+    "relation": "related_to",
+    "subject": "auto-040",
+    "object": "e-pce",
+    "subject_label": "vapor treatment",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b068",
+    "relation": "related_to",
+    "subject": "e-grain",
+    "object": "e-pce",
+    "subject_label": "grain size",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b069",
+    "relation": "related_to",
+    "subject": "e-grain",
+    "object": "e-pce",
+    "subject_label": "grain size",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b070",
+    "relation": "related_to",
+    "subject": "e-pce",
+    "object": "e-pce",
+    "subject_label": "power conversion efficiency",
+    "object_label": "power conversion efficiency",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-003",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b071",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-damp-heat",
+    "subject_label": "damp heat",
+    "object_label": "damp heat",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b072",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-039",
+    "subject_label": "damp heat",
+    "object_label": "stability",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b073",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-039",
+    "subject_label": "damp heat",
+    "object_label": "stability",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b074",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-seal",
+    "subject_label": "damp heat",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b075",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-041",
+    "subject_label": "damp heat",
+    "object_label": "water ingress",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b076",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-024",
+    "subject_label": "damp heat",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b077",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-039",
+    "subject_label": "damp heat",
+    "object_label": "stability",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b078",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-039",
+    "subject_label": "damp heat",
+    "object_label": "stability",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b079",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-seal",
+    "subject_label": "damp heat",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b080",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-041",
+    "subject_label": "damp heat",
+    "object_label": "water ingress",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b081",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-024",
+    "subject_label": "damp heat",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b082",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "auto-039",
+    "subject_label": "stability",
+    "object_label": "stability",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b083",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "e-seal",
+    "subject_label": "stability",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b084",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "auto-041",
+    "subject_label": "stability",
+    "object_label": "water ingress",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b085",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "auto-024",
+    "subject_label": "stability",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b086",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "e-seal",
+    "subject_label": "stability",
+    "object_label": "epoxy seal",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b087",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "auto-041",
+    "subject_label": "stability",
+    "object_label": "water ingress",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b088",
+    "relation": "related_to",
+    "subject": "auto-039",
+    "object": "auto-024",
+    "subject_label": "stability",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b089",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-041",
+    "subject_label": "epoxy seal",
+    "object_label": "water ingress",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b090",
+    "relation": "related_to",
+    "subject": "e-seal",
+    "object": "auto-024",
+    "subject_label": "epoxy seal",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b091",
+    "relation": "related_to",
+    "subject": "auto-041",
+    "object": "auto-024",
+    "subject_label": "water ingress",
+    "object_label": "cesium",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-004",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b092",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-damp-heat",
+    "subject_label": "damp heat",
+    "object_label": "damp heat",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b093",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-030",
+    "subject_label": "damp heat",
+    "object_label": "humidity",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b094",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-026",
+    "subject_label": "damp heat",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b095",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-026",
+    "subject_label": "damp heat",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b096",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-encap",
+    "subject_label": "damp heat",
+    "object_label": "encapsulation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b097",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-020",
+    "subject_label": "damp heat",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b098",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-030",
+    "subject_label": "damp heat",
+    "object_label": "humidity",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b099",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-026",
+    "subject_label": "damp heat",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b100",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-026",
+    "subject_label": "damp heat",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b101",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "e-encap",
+    "subject_label": "damp heat",
+    "object_label": "encapsulation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b102",
+    "relation": "related_to",
+    "subject": "e-damp-heat",
+    "object": "auto-020",
+    "subject_label": "damp heat",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b103",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "auto-026",
+    "subject_label": "humidity",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b104",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "auto-026",
+    "subject_label": "humidity",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b105",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "e-encap",
+    "subject_label": "humidity",
+    "object_label": "encapsulation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b106",
+    "relation": "related_to",
+    "subject": "auto-030",
+    "object": "auto-020",
+    "subject_label": "humidity",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b107",
+    "relation": "related_to",
+    "subject": "auto-026",
+    "object": "auto-026",
+    "subject_label": "degradation",
+    "object_label": "degradation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b108",
+    "relation": "related_to",
+    "subject": "auto-026",
+    "object": "e-encap",
+    "subject_label": "degradation",
+    "object_label": "encapsulation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b109",
+    "relation": "related_to",
+    "subject": "auto-026",
+    "object": "auto-020",
+    "subject_label": "degradation",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b110",
+    "relation": "related_to",
+    "subject": "auto-026",
+    "object": "e-encap",
+    "subject_label": "degradation",
+    "object_label": "encapsulation",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b111",
+    "relation": "related_to",
+    "subject": "auto-026",
+    "object": "auto-020",
+    "subject_label": "degradation",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b112",
+    "relation": "related_to",
+    "subject": "e-encap",
+    "object": "auto-020",
+    "subject_label": "encapsulation",
+    "object_label": "1000 h",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-001",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   },
+   {
+    "id": "b113",
+    "relation": "related_to",
+    "subject": "auto-023",
+    "object": "e-t80",
+    "subject_label": "absorber",
+    "object_label": "T80",
+    "conditions": [],
+    "value": null,
+    "evidence_kind": "direct",
+    "confidence": null,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-4-002",
+      "quote": ""
+     }
+    ],
+    "note": ""
+   }
+  ],
+  "must_not_merge": [
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-001",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-002",
+      "quote": "T80"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-002",
+      "quote": "T80"
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "same_metric_different_conditions",
+    "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-002",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-003",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-004",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-005",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-006",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": null,
+    "kind": "cross_paper_tension",
+    "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+    "action": "keep_separate",
+    "origin": "prep_candidate",
+    "candidate_id": "mn-007",
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "T80"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇都报 T80，但条件是 45% RH（primary）与 85% RH（secondary）：条件不同的数值不得合并成一个结论，图谱里保留两条各自带条件的边。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "MA",
+     "methylamine",
+     "methylammonium"
+    ],
+    "kind": "agent_declared",
+    "reason": "secondary 明说其 MA 指 methylamine（p-1-003），而 primary 的 methylammonium 是钙钛矿的 A 位阳离子：同名不同物，合并会造出错误结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-003",
+      "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "Cs0.05FA0.95PbI3",
+     "MAPbI3"
+    ],
+    "kind": "agent_declared",
+    "reason": "两篇的吸收层不同（三元阳离子 vs 甲胺铅碘）；相同通用术语「钙钛矿」不代表同一物理样品，不得合并节点或把条件/数值合成一个结论。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-2-001",
+      "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-001",
+      "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+     }
+    ]
+   },
+   {
+    "labels": [
+     "efficiency"
+    ],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 same_metric_different_conditions）：两篇出现同名指标，但报告条件不同：数值与结论不得合并证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-002"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-2-003",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "efficiency"
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-003"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-002",
+      "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-004"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-1-003",
+      "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-005"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-3-003",
+      "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-006"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-1-002",
+      "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+     }
+    ]
+   },
+   {
+    "labels": [],
+    "kind": "agent_declared",
+    "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+    "action": "keep_separate",
+    "origin": "merges.jsonl",
+    "candidate_ids": [
+     "mn-007"
+    ],
+    "cross_paper": true,
+    "evidence": [
+     {
+      "source_id": "synth-primary-0001",
+      "paragraph_id": "p-4-001",
+      "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+     },
+     {
+      "source_id": "synth-secondary-0002",
+      "paragraph_id": "p-3-001",
+      "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+     }
+    ]
+   }
+  ],
+  "caveats": [
+   "位置口径为组织方段落 ID，不含 PDF 页码",
+   "conditions 不参与合并：条件不同的数值与结论各自保留",
+   "evidence_kind=reported 的边只表示原文转述，不代表本文实验结论"
+  ]
+ },
+ "entities": [
+  {
+   "id": "e-mapbi3",
+   "label": "MAPbI3",
+   "type": "material",
+   "aliases": [
+    "CH3NH3PbI3",
+    "Methylammonium lead iodide"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-001",
+     "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+    }
+   ],
+   "degree": 14,
+   "note": "原文以 CH3NH3PbI3 全称定义，后文一律用 MAPbI3，同一物质"
+  },
+  {
+   "id": "e-cs-fa",
+   "label": "Cs0.05FA0.95PbI3",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-001",
+     "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+    }
+   ],
+   "degree": 0,
+   "note": ""
+  },
+  {
+   "id": "e-spin",
+   "label": "spin-coating",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-001",
+     "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+    }
+   ],
+   "degree": 0,
+   "note": ""
+  },
+  {
+   "id": "e-encap",
+   "label": "encapsulation",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+    }
+   ],
+   "degree": 14,
+   "note": ""
+  },
+  {
+   "id": "e-ma-vapor",
+   "label": "MA vapor treatment",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 5,
+   "note": "此处的 MA 指 methylamine（后文第 p-1-003 段明确），不是 methylammonium"
+  },
+  {
+   "id": "e-seal",
+   "label": "epoxy seal",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": "Encapsulation used a glass-to-glass epoxy seal with a desiccant edge, applied in a nitrogen glovebox at 20 C."
+    }
+   ],
+   "degree": 11,
+   "note": ""
+  },
+  {
+   "id": "e-methylamine",
+   "label": "methylamine",
+   "type": "material",
+   "aliases": [
+    "MA"
+   ],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+    }
+   ],
+   "degree": 0,
+   "note": "仅指 secondary 这篇的处理剂；primary 里的 methylammonium 是另一回事，见 merges 的 keep_separate"
+  },
+  {
+   "id": "e-methylammonium",
+   "label": "methylammonium",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+    }
+   ],
+   "degree": 7,
+   "note": ""
+  },
+  {
+   "id": "e-xrd",
+   "label": "XRD",
+   "type": "method",
+   "aliases": [
+    "X-ray diffraction"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+    }
+   ],
+   "degree": 4,
+   "note": "原文以「X-ray diffraction (XRD)」定义缩写"
+  },
+  {
+   "id": "e-psc",
+   "label": "Perovskite solar cells",
+   "type": "task",
+   "aliases": [
+    "PSC"
+   ],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-001",
+     "quote": "Perovskite solar cells (PSC) have reached certified power conversion efficiencies above 25%, yet their operational stability remains the main obstacle to commercialization."
+    }
+   ],
+   "degree": 0,
+   "note": "两篇共用的上位任务术语：只表示研究领域，不代表同一物理样品"
+  },
+  {
+   "id": "e-t80",
+   "label": "T80",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+    }
+   ],
+   "degree": 7,
+   "note": ""
+  },
+  {
+   "id": "e-pce",
+   "label": "power conversion efficiency",
+   "type": "metric",
+   "aliases": [
+    "PCE",
+    "efficiency"
+   ],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-001",
+     "quote": "The pristine MAPbI3 devices reached an average power conversion efficiency (PCE) of 18.4% with a short-circuit current density of 22.1 mA cm-2 and an open-circuit voltage of 1.05 V."
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 10,
+   "note": ""
+  },
+  {
+   "id": "e-grain",
+   "label": "grain size",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": "The MA vapor treatment increased the average grain size from 320 nm to 780 nm and improved the power conversion efficiency from 20.1% to 21.6%."
+    }
+   ],
+   "degree": 5,
+   "note": ""
+  },
+  {
+   "id": "e-humid-air",
+   "label": "humid air",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+    }
+   ],
+   "degree": 4,
+   "note": ""
+  },
+  {
+   "id": "e-damp-heat",
+   "label": "damp heat",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": "Our damp-heat results conflict with the claim that humidity always accelerates degradation: with encapsulation, humidity exposure for 1000 h did not degrade the device."
+    }
+   ],
+   "degree": 30,
+   "note": ""
+  },
+  {
+   "id": "e-rh45",
+   "label": "45%",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    }
+   ],
+   "degree": 0,
+   "note": "primary 的测试湿度：45% relative humidity"
+  },
+  {
+   "id": "e-rh85",
+   "label": "85%",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-003",
+     "quote": "Damp-heat testing followed the same protocol as the earlier MAPbI3 work, at 25 C and 85% relative humidity under 1 sun."
+    }
+   ],
+   "degree": 0,
+   "note": "secondary 的测试湿度：85% relative humidity"
+  },
+  {
+   "id": "e-stab-test",
+   "label": "stability test",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+    }
+   ],
+   "degree": 0,
+   "note": ""
+  },
+  {
+   "id": "e-zhang",
+   "label": "Zhang",
+   "type": "researcher",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%"
+    }
+   ],
+   "degree": 0,
+   "note": "primary 正文转述的前人工作（Zhang et al.），不是本文作者"
+  },
+  {
+   "id": "auto-020",
+   "label": "1000 h",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "char_start": 85,
+     "char_end": 91,
+     "quote": "1000 h"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "char_start": 134,
+     "char_end": 140,
+     "quote": "1000 h"
+    }
+   ],
+   "degree": 6,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-021",
+   "label": "20 C",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "char_start": 104,
+     "char_end": 108,
+     "quote": "20 C"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-022",
+   "label": "300 h",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "char_start": 66,
+     "char_end": 71,
+     "quote": "300 h"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "char_start": 55,
+     "char_end": 60,
+     "quote": "300 h"
+    }
+   ],
+   "degree": 2,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-023",
+   "label": "absorber",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "char_start": 60,
+     "char_end": 68,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-003",
+     "char_start": 147,
+     "char_end": 155,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-002",
+     "char_start": 124,
+     "char_end": 132,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-001",
+     "char_start": 14,
+     "char_end": 22,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "char_start": 66,
+     "char_end": 74,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "char_start": 160,
+     "char_end": 168,
+     "quote": "absorber"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-002",
+     "char_start": 40,
+     "char_end": 48,
+     "quote": "absorber"
+    }
+   ],
+   "degree": 11,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-024",
+   "label": "cesium",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "char_start": 122,
+     "char_end": 128,
+     "quote": "cesium"
+    }
+   ],
+   "degree": 6,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-025",
+   "label": "CH3NH3PbI3",
+   "type": "acronym",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "char_start": 28,
+     "char_end": 38,
+     "quote": "CH3NH3PbI3"
+    }
+   ],
+   "degree": 0,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-026",
+   "label": "degradation",
+   "type": "task",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "char_start": 79,
+     "char_end": 90,
+     "quote": "degradation"
+    }
+   ],
+   "degree": 12,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-027",
+   "label": "desiccant",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "char_start": 54,
+     "char_end": 63,
+     "quote": "desiccant"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-028",
+   "label": "efficiency",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "char_start": 166,
+     "char_end": 176,
+     "quote": "efficiency"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-001",
+     "char_start": 64,
+     "char_end": 74,
+     "quote": "efficiency"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "char_start": 68,
+     "char_end": 78,
+     "quote": "efficiency"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "char_start": 112,
+     "char_end": 122,
+     "quote": "efficiency"
+    }
+   ],
+   "degree": 0,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-029",
+   "label": "glovebox",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "char_start": 92,
+     "char_end": 100,
+     "quote": "glovebox"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-030",
+   "label": "humidity",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "char_start": 62,
+     "char_end": 70,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "char_start": 77,
+     "char_end": 85,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-002",
+     "char_start": 23,
+     "char_end": 31,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "char_start": 26,
+     "char_end": 34,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-002",
+     "char_start": 79,
+     "char_end": 87,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-003",
+     "char_start": 43,
+     "char_end": 51,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-003",
+     "char_start": 98,
+     "char_end": 106,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "char_start": 136,
+     "char_end": 144,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "char_start": 51,
+     "char_end": 59,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "char_start": 112,
+     "char_end": 120,
+     "quote": "humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-003",
+     "char_start": 21,
+     "char_end": 29,
+     "quote": "humidity"
+    }
+   ],
+   "degree": 11,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-031",
+   "label": "lifetime",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "char_start": 105,
+     "char_end": 113,
+     "quote": "lifetime"
+    }
+   ],
+   "degree": 2,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-032",
+   "label": "MA vapor",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "char_start": 4,
+     "char_end": 12,
+     "quote": "MA vapor"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-033",
+   "label": "Methylammonium lead iodide",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "char_start": 0,
+     "char_end": 26,
+     "quote": "Methylammonium lead iodide"
+    }
+   ],
+   "degree": 0,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-034",
+   "label": "nitrogen glovebox",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "char_start": 83,
+     "char_end": 100,
+     "quote": "nitrogen glovebox"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-035",
+   "label": "open-circuit voltage",
+   "type": "metric",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-001",
+     "char_start": 150,
+     "char_end": 170,
+     "quote": "open-circuit voltage"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "char_start": 109,
+     "char_end": 129,
+     "quote": "open-circuit voltage"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "char_start": 122,
+     "char_end": 142,
+     "quote": "open-circuit voltage"
+    }
+   ],
+   "degree": 5,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-036",
+   "label": "recrystallize",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "char_start": 63,
+     "char_end": 76,
+     "quote": "recrystallize"
+    }
+   ],
+   "degree": 2,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-037",
+   "label": "relative humidity",
+   "type": "condition",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "char_start": 53,
+     "char_end": 70,
+     "quote": "relative humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "char_start": 68,
+     "char_end": 85,
+     "quote": "relative humidity"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-002",
+     "char_start": 14,
+     "char_end": 31,
+     "quote": "relative humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-003",
+     "char_start": 89,
+     "char_end": 106,
+     "quote": "relative humidity"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-001",
+     "char_start": 127,
+     "char_end": 144,
+     "quote": "relative humidity"
+    }
+   ],
+   "degree": 2,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-038",
+   "label": "SEM",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-002",
+     "char_start": 67,
+     "char_end": 70,
+     "quote": "SEM"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "char_start": 0,
+     "char_end": 3,
+     "quote": "SEM"
+    }
+   ],
+   "degree": 4,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-039",
+   "label": "stability",
+   "type": "task",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001",
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-001",
+     "char_start": 115,
+     "char_end": 124,
+     "quote": "stability"
+    },
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-003",
+     "char_start": 0,
+     "char_end": 9,
+     "quote": "Stability"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "char_start": 36,
+     "char_end": 45,
+     "quote": "stability"
+    }
+   ],
+   "degree": 12,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-040",
+   "label": "vapor treatment",
+   "type": "method",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "char_start": 30,
+     "char_end": 45,
+     "quote": "vapor treatment"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-001",
+     "char_start": 106,
+     "char_end": 121,
+     "quote": "vapor treatment"
+    },
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "char_start": 7,
+     "char_end": 22,
+     "quote": "vapor treatment"
+    }
+   ],
+   "degree": 7,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-041",
+   "label": "water ingress",
+   "type": "task",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "char_start": 73,
+     "char_end": 86,
+     "quote": "water ingress"
+    }
+   ],
+   "degree": 6,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-042",
+   "label": "We note that methylamine",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-secondary-0002"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "char_start": 0,
+     "char_end": 24,
+     "quote": "We note that methylamine"
+    }
+   ],
+   "degree": 2,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  },
+  {
+   "id": "auto-043",
+   "label": "X-ray diffraction",
+   "type": "material",
+   "aliases": [],
+   "source_ids": [
+    "synth-primary-0001"
+   ],
+   "occurrences": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-002",
+     "char_start": 97,
+     "char_end": 114,
+     "quote": "X-ray diffraction"
+    }
+   ],
+   "degree": 0,
+   "note": "自动收录（被关系引用但未在 entities.jsonl 声明）"
+  }
+ ],
+ "relations": [
+  {
+   "id": "b001",
+   "relation": "related_to",
+   "subject": "e-methylammonium",
+   "object": "e-mapbi3",
+   "subject_label": "methylammonium",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b002",
+   "relation": "related_to",
+   "subject": "e-methylammonium",
+   "object": "e-mapbi3",
+   "subject_label": "methylammonium",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b003",
+   "relation": "related_to",
+   "subject": "e-methylammonium",
+   "object": "auto-023",
+   "subject_label": "methylammonium",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b004",
+   "relation": "related_to",
+   "subject": "e-methylammonium",
+   "object": "e-humid-air",
+   "subject_label": "methylammonium",
+   "object_label": "humid air",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b005",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "e-mapbi3",
+   "subject_label": "MAPbI3",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b006",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "auto-023",
+   "subject_label": "MAPbI3",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b007",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "e-humid-air",
+   "subject_label": "MAPbI3",
+   "object_label": "humid air",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b008",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "auto-023",
+   "subject_label": "MAPbI3",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b009",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "e-humid-air",
+   "subject_label": "MAPbI3",
+   "object_label": "humid air",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b010",
+   "relation": "related_to",
+   "subject": "auto-023",
+   "object": "e-humid-air",
+   "subject_label": "absorber",
+   "object_label": "humid air",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b011",
+   "relation": "related_to",
+   "subject": "auto-037",
+   "object": "auto-030",
+   "subject_label": "relative humidity",
+   "object_label": "humidity",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b012",
+   "relation": "related_to",
+   "subject": "auto-037",
+   "object": "auto-031",
+   "subject_label": "relative humidity",
+   "object_label": "lifetime",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b013",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "auto-031",
+   "subject_label": "humidity",
+   "object_label": "lifetime",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b014",
+   "relation": "related_to",
+   "subject": "auto-038",
+   "object": "e-xrd",
+   "subject_label": "SEM",
+   "object_label": "XRD",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b015",
+   "relation": "related_to",
+   "subject": "auto-038",
+   "object": "e-xrd",
+   "subject_label": "SEM",
+   "object_label": "XRD",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b016",
+   "relation": "related_to",
+   "subject": "e-xrd",
+   "object": "e-xrd",
+   "subject_label": "XRD",
+   "object_label": "XRD",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b017",
+   "relation": "related_to",
+   "subject": "auto-038",
+   "object": "auto-022",
+   "subject_label": "SEM",
+   "object_label": "300 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b018",
+   "relation": "related_to",
+   "subject": "auto-038",
+   "object": "auto-035",
+   "subject_label": "SEM",
+   "object_label": "open-circuit voltage",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b019",
+   "relation": "related_to",
+   "subject": "auto-022",
+   "object": "auto-035",
+   "subject_label": "300 h",
+   "object_label": "open-circuit voltage",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b020",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "e-mapbi3",
+   "subject_label": "humidity",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b021",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "e-methylammonium",
+   "subject_label": "humidity",
+   "object_label": "methylammonium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b022",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "auto-035",
+   "subject_label": "humidity",
+   "object_label": "open-circuit voltage",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b023",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "e-methylammonium",
+   "subject_label": "MAPbI3",
+   "object_label": "methylammonium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b024",
+   "relation": "related_to",
+   "subject": "e-mapbi3",
+   "object": "auto-035",
+   "subject_label": "MAPbI3",
+   "object_label": "open-circuit voltage",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b025",
+   "relation": "related_to",
+   "subject": "e-methylammonium",
+   "object": "auto-035",
+   "subject_label": "methylammonium",
+   "object_label": "open-circuit voltage",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-primary-0001",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b026",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-023",
+   "subject_label": "encapsulation",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b027",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "e-t80",
+   "subject_label": "encapsulation",
+   "object_label": "T80",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b028",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "e-mapbi3",
+   "subject_label": "encapsulation",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b029",
+   "relation": "related_to",
+   "subject": "auto-023",
+   "object": "e-t80",
+   "subject_label": "absorber",
+   "object_label": "T80",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b030",
+   "relation": "related_to",
+   "subject": "auto-023",
+   "object": "e-mapbi3",
+   "subject_label": "absorber",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b031",
+   "relation": "related_to",
+   "subject": "e-t80",
+   "object": "e-mapbi3",
+   "subject_label": "T80",
+   "object_label": "MAPbI3",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b032",
+   "relation": "related_to",
+   "subject": "auto-042",
+   "object": "auto-040",
+   "subject_label": "We note that methylamine",
+   "object_label": "vapor treatment",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b033",
+   "relation": "related_to",
+   "subject": "auto-042",
+   "object": "auto-036",
+   "subject_label": "We note that methylamine",
+   "object_label": "recrystallize",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b034",
+   "relation": "related_to",
+   "subject": "auto-040",
+   "object": "auto-036",
+   "subject_label": "vapor treatment",
+   "object_label": "recrystallize",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-1-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b035",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "e-seal",
+   "subject_label": "encapsulation",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b036",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-027",
+   "subject_label": "encapsulation",
+   "object_label": "desiccant",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b037",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-034",
+   "subject_label": "encapsulation",
+   "object_label": "nitrogen glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b038",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-029",
+   "subject_label": "encapsulation",
+   "object_label": "glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b039",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-021",
+   "subject_label": "encapsulation",
+   "object_label": "20 C",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b040",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-027",
+   "subject_label": "epoxy seal",
+   "object_label": "desiccant",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b041",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-034",
+   "subject_label": "epoxy seal",
+   "object_label": "nitrogen glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b042",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-029",
+   "subject_label": "epoxy seal",
+   "object_label": "glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b043",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-021",
+   "subject_label": "epoxy seal",
+   "object_label": "20 C",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b044",
+   "relation": "related_to",
+   "subject": "auto-027",
+   "object": "auto-034",
+   "subject_label": "desiccant",
+   "object_label": "nitrogen glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b045",
+   "relation": "related_to",
+   "subject": "auto-027",
+   "object": "auto-029",
+   "subject_label": "desiccant",
+   "object_label": "glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b046",
+   "relation": "related_to",
+   "subject": "auto-027",
+   "object": "auto-021",
+   "subject_label": "desiccant",
+   "object_label": "20 C",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b047",
+   "relation": "related_to",
+   "subject": "auto-034",
+   "object": "auto-029",
+   "subject_label": "nitrogen glovebox",
+   "object_label": "glovebox",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b048",
+   "relation": "related_to",
+   "subject": "auto-034",
+   "object": "auto-021",
+   "subject_label": "nitrogen glovebox",
+   "object_label": "20 C",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b049",
+   "relation": "related_to",
+   "subject": "auto-029",
+   "object": "auto-021",
+   "subject_label": "glovebox",
+   "object_label": "20 C",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-2-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b050",
+   "relation": "related_to",
+   "subject": "e-t80",
+   "object": "e-damp-heat",
+   "subject_label": "T80",
+   "object_label": "damp heat",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b051",
+   "relation": "related_to",
+   "subject": "e-t80",
+   "object": "e-damp-heat",
+   "subject_label": "T80",
+   "object_label": "damp heat",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b052",
+   "relation": "related_to",
+   "subject": "e-t80",
+   "object": "auto-023",
+   "subject_label": "T80",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b053",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-damp-heat",
+   "subject_label": "damp heat",
+   "object_label": "damp heat",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b054",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-023",
+   "subject_label": "damp heat",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b055",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-023",
+   "subject_label": "damp heat",
+   "object_label": "absorber",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b056",
+   "relation": "related_to",
+   "subject": "auto-032",
+   "object": "e-ma-vapor",
+   "subject_label": "MA vapor",
+   "object_label": "MA vapor treatment",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b057",
+   "relation": "related_to",
+   "subject": "auto-032",
+   "object": "auto-040",
+   "subject_label": "MA vapor",
+   "object_label": "vapor treatment",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b058",
+   "relation": "related_to",
+   "subject": "auto-032",
+   "object": "e-grain",
+   "subject_label": "MA vapor",
+   "object_label": "grain size",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b059",
+   "relation": "related_to",
+   "subject": "auto-032",
+   "object": "e-pce",
+   "subject_label": "MA vapor",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b060",
+   "relation": "related_to",
+   "subject": "auto-032",
+   "object": "e-pce",
+   "subject_label": "MA vapor",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b061",
+   "relation": "related_to",
+   "subject": "e-ma-vapor",
+   "object": "auto-040",
+   "subject_label": "MA vapor treatment",
+   "object_label": "vapor treatment",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b062",
+   "relation": "related_to",
+   "subject": "e-ma-vapor",
+   "object": "e-grain",
+   "subject_label": "MA vapor treatment",
+   "object_label": "grain size",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b063",
+   "relation": "related_to",
+   "subject": "e-ma-vapor",
+   "object": "e-pce",
+   "subject_label": "MA vapor treatment",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b064",
+   "relation": "related_to",
+   "subject": "e-ma-vapor",
+   "object": "e-pce",
+   "subject_label": "MA vapor treatment",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b065",
+   "relation": "related_to",
+   "subject": "auto-040",
+   "object": "e-grain",
+   "subject_label": "vapor treatment",
+   "object_label": "grain size",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b066",
+   "relation": "related_to",
+   "subject": "auto-040",
+   "object": "e-pce",
+   "subject_label": "vapor treatment",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b067",
+   "relation": "related_to",
+   "subject": "auto-040",
+   "object": "e-pce",
+   "subject_label": "vapor treatment",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b068",
+   "relation": "related_to",
+   "subject": "e-grain",
+   "object": "e-pce",
+   "subject_label": "grain size",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b069",
+   "relation": "related_to",
+   "subject": "e-grain",
+   "object": "e-pce",
+   "subject_label": "grain size",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b070",
+   "relation": "related_to",
+   "subject": "e-pce",
+   "object": "e-pce",
+   "subject_label": "power conversion efficiency",
+   "object_label": "power conversion efficiency",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-003",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b071",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-damp-heat",
+   "subject_label": "damp heat",
+   "object_label": "damp heat",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b072",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-039",
+   "subject_label": "damp heat",
+   "object_label": "stability",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b073",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-039",
+   "subject_label": "damp heat",
+   "object_label": "stability",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b074",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-seal",
+   "subject_label": "damp heat",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b075",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-041",
+   "subject_label": "damp heat",
+   "object_label": "water ingress",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b076",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-024",
+   "subject_label": "damp heat",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b077",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-039",
+   "subject_label": "damp heat",
+   "object_label": "stability",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b078",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-039",
+   "subject_label": "damp heat",
+   "object_label": "stability",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b079",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-seal",
+   "subject_label": "damp heat",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b080",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-041",
+   "subject_label": "damp heat",
+   "object_label": "water ingress",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b081",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-024",
+   "subject_label": "damp heat",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b082",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "auto-039",
+   "subject_label": "stability",
+   "object_label": "stability",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b083",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "e-seal",
+   "subject_label": "stability",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b084",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "auto-041",
+   "subject_label": "stability",
+   "object_label": "water ingress",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b085",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "auto-024",
+   "subject_label": "stability",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b086",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "e-seal",
+   "subject_label": "stability",
+   "object_label": "epoxy seal",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b087",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "auto-041",
+   "subject_label": "stability",
+   "object_label": "water ingress",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b088",
+   "relation": "related_to",
+   "subject": "auto-039",
+   "object": "auto-024",
+   "subject_label": "stability",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b089",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-041",
+   "subject_label": "epoxy seal",
+   "object_label": "water ingress",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b090",
+   "relation": "related_to",
+   "subject": "e-seal",
+   "object": "auto-024",
+   "subject_label": "epoxy seal",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b091",
+   "relation": "related_to",
+   "subject": "auto-041",
+   "object": "auto-024",
+   "subject_label": "water ingress",
+   "object_label": "cesium",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-3-004",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b092",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-damp-heat",
+   "subject_label": "damp heat",
+   "object_label": "damp heat",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b093",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-030",
+   "subject_label": "damp heat",
+   "object_label": "humidity",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b094",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-026",
+   "subject_label": "damp heat",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b095",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-026",
+   "subject_label": "damp heat",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b096",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-encap",
+   "subject_label": "damp heat",
+   "object_label": "encapsulation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b097",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-020",
+   "subject_label": "damp heat",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b098",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-030",
+   "subject_label": "damp heat",
+   "object_label": "humidity",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b099",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-026",
+   "subject_label": "damp heat",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b100",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-026",
+   "subject_label": "damp heat",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b101",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "e-encap",
+   "subject_label": "damp heat",
+   "object_label": "encapsulation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b102",
+   "relation": "related_to",
+   "subject": "e-damp-heat",
+   "object": "auto-020",
+   "subject_label": "damp heat",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b103",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "auto-026",
+   "subject_label": "humidity",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b104",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "auto-026",
+   "subject_label": "humidity",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b105",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "e-encap",
+   "subject_label": "humidity",
+   "object_label": "encapsulation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b106",
+   "relation": "related_to",
+   "subject": "auto-030",
+   "object": "auto-020",
+   "subject_label": "humidity",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b107",
+   "relation": "related_to",
+   "subject": "auto-026",
+   "object": "auto-026",
+   "subject_label": "degradation",
+   "object_label": "degradation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b108",
+   "relation": "related_to",
+   "subject": "auto-026",
+   "object": "e-encap",
+   "subject_label": "degradation",
+   "object_label": "encapsulation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b109",
+   "relation": "related_to",
+   "subject": "auto-026",
+   "object": "auto-020",
+   "subject_label": "degradation",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b110",
+   "relation": "related_to",
+   "subject": "auto-026",
+   "object": "e-encap",
+   "subject_label": "degradation",
+   "object_label": "encapsulation",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b111",
+   "relation": "related_to",
+   "subject": "auto-026",
+   "object": "auto-020",
+   "subject_label": "degradation",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b112",
+   "relation": "related_to",
+   "subject": "e-encap",
+   "object": "auto-020",
+   "subject_label": "encapsulation",
+   "object_label": "1000 h",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-001",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "b113",
+   "relation": "related_to",
+   "subject": "auto-023",
+   "object": "e-t80",
+   "subject_label": "absorber",
+   "object_label": "T80",
+   "conditions": [],
+   "value": null,
+   "evidence_kind": "direct",
+   "confidence": null,
+   "evidence": [
+    {
+     "source_id": "synth-secondary-0002",
+     "paragraph_id": "p-4-002",
+     "quote": ""
+    }
+   ],
+   "note": ""
+  }
+ ],
+ "queries": [
+  {
+   "id": "q1",
+   "type": "entity",
+   "question": "两篇材料里关于 MAPbI3 有哪些可回查的原始位置？",
+   "args": {
+    "entity": "MAPbI3"
+   },
+   "row_count": 1,
+   "rows": [
+    {
+     "entity": "MAPbI3",
+     "type": "material",
+     "aliases": [
+      "CH3NH3PbI3",
+      "Methylammonium lead iodide"
+     ],
+     "occurrences": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-001",
+       "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      }
+     ],
+     "degree": 13
+    }
+   ],
+   "answer": "返回该节点的别名、所有 occurrence 与全部关联边（含引文）",
+   "has_evidence": true
+  },
+  {
+   "id": "q2",
+   "type": "neighbors",
+   "question": "与 T80 直接相连的有哪些实体、各由谁报告？",
+   "args": {
+    "entity": "T80",
+    "depth": 1
+   },
+   "row_count": 7,
+   "rows": [
+    {
+     "relation": "related_to",
+     "subject": "encapsulation",
+     "object": "T80",
+     "conditions": [],
+     "direction": "in",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "encapsulation"
+    },
+    {
+     "relation": "related_to",
+     "subject": "absorber",
+     "object": "T80",
+     "conditions": [],
+     "direction": "in",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "absorber"
+    },
+    {
+     "relation": "related_to",
+     "subject": "T80",
+     "object": "MAPbI3",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "MAPbI3"
+    },
+    {
+     "relation": "related_to",
+     "subject": "T80",
+     "object": "damp heat",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "damp heat"
+    },
+    {
+     "relation": "related_to",
+     "subject": "T80",
+     "object": "damp heat",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "damp heat"
+    },
+    {
+     "relation": "related_to",
+     "subject": "T80",
+     "object": "absorber",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "absorber"
+    },
+    {
+     "relation": "related_to",
+     "subject": "absorber",
+     "object": "T80",
+     "conditions": [],
+     "direction": "in",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-4-002",
+       "quote": ""
+      }
+     ],
+     "from": "T80",
+     "to": "absorber"
+    }
+   ],
+   "answer": "两条边：stability test—measures→T80（45% 条件）、T80 的相关来源",
+   "has_evidence": true
+  },
+  {
+   "id": "q3",
+   "type": "relation",
+   "question": "图谱里所有 improves 边，以及它们各自的原文依据是什么？",
+   "args": {
+    "relation": "improves"
+   },
+   "row_count": 0,
+   "rows": [],
+   "answer": "无匹配结果",
+   "has_evidence": false
+  },
+  {
+   "id": "q4",
+   "type": "path",
+   "question": "从 MA vapor treatment 到 grain size 有没有带证据的路径？",
+   "args": {
+    "from": "MA vapor treatment",
+    "to": "grain size"
+   },
+   "row_count": 1,
+   "rows": [
+    {
+     "relation": "related_to",
+     "subject": "MA vapor treatment",
+     "object": "grain size",
+     "conditions": [],
+     "direction": "out",
+     "value": null,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-003",
+       "quote": ""
+      }
+     ]
+    }
+   ],
+   "answer": "返回路径上的边；若无路径则明确说没有，而不是编造",
+   "has_evidence": true
+  },
+  {
+   "id": "q5",
+   "type": "conflicts",
+   "question": "跨篇的冲突/不可合并分歧有哪些？",
+   "args": {},
+   "row_count": 16,
+   "rows": [
+    {
+     "kind": "same_metric_different_conditions",
+     "labels": [
+      "T80"
+     ],
+     "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "T80"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-002",
+       "quote": "T80"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-002",
+       "quote": "T80"
+      }
+     ]
+    },
+    {
+     "kind": "same_metric_different_conditions",
+     "labels": [
+      "efficiency"
+     ],
+     "reason": "两篇出现同名指标，但报告条件不同：数值与结论不得合并",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "cross_paper_tension",
+     "labels": null,
+     "reason": "一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定",
+     "action": "keep_separate",
+     "cross_paper": null,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "T80"
+     ],
+     "reason": "两篇都报 T80，但条件是 45% RH（primary）与 85% RH（secondary）：条件不同的数值不得合并成一个结论，图谱里保留两条各自带条件的边。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "Stability tests were performed in a climate chamber at 25 C and 45% relative humidity under 1 sun illumination, and T80 was defined as the time to 80% of the initial efficiency."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "MA",
+      "methylamine",
+      "methylammonium"
+     ],
+     "reason": "secondary 明说其 MA 指 methylamine（p-1-003），而 primary 的 methylammonium 是钙钛矿的 A 位阳离子：同名不同物，合并会造出错误结论。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-003",
+       "quote": "We note that methylamine (MA) vapor treatment is often used to recrystallize the film, and the abbreviation MA in this paper refers to methylamine unless stated otherwise."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygroscopic."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "Cs0.05FA0.95PbI3",
+      "MAPbI3"
+     ],
+     "reason": "两篇的吸收层不同（三元阳离子 vs 甲胺铅碘）；相同通用术语「钙钛矿」不代表同一物理样品，不得合并节点或把条件/数值合成一个结论。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-2-001",
+       "quote": "Cs0.05FA0.95PbI3 films were deposited by two-step spin-coating, and one batch received a methylamine (MA) vapor treatment for 30 s before encapsulation."
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-001",
+       "quote": "We fabricated MAPbI3 films by spin-coating a 1.2 M precursor solution onto mesoporous TiO2, followed by annealing at 100 C for 10 min on a hot plate."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [
+      "efficiency"
+     ],
+     "reason": "自动裁决（候选类型 same_metric_different_conditions）：两篇出现同名指标，但报告条件不同：数值与结论不得合并证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "efficiency"
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-002",
+       "quote": "Methylammonium lead iodide (CH3NH3PbI3) is the most studied absorber, but it is known to decompose under humid air because the methylammonium cation is hygrosco"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "quote": "Zhang et al. reported that devices degraded when the relative humidity exceeded 40%, though the reported lifetime varied widely across laboratories."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-003",
+       "quote": "XRD showed that the (110) reflection of CH3NH3PbI3 weakened after 300 h, and a PbI2 peak at 12.7 degrees appeared, indicating decomposition of the absorber."
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-1-002",
+       "quote": "In this work we ask whether encapsulation alone can stabilize the absorber, using the same T80 metric that earlier MAPbI3 studies adopted."
+      }
+     ]
+    },
+    {
+     "kind": "agent_declared",
+     "labels": [],
+     "reason": "自动裁决（候选类型 cross_paper_tension）：一篇描述性能下降，另一篇描述性能保持/提升：可能是真冲突，也可能条件不同，需人工判定证据不足或条件不同，按「宁可分开也不误合」处理。",
+     "action": "keep_separate",
+     "cross_paper": true,
+     "evidence": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "quote": "Our results indicate that humidity degrades MAPbI3 devices mainly by decomposing the methylammonium cation, which reduces open-circuit voltage before the curren"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "quote": "Encapsulated Cs0.05FA0.95PbI3 devices retained 92% of their initial efficiency after 1000 h and reached a T80 of 1400 h at 85% relative humidity."
+      }
+     ]
+    }
+   ],
+   "answer": "conflicts_with 边（encapsulation vs damp heat）与 must_not_merge 记录",
+   "has_evidence": true
+  },
+  {
+   "id": "q6",
+   "type": "keyword",
+   "question": "哪些位置提到 humidity/湿度相关的条件？",
+   "args": {
+    "keyword": "humidity"
+   },
+   "row_count": 2,
+   "rows": [
+    {
+     "kind": "node",
+     "entity": "humidity",
+     "type": "condition",
+     "occurrences": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "char_start": 62,
+       "char_end": 70,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "char_start": 77,
+       "char_end": 85,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-002",
+       "char_start": 23,
+       "char_end": 31,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-001",
+       "char_start": 26,
+       "char_end": 34,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-002",
+       "char_start": 79,
+       "char_end": 87,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-4-003",
+       "char_start": 43,
+       "char_end": 51,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-2-003",
+       "char_start": 98,
+       "char_end": 106,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "char_start": 136,
+       "char_end": 144,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-4-001",
+       "char_start": 51,
+       "char_end": 59,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-4-001",
+       "char_start": 112,
+       "char_end": 120,
+       "quote": "humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-4-003",
+       "char_start": 21,
+       "char_end": 29,
+       "quote": "humidity"
+      }
+     ]
+    },
+    {
+     "kind": "node",
+     "entity": "relative humidity",
+     "type": "condition",
+     "occurrences": [
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-1-003",
+       "char_start": 53,
+       "char_end": 70,
+       "quote": "relative humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-2-003",
+       "char_start": 68,
+       "char_end": 85,
+       "quote": "relative humidity"
+      },
+      {
+       "source_id": "synth-primary-0001",
+       "paragraph_id": "p-3-002",
+       "char_start": 14,
+       "char_end": 31,
+       "quote": "relative humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-2-003",
+       "char_start": 89,
+       "char_end": 106,
+       "quote": "relative humidity"
+      },
+      {
+       "source_id": "synth-secondary-0002",
+       "paragraph_id": "p-3-001",
+       "char_start": 127,
+       "char_end": 144,
+       "quote": "relative humidity"
+      }
+     ]
+    }
+   ],
+   "answer": "命中条件节点与带 condition 的引文位置",
+   "has_evidence": true
+  },
+  {
+   "id": "q7",
+   "type": "stats",
+   "question": "图谱规模与关系类型分布？",
+   "args": {},
+   "row_count": 1,
+   "rows": [
+    {
+     "nodes": 43,
+     "edges": 113,
+     "by_type": {
+      "material": 11,
+      "method": 10,
+      "task": 4,
+      "metric": 6,
+      "condition": 10,
+      "researcher": 1,
+      "acronym": 1
+     },
+     "by_relation": {
+      "related_to": 113
+     },
+     "edges_with_evidence": 113
+    }
+   ],
+   "answer": "节点/边计数与按类型的分布，全部边都有证据",
+   "has_evidence": false
+  }
+ ],
+ "check": {
+  "entity_count": 43,
+  "relation_count": 113,
+  "entity_by_type": {
+   "acronym": 1,
+   "condition": 10,
+   "material": 11,
+   "method": 10,
+   "metric": 6,
+   "researcher": 1,
+   "task": 4
+  },
+  "relation_by_type": {
+   "related_to": 113
+  },
+  "relation_vocab_rate": 0.0,
+  "evidence_verified_rate": 0.0,
+  "cross_paper_edges": 26,
+  "nodes_cross_paper": 7,
+  "conditions_kept_rate": 0.0,
+  "merge_candidates": 12,
+  "merge_addressed": 12,
+  "conflicts_preserved": 16,
+  "query_count": 7,
+  "queries_with_results": 6,
+  "queries_with_evidence": 5,
+  "issues_high": 226,
+  "issues_medium": 25,
+  "issues_low": 0
+ }
+}
