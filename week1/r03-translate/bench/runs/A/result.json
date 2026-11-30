@@ -1,0 +1,979 @@
+{
+ "schema": "translatekit/answer/1.0",
+ "case_id": "example-synthetic-paper",
+ "status": "ok",
+ "translation_status": "ok",
+ "case_status": "complete",
+ "target_language": "zh",
+ "primary_result": {
+  "bilingual": [
+   {
+    "seg_id": "p1b1",
+    "page": 1,
+    "kind": "title",
+    "source": "Sparse Attention Routing for Long-Document Summarization",
+    "target": "面向长文档摘要的稀疏注意力路由",
+    "terms_locked": [
+     "sparse attention routing",
+     "long-document summarization",
+     "document",
+     "attention"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b2",
+    "page": 1,
+    "kind": "body",
+    "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+    "target": "演示作者，第二作者　合成案例研究所（虚构地点）",
+    "terms_locked": [
+     "synthetic"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b3",
+    "page": 1,
+    "kind": "abstract",
+    "source": "Abstract",
+    "target": "摘要",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b4",
+    "page": 1,
+    "kind": "body",
+    "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+    "target": "本文描述一篇合成论文，用于检验 PDF 解析器。文档包含标题区、摘要、编号章节、连续正文，以及一张带数字单元格的表格。所有数字均为演示而虚构，不得作为实验数据引用。文本长度足以跨多行折行并跨越页边界，从而可以检验栏序、断行接合与页码锚点。",
+    "terms_locked": [
+     "synthetic",
+     "document"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b6",
+    "page": 1,
+    "kind": "heading",
+    "source": "1 Introduction",
+    "target": "1 引言",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b7",
+    "page": 1,
+    "kind": "body",
+    "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+    "target": "长文档摘要同时考验检索与生成能力。一种常见设计保留一个近期 token 窗口，其余部分经由稀疏索引路由。此处的合成装置仅在结构上模仿该设计：它含有一个方法、一张数字表格和一段简短讨论，这正是解析器展示标题、表格与题注所需要的。",
+    "terms_locked": [
+     "long-document summarization",
+     "synthetic",
+     "document"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b9",
+    "page": 1,
+    "kind": "body",
+    "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+    "target": "有两种失效模式促成了解析器执行的检查：页眉渗入正文，以及表格单元格在小数点处被切断。二者都是版式产物而非内容，且无需任何领域知识即可检出。",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b1",
+    "page": 2,
+    "kind": "heading",
+    "source": "2 Method",
+    "target": "2 方法",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b2",
+    "page": 2,
+    "kind": "body",
+    "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+    "target": "路由层用一个小的双线性模型为每个文本块打分，并在 token 预算下保留得分最高的 k 个文本块。文本块得分每四层重新计算一次。由于预算固定，延迟随文档长度线性增长而非二次增长，这是合成表格所要说明的唯一性质。",
+    "terms_locked": [
+     "synthetic",
+     "document",
+     "routing layer",
+     "chunk",
+     "token budget",
+     "latency"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b3",
+    "page": 2,
+    "kind": "heading",
+    "source": "3 Results",
+    "target": "3 结果",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b4",
+    "page": 2,
+    "kind": "body",
+    "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+    "target": "表 1 报告了合成基准上的三种配置。这些数字是占位值：它们被选得好似合理，而非实测所得。读者应把该表视为版式样例，解析器应逐字复现单元格文本，包括小数点。",
+    "terms_locked": [
+     "synthetic"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b6",
+    "page": 2,
+    "kind": "table",
+    "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+    "target": "表 1：合成配置。数字为占位值，并非实测结果。",
+    "terms_locked": [
+     "synthetic"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b7",
+    "page": 2,
+    "kind": "heading",
+    "source": "4 Conclusion",
+    "target": "4 结论",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b8",
+    "page": 2,
+    "kind": "body",
+    "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+    "target": "我们给出了一份用于解析器测试的合成文档。该样例仅凭本脚本即可复现：不需要外部数据、不需要网络访问，也不需要二进制资源。",
+    "terms_locked": [
+     "synthetic",
+     "document"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r1",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Method | BLEU | Latency (ms)",
+    "target": "方法 | BLEU | 延迟（ms）",
+    "terms_locked": [
+     "latency"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r2",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Full attention | 28.4 | 412",
+    "target": "全注意力 | 28.4 | 412",
+    "terms_locked": [
+     "attention"
+    ],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r3",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Window-512 | 26.9 | 187",
+    "target": "窗口-512 | 26.9 | 187",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r4",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Sparse routing | 27.8 | 156",
+    "target": "稀疏路由 | 27.8 | 156",
+    "terms_locked": [],
+    "status": "ok"
+   }
+  ],
+  "glossary": {
+   "synthetic": "合成",
+   "document": "文档",
+   "attention": "注意力",
+   "latency": "延迟",
+   "long-document summarization": "长文档摘要",
+   "chunk": "文本块",
+   "routing layer": "路由层",
+   "sparse attention routing": "稀疏注意力路由",
+   "token budget": "token 预算"
+  },
+  "check": {
+   "segments_total": 18,
+   "segments_translated": 18,
+   "coverage_rate": 1.0,
+   "invariant_pass_rate": 1.0,
+   "term_consistency_rate": 1.0,
+   "negation_kept_rate": 1.0,
+   "terms_locked": 9,
+   "terms_with_hits": 9,
+   "by_kind": {
+    "title": 1,
+    "body": 7,
+    "abstract": 1,
+    "heading": 4,
+    "table": 1,
+    "table_row": 4
+   }
+  },
+  "translation_status": "ok",
+  "case_status": "complete",
+  "verification": [
+   {
+    "check": "segments_present",
+    "status": "pass",
+    "detail": "18 段"
+   },
+   {
+    "check": "required_fields_present",
+    "status": "pass",
+    "detail": "18 段原文与译文都在",
+    "missing_segments": []
+   },
+   {
+    "check": "contract_coverage",
+    "status": "pass",
+    "detail": "4 个合同字段全部有内容",
+    "unanswered": []
+   },
+   {
+    "check": "glossary_locked",
+    "status": "pass",
+    "detail": "9 个术语全部按词表落字",
+    "drifted": []
+   },
+   {
+    "check": "number_kept",
+    "status": "pass",
+    "detail": "原文数字全部出现在译文里",
+    "lost": []
+   },
+   {
+    "check": "invariants_pass",
+    "status": "pass",
+    "detail": "不变量通过率 1.0"
+   },
+   {
+    "check": "term_consistency",
+    "status": "pass",
+    "detail": "术语一致率 1.0"
+   },
+   {
+    "check": "coverage_complete",
+    "status": "pass",
+    "detail": "覆盖率 1.0"
+   },
+   {
+    "check": "missing_declared",
+    "status": "pass",
+    "detail": "没有未解决项"
+   },
+   {
+    "check": "case_status",
+    "status": "pass",
+    "detail": "case_status=complete"
+   }
+  ],
+  "segment_count": 18
+ },
+ "verification": [
+  {
+   "check": "segments_present",
+   "status": "pass",
+   "detail": "18 段"
+  },
+  {
+   "check": "required_fields_present",
+   "status": "pass",
+   "detail": "18 段原文与译文都在",
+   "missing_segments": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "4 个合同字段全部有内容",
+   "unanswered": []
+  },
+  {
+   "check": "glossary_locked",
+   "status": "pass",
+   "detail": "9 个术语全部按词表落字",
+   "drifted": []
+  },
+  {
+   "check": "number_kept",
+   "status": "pass",
+   "detail": "原文数字全部出现在译文里",
+   "lost": []
+  },
+  {
+   "check": "invariants_pass",
+   "status": "pass",
+   "detail": "不变量通过率 1.0"
+  },
+  {
+   "check": "term_consistency",
+   "status": "pass",
+   "detail": "术语一致率 1.0"
+  },
+  {
+   "check": "coverage_complete",
+   "status": "pass",
+   "detail": "覆盖率 1.0"
+  },
+  {
+   "check": "missing_declared",
+   "status": "pass",
+   "detail": "没有未解决项"
+  },
+  {
+   "check": "case_status",
+   "status": "pass",
+   "detail": "case_status=complete"
+  }
+ ],
+ "verification_summary": {
+  "checks": 10,
+  "passed": 10,
+  "failed": []
+ },
+ "evidence": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "source_quote": "Sparse Attention Routing for Long-Document Summarization",
+   "target_excerpt": "面向长文档摘要的稀疏注意力路由",
+   "terms": [
+    "sparse attention routing",
+    "long-document summarization",
+    "document",
+    "attention"
+   ]
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "source_quote": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target_excerpt": "演示作者，第二作者　合成案例研究所（虚构地点）",
+   "terms": [
+    "synthetic"
+   ]
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "source_quote": "Abstract",
+   "target_excerpt": "摘要",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "source_quote": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are in",
+   "target_excerpt": "本文描述一篇合成论文，用于检验 PDF 解析器。文档包含标题区、摘要、编号章节、连续正文，以及一张带数字单元格的表格。所有数字均为演示而虚构，不得作为实验数据引用。文本长度足以跨多行折行并跨越页边界，从而可以检验栏序、断行接合与页码锚点。",
+   "terms": [
+    "synthetic",
+    "document"
+   ]
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "source_quote": "1 Introduction",
+   "target_excerpt": "1 引言",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "source_quote": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that des",
+   "target_excerpt": "长文档摘要同时考验检索与生成能力。一种常见设计保留一个近期 token 窗口，其余部分经由稀疏索引路由。此处的合成装置仅在结构上模仿该设计：它含有一个方法、一张数字表格和一段简短讨论，这正是解析器展示标题、表格与题注所需要的。",
+   "terms": [
+    "long-document summarization",
+    "synthetic",
+    "document"
+   ]
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "source_quote": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and b",
+   "target_excerpt": "有两种失效模式促成了解析器执行的检查：页眉渗入正文，以及表格单元格在小数点处被切断。二者都是版式产物而非内容，且无需任何领域知识即可检出。",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "source_quote": "2 Method",
+   "target_excerpt": "2 方法",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "source_quote": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency gro",
+   "target_excerpt": "路由层用一个小的双线性模型为每个文本块打分，并在 token 预算下保留得分最高的 k 个文本块。文本块得分每四层重新计算一次。由于预算固定，延迟随文档长度线性增长而非二次增长，这是合成表格所要说明的唯一性质。",
+   "terms": [
+    "synthetic",
+    "document",
+    "routing layer",
+    "chunk",
+    "token budget",
+    "latency"
+   ]
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "source_quote": "3 Results",
+   "target_excerpt": "3 结果",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "source_quote": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and",
+   "target_excerpt": "表 1 报告了合成基准上的三种配置。这些数字是占位值：它们被选得好似合理，而非实测所得。读者应把该表视为版式样例，解析器应逐字复现单元格文本，包括小数点。",
+   "terms": [
+    "synthetic"
+   ]
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "source_quote": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target_excerpt": "表 1：合成配置。数字为占位值，并非实测结果。",
+   "terms": [
+    "synthetic"
+   ]
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "source_quote": "4 Conclusion",
+   "target_excerpt": "4 结论",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "source_quote": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target_excerpt": "我们给出了一份用于解析器测试的合成文档。该样例仅凭本脚本即可复现：不需要外部数据、不需要网络访问，也不需要二进制资源。",
+   "terms": [
+    "synthetic",
+    "document"
+   ]
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "source_quote": "Method | BLEU | Latency (ms)",
+   "target_excerpt": "方法 | BLEU | 延迟（ms）",
+   "terms": [
+    "latency"
+   ]
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "source_quote": "Full attention | 28.4 | 412",
+   "target_excerpt": "全注意力 | 28.4 | 412",
+   "terms": [
+    "attention"
+   ]
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "source_quote": "Window-512 | 26.9 | 187",
+   "target_excerpt": "窗口-512 | 26.9 | 187",
+   "terms": []
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "source_quote": "Sparse routing | 27.8 | 156",
+   "target_excerpt": "稀疏路由 | 27.8 | 156",
+   "terms": []
+  }
+ ],
+ "uncertainty": [
+  {
+   "item": "自动核验不覆盖语义忠实度与学术语气",
+   "impact": "机器核验通过不等于译文可直接引用"
+  }
+ ],
+ "missing_information": [],
+ "artifacts": [
+  {
+   "path": "bilingual.md",
+   "bytes": 6994
+  },
+  {
+   "path": "translation.zh.md",
+   "bytes": 2372
+  },
+  {
+   "path": "translation.json",
+   "bytes": 7769
+  },
+  {
+   "path": "glossary.tsv",
+   "bytes": 400
+  },
+  {
+   "path": "check.json",
+   "bytes": 1244
+  },
+  {
+   "path": "review.md",
+   "bytes": 166
+  },
+  {
+   "path": "segments.json",
+   "bytes": 11643
+  }
+ ],
+ "contract_fields": [
+  "bilingual",
+  "check",
+  "glossary",
+  "segments"
+ ],
+ "bilingual": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "kind": "title",
+   "source": "Sparse Attention Routing for Long-Document Summarization",
+   "target": "面向长文档摘要的稀疏注意力路由",
+   "terms_locked": [
+    "sparse attention routing",
+    "long-document summarization",
+    "document",
+    "attention"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "kind": "body",
+   "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target": "演示作者，第二作者　合成案例研究所（虚构地点）",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "kind": "abstract",
+   "source": "Abstract",
+   "target": "摘要",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "kind": "body",
+   "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "target": "本文描述一篇合成论文，用于检验 PDF 解析器。文档包含标题区、摘要、编号章节、连续正文，以及一张带数字单元格的表格。所有数字均为演示而虚构，不得作为实验数据引用。文本长度足以跨多行折行并跨越页边界，从而可以检验栏序、断行接合与页码锚点。",
+   "terms_locked": [
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "kind": "heading",
+   "source": "1 Introduction",
+   "target": "1 引言",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "kind": "body",
+   "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "target": "长文档摘要同时考验检索与生成能力。一种常见设计保留一个近期 token 窗口，其余部分经由稀疏索引路由。此处的合成装置仅在结构上模仿该设计：它含有一个方法、一张数字表格和一段简短讨论，这正是解析器展示标题、表格与题注所需要的。",
+   "terms_locked": [
+    "long-document summarization",
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "kind": "body",
+   "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "target": "有两种失效模式促成了解析器执行的检查：页眉渗入正文，以及表格单元格在小数点处被切断。二者都是版式产物而非内容，且无需任何领域知识即可检出。",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "kind": "heading",
+   "source": "2 Method",
+   "target": "2 方法",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "kind": "body",
+   "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "target": "路由层用一个小的双线性模型为每个文本块打分，并在 token 预算下保留得分最高的 k 个文本块。文本块得分每四层重新计算一次。由于预算固定，延迟随文档长度线性增长而非二次增长，这是合成表格所要说明的唯一性质。",
+   "terms_locked": [
+    "synthetic",
+    "document",
+    "routing layer",
+    "chunk",
+    "token budget",
+    "latency"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "kind": "heading",
+   "source": "3 Results",
+   "target": "3 结果",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "kind": "body",
+   "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "target": "表 1 报告了合成基准上的三种配置。这些数字是占位值：它们被选得好似合理，而非实测所得。读者应把该表视为版式样例，解析器应逐字复现单元格文本，包括小数点。",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "kind": "table",
+   "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target": "表 1：合成配置。数字为占位值，并非实测结果。",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "kind": "heading",
+   "source": "4 Conclusion",
+   "target": "4 结论",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "kind": "body",
+   "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target": "我们给出了一份用于解析器测试的合成文档。该样例仅凭本脚本即可复现：不需要外部数据、不需要网络访问，也不需要二进制资源。",
+   "terms_locked": [
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Method | BLEU | Latency (ms)",
+   "target": "方法 | BLEU | 延迟（ms）",
+   "terms_locked": [
+    "latency"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Full attention | 28.4 | 412",
+   "target": "全注意力 | 28.4 | 412",
+   "terms_locked": [
+    "attention"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Window-512 | 26.9 | 187",
+   "target": "窗口-512 | 26.9 | 187",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Sparse routing | 27.8 | 156",
+   "target": "稀疏路由 | 27.8 | 156",
+   "terms_locked": [],
+   "status": "ok"
+  }
+ ],
+ "glossary": {
+  "synthetic": "合成",
+  "document": "文档",
+  "attention": "注意力",
+  "latency": "延迟",
+  "long-document summarization": "长文档摘要",
+  "chunk": "文本块",
+  "routing layer": "路由层",
+  "sparse attention routing": "稀疏注意力路由",
+  "token budget": "token 预算"
+ },
+ "check": {
+  "segments_total": 18,
+  "segments_translated": 18,
+  "coverage_rate": 1.0,
+  "invariant_pass_rate": 1.0,
+  "term_consistency_rate": 1.0,
+  "negation_kept_rate": 1.0,
+  "terms_locked": 9,
+  "terms_with_hits": 9,
+  "by_kind": {
+   "title": 1,
+   "body": 7,
+   "abstract": 1,
+   "heading": 4,
+   "table": 1,
+   "table_row": 4
+  }
+ },
+ "segments": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "kind": "title",
+   "source": "Sparse Attention Routing for Long-Document Summarization",
+   "target": "面向长文档摘要的稀疏注意力路由",
+   "terms_locked": [
+    "sparse attention routing",
+    "long-document summarization",
+    "document",
+    "attention"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "kind": "body",
+   "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target": "演示作者，第二作者　合成案例研究所（虚构地点）",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "kind": "abstract",
+   "source": "Abstract",
+   "target": "摘要",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "kind": "body",
+   "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "target": "本文描述一篇合成论文，用于检验 PDF 解析器。文档包含标题区、摘要、编号章节、连续正文，以及一张带数字单元格的表格。所有数字均为演示而虚构，不得作为实验数据引用。文本长度足以跨多行折行并跨越页边界，从而可以检验栏序、断行接合与页码锚点。",
+   "terms_locked": [
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "kind": "heading",
+   "source": "1 Introduction",
+   "target": "1 引言",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "kind": "body",
+   "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "target": "长文档摘要同时考验检索与生成能力。一种常见设计保留一个近期 token 窗口，其余部分经由稀疏索引路由。此处的合成装置仅在结构上模仿该设计：它含有一个方法、一张数字表格和一段简短讨论，这正是解析器展示标题、表格与题注所需要的。",
+   "terms_locked": [
+    "long-document summarization",
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "kind": "body",
+   "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "target": "有两种失效模式促成了解析器执行的检查：页眉渗入正文，以及表格单元格在小数点处被切断。二者都是版式产物而非内容，且无需任何领域知识即可检出。",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "kind": "heading",
+   "source": "2 Method",
+   "target": "2 方法",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "kind": "body",
+   "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "target": "路由层用一个小的双线性模型为每个文本块打分，并在 token 预算下保留得分最高的 k 个文本块。文本块得分每四层重新计算一次。由于预算固定，延迟随文档长度线性增长而非二次增长，这是合成表格所要说明的唯一性质。",
+   "terms_locked": [
+    "synthetic",
+    "document",
+    "routing layer",
+    "chunk",
+    "token budget",
+    "latency"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "kind": "heading",
+   "source": "3 Results",
+   "target": "3 结果",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "kind": "body",
+   "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "target": "表 1 报告了合成基准上的三种配置。这些数字是占位值：它们被选得好似合理，而非实测所得。读者应把该表视为版式样例，解析器应逐字复现单元格文本，包括小数点。",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "kind": "table",
+   "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target": "表 1：合成配置。数字为占位值，并非实测结果。",
+   "terms_locked": [
+    "synthetic"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "kind": "heading",
+   "source": "4 Conclusion",
+   "target": "4 结论",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "kind": "body",
+   "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target": "我们给出了一份用于解析器测试的合成文档。该样例仅凭本脚本即可复现：不需要外部数据、不需要网络访问，也不需要二进制资源。",
+   "terms_locked": [
+    "synthetic",
+    "document"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Method | BLEU | Latency (ms)",
+   "target": "方法 | BLEU | 延迟（ms）",
+   "terms_locked": [
+    "latency"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Full attention | 28.4 | 412",
+   "target": "全注意力 | 28.4 | 412",
+   "terms_locked": [
+    "attention"
+   ],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Window-512 | 26.9 | 187",
+   "target": "窗口-512 | 26.9 | 187",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Sparse routing | 27.8 | 156",
+   "target": "稀疏路由 | 27.8 | 156",
+   "terms_locked": [],
+   "status": "ok"
+  }
+ ]
+}

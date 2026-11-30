@@ -1,11 +1,11 @@
 {
  "schema": "nanokit/selftest/1.0",
- "run_at": "2026-11-29T17:15:06",
- "checks": 24,
- "passed": 24,
+ "run_at": "2026-11-30T14:34:20",
+ "checks": 28,
+ "passed": 28,
  "failed": 0,
  "failures": [],
- "wall_time_s": 7.0,
+ "wall_time_s": 17.1,
  "items": [
   {
    "check": "A1 基线装配成功（rc=0，status=ok）",
@@ -211,6 +211,26 @@
     "failed_checks": [],
     "missing_information": []
    }
+  },
+  {
+   "check": "D1 对照矩阵可复算且判定增益",
+   "status": "pass",
+   "detail": "rc=0 verdict=gain_verified"
+  },
+  {
+   "check": "D2 对照是真对照（基线引文与关系确实不合格）",
+   "status": "pass",
+   "detail": "A quote=1.0 B quote=0.0 B vocab=0.0"
+  },
+  {
+   "check": "D3 compare_baseline 判定与矩阵一致",
+   "status": "pass",
+   "detail": "rc=0"
+  },
+  {
+   "check": "D4 无真值时拒绝自证增益",
+   "status": "pass",
+   "detail": "rc=1"
   }
  ]
 }

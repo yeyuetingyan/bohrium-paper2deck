@@ -62,6 +62,26 @@
    "detail": "18"
   },
   {
+   "name": "B10 对照矩阵可复算且判定增益",
+   "status": "pass",
+   "detail": "rc=0 verdict=gain_verified"
+  },
+  {
+   "name": "B11 对照是真对照（基线未锁定术语）",
+   "status": "pass",
+   "detail": "A locked=9 B locked=0"
+  },
+  {
+   "name": "B12 compare_baseline 判定与矩阵一致",
+   "status": "pass",
+   "detail": "rc=0 reasons=['本 Skill 交付 complete，基线 incomplete，且主指标更高项数 2']"
+  },
+  {
+   "name": "B13 无真值时拒绝自证增益",
+   "status": "pass",
+   "detail": "rc=1"
+  },
+  {
    "name": "C1 术语未按词表译出被判 glossary_locked",
    "status": "pass",
    "detail": "[\"glossary_locked\"]"
@@ -103,11 +123,11 @@
   }
  ],
  "summary": {
-  "checks": 20,
-  "passed": 20,
+  "checks": 24,
+  "passed": 24,
   "failed": 0
  },
  "failures": [],
- "wall_time_s": 7.72,
+ "wall_time_s": 17.36,
  "ok": true
 }

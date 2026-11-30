@@ -107,3 +107,10 @@ python3 scripts/nanoassemble.py --work /tmp/work \
 - **20 条断言样例 + 5 条被拒样例**构成最小题集：`example_assertions.json` 是回归测试的正例，`example_rejected.json` 是检查器的负例（每条注明预期命中项）。
 - **中间的 `sources.json` / `candidates.jsonl`** 也是标准 JSON，可以被别的工具直接消费（例如换一个抽取策略只替换第一步）。
 - 解析核 `paperkit.py` 与本系列其它 Skill 共用，换题不必重写版面解析。
+
+## 对照与自检
+
+- `docs/BASELINE_PROTOCOL.md` 先登记口径，`bench/run_matrix.py` 再跑矩阵（本 Skill vs 只顾抽断言）。
+  上一轮 `gain_verified`：A `complete`、8/8 核验、引文可回查 1.0；B `incomplete`、5/8、引文可回查 0.0。
+- `scripts/compare_baseline.py` 只用两份交付目录就能复核，没给 `--truth` 时拒绝自证增益。
+- `tests/selftest.py` 现场自检，含反例/降级与对照复算。

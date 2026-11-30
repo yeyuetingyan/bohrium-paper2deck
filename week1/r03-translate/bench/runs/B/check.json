@@ -1,0 +1,104 @@
+{
+ "schema": "translatekit/1.0",
+ "case_id": "example-synthetic-paper",
+ "status": "partial",
+ "metrics": {
+  "segments_total": 18,
+  "segments_translated": 18,
+  "coverage_rate": 1.0,
+  "invariant_pass_rate": 0.5556,
+  "term_consistency_rate": null,
+  "negation_kept_rate": 1.0,
+  "terms_locked": 0,
+  "terms_with_hits": 0,
+  "by_kind": {
+   "title": 1,
+   "body": 7,
+   "abstract": 1,
+   "heading": 4,
+   "table": 1,
+   "table_row": 4
+  }
+ },
+ "missing_translations": [],
+ "unknown_seg_ids_in_translations": [],
+ "glossary_used": {},
+ "unresolved": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "issues": [
+    "target_not_cjk",
+    "identical_to_source"
+   ],
+   "severity": "high"
+  }
+ ],
+ "limits": [
+  "自动核验只覆盖可机械比对的不变量（数字单位、引用、图表公式编号、否定线索、术语锁定）；语义正确性、学术语气与长句切分仍需人工复核。",
+  "数字等价判定允许 1.0≡1、千分位与全角半角差异；单位改写（如 mL→毫升）视为不一致并列入待确认。"
+ ]
+}

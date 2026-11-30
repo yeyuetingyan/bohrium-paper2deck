@@ -1,0 +1,570 @@
+{
+ "schema": "nanokit/1.0",
+ "case_id": "example-synthetic-paper",
+ "status": "partial",
+ "metrics": {
+  "assertion_count": 20,
+  "candidates_available": 25,
+  "candidates_used": 17,
+  "candidate_coverage": 0.68,
+  "quote_verified_rate": 0.0,
+  "minimal_evidence_rate": 1.0,
+  "relation_vocab_rate": 0.0,
+  "provenance_complete_rate": 1.0,
+  "condition_kept_rate": 0.95,
+  "duplicate_rate": 0.0,
+  "avg_statement_clauses": 1.5,
+  "avg_quote_chars": 0.0,
+  "with_issues": 20,
+  "by_relation": {
+   "related_to": 20
+  },
+  "by_source_kind": {
+   "body": 15,
+   "caption": 2,
+   "table_row": 3
+  }
+ },
+ "unresolved": [
+  {
+   "nanopub_id": "np:634392166f3eaeb6",
+   "src_id": "p1b4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:03b3ae4617b08b94",
+   "src_id": "p1b4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:158207605c58a427",
+   "src_id": "p1b4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "absolutes_without_quantifier",
+     "severity": "low",
+     "detail": "证据含绝对化用词（all, must），建议写明 quantifier"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:04c4afa53f96e7cc",
+   "src_id": "p1b7",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:e8409a7367b6788f",
+   "src_id": "p1b7",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:b70b270dfaaeb88d",
+   "src_id": "p1b9",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:0757002095969d5b",
+   "src_id": "p1b9",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:7dd76227a1c483b9",
+   "src_id": "p1b9",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:be1ae5cdcaff645b",
+   "src_id": "p2b2",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "condition_dropped",
+     "severity": "medium",
+     "detail": "证据含条件/范围线索，但 assertion.conditions 为空：under"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:7c949994b254e316",
+   "src_id": "p2b2",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "absolutes_without_quantifier",
+     "severity": "low",
+     "detail": "证据含绝对化用词（every），建议写明 quantifier"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:af3c44d3628c4055",
+   "src_id": "p2b2",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:4917de73b2662fa3",
+   "src_id": "p2b2",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:ed46262a4ea730dc",
+   "src_id": "p2b4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:dea9af9f6571895e",
+   "src_id": "p2b4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:d2668e161936ddbf",
+   "src_id": "p2b6",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:5cfe881ee1e913ad",
+   "src_id": "p2b6",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:9f0b987af0d209cc",
+   "src_id": "p2b8",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:8f4ba979852d48dc",
+   "src_id": "p2t1r2",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:40410cdacea7a171",
+   "src_id": "p2t1r3",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  },
+  {
+   "nanopub_id": "np:7911dd9f3660360a",
+   "src_id": "p2t1r4",
+   "issues": [
+    {
+     "issue": "evidence_field_missing",
+     "severity": "high",
+     "detail": "evidence.quote 缺失"
+    },
+    {
+     "issue": "relation_not_in_vocab",
+     "severity": "high",
+     "detail": "关系 'related_to' 不在受控词表"
+    },
+    {
+     "issue": "missing_evidence_quote",
+     "severity": "high",
+     "detail": "evidence.quote 为空"
+    },
+    {
+     "issue": "confidence_without_basis",
+     "severity": "low",
+     "detail": "confidence.basis 为空：无法判断该断言的把握来自何处"
+    }
+   ]
+  }
+ ],
+ "sources_summary": {
+  "sources": 21,
+  "pages": 2,
+  "source_file": "sample.pdf"
+ }
+}

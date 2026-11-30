@@ -1,0 +1,41 @@
+{
+ "schema": "translatekit/1.0",
+ "case_id": "example-synthetic-paper",
+ "status": "ok",
+ "metrics": {
+  "segments_total": 18,
+  "segments_translated": 18,
+  "coverage_rate": 1.0,
+  "invariant_pass_rate": 1.0,
+  "term_consistency_rate": 1.0,
+  "negation_kept_rate": 1.0,
+  "terms_locked": 9,
+  "terms_with_hits": 9,
+  "by_kind": {
+   "title": 1,
+   "body": 7,
+   "abstract": 1,
+   "heading": 4,
+   "table": 1,
+   "table_row": 4
+  }
+ },
+ "missing_translations": [],
+ "unknown_seg_ids_in_translations": [],
+ "glossary_used": {
+  "sparse attention routing": "稀疏注意力路由",
+  "long-document summarization": "长文档摘要",
+  "synthetic": "合成",
+  "document": "文档",
+  "attention": "注意力",
+  "routing layer": "路由层",
+  "chunk": "文本块",
+  "token budget": "token 预算",
+  "latency": "延迟"
+ },
+ "unresolved": [],
+ "limits": [
+  "自动核验只覆盖可机械比对的不变量（数字单位、引用、图表公式编号、否定线索、术语锁定）；语义正确性、学术语气与长句切分仍需人工复核。",
+  "数字等价判定允许 1.0≡1、千分位与全角半角差异；单位改写（如 mL→毫升）视为不一致并列入待确认。"
+ ]
+}

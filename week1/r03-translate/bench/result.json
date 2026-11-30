@@ -1,0 +1,121 @@
+{
+  "schema": "translate-bench/1.0",
+  "case": "examples/example_case.json",
+  "naive_translations": 18,
+  "arms": {
+    "A_skill": {
+      "tag": "A",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 0.69,
+      "metrics": {
+        "segments_total": 18,
+        "segments_translated": 18,
+        "coverage_rate": 1.0,
+        "invariant_pass_rate": 1.0,
+        "term_consistency_rate": 1.0,
+        "negation_kept_rate": 1.0,
+        "terms_locked": 9,
+        "terms_with_hits": 9,
+        "by_kind": {
+          "title": 1,
+          "body": 7,
+          "abstract": 1,
+          "heading": 4,
+          "table": 1,
+          "table_row": 4
+        }
+      },
+      "translation_status": "ok",
+      "case_status": "complete",
+      "checks_passed": 10,
+      "checks_total": 10,
+      "hard_failed": [],
+      "missing_translations": 0,
+      "unknown_seg_ids_in_translations": 0
+    },
+    "B_baseline": {
+      "tag": "B",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 0.68,
+      "metrics": {
+        "segments_total": 18,
+        "segments_translated": 18,
+        "coverage_rate": 1.0,
+        "invariant_pass_rate": 0.5556,
+        "term_consistency_rate": null,
+        "negation_kept_rate": 1.0,
+        "terms_locked": 0,
+        "terms_with_hits": 0,
+        "by_kind": {
+          "title": 1,
+          "body": 7,
+          "abstract": 1,
+          "heading": 4,
+          "table": 1,
+          "table_row": 4
+        }
+      },
+      "translation_status": "partial",
+      "case_status": "incomplete",
+      "checks_passed": 8,
+      "checks_total": 10,
+      "hard_failed": [],
+      "missing_translations": 0,
+      "unknown_seg_ids_in_translations": 0
+    }
+  },
+  "rows": [
+    {
+      "metric": "coverage_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "invariant_pass_rate",
+      "skill": 1.0,
+      "baseline": 0.5556,
+      "delta": 0.4444
+    },
+    {
+      "metric": "term_consistency_rate",
+      "skill": 1.0,
+      "baseline": null,
+      "delta": null
+    },
+    {
+      "metric": "negation_kept_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "terms_locked",
+      "skill": 9,
+      "baseline": 0,
+      "delta": 9.0
+    },
+    {
+      "metric": "segments_translated",
+      "skill": 18,
+      "baseline": 18,
+      "delta": 0.0
+    },
+    {
+      "metric": "missing_translations",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    },
+    {
+      "metric": "unknown_seg_ids_in_translations",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    }
+  ],
+  "verdict": "gain_verified",
+  "note": "同一份样例论文与同一版脚本；B 的译文就是原文（照抄），术语表只用未锁定的草稿。"
+}

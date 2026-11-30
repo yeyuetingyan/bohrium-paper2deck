@@ -1,0 +1,63 @@
+{
+ "schema": "translatekit/answer/1.0",
+ "case_id": "example-synthetic-paper",
+ "translation_status": "partial",
+ "case_status": "incomplete",
+ "checks": [
+  {
+   "check": "segments_present",
+   "status": "pass",
+   "detail": "18 段"
+  },
+  {
+   "check": "required_fields_present",
+   "status": "pass",
+   "detail": "18 段原文与译文都在",
+   "missing_segments": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "4 个合同字段全部有内容",
+   "unanswered": []
+  },
+  {
+   "check": "glossary_locked",
+   "status": "pass",
+   "detail": "未提供术语表，跳过",
+   "drifted": []
+  },
+  {
+   "check": "number_kept",
+   "status": "pass",
+   "detail": "原文数字全部出现在译文里",
+   "lost": []
+  },
+  {
+   "check": "invariants_pass",
+   "status": "fail",
+   "detail": "不变量通过率 0.5556"
+  },
+  {
+   "check": "term_consistency",
+   "status": "pass",
+   "detail": "上游未给术语一致指标"
+  },
+  {
+   "check": "coverage_complete",
+   "status": "pass",
+   "detail": "覆盖率 1.0"
+  },
+  {
+   "check": "missing_declared",
+   "status": "pass",
+   "detail": "8 条待确认项已随 review 一起交付"
+  },
+  {
+   "check": "case_status",
+   "status": "fail",
+   "detail": "case_status=incomplete"
+  }
+ ],
+ "missing_information": []
+}

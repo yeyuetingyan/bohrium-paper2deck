@@ -128,3 +128,10 @@ python tests/selftest.py --json tests/selftest-report.json
 
 北京化工大学 · 玻尔科学空间高校挑战赛北化分站赛参赛作品。
 `paperkit.py` 为本系列 Skill 共用解析核（同时用于阅读 01 结构化解析、阅读 10 笔记生成），在本仓库 `week1/` 下各题目录中保持一致版本。
+
+## 对照与自检
+
+- `docs/BASELINE_PROTOCOL.md` 先登记口径，`bench/run_matrix.py` 再跑矩阵（真翻译 vs 照抄原文）。
+  上一轮 `gain_verified`：A `complete`、10/10 核验、锁定 9 条术语；B `incomplete`、8/10、锁定 0。
+- `scripts/compare_baseline.py` 只用两份交付目录就能复核，没给 `--truth` 时拒绝自证增益。
+- `tests/selftest.py` 现场自检 24 项，含反例/降级与对照复算。

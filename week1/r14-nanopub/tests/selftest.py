@@ -291,6 +291,53 @@ def main():
         check("C3 空合同 → 仍然交付断言且 complete",
               rc == 0 and ans.get("case_status") == "complete" and
               ans.get("contract_fields") == 0, ans)
+
+        # ---- 对照矩阵：本 Skill vs「只顾抽断言」基线 ----
+        bdir = os.path.join(tmp, "bench")
+        os.makedirs(bdir, exist_ok=True)
+        bjson = os.path.join(bdir, "result.json")
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "bench", "run_matrix.py"),
+             "--out", os.path.join(bdir, "runs"), "--json", bjson],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+        bench = {}
+        if os.path.exists(bjson):
+            with open(bjson, encoding="utf-8") as f:
+                bench = json.load(f)
+        check("D1 对照矩阵可复算且判定增益",
+              proc.returncode == 0 and bench.get("verdict") == "gain_verified",
+              "rc=%s verdict=%s" % (proc.returncode, bench.get("verdict")))
+        arms = bench.get("arms") or {}
+        am = (arms.get("A_skill") or {}).get("metrics") or {}
+        bm = (arms.get("B_baseline") or {}).get("metrics") or {}
+        check("D2 对照是真对照（基线引文与关系确实不合格）",
+              bm.get("quote_verified_rate") == 0.0
+              and bm.get("relation_vocab_rate") == 0.0
+              and am.get("quote_verified_rate") == 1.0,
+              "A quote=%s B quote=%s B vocab=%s" % (am.get("quote_verified_rate"),
+                                                    bm.get("quote_verified_rate"),
+                                                    bm.get("relation_vocab_rate")))
+        cjson = os.path.join(bdir, "compare.json")
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "scripts", "compare_baseline.py"),
+             os.path.join(bdir, "runs", "A"), os.path.join(bdir, "runs", "B"),
+             "--json", cjson, "--truth", os.path.join(ROOT, "examples", "example_case.json")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+        cmp_doc = {}
+        if os.path.exists(cjson):
+            with open(cjson, encoding="utf-8") as f:
+                cmp_doc = json.load(f)
+        check("D3 compare_baseline 判定与矩阵一致",
+              proc.returncode == 0 and cmp_doc.get("gain_verified") is True,
+              "rc=%s" % proc.returncode)
+        proc = subprocess.run(
+            [PY, os.path.join(ROOT, "scripts", "compare_baseline.py"),
+             os.path.join(bdir, "runs", "A"), os.path.join(bdir, "runs", "B")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+        check("D4 无真值时拒绝自证增益", proc.returncode == 1, "rc=%s" % proc.returncode)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

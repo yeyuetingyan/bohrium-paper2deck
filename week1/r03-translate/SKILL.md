@@ -193,3 +193,22 @@ python tests/selftest.py --json tests/selftest-report.json
 - Python ≥ 3.9（3.14 实测），仅用标准库 + `PyMuPDF`（`fitz`，用于 PDF 版面解析；缺失时 txt/md 路径仍可用）。
 - 无网络依赖、无外部服务、无数据库；`glossary.tsv` 与 `segments.json` 都是纯文本，可进版本管理。
 - 术语表格式见 `references/glossary-format.md`；核验口径与评分对应关系见 `references/verification-rules.md`。
+
+## 配套文档与资源
+
+| 文件 | 用途 |
+|---|---|
+| `docs/BASELINE_PROTOCOL.md` | 对照口径（同输入 / 同版本 / 同判据）、指标方向与判定规则 |
+| `bench/run_matrix.py` | 对照矩阵：真翻译 vs 照抄原文，产 `bench/RESULTS.md` |
+| `bench/RESULTS.md` | 上一轮对照（`gain_verified`：A `complete` 10/10 / 锁定 9 条术语，B `incomplete` 8/10 / 锁定 0） |
+| `scripts/compare_baseline.py` | 只用两份交付目录复核一次；无 `--truth` 时拒绝自证增益 |
+| `tests/selftest.py` | 现场自检 24 项：真跑三步 + 反例/降级 + 对照矩阵断言 |
+| `references/glossary-format.md` / `references/verification-rules.md` | 术语表格式与核验规则（写手与复核者共用） |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json      # 期望 24/24
+python bench/run_matrix.py --json bench/result.json             # 期望 gain_verified
+python scripts/compare_baseline.py bench/runs/A bench/runs/B --truth examples/example_case.json
+```

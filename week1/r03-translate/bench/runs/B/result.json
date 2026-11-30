@@ -1,0 +1,837 @@
+{
+ "schema": "translatekit/answer/1.0",
+ "case_id": "example-synthetic-paper",
+ "status": "partial",
+ "translation_status": "partial",
+ "case_status": "incomplete",
+ "target_language": "zh",
+ "primary_result": {
+  "bilingual": [
+   {
+    "seg_id": "p1b1",
+    "page": 1,
+    "kind": "title",
+    "source": "Sparse Attention Routing for Long-Document Summarization",
+    "target": "Sparse Attention Routing for Long-Document Summarization",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p1b2",
+    "page": 1,
+    "kind": "body",
+    "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+    "target": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p1b3",
+    "page": 1,
+    "kind": "abstract",
+    "source": "Abstract",
+    "target": "Abstract",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b4",
+    "page": 1,
+    "kind": "body",
+    "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+    "target": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p1b6",
+    "page": 1,
+    "kind": "heading",
+    "source": "1 Introduction",
+    "target": "1 Introduction",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p1b7",
+    "page": 1,
+    "kind": "body",
+    "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+    "target": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p1b9",
+    "page": 1,
+    "kind": "body",
+    "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+    "target": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p2b1",
+    "page": 2,
+    "kind": "heading",
+    "source": "2 Method",
+    "target": "2 Method",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b2",
+    "page": 2,
+    "kind": "body",
+    "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+    "target": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p2b3",
+    "page": 2,
+    "kind": "heading",
+    "source": "3 Results",
+    "target": "3 Results",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b4",
+    "page": 2,
+    "kind": "body",
+    "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+    "target": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p2b6",
+    "page": 2,
+    "kind": "table",
+    "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+    "target": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b7",
+    "page": 2,
+    "kind": "heading",
+    "source": "4 Conclusion",
+    "target": "4 Conclusion",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2b8",
+    "page": 2,
+    "kind": "body",
+    "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+    "target": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+    "terms_locked": [],
+    "status": "fail"
+   },
+   {
+    "seg_id": "p2t1r1",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Method | BLEU | Latency (ms)",
+    "target": "Method | BLEU | Latency (ms)",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r2",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Full attention | 28.4 | 412",
+    "target": "Full attention | 28.4 | 412",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r3",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Window-512 | 26.9 | 187",
+    "target": "Window-512 | 26.9 | 187",
+    "terms_locked": [],
+    "status": "ok"
+   },
+   {
+    "seg_id": "p2t1r4",
+    "page": 2,
+    "kind": "table_row",
+    "source": "Sparse routing | 27.8 | 156",
+    "target": "Sparse routing | 27.8 | 156",
+    "terms_locked": [],
+    "status": "ok"
+   }
+  ],
+  "glossary": {},
+  "check": {
+   "segments_total": 18,
+   "segments_translated": 18,
+   "coverage_rate": 1.0,
+   "invariant_pass_rate": 0.5556,
+   "term_consistency_rate": null,
+   "negation_kept_rate": 1.0,
+   "terms_locked": 0,
+   "terms_with_hits": 0,
+   "by_kind": {
+    "title": 1,
+    "body": 7,
+    "abstract": 1,
+    "heading": 4,
+    "table": 1,
+    "table_row": 4
+   }
+  },
+  "translation_status": "partial",
+  "case_status": "incomplete",
+  "verification": [
+   {
+    "check": "segments_present",
+    "status": "pass",
+    "detail": "18 段"
+   },
+   {
+    "check": "required_fields_present",
+    "status": "pass",
+    "detail": "18 段原文与译文都在",
+    "missing_segments": []
+   },
+   {
+    "check": "contract_coverage",
+    "status": "pass",
+    "detail": "4 个合同字段全部有内容",
+    "unanswered": []
+   },
+   {
+    "check": "glossary_locked",
+    "status": "pass",
+    "detail": "未提供术语表，跳过",
+    "drifted": []
+   },
+   {
+    "check": "number_kept",
+    "status": "pass",
+    "detail": "原文数字全部出现在译文里",
+    "lost": []
+   },
+   {
+    "check": "invariants_pass",
+    "status": "fail",
+    "detail": "不变量通过率 0.5556"
+   },
+   {
+    "check": "term_consistency",
+    "status": "pass",
+    "detail": "上游未给术语一致指标"
+   },
+   {
+    "check": "coverage_complete",
+    "status": "pass",
+    "detail": "覆盖率 1.0"
+   },
+   {
+    "check": "missing_declared",
+    "status": "pass",
+    "detail": "8 条待确认项已随 review 一起交付"
+   },
+   {
+    "check": "case_status",
+    "status": "fail",
+    "detail": "case_status=incomplete"
+   }
+  ],
+  "segment_count": 18
+ },
+ "verification": [
+  {
+   "check": "segments_present",
+   "status": "pass",
+   "detail": "18 段"
+  },
+  {
+   "check": "required_fields_present",
+   "status": "pass",
+   "detail": "18 段原文与译文都在",
+   "missing_segments": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "4 个合同字段全部有内容",
+   "unanswered": []
+  },
+  {
+   "check": "glossary_locked",
+   "status": "pass",
+   "detail": "未提供术语表，跳过",
+   "drifted": []
+  },
+  {
+   "check": "number_kept",
+   "status": "pass",
+   "detail": "原文数字全部出现在译文里",
+   "lost": []
+  },
+  {
+   "check": "invariants_pass",
+   "status": "fail",
+   "detail": "不变量通过率 0.5556"
+  },
+  {
+   "check": "term_consistency",
+   "status": "pass",
+   "detail": "上游未给术语一致指标"
+  },
+  {
+   "check": "coverage_complete",
+   "status": "pass",
+   "detail": "覆盖率 1.0"
+  },
+  {
+   "check": "missing_declared",
+   "status": "pass",
+   "detail": "8 条待确认项已随 review 一起交付"
+  },
+  {
+   "check": "case_status",
+   "status": "fail",
+   "detail": "case_status=incomplete"
+  }
+ ],
+ "verification_summary": {
+  "checks": 10,
+  "passed": 8,
+  "failed": [
+   "invariants_pass"
+  ]
+ },
+ "evidence": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "source_quote": "Sparse Attention Routing for Long-Document Summarization",
+   "target_excerpt": "Sparse Attention Routing for Long-Document Summarization",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "source_quote": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target_excerpt": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "source_quote": "Abstract",
+   "target_excerpt": "Abstract",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "source_quote": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are in",
+   "target_excerpt": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are in",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "source_quote": "1 Introduction",
+   "target_excerpt": "1 Introduction",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "source_quote": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that des",
+   "target_excerpt": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that des",
+   "terms": []
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "source_quote": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and b",
+   "target_excerpt": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and b",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "source_quote": "2 Method",
+   "target_excerpt": "2 Method",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "source_quote": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency gro",
+   "target_excerpt": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency gro",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "source_quote": "3 Results",
+   "target_excerpt": "3 Results",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "source_quote": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and",
+   "target_excerpt": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "source_quote": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target_excerpt": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "source_quote": "4 Conclusion",
+   "target_excerpt": "4 Conclusion",
+   "terms": []
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "source_quote": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target_excerpt": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "terms": []
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "source_quote": "Method | BLEU | Latency (ms)",
+   "target_excerpt": "Method | BLEU | Latency (ms)",
+   "terms": []
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "source_quote": "Full attention | 28.4 | 412",
+   "target_excerpt": "Full attention | 28.4 | 412",
+   "terms": []
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "source_quote": "Window-512 | 26.9 | 187",
+   "target_excerpt": "Window-512 | 26.9 | 187",
+   "terms": []
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "source_quote": "Sparse routing | 27.8 | 156",
+   "target_excerpt": "Sparse routing | 27.8 | 156",
+   "terms": []
+  }
+ ],
+ "uncertainty": [
+  {
+   "item": "自动核验不覆盖语义忠实度与学术语气",
+   "impact": "机器核验通过不等于译文可直接引用"
+  },
+  {
+   "item": "交付核验未全过：invariants_pass",
+   "impact": "逐条细节见 verification.json"
+  }
+ ],
+ "missing_information": [],
+ "artifacts": [
+  {
+   "path": "bilingual.md",
+   "bytes": 6937
+  },
+  {
+   "path": "translation.zh.md",
+   "bytes": 2671
+  },
+  {
+   "path": "translation.json",
+   "bytes": 7612
+  },
+  {
+   "path": "glossary.tsv",
+   "bytes": 43
+  },
+  {
+   "path": "check.json",
+   "bytes": 2099
+  },
+  {
+   "path": "review.md",
+   "bytes": 750
+  },
+  {
+   "path": "segments.json",
+   "bytes": 11643
+  }
+ ],
+ "contract_fields": [
+  "bilingual",
+  "check",
+  "glossary",
+  "segments"
+ ],
+ "bilingual": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "kind": "title",
+   "source": "Sparse Attention Routing for Long-Document Summarization",
+   "target": "Sparse Attention Routing for Long-Document Summarization",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "kind": "body",
+   "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "kind": "abstract",
+   "source": "Abstract",
+   "target": "Abstract",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "kind": "body",
+   "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "target": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "kind": "heading",
+   "source": "1 Introduction",
+   "target": "1 Introduction",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "kind": "body",
+   "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "target": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "kind": "body",
+   "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "target": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "kind": "heading",
+   "source": "2 Method",
+   "target": "2 Method",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "kind": "body",
+   "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "target": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "kind": "heading",
+   "source": "3 Results",
+   "target": "3 Results",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "kind": "body",
+   "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "target": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "kind": "table",
+   "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "kind": "heading",
+   "source": "4 Conclusion",
+   "target": "4 Conclusion",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "kind": "body",
+   "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Method | BLEU | Latency (ms)",
+   "target": "Method | BLEU | Latency (ms)",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Full attention | 28.4 | 412",
+   "target": "Full attention | 28.4 | 412",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Window-512 | 26.9 | 187",
+   "target": "Window-512 | 26.9 | 187",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Sparse routing | 27.8 | 156",
+   "target": "Sparse routing | 27.8 | 156",
+   "terms_locked": [],
+   "status": "ok"
+  }
+ ],
+ "glossary": {},
+ "check": {
+  "segments_total": 18,
+  "segments_translated": 18,
+  "coverage_rate": 1.0,
+  "invariant_pass_rate": 0.5556,
+  "term_consistency_rate": null,
+  "negation_kept_rate": 1.0,
+  "terms_locked": 0,
+  "terms_with_hits": 0,
+  "by_kind": {
+   "title": 1,
+   "body": 7,
+   "abstract": 1,
+   "heading": 4,
+   "table": 1,
+   "table_row": 4
+  }
+ },
+ "segments": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "kind": "title",
+   "source": "Sparse Attention Routing for Long-Document Summarization",
+   "target": "Sparse Attention Routing for Long-Document Summarization",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "kind": "body",
+   "source": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "target": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "kind": "abstract",
+   "source": "Abstract",
+   "target": "Abstract",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "kind": "body",
+   "source": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "target": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "kind": "heading",
+   "source": "1 Introduction",
+   "target": "1 Introduction",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "kind": "body",
+   "source": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "target": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "kind": "body",
+   "source": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "target": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "kind": "heading",
+   "source": "2 Method",
+   "target": "2 Method",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "kind": "body",
+   "source": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "target": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "kind": "heading",
+   "source": "3 Results",
+   "target": "3 Results",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "kind": "body",
+   "source": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "target": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "kind": "table",
+   "source": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "target": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "kind": "heading",
+   "source": "4 Conclusion",
+   "target": "4 Conclusion",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "kind": "body",
+   "source": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "target": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "terms_locked": [],
+   "status": "fail"
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Method | BLEU | Latency (ms)",
+   "target": "Method | BLEU | Latency (ms)",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Full attention | 28.4 | 412",
+   "target": "Full attention | 28.4 | 412",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Window-512 | 26.9 | 187",
+   "target": "Window-512 | 26.9 | 187",
+   "terms_locked": [],
+   "status": "ok"
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "kind": "table_row",
+   "source": "Sparse routing | 27.8 | 156",
+   "target": "Sparse routing | 27.8 | 156",
+   "terms_locked": [],
+   "status": "ok"
+  }
+ ]
+}

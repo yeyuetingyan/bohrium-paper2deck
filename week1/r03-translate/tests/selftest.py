@@ -138,6 +138,34 @@ def main(argv=None):
                all(e.get("page") and e.get("source_quote") for e in result.get("evidence") or []),
                str(len(result.get("evidence") or [])))
 
+        print("[3.5/4] 对照矩阵（本 Skill vs 照抄原文）")
+        bj = os.path.join(tmp, "bench.json")
+        p = run([os.path.join(ROOT, "bench", "run_matrix.py"),
+                 "--out", os.path.join(tmp, "bruns"), "--json", bj])
+        bench = json.load(open(bj, encoding="utf-8")) if os.path.exists(bj) else {}
+        record("B10 对照矩阵可复算且判定增益",
+               p.returncode == 0 and bench.get("verdict") == "gain_verified",
+               "rc=%s verdict=%s" % (p.returncode, bench.get("verdict")))
+        arms = bench.get("arms") or {}
+        record("B11 对照是真对照（基线未锁定术语）",
+               (arms.get("B_baseline") or {}).get("metrics", {}).get("terms_locked") == 0
+               and (arms.get("A_skill") or {}).get("metrics", {}).get("terms_locked") > 0,
+               "A locked=%s B locked=%s"
+               % ((arms.get("A_skill") or {}).get("metrics", {}).get("terms_locked"),
+                  (arms.get("B_baseline") or {}).get("metrics", {}).get("terms_locked")))
+        cj = os.path.join(tmp, "cmp.json")
+        pc = run([os.path.join(SCRIPTS, "compare_baseline.py"),
+                  os.path.join(tmp, "bruns", "A"), os.path.join(tmp, "bruns", "B"),
+                  "--json", cj, "--truth", case])
+        cmp = json.load(open(cj, encoding="utf-8")) if os.path.exists(cj) else {}
+        record("B12 compare_baseline 判定与矩阵一致",
+               pc.returncode == 0 and cmp.get("gain_verified") is True,
+               "rc=%s reasons=%s" % (pc.returncode, (cmp.get("reasons") or [])[:1]))
+        pn = run([os.path.join(SCRIPTS, "compare_baseline.py"),
+                  os.path.join(tmp, "bruns", "A"), os.path.join(tmp, "bruns", "B")])
+        record("B13 无真值时拒绝自证增益", pn.returncode == 1,
+               "rc=%s" % pn.returncode)
+
         print("[4/4] 交付核验：反例与降级")
         # C1 伪造译文（术语不按词表）→ glossary_locked 失败
         shutil.rmtree(out)

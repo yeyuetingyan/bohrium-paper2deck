@@ -1,0 +1,489 @@
+{
+ "schema": "translatekit/1.0",
+ "source": "sample.pdf",
+ "source_path": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\r03bench-1zjk0ykz\\sample.pdf",
+ "target_language": "zh",
+ "segment_count": 18,
+ "segments": [
+  {
+   "seg_id": "p1b1",
+   "page": 1,
+   "index_on_page": 1,
+   "kind": "title",
+   "section": "Sparse Attention Routing for Long-Document Summarization",
+   "text": "Sparse Attention Routing for Long-Document Summarization",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 56,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p1b2",
+   "page": 1,
+   "index_on_page": 2,
+   "kind": "body",
+   "section": "Sparse Attention Routing for Long-Document Summarization",
+   "text": "Demo Author, Second Author Institute of Synthetic Examples, Nowhere",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 67,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p1b3",
+   "page": 1,
+   "index_on_page": 3,
+   "kind": "abstract",
+   "section": "Abstract",
+   "text": "Abstract",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 8,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p1b4",
+   "page": 1,
+   "index_on_page": 4,
+   "kind": "body",
+   "section": "Abstract",
+   "text": "We describe a synthetic paper used to exercise a PDF parser. The document contains a title block, an abstract, numbered sections, running text, and a ruled table with numeric cells. All numbers are invented for demonstration and must not be cited as experimental results. The text is long enough to wrap over several lines and to cross a page boundary, so that column order, line joining, and page anchors can be checked.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 421,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": [
+     "not"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": [
+    "p1b5"
+   ]
+  },
+  {
+   "seg_id": "p1b6",
+   "page": 1,
+   "index_on_page": 6,
+   "kind": "heading",
+   "section": "1 Introduction",
+   "text": "1 Introduction",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 14,
+   "invariants": {
+    "numbers": [
+     "1"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p1b7",
+   "page": 1,
+   "index_on_page": 7,
+   "kind": "body",
+   "section": "1 Introduction",
+   "text": "Long-document summarization stresses both retrieval and generation. A common design keeps a window of recent tokens and routes the rest through a sparse index. The synthetic setup here mimics that design only in structure: it has a method, a table of numbers, and a short discussion, which is what a parser needs in order to demonstrate headings, tables, and captions.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 368,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": [
+     "only"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": [
+    "p1b8"
+   ]
+  },
+  {
+   "seg_id": "p1b9",
+   "page": 1,
+   "index_on_page": 9,
+   "kind": "body",
+   "section": "1 Introduction",
+   "text": "Two failure modes motivate the checks performed by the parser: running heads leaking into body text, and table cells being split at decimal points. Both are layout artefacts rather than content, and both are detectable without any knowledge of the subject matter.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 263,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": [
+     "failure",
+     "without"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b1",
+   "page": 2,
+   "index_on_page": 1,
+   "kind": "heading",
+   "section": "2 Method",
+   "text": "2 Method",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 8,
+   "invariants": {
+    "numbers": [
+     "2 M"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b2",
+   "page": 2,
+   "index_on_page": 2,
+   "kind": "body",
+   "section": "2 Method",
+   "text": "The routing layer scores each chunk with a small bilinear model and keeps the top-k chunks under a token budget. Chunk scores are recomputed every four layers. Because the budget is fixed, latency grows linearly with document length rather than quadratically, which is the only property the synthetic table is meant to illustrate.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 330,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": [
+     "only",
+     "under"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b3",
+   "page": 2,
+   "index_on_page": 3,
+   "kind": "heading",
+   "section": "3 Results",
+   "text": "3 Results",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 9,
+   "invariants": {
+    "numbers": [
+     "3"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b4",
+   "page": 2,
+   "index_on_page": 4,
+   "kind": "body",
+   "section": "3 Results",
+   "text": "Table 1 reports three configurations on the synthetic benchmark. The numbers are placeholders: they were chosen to look plausible, not measured. A reader should treat the table as a layout sample, and a parser should reproduce the cell text exactly, including the decimal points.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 279,
+   "invariants": {
+    "numbers": [
+     "1"
+    ],
+    "citations": [],
+    "refs": [
+     "Table 1"
+    ],
+    "formulas": [],
+    "negation_en": [
+     "not"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": [
+    "p2b5"
+   ]
+  },
+  {
+   "seg_id": "p2b6",
+   "page": 2,
+   "index_on_page": 6,
+   "kind": "table",
+   "section": "3 Results",
+   "text": "Table 1: Synthetic configurations. Numbers are placeholders, not measurements.",
+   "heading": false,
+   "is_caption": true,
+   "caption_kind": "table",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 78,
+   "invariants": {
+    "numbers": [
+     "1"
+    ],
+    "citations": [],
+    "refs": [
+     "Table 1"
+    ],
+    "formulas": [],
+    "negation_en": [
+     "not"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b7",
+   "page": 2,
+   "index_on_page": 7,
+   "kind": "heading",
+   "section": "4 Conclusion",
+   "text": "4 Conclusion",
+   "heading": true,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 12,
+   "invariants": {
+    "numbers": [
+     "4"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2b8",
+   "page": 2,
+   "index_on_page": 8,
+   "kind": "body",
+   "section": "4 Conclusion",
+   "text": "We presented a synthetic document for parser testing. The example is reproducible from this script alone: no external data, no network access, and no binary assets are required.",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": null,
+   "row_index": null,
+   "cjk_ratio": 0.0,
+   "chars": 177,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": [
+     "no"
+    ]
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2t1r1",
+   "page": 2,
+   "index_on_page": 9,
+   "kind": "table_row",
+   "section": "4 Conclusion",
+   "text": "Method | BLEU | Latency (ms)",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": "Table 1",
+   "row_index": 0,
+   "cjk_ratio": 0.0,
+   "chars": 28,
+   "invariants": {
+    "numbers": [],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2t1r2",
+   "page": 2,
+   "index_on_page": 10,
+   "kind": "table_row",
+   "section": "4 Conclusion",
+   "text": "Full attention | 28.4 | 412",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": "Table 1",
+   "row_index": 1,
+   "cjk_ratio": 0.0,
+   "chars": 27,
+   "invariants": {
+    "numbers": [
+     "28.4",
+     "412"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2t1r3",
+   "page": 2,
+   "index_on_page": 11,
+   "kind": "table_row",
+   "section": "4 Conclusion",
+   "text": "Window-512 | 26.9 | 187",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": "Table 1",
+   "row_index": 2,
+   "cjk_ratio": 0.0,
+   "chars": 23,
+   "invariants": {
+    "numbers": [
+     "512",
+     "26.9",
+     "187"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  },
+  {
+   "seg_id": "p2t1r4",
+   "page": 2,
+   "index_on_page": 12,
+   "kind": "table_row",
+   "section": "4 Conclusion",
+   "text": "Sparse routing | 27.8 | 156",
+   "heading": false,
+   "is_caption": false,
+   "caption_kind": "",
+   "table_label": "Table 1",
+   "row_index": 3,
+   "cjk_ratio": 0.0,
+   "chars": 27,
+   "invariants": {
+    "numbers": [
+     "27.8",
+     "156"
+    ],
+    "citations": [],
+    "refs": [],
+    "formulas": [],
+    "negation_en": []
+   },
+   "skip_translate": false,
+   "merged_from": null
+  }
+ ]
+}

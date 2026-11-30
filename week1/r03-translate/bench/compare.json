@@ -1,0 +1,57 @@
+{
+  "schema": "translate-baseline-compare/1.0",
+  "skill_out": "A",
+  "baseline_out": "B",
+  "rows": [
+    {
+      "metric": "coverage_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "invariant_pass_rate",
+      "skill": 1.0,
+      "baseline": 0.5556,
+      "delta": 0.4444
+    },
+    {
+      "metric": "term_consistency_rate",
+      "skill": 1.0,
+      "baseline": null,
+      "delta": null
+    },
+    {
+      "metric": "negation_kept_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "terms_locked",
+      "skill": 9,
+      "baseline": 0,
+      "delta": 9.0
+    },
+    {
+      "metric": "missing_translations",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    },
+    {
+      "metric": "unknown_seg_ids_in_translations",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    }
+  ],
+  "skill_case_status": "complete",
+  "baseline_case_status": "incomplete",
+  "skill_checks": "10/10",
+  "baseline_checks": "8/10",
+  "gain_verified": true,
+  "reasons": [
+    "本 Skill 交付 complete，基线 incomplete，且主指标更高项数 2"
+  ]
+}

@@ -193,3 +193,22 @@ python3 scripts/nanoassemble.py --work /tmp/work \
 - Python ≥ 3.9（脚本只用标准库）
 - PyMuPDF（`pip install pymupdf`，import 名 `fitz`）——仅处理 PDF 时需要；txt/md 不需要
 - 资源说明见 `references/`：字段字典、证据定位方法、质量检查判据、受控关系词表
+
+## 配套文档与资源
+
+| 文件 | 用途 |
+|---|---|
+| `docs/BASELINE_PROTOCOL.md` | 对照口径（同输入 / 同版本 / 同判据）、指标方向与判定规则 |
+| `bench/run_matrix.py` | 对照矩阵：本 Skill vs「只顾抽断言」基线，产 `bench/RESULTS.md` |
+| `bench/RESULTS.md` | 上一轮对照（`gain_verified`：A `complete` 8/8，B `incomplete` 5/8） |
+| `scripts/compare_baseline.py` | 只用两份交付目录复核一次；无 `--truth` 时拒绝自证增益 |
+| `tests/selftest.py` | 现场自检：真跑三步 + 反例/降级 + 对照矩阵断言 |
+| `references/` | 证据绑定、字段字典、质量检查、关系词表 |
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+python bench/run_matrix.py --json bench/result.json             # 期望 gain_verified
+python scripts/compare_baseline.py bench/runs/A bench/runs/B --truth examples/example_case.json
+```
