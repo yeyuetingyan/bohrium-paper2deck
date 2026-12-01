@@ -1,112 +1,125 @@
-# CiteManager：参考文献与引用管理 Skill
+# cite-manager｜参考文献与引用管理
 
-核验并重排学术稿件的引用：解析 BibTeX / RIS / 编号制文献表，按首次出现重排顺序编码制编号，按 DOI 与题名去重，按 GB/T 7714—2015 生成文末表，并检出悬空引用、未被引用条目与元数据缺失。属于玻尔产品周赛北化分站赛第一期「写作04｜参考文献与引用管理」参赛作品。
+一个可被 Agent 直接调用的 Skill：给一份**真实稿件**和一份**真实文献库**，完成
+「挂得对 / 编得顺 / 收得净 / 对得上」四件事里可机器复核的部分，并交付**可继续编辑的稿件**、
+**同步的文献表**和**逐条可回溯的改动记录**。
 
-## 1. 适用条件
+- 只依赖 Python 标准库（≥3.9），运行时不联网。
+- 一次调用完成：解析 → 去重 → 编号重排 → GB/T 7714—2015 格式化 → 合同字段交付 → 9 项核验。
+- 不替作者做学术判断（哪句该引哪篇），但把它做成**列出来的候选**和**可复算的改动记录**。
 
-- 输入有稿件与文献库（至少其一），要求核对引用或整理文献表；
-- 关心编号连续性、正文与文末表一致、重复条目、格式规范、字段缺失；
-- 不适用：需要判断"这句该引哪篇"的学术判断；需要联网核验 DOI 真实存在；著者-出版年样式的字母序重排。
-
-## 2. 依赖
-
-| 组件 | 版本 | 用途 |
-|---|---|---|
-| Python | ≥ 3.9 | 运行 |
-| 标准库 | — | BibTeX/RIS 解析、去重、格式化全部自实现 |
-| `pymupdf`（仅 `paperkit` 的 PDF 分支用到） | ≥ 1.23 | 若稿件来自 PDF 抽取时需要 |
-
-本 Skill 的引用流程**不联网、不依赖第三方文献库**。
-
-## 3. 调用
+## 1. 安装与依赖
 
 ```bash
+python -V                       # 需要 3.9 或更高
+python scripts/run_cite.py --help
+```
+
+无第三方依赖，无需安装步骤；`requirements.txt` 风格的信息见 `environment/resources.yaml`。
+不需要联网，不需要 API key，不会写入稿件/文献库以外的目录。
+
+## 2. 完整调用步骤
+
+```bash
+# 1) 从 case 文件跑（字段名容错：manuscript/manuscript_path/doc/paper_path…）
 python scripts/run_cite.py --case /input/case.json --out /app/output
-python scripts/run_cite.py --manuscript paper.md --library refs.bib --out out
-python scripts/run_cite.py --manuscript paper.tex --library refs.bib --format plain --out out
-# 需要插入引用（计划由人/Agent 给，落点与重排自动化）
-python scripts/run_cite.py --manuscript paper.md --library refs.bib --insert insert.json --out out
+
+# 2) 需要插入引用时，先给计划（哪句引哪篇由调用方决定）
+python scripts/run_cite.py --case /input/case.json --insert insert.json --out /app/output
+
+# 3) 合同的判断类字段需要作答时
+python scripts/run_cite.py --case /input/case.json --answers answers.json --out /app/output
+
+# 4) 交付自检（可选，随时可跑；不污染输出目录）
+python scripts/selfcheck.py --json execution/results/selfcheck.json
 ```
 
-`case.json` 字段容错见 `SKILL.md`；`--library` 可重复传入多个库文件。
-`insert.json` 模板见 `templates/insert-plan.md`，schema 见 `schema/insert.schema.json`。
+参数：`--format {gbt7714,plain}`（默认 `gbt7714`）、`--manuscript/--library`（绕过 case 直接指定）。
 
-## 4. 产物
+## 3. 输入与输出
 
-| 文件 | 说明 |
+| 输入 | 说明 |
 |---|---|
-| `manuscript_revised.md/.tex/.txt` | 重排编号后的稿件；docx 输入转为 md |
-| `references_gbt7714.txt` | GB/T 7714—2015 文末表，按新编号排序 |
-| `references_deduped.bib` | 去重后的 BibTeX（字段互补合并后的结果） |
-| `citation_map.json` | 旧号→新号、合并依据、插入记录（`insertions`）、未解析引用 |
-| `check.json` | 悬空引用、未被引用、重复 DOI、字段缺失、插入锚点失败、待补引用候选 |
-| `result.json` | 结构化结果与产物哈希 |
+| 稿件 | `.md` / `.txt` / `.tex` / `.docx`（docx 只读，转 Markdown 处理） |
+| 文献库 | `.bib` / `.ris` / 编号制文本；可给多个（`--library` 可重复） |
+| case 文件 | `/input/case.json`，含 `case_id`、稿件与文献库字段、`output_contract` |
+| 插入计划（可选） | `{"items":[{"anchor":"句子片段","key":"bib key"}]}` |
 
-## 4.1 文件地图
-
-```
-SKILL.md                     技能入口（触发条件、输入、规则、异常、限制）
-METHOD.md                    方法论：三段式、三个关键机制、与已有方案的边界
-README.md                    本文件
-GITHUB_URL.txt               仓库链接
-scripts/
-  run_cite.py                流程主脚本（解析→去重→插入→重排→格式化→检查→组装）
-  citekit.py                 解析 / 去重 / 重排 / GB/T 格式化 / 一致性检查
-  paperkit.py                case 读取、文本归一化、产物哈希与 result 组装
-  compare_baseline.py        按对照协议算 gain_verified
-docs/
-  WORKFLOW.md                六步工作流 + 三处必须人工确认 + 时间预算
-  ERROR_HANDLING.md          退出码语义 + 四层异常表 + 三条"不要做"
-  BASELINE_PROTOCOL.md       对照实验三硬约束 / 指标 / 预登记判定规则
-checks/checklist.md          交稿前 32 项核对
-references/rubric-map.md     五维 rubric → 实现 → 可核验文件
-templates/                   插入计划 / 去重裁决记录 / GB/T 7714 速查
-schema/                      insert.schema.json、check.schema.json
-examples/                    合成稿件、刻意做乱的文献库、case 与预期形态
-tests/                       selftest.py（33 项断言）、自检报告、对照真值样例
-requirements.txt             可选依赖说明（核心只用标准库）
-```
-
-## 4.2 自检
-
-```bash
-python tests/selftest.py --json tests/selftest-report.json
-# {"summary": {"checks": 33, "passed": 33, "failed": 0}, "failed": []}
-```
-
-33 项断言 = 自带样例基线 + 八组构造输入（证明检查器会拦）+ 三条降级路径。改动脚本后必须先过它。
-
-## 5. 方法要点
-
-1. **原编号语义**：`[n]` 指文献库第 n 条（去重前），去重后通过 `old_index`/`aliases` 仍能落位；
-2. **重排**：首次出现定序，区间压缩（`[1,2,3]`→`[1-3]`），只动标记不动句子；
-3. **去重**：DOI → 题名相似度 ≥0.90 且同年 → 首作者+年，三档判据，逐一记录依据；
-4. **GB/T 7714—2015**：姓氏大写、名缩写、>3 人 `et al`/`等`、类型标识、卷期页、DOI 形态；
-5. **检查**：悬空引用（错误级）、未引用条目（警告级）、重复 DOI（错误级）、字段缺失（警告级）；含数字断言却无引用的句子进入候选清单；
-6. **插入（可选）**：`--insert` 接收人给的"锚点→文献 key"计划，工具插在锚点后第一个句末标点之前、合并已有标记、参与重排、写 `citation_map.json.insertions`；锚点不唯一或找不到报 `insert_anchor_not_found` 而不是猜。
-
-## 6. 实测记录（合成样例，非正式案例）
-
-样例刻意做乱：11 条文献（1 条重复、1 条缺年份、2 条未被引用）、正文 13 处引用（1 处悬空 `[12]`）。
-
-| 指标 | 结果 |
+| 输出（写到 `--out`） | 内容 |
 |---|---|
-| 去重 | 11 → 10（DOI 相同，`10.48550/arXiv.1706.03762`） |
-| 重排 | 8 条被引用，按首次出现编号 1–8 |
-| 悬空引用 | `[12]` 保留原样并报错 |
-| 未被引用 | 2 条（含缺年份条目） |
-| 输出 | 文末表 8 条、BibTeX 8 条、映射 8 行 |
+| `manuscript_revised.<ext>` | 重排编号后的稿件；**只动标记，不动句子** |
+| `references_gbt7714.txt` | 按新编号升序的文献表；未被引用的条目另起一段保留，不丢条目 |
+| `references_deduped.bib` | 去重后的 BibTeX（含未被引用条目），可直接回填文献管理器 |
+| `citation_map.json` | 旧号→新号、key→序号、合并记录（含依据）、未解析引用、插入记录 |
+| `check.json` | 悬空引用、未被引用条目、重复 DOI、DOI 形态、字段缺失、待补引用候选 |
+| `review.md` | 一页纸结论 + 需要人工确认的事项 |
+| `verification.json` | 交付核验 9 项的 pass/fail 与实测值、缺答字段、无从映射字段 |
+| `result.json` | 结构化结果：合同字段（**内容是正文/文献记录，不是文件名**）+ 证据 + 不确定性 + 产物哈希 |
 
-## 7. 限制
+两个状态是分开的：
 
-- DOI 只查形态（`10.\d{4,9}/...`）与跨条目一致性，不联网验证存在性；
-- 英文复姓、姓名缩写混写时切分可能不准，需抽查前 5 条作者；
-- docx 只读不写，改稿需按 `citation_map.json` 回填；
-- 编号制纯文本文献表的字段抽取是启发式的，抽不到的字段留空并在 `check.json` 报缺失；
-- 不对"引用是否支持该论断"下结论，只输出需要人工确认的候选句。
+- `run_status`：`ok` / `partial`（有悬空引用或 error 级 issue）/ `failed`（无可解析文献库）；
+- `case_status`：`complete` / `incomplete` / `blocked`（合同的判断类字段缺答）/ `failed`。
 
-## 8. 维护
+状态由核验决定，不由乐观决定：`case_status=complete` 只在 9 项核验的硬项全过时出现。
 
-- 版本 `citekit/1.0`（2026-11-25）；解析与格式化在 `scripts/citekit.py`，流程与产物在 `scripts/run_cite.py`；
-- 新增文献类型只需扩展 `TYPE_TAG` 与 `format_gbt7714` 的分支；
-- 已知用例：合成稿件 + BibTeX（11 条），验证去重、重排、悬空、未引用、GB/T 输出。
+## 4. 关键方法
+
+1. **解析容错**：BibTeX / RIS / 编号制文本三类来源，字段名大小写不敏感；找不到就留空并点名，不编造。
+2. **三档去重**（DOI 相同 → 题名相似度 ≥0.90 且同年 → 首作者+年+题名首词），**每条合并都记依据**，
+   同名作者的不同文献不合并。
+3. **编号重排**：按正文首次出现排序、连续编号压缩成区间、旧号→新号映射完整保留；
+   悬空编号原样保留并报错，不猜补条目。
+4. **一致性检查**：五类 issue（悬空、未引用、重复 DOI、DOI 形态、字段缺失）+ 插入锚点缺失，
+   全部落进 `check.json`。
+5. **交付即内容**：合同的每个字段交真实内容（正文文本、文献记录数组、样式对象），
+   并在 `verification.json` 里核验"不是文件名、不是 null"——这正是最常见的不合格形态。
+6. **证据可回溯**：`result.json.evidence` 逐条给出 old→new、合并保留/被并/依据、插入前后 60 字。
+
+规则细节：`references/rules.md`（判据与算法）、`references/formats.md`（格式与字段）、
+`references/errors.md`（异常与退出码）。
+
+## 5. 适用与不适用
+
+**适用**：整理投稿前参考文献；把顺序编码制改成"按首次出现"；检出悬空引用与未被引用条目；
+按 GB/T 7714—2015 重排文献表；在给定插入计划下把引用落到正确句位并连锁更新编号。
+
+**不适用**：判断某句该引哪篇（只给候选）；著者-出版年制的字母序重排；DOI 真实存在性检索
+（需联网）；Word 文档的原地回写（给出映射，由人工执行）。
+
+## 6. 失败处理与自查
+
+| 情况 | 你会看到 |
+|---|---|
+| 稿件找不到 | 退出码 2，`result.json.status=failed`，`reason=no_manuscript`，列出搜索目录 |
+| 文献库为空 | 不重排编号，`uncertainty` 写明"numbers left untouched" |
+| 锚点找不到/不唯一 | `insert_anchor_not_found`（error），不猜位置，`status=fail` |
+| 判断类字段缺答 | `case_status=blocked`、退出码 2、`missing_information[].reason=question_not_answered` |
+
+自查：`python scripts/selfcheck.py --json execution/results/selfcheck.json` →
+17 项断言（基线 10 + 反例 4 组 + 降级 3 条），全过输出
+`{"checks_total": 17, "checks_passed": 17, "failed": []}`。
+本包附带的真实执行证据在 `execution/results/selfcheck.json`。
+
+## 7. 目录
+
+```
+SKILL.md                    技能本体（用途/适用条件/调用方式/输入输出/异常处理）
+README.md                   本文（使用与方法说明）
+environment/resources.yaml  资源入口：文件清单、运行条件、限制
+scripts/run_cite.py         入口
+scripts/citekit.py          解析/去重/重排/格式化/一致性检查
+scripts/paperkit.py         通用部件（case 读取、归一、哈希、result 组装）
+scripts/selfcheck.py        交付自检（产出执行证据）
+references/{rules,formats,errors}.md   规则、格式、异常
+examples/{case.json,manuscript.md,library.bib,minimal-call.md}  最小调用示例
+execution/results/selfcheck.json       真实执行证据
+GITHUB_URL.txt                         仓库地址
+```
+
+## 8. 限制与维护
+
+- 不联网：DOI 只做形态与条目间一致性检查；
+- 复杂英文姓名可能切分不准（建议抽查文末表前 5 条）；
+- 大文献库（>2000 条）时去重是 O(n²) 题名比较，建议分批；
+- 维护：规则改动请同步更新 `references/rules.md` 与 `scripts/selfcheck.py` 的断言，并重跑自检。

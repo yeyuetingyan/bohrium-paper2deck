@@ -1,0 +1,97 @@
+{
+ "schema": "citekit/selfcheck/v1",
+ "skill": "cite-manager",
+ "run_at": "2026-12-01T10:30:14",
+ "wall_time_s": 3.11,
+ "python": "3.14.6",
+ "checks_total": 17,
+ "checks_passed": 17,
+ "failed": [],
+ "checks": [
+  {
+   "name": "A1_baseline_runs",
+   "status": "pass",
+   "detail": "退出码 0，{\"run_status\": \"partial\", \"case_status\": \"complete\", \"style\": \"numeric\", \"entries\": 11, \"after_dedupe\": 10, \"citations\": 13, \"renumbered\": 8, \"checks\": \"9/9\", \"issues\": 3}"
+  },
+  {
+   "name": "A2_all_checks_pass",
+   "status": "pass",
+   "detail": "交付核验 9/9"
+  },
+  {
+   "name": "A3_case_status_complete",
+   "status": "pass",
+   "detail": "case_status=complete"
+  },
+  {
+   "name": "A4_contract_is_content",
+   "status": "pass",
+   "detail": "manuscript=430 字符，references=10 条"
+  },
+  {
+   "name": "A5_only_markers_changed",
+   "status": "pass",
+   "detail": "去掉编号标记后与原文一致"
+  },
+  {
+   "name": "A6_dangling_disclosed",
+   "status": "pass",
+   "detail": "悬空引用 [12]"
+  },
+  {
+   "name": "A7_reflist_covers_all_entries",
+   "status": "pass",
+   "detail": "文献表 10 条 / 去重后 10 条"
+  },
+  {
+   "name": "A8_dedupe_basis",
+   "status": "pass",
+   "detail": "合并 1 组，全部带依据"
+  },
+  {
+   "name": "A9_evidence_present",
+   "status": "pass",
+   "detail": "evidence 9 条，artifacts 7 个"
+  },
+  {
+   "name": "A10_uncertainty_not_empty",
+   "status": "pass",
+   "detail": "不确定项 2 条"
+  },
+  {
+   "name": "B1_dangling_detected",
+   "status": "pass",
+   "detail": "check.json.dangling=[12, 99]"
+  },
+  {
+   "name": "B2_dedupe_merge_with_basis",
+   "status": "pass",
+   "detail": "合并 2 组，依据=['same DOI 10.48550/arxiv.1706.03762', 'same DOI 10.48550/arxiv.1706.03762']"
+  },
+  {
+   "name": "B3_insert_anchor_guarded",
+   "status": "pass",
+   "detail": "issues=['dangling_citation', 'uncited_entry', 'missing_fields', 'insert_anchor_not_found'] status=fail"
+  },
+  {
+   "name": "B4_uncited_listed_not_dropped",
+   "status": "pass",
+   "detail": "未被引用 10 条，文献表 10 条，全部标 cited=false"
+  },
+  {
+   "name": "C1_missing_manuscript_fails",
+   "status": "pass",
+   "detail": "rc=2 status=failed"
+  },
+  {
+   "name": "C2_empty_library_fails",
+   "status": "pass",
+   "detail": "run_status=failed rc=0"
+  },
+  {
+   "name": "C3_question_field_blocks",
+   "status": "pass",
+   "detail": "rc=2 case_status=blocked missing=['which_entry_is_suspect']"
+  }
+ ]
+}
