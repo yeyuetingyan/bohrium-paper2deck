@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -174,7 +175,9 @@ class Recorder:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Run the paper-intro chain and try to break it.")
-    ap.add_argument("--tmp", default=os.path.join(ROOT, "_selfcheck"))
+    # Scratch space lives outside the package on purpose: whatever runs here (work dirs, case
+    # copies, injected-fault outputs) must never end up inside the submission tree.
+    ap.add_argument("--tmp", default=os.path.join(tempfile.gettempdir(), "paper-intro-selfcheck"))
     ap.add_argument("--json", default=os.path.join(ROOT, "execution", "results", "selfcheck.json"))
     args = ap.parse_args(argv)
 
