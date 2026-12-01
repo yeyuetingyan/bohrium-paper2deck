@@ -1,0 +1,72 @@
+# Resource entry point for this Skill.
+#
+# The platform installs the Skill under /skills/<task>, then runs the official harness on
+# each fixed case. Everything this Skill needs is inside this directory; nothing is fetched.
+schema: playground-resources/1.0
+name: paper-intro
+version: "1.0"
+entry: ../SKILL.md
+description: >
+  Write a publication-ready Introduction and Related Work (background, related-work taxonomy,
+  gaps, contributions) from a fact sheet and a bibliography, with every claim bound to a
+  citation and to a verbatim quote from the supplied material.
+
+workflow:
+  - id: read_case
+    run: scripts/prepare_case.py
+    args: ["--case", "/input/case.json", "--work", "/app/work"]
+    outputs: [case_view.json, bibliography.json, facts.md, material.txt, prep.json]
+  - id: write
+    needs: model
+    inputs: [case_view.json, facts.md, bibliography.json]
+    outputs: [introduction.md, claims.json, groups.json, gaps.json, contributions.json, citation_map.json]
+  - id: precheck
+    run: scripts/verify_intro.py
+    args: ["--introduction", "/app/work/introduction.md", "--claims", "/app/work/claims.json",
+           "--citation-map", "/app/work/citation_map.json", "--groups", "/app/work/groups.json",
+           "--material", "/app/work/material.txt", "--json", "/app/work/check.json"]
+  - id: deliver
+    run: scripts/deliver.py
+    args: ["--case", "/input/case.json", "--work", "/app/work", "--out", "/app/output"]
+    outputs: [result.json, verification.json]
+
+runtime:
+  language: python
+  version: ">=3.9"
+  packages: []
+  network: not_required
+  notes: >
+    Standard library only. PDF material is read best-effort (Flate streams + text operators);
+    .docx is read through zipfile; anything unreadable is reported as missing, never guessed.
+
+resources:
+  - path: SKILL.md
+    role: playbook
+  - path: scripts/prepare_case.py
+    role: tool
+  - path: scripts/verify_intro.py
+    role: tool
+  - path: scripts/deliver.py
+    role: tool
+  - path: scripts/selfcheck.py
+    role: tool
+  - path: examples/example_case.json
+    role: example
+  - path: examples/example_material.md
+    role: example
+  - path: examples/example_bibliography.bib
+    role: example
+  - path: examples/minimal-call.md
+    role: example
+  - path: execution/results/selfcheck.json
+    role: evidence
+
+input:
+  case: /input/case.json
+  work: /app/work
+  output: /app/output
+
+budget:
+  model_requests: 64
+  wall_time_s: 900
+  tokens_per_response: 16384
