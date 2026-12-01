@@ -106,3 +106,5 @@ python scripts/answer_case.py --case examples/example_case.json --work /tmp/demo
 - 版本 `paperkit/1.0`（2026-11-25）；解析内核在 `scripts/paperkit.py`，任务入口在 `scripts/parse_document.py`；
 - 新增版式支持只需扩展 `PDFDoc.ordered()/paragraphs()`，不改调用接口；
 - 已知用例：arXiv:1706.03762（15 页，双栏，4 表 2 图，311 块，29 个标题，1 表可还原、3 表降级为图）。
+
+> 状态口径说明：parse.status 只描述文档能否读出结构；case_status 描述输出合同是否被逐条答完并核验通过。两者独立，互不推断。
