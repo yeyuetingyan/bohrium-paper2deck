@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""tex_prep —— LaTeX 工程的第一步：确定性解析 + 问题清单（不调用任何模型）。
+"""tex_prep —— LaTeX 工程的第一步与第二步：确定性解析 + 采样清单（不调用任何模型）。
 
 用法：
     python tex_prep.py --case /input/case.json --out /app/work
+    python tex_prep.py --case /input/case.json --out /app/work --sample-only
 
 产出（全部写进 --out 目录）：
     files.json        工程文件清单（角色、大小、行数、编码）
@@ -15,11 +16,15 @@
     issues.jsonl      确定性发现的问题（带文件、行号、证据、建议）
     checklist_draft.json  模板必填项候选
     toolchain.json    TeX 工具链探测结果
+    sampling.json     第二步：按清单采到的可引用事实（每类"用了没、为什么"）
+    sampling.md       同上的可读版
     structure.md      人/Agent 读的工程概览（含必须保留的成分与问题清单）
     prep.json         {status, reason?, hint?, counts, next_step}
     prep_check.json   抽取自检
 
 退出码：0 正常；2 材料不可用（reason 写在 prep.json）。
+
+`--sample-only` 只跑第二步（解析 + 采样）并立即返回，用于"先摸清材料再动笔"。
 """
 
 import argparse
@@ -53,6 +58,29 @@ PLACEHOLDER_IGNORE_RE = re.compile(r"\\newcommand\s*\\?(?:todo|fixme|tbd)\b")
 HYPERREF_ORDER_NOTE = (
     "hyperref 通常应最后加载；cleveref 应在 hyperref 之后加载，否则交叉引用格式会失效。",
 )
+
+# ── 采样清单（第二步）：材料里"可以被引用的事实"分几类、从哪里取 ─────────────────────
+SAMPLING_CATEGORIES = (
+    ("tex_body", "正文段落与章节标题", "主文件与 \\input 进来的 .tex 正文"),
+    ("tex_tables", "表格（table/tabular 与列数）", "\\begin{tabular} 环境、列格式、行数"),
+    ("tex_figures", "图与题注", "figure 环境、\\caption、\\includegraphics 文件名"),
+    ("tex_math", "公式（行内与编号）", "$...$ / \\begin{equation} 区域"),
+    ("bib_refs", "文献条目", ".bib / .bbl / thebibliography 里的每一条"),
+    ("data_files", "数据文件", ".csv/.tsv/.json/.dat 等数据表的行列或键"),
+    ("logs", "运行日志与输出", ".log/.out 与含日志标记的文本里的错误行"),
+    ("code", "脚本与代码", ".py/.m/.R/.sh/.jl 等可复现脚本"),
+    ("appendix", "附录与补充材料", "\\appendix 或 Appendix/Supplementary 小节"),
+)
+DATA_EXTS = (".csv", ".tsv", ".tab", ".dat", ".json", ".yaml", ".yml", ".npy", ".npz", ".xlsx", ".xls")
+CODE_EXTS = (".py", ".m", ".r", ".jl", ".sh", ".c", ".cpp", ".f90", ".ipynb")
+LOG_EXTS = (".log", ".out", ".err", ".blg")
+LOG_LINE_RE = re.compile(r"(^!|\bError\b|\berror\b|not found|Undefined control sequence|"
+                         r"LaTeX Warning|\bWarning\b)", re.M)
+APPENDIX_RE = re.compile(r"\\appendix\b|\\section\*?\s*\{\s*(Appendix|附录|Supplementary)", re.I)
+FIGURE_CAPTION_RE = re.compile(r"\\caption\s*\{\s*([^}]{0,160})")
+INCLUDEGRAPHICS_RE = re.compile(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{\s*([^}]+)\}")
+SECTION_RE = re.compile(r"\\(section|subsection)\*?\s*\{\s*([^}]{0,120})\}")
+SAMPLING_SCHEMA = "tex-sampling/1.0"
 
 
 def read_project(paths):
@@ -402,12 +430,167 @@ def build_structure_md(main, files, project, refs_info, template, toolchain, iss
     return "\n".join(out) + "\n"
 
 
+def _count_lines(text):
+    return text.count("\n") + 1 if text else 0
+
+
+def _data_shape(path, text):
+    """数据文件的"形状"：CSV 给行列，JSON 给键数，其它给行数。"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".csv", ".tsv", ".tab", ".dat") and text:
+        rows = [r for r in text.splitlines() if r.strip()]
+        cols = max((len(re.split(r"[,\t;]", r)) for r in rows[:50]), default=0)
+        return {"rows": len(rows), "columns": cols}
+    if ext in (".json", ".yaml", ".yml") and text:
+        try:
+            obj = json.loads(text)
+        except Exception:
+            return {"rows": len([r for r in text.splitlines() if r.strip()]), "columns": 0}
+        if isinstance(obj, dict):
+            return {"keys": len(obj), "rows": len(obj)}
+        if isinstance(obj, list):
+            return {"rows": len(obj), "columns": 0}
+        return {"rows": 1, "columns": 0}
+    return {"rows": _count_lines(text), "columns": 0}
+
+
+def sample_sources(files, project, refs_info, bib_entries, categories=None):
+    """第二步：按清单逐类采样，把材料里的可引用事实连"出处"一起点出来。
+
+    `categories=None` 走完整清单；传入受限清单时只采这几类——自检用它跑
+    "只读正文与文献"的对照臂，证明按清单采样确实比随手读多拿到事实。
+
+    返回的每一类都带 `used` 与 `reason`：**没用也要写清楚是"材料里没有"还是"有但没取到"**。
+    """
+    cats = list(categories) if categories else [c for c, _l, _w in SAMPLING_CATEGORIES]
+    items = []
+    seen_sources = set()
+
+    def add(cat, source, where, value, kind, line=None):
+        if cat not in cats:
+            return
+        items.append({"category": cat, "source": source, "where": where,
+                      "value": value, "kind": kind, "line": line})
+        seen_sources.add(source)
+
+    for f in files:
+        if not f.get("text"):
+            continue
+        rel, text, ext = f["rel"], f["text"], f["ext"]
+        if f["kind"] == "tex":
+            for m in SECTION_RE.finditer(tk.strip_comments(text)):
+                add("tex_body", rel, "L%d" % tk.line_of_index(text, m.start())[0],
+                    m.group(2).strip(), "section")
+            for t in tk.tables(text):
+                ncols = t.get("ncols") or 0
+                line = t.get("line") or 0
+                add("tex_tables", rel, "L%d" % line,
+                    "tabular %s（%s 列）" % (t.get("env") or "tabular", ncols or "未知"),
+                    "table", line)
+            for m in FIGURE_CAPTION_RE.finditer(tk.strip_comments(text)):
+                add("tex_figures", rel, "L%d" % tk.line_of_index(text, m.start())[0],
+                    m.group(1).strip()[:120] or "(空题注)", "caption")
+            for m in INCLUDEGRAPHICS_RE.finditer(tk.strip_comments(text)):
+                add("tex_figures", rel, "L%d" % tk.line_of_index(text, m.start())[0],
+                    os.path.basename(m.group(1).strip()), "graphic")
+            for r in tk.math_regions(text):
+                add("tex_math", rel, "L%d" % r.get("line", 0),
+                    r.get("body", "")[:80], "math")
+            if APPENDIX_RE.search(tk.strip_comments(text)):
+                add("appendix", rel, "L1", "含附录/补充材料小节", "appendix")
+        elif f["kind"] in ("bib", "bbl"):
+            for e in tk.bib_entries(text) if f["kind"] == "bib" else tk.bbl_entries(text):
+                add("bib_refs", rel, e.get("key", ""), e.get("key", ""), "bibkey")
+        elif ext in DATA_EXTS:
+            shape = _data_shape(rel, text)
+            add("data_files", rel, "L1",
+                "%s%s" % (rel, ("（%s 行 × %s 列）" % (shape.get("rows"), shape.get("columns"))
+                                if "rows" in shape else "（%d 键）" % shape.get("keys", 0))), "data")
+        elif ext in LOG_EXTS or (ext == ".txt" and LOG_LINE_RE.search(text or "")):
+            hits = LOG_LINE_RE.findall(text or "")
+            add("logs", rel, "L1", "%s（%d 条日志行）" % (rel, len(hits)), "log")
+        elif ext in CODE_EXTS:
+            add("code", rel, "L1", "%s（%d 行）" % (rel, _count_lines(text)), "code")
+    # 附录也可能写在主文件之外的名字里（appendix.tex / supplement.tex）
+    for f in files:
+        base = os.path.basename(f["rel"]).lower()
+        if base.startswith(("appendix", "supplement", "supplementary")) and f.get("text"):
+            add("appendix", f["rel"], "L1", "补充材料文件 %s" % f["rel"], "appendix")
+
+    per_cat = {}
+    for cat, label, where in SAMPLING_CATEGORIES:
+        rows = [i for i in items if i["category"] == cat]
+        available = bool(rows)
+        if cat not in cats:
+            per_cat[cat] = {"label": label, "where": where, "items": 0,
+                            "used": None, "reason": "本次运行未采集该类（对照臂）",
+                            "available": available}
+        elif available:
+            per_cat[cat] = {"label": label, "where": where, "items": len(rows),
+                            "used": True, "reason": "", "available": True}
+        else:
+            per_cat[cat] = {"label": label, "where": where, "items": 0, "used": False,
+                            "reason": "材料里没有这类来源（已检查：%s）" % where,
+                            "available": False}
+    used = [c for c, v in per_cat.items() if v["used"] is True]
+    skipped = [c for c, v in per_cat.items() if v["used"] is False]
+    unrecorded = [c for c, v in per_cat.items() if v["used"] is None]
+    return {
+        "schema": SAMPLING_SCHEMA,
+        "version": VERSION,
+        "case_id": (project or {}).get("case_id"),
+        "main_file": (project or {}).get("main"),
+        "categories": per_cat,
+        "items": items,
+        "use_counts": {"used": len(used), "total": len([c for c in per_cat if per_cat[c]["used"] is not None])},
+        "categories_used": used,
+        "categories_absent": skipped,
+        "unrecorded": unrecorded,
+        "totals": {"items": len(items), "sources_used": len(seen_sources),
+                   "files_read": len([f for f in files if f.get("text")])},
+    }
+
+
+def build_sampling_md(sampling):
+    out = ["# 采样清单（第二步）", ""]
+    t = sampling["totals"]
+    out.append("材料里共采到 **%d** 条可引用事实，来自 **%d** 个文件；"
+               "清单 %d 类中 **%d** 类取到内容。" % (t["items"], t["sources_used"],
+                                                sampling["use_counts"]["total"],
+                                                sampling["use_counts"]["used"]))
+    out.append("")
+    out.append("| 类别 | 说明 | 取到条数 | 用了没 | 备注 |")
+    out.append("|---|---|---|---|---|")
+    for cat, label, where in SAMPLING_CATEGORIES:
+        v = sampling["categories"][cat]
+        mark = {True: "✅ 用了", False: "❌ 没用", None: "—（未采集）"}[v["used"]]
+        out.append("| `%s` | %s | %d | %s | %s |" % (cat, label, v["items"], mark,
+                                                    v["reason"] or where))
+    out.append("")
+    out.append("## 逐条事实（写稿时每条数字/引用都要回到这里）")
+    out.append("")
+    for cat, label, _w in SAMPLING_CATEGORIES:
+        rows = [i for i in sampling["items"] if i["category"] == cat]
+        if not rows:
+            continue
+        out.append("### %s（%d）" % (label, len(rows)))
+        out.append("")
+        for i in rows[:40]:
+            out.append("- `%s` %s — %s" % (i["source"], i["where"], str(i["value"])[:120]))
+        if len(rows) > 40:
+            out.append("- …（同类还有 %d 条，见 sampling.json）" % (len(rows) - 40))
+        out.append("")
+    return "\n".join(out) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="LaTeX 工程确定性解析（第一步）")
     ap.add_argument("--case", default="/input/case.json")
     ap.add_argument("--material", action="append", default=None)
     ap.add_argument("--out", default="/app/work")
     ap.add_argument("--max-files", type=int, default=300)
+    ap.add_argument("--sample-only", action="store_true",
+                    help="只跑第二步（解析 + 采样清单）并返回，不产出下一步任务清单")
     args = ap.parse_args(argv)
 
     out = args.out
@@ -525,6 +708,11 @@ def main(argv=None):
                        "detail": "找不到带 \\documentclass 的主文件", "hint": "确认主文件与 magic root 设置。"})
     refs_info = check_refs_cites(readable, bib_entries)
     issues += refs_info["issues"]
+    sampling = sample_sources(
+        readable,
+        {"main": main_file["rel"] if main_file else None,
+         "case_id": (case or {}).get("case_id") if isinstance(case, dict) else None},
+        refs_info, bib_entries)
     template = check_template(readable, main_file)
     engine = recommend_engine(main_file, readable, ctx)
     issues += check_encoding(readable, main_file, engine.get("engine"))
@@ -562,6 +750,25 @@ def main(argv=None):
     tk.dump_jsonl(os.path.join(out, "issues.jsonl"), issues)
     tk.dump_json(os.path.join(out, "checklist_draft.json"), template)
     tk.dump_json(os.path.join(out, "toolchain.json"), toolchain)
+    tk.dump_json(os.path.join(out, "sampling.json"), sampling)
+    tk.dump_text(os.path.join(out, "sampling.md"), build_sampling_md(sampling))
+
+    if args.sample_only:
+        prep["counts"] = {
+            "files": len(files), "files_read": sampling["totals"]["files_read"],
+            "facts": sampling["totals"]["items"], "sources_used": sampling["totals"]["sources_used"],
+            "categories_used": sampling["use_counts"]["used"],
+            "categories_checked": sampling["use_counts"]["total"],
+            "categories_absent": len(sampling["categories_absent"]),
+        }
+        prep["next_step"] = [
+            "读 sampling.md / sampling.json，逐类确认材料里能用的事实",
+            "运行 make_skeleton.py 生成机器骨架（skeleton.tex / skeleton.json）",
+            "按骨架逐节填写：每条数字、术语、引用都必须来自 sampling.json 里的条目",
+        ]
+        tk.dump_json(os.path.join(out, "prep.json"), prep)
+        print(tk.pjson({"step": "sample", **prep["counts"]}))
+        return 0
 
     levels = {"high": 0, "medium": 0, "low": 0}
     for i in issues:
@@ -574,16 +781,17 @@ def main(argv=None):
         "math_regions": len(project["math_regions"]), "issues": len(issues), "issues_by_level": levels,
         "engine": engine.get("engine"), "engine_source": engine.get("source"),
         "toolchain_available": bool(toolchain.get("available")),
+        "facts": sampling["totals"]["items"], "sources_used": sampling["totals"]["sources_used"],
+        "categories_used": sampling["use_counts"]["used"],
+        "categories_checked": sampling["use_counts"]["total"],
     }
     prep["next_step"] = [
-        "读 structure.md 与 issues.jsonl，理解工程结构与全部问题",
-        "产出 revised.tex：修好可确定性修复的问题，保留其余问题并说明",
-        "产出 changes.jsonl：每处改动一条，含 before/after/reason，protect 成分不许改",
-        "产出 diagnosis.json：逐条列根因与修法，状态 fixed/accepted/needs_confirm",
-        "产出 checklist.json：模板必填项逐条对照",
-        "产出 source_map.json：数值/引用/论断的来源定位",
-        "产出 compile_plan.json：引擎、命令、轮次、预期产物",
-        "运行 tex_assemble.py 做核验与（若有引擎）真实编译",
+        "（第一步）读 structure.md 与 issues.jsonl，理解工程结构与全部问题",
+        "（第二步）读 sampling.md：逐类确认材料里能用的事实，别凭印象写数字",
+        "（第三步）python make_skeleton.py --work <out>：机器生成骨架，不由人预设",
+        "（第四步）按骨架逐节填写，产出 revised.tex / changes.jsonl / diagnosis.json / "
+        "checklist.json / source_map.json / compile_plan.json",
+        "（第五步）运行 tex_assemble.py 核验与真编译，再用 answer_contract.py 交付合同字段",
     ]
     tk.dump_json(os.path.join(out, "prep.json"), prep)
     tk.dump_text(os.path.join(out, "structure.md"),

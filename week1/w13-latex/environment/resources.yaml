@@ -1,0 +1,64 @@
+# 资源入口（Resource entry point）。
+# 平台从这里读取本 Skill 的资源清单；清单里的路径都以本文件所在目录为基准。
+# 本 Skill 只带文本资源与 Python 脚本：不含二进制、不含预置答案、不含正式测试产物。
+schema: playground-resources/1.0
+skill:
+  name: paper-latex
+  version: texkit/answer/1.0
+  entry: ../SKILL.md            # 五环链路的说明与调用方式
+  workflow:
+    - ring: 1-2
+      what: 扫描工程 + 采样（正文/表格/图/公式/文献/数据/日志/代码/附录九类，逐条带来源行号）
+      script: ../scripts/tex_prep.py
+      outputs: [structure.md, issues.jsonl, sampling.json, sampling.md]
+    - ring: 3
+      what: 用材料自己的导言区与真实 \section 生成机器骨架，每节留 source 行号与 TODO(fill)
+      script: ../scripts/make_skeleton.py
+      outputs: [skeleton.tex, skeleton.json]
+    - ring: 4
+      what: Agent 在骨架上填内容，写出六份交付物（本环由调用方 Agent 完成，无脚本）
+      outputs: [revised.tex, changes.jsonl, diagnosis.json, checklist.json, source_map.json, compile_plan.json]
+    - ring: 5
+      what: 核验 + 真编译 + 合同字段交付成内容并二次核验（16 项）
+      script: ../scripts/tex_assemble.py
+      also: ../scripts/answer_contract.py
+      outputs: [result.json, verification.json, check.json, compile.json, diff.md]
+runtime:
+  network: not_required
+  preinstalled:
+    - name: python3
+      version: ">=3.9"
+      note: 只用标准库，无第三方依赖
+    - name: pdflatex
+      version: "TeX Live 2022+ / MiKTeX 22+"
+      note: 优先引擎；xelatex / lualatex 由 case.json 的 engine 指定时使用
+    - name: bibtex
+      note: 工程里有 \bibliography 时由装配环调用
+  absent_ok:
+    - 无 TeX 引擎时 compile.status 如实写 not_attempted，不伪造 PDF
+    - 缺宏包/字体时不安装、不静默换引擎，只报告并给替代方案
+scripts:
+  - ../scripts/texkit.py          # 共享库：读材料、列行号、解析 tex/bib/log、写 json
+  - ../scripts/tex_prep.py        # 环 1-2
+  - ../scripts/make_skeleton.py   # 环 3
+  - ../scripts/tex_assemble.py    # 环 5a（含 \input 包含树 staging 与日志解析）
+  - ../scripts/answer_contract.py # 环 5b（合同交付 + 16 项硬核验）
+  - ../scripts/selfcheck.py       # 五环真跑 + 故障注入，26 项断言
+references:
+  - ../references/log-parsing.md
+  - ../references/verification-rules.md
+examples:
+  - ../examples/sample_project    # 故意留有 6 个高危问题的可编译小工程 + case.json
+  - ../examples/minimal-call.md
+input:
+  case: /input/case.json          # 实际案例由评测平台提供
+  workdir: /app/work
+  output: /app/output
+  note: 材料相对路径按「case 目录 → 当前目录 → /app/work → /input → /app」依次解析
+bundled_files:
+  - ../SKILL.md
+  - ../README.md
+  - ../scripts
+  - ../references
+  - ../examples
+notes: 自检报告在 ../execution/results/selfcheck.json（由 scripts/selfcheck.py 真跑生成，可重跑复现）。

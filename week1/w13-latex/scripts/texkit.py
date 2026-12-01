@@ -1425,6 +1425,12 @@ CONTRACT_ALIASES = {
     "bibliography": "references.bib",
     "bib": "references.bib",
     "tokens": "tokens.json",
+    "sampling": "sampling.json",
+    "sample": "sampling.json",
+    "sampling_report": "sampling.json",
+    "sampled_facts": "sampling.json",
+    "skeleton": "skeleton.tex",
+    "outline": "skeleton.tex",
 }
 
 

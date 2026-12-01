@@ -147,6 +147,51 @@ def norm(s):
 # --------------------------------------------------------------------- 核验项
 
 
+def read_step_artifacts(work):
+    """第二步/第三步的产物（采样清单与机器骨架）——交付层也要能回查它们。"""
+    work = work or ""
+    sampling = read_json(os.path.join(work, "sampling.json"), default=None)
+    skeleton = read_json(os.path.join(work, "skeleton.json"), default=None)
+    skel_tex = read_text(os.path.join(work, "skeleton.tex"))
+    return sampling, skeleton, skel_tex
+
+
+def verify_steps(work, material, checks):
+    """两步走是否真的走了：采样逐类登记、骨架由材料机器生成。"""
+    sampling, skeleton, skel_tex = read_step_artifacts(work)
+    ok_sampling = isinstance(sampling, dict) and sampling.get("schema") == "tex-sampling/1.0"
+    unrecorded = (sampling or {}).get("unrecorded") or []
+    used = ((sampling or {}).get("use_counts") or {}).get("used")
+    total = ((sampling or {}).get("use_counts") or {}).get("total")
+    facts = ((sampling or {}).get("totals") or {}).get("items")
+    detail = ("采样清单已登记：%s 类取到内容 / 共 %s 类（%s 条事实）" % (used, total, facts)
+              if ok_sampling else "缺 sampling.json（第二步没跑或没写进 --work）")
+    if ok_sampling and unrecorded:
+        detail += "；未做「用了没」判断的类别：%s" % ", ".join(map(str, unrecorded))
+    checks.append({"name": "sampling_recorded", "ok": bool(ok_sampling) and not unrecorded,
+                   "hard": True, "detail": detail})
+
+    ok_skel = isinstance(skeleton, dict) and skeleton.get("status") == "ok"
+    todos = (skeleton or {}).get("todos") or 0
+    skel_ok = bool(ok_skel and todos >= 1 and skel_tex.strip())
+    # 骨架里不该出现材料外的数字（骨架只是结构，不该自带内容）
+    stray = []
+    if skel_ok and material:
+        needle = norm(material)
+        for num in NUM_RE.findall(skel_tex):
+            if num in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"):
+                continue
+            if norm(num) and norm(num) not in needle:
+                stray.append(num)
+    skel_ok = skel_ok and not stray
+    checks.append({"name": "skeleton_from_material", "ok": skel_ok, "hard": False,
+                   "detail": ("机器骨架 %d 处待填，导言区 %s 行，无材料外数字"
+                              % (todos, (skeleton or {}).get("preamble_lines"))
+                              if skel_ok else
+                              ("缺 skeleton.json/skeleton.tex（第三步没跑）" if not ok_skel
+                               else "骨架里有材料外的数字：%s" % ", ".join(sorted(set(stray))[:6])))}) 
+
+
 def verify(ctx, outdir):
     checks = []
 
@@ -456,6 +501,33 @@ def main(argv=None):
 
     content, wanted = build_content(verdict["parts"], ctx.get("contract") or {}, outdir)
     checks = verdict["checks"]
+
+    # 第二步（采样清单）与第三步（机器骨架）也要能被回查：交付层不认"嘴上说采过样"
+    sampling, skeleton, _skel_tex = read_step_artifacts(args.work)
+    verify_steps(args.work, collect_materials(ctx), checks)
+    if isinstance(sampling, dict):
+        content["sampling"] = {
+            "path": "sampling.json",
+            "schema": sampling.get("schema"),
+            "main_file": sampling.get("main_file"),
+            "totals": sampling.get("totals") or {},
+            "use_counts": sampling.get("use_counts") or {},
+            "categories": {k: {"items": v.get("items"), "used": v.get("used"),
+                               "reason": v.get("reason")}
+                           for k, v in (sampling.get("categories") or {}).items()},
+            "categories_used": sampling.get("categories_used") or [],
+            "categories_absent": sampling.get("categories_absent") or [],
+        }
+    if isinstance(skeleton, dict):
+        content["skeleton"] = {
+            "path": (skeleton.get("skeleton_path") or "skeleton.tex"),
+            "main_file": skeleton.get("main_file"),
+            "preamble_lines": skeleton.get("preamble_lines"),
+            "todos": skeleton.get("todos"),
+            "sections": skeleton.get("sections") or [],
+            "facts_available": skeleton.get("facts_available"),
+            "skeleton_lines": skeleton.get("skeleton_lines"),
+        }
 
     uncovered = []
     for key, target in wanted:

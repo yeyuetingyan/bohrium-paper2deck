@@ -1,0 +1,139 @@
+{
+  "schema": "tex-selfcheck/1.0",
+  "checks_total": 26,
+  "checks_passed": 26,
+  "failed": [],
+  "checks": [
+    {
+      "name": "A1_prep_ok",
+      "ok": true,
+      "detail": "tex_prep rc=0 status=ok facts=14"
+    },
+    {
+      "name": "A2_sampling_recorded",
+      "ok": true,
+      "detail": "schema=tex-sampling/1.0 categories=9 unrecorded=[]"
+    },
+    {
+      "name": "A3_every_category_decided",
+      "ok": true,
+      "detail": "每类都有「用了没 + 理由」：appendix, bib_refs, code, data_files, logs, tex_body, tex_figures, tex_math, tex_tables"
+    },
+    {
+      "name": "A4_sample_only_step",
+      "ok": true,
+      "detail": "sample-only rc=0 facts=14"
+    },
+    {
+      "name": "A5_skeleton_machine_made",
+      "ok": true,
+      "detail": "make_skeleton rc=0 status=ok todos=5"
+    },
+    {
+      "name": "A6_skeleton_has_no_foreign_numbers",
+      "ok": true,
+      "detail": "骨架里材料外数字：无；待填标记：True"
+    },
+    {
+      "name": "A7_assemble_ok",
+      "ok": true,
+      "detail": "tex_assemble rc=0"
+    },
+    {
+      "name": "A8_contract_is_content",
+      "ok": true,
+      "detail": "revised 字段是内容：True（72 行）"
+    },
+    {
+      "name": "A9_verification_written",
+      "ok": true,
+      "detail": "核验 16/16 项，checks=16"
+    },
+    {
+      "name": "A10_no_hard_failure",
+      "ok": true,
+      "detail": "hard_failed=无"
+    },
+    {
+      "name": "A11_dual_status_honest",
+      "ok": true,
+      "detail": "compile_status=ok case_status=complete"
+    },
+    {
+      "name": "A12_case_status_complete",
+      "ok": true,
+      "detail": "case_status=complete（编译 ok）"
+    },
+    {
+      "name": "A13_sampling_in_delivery",
+      "ok": true,
+      "detail": "交付里的 sampling：{\"used\": 5, \"total\": 9}"
+    },
+    {
+      "name": "A14_skeleton_in_delivery",
+      "ok": true,
+      "detail": "交付里的 skeleton todos=5"
+    },
+    {
+      "name": "B1_more_facts_than_text_only",
+      "ok": true,
+      "detail": "完整清单 20 条 vs 只读正文 15 条"
+    },
+    {
+      "name": "B2_more_categories_than_text_only",
+      "ok": true,
+      "detail": "取到内容的类别 9 vs 5"
+    },
+    {
+      "name": "B3_baseline_records_skipped_categories",
+      "ok": true,
+      "detail": "对照臂未采集的类别如实登记：['appendix', 'code', 'data_files', 'logs']"
+    },
+    {
+      "name": "C1_unrecorded_category_reddens",
+      "ok": true,
+      "detail": "sampling_recorded -> ok=False（采样清单已登记：5 类取到内容 / 共 9 类（14 条事实）；未做「用了没」判断的类别：data_files）"
+    },
+    {
+      "name": "C2_foreign_number_in_skeleton_reddens",
+      "ok": true,
+      "detail": "skeleton_from_material -> ok=False（骨架里有材料外的数字：999999）"
+    },
+    {
+      "name": "C3_missing_revised_reddens",
+      "ok": true,
+      "detail": "revised_delivered -> ok=False，rc=2"
+    },
+    {
+      "name": "C4_forged_quote_reddens",
+      "ok": true,
+      "detail": "source_map_verbatim -> ok=False（对不上：forged）"
+    },
+    {
+      "name": "C5_unhandled_high_reddens",
+      "ok": true,
+      "detail": "errors_addressed -> ok=False（未处置 high：brace_unbalanced）"
+    },
+    {
+      "name": "D1_missing_case_rc2",
+      "ok": true,
+      "detail": "rc=2 reason=no_case"
+    },
+    {
+      "name": "D2_no_tex_rc2",
+      "ok": true,
+      "detail": "rc=2 reason=no_tex"
+    },
+    {
+      "name": "D3_skeleton_without_sampling_rc2",
+      "ok": true,
+      "detail": "rc=2 reason=no_sampling"
+    },
+    {
+      "name": "D4_missing_out_dir_rc2",
+      "ok": true,
+      "detail": "rc=2 reason=out_dir_missing"
+    }
+  ],
+  "note": "五环链路真跑；编译依赖本机 LaTeX，无引擎时编译结论如实为 not_attempted"
+}

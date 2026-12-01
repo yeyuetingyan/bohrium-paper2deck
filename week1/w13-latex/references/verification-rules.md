@@ -1,99 +1,72 @@
-# 核验规则（paper-latex）
+# 核验口径：16 项检查与降级路径
 
-级别口径：**high** 表示成果不可用或说了不算（会拉低 `status` 到 `partial`/`failed`）；
-**medium** 表示缺东西、需要补；**low** 是提示。
+`answer_contract.py` 在第 5b 环执行这些检查，逐条写入 `verification.json`：
 
-## 一、静态结构（prep 给行号）
+```json
+{"schema": "texkit-verify/1.0", "case_id": "...", "compile_status": "ok", "case_status": "complete",
+ "checks": [{"name": "...", "ok": true, "hard": true, "detail": "..."}],
+ "hard_failed": [], "soft_failed": [], "missing_information": []}
+```
 
-| kind | 级别 | 判据 |
-|---|---|---|
-| `brace_unbalanced` | high | 全文件 `{`/`}` 计数不等（带 `depth`） |
-| `end_without_begin` | high | `\end{X}` 没有对应的 `\begin{X}` |
-| `unclosed_env` | high | `\begin{X}` 没有 `\end{X}`（给行号） |
-| `placeholder_left` | medium | 残留 `TODO` / `FIXME` / `XXX` |
-| `package_order` | medium | `cleveref`/`nameref` 在 `hyperref` **之前**加载 |
-| `table_column_mismatch` | high | 某行的单元格数**多于** `tabular` 声明的列数（列数按字符扫描算出：`p{2.2cm}`/`x{42}` 这类自定义列型只算一列，`@{}`/`>{}`/`<{}`/`!{}` 是修饰不算列；行内 `\multicolumn{n}` 计 n 格，`\&` 不是分隔符） |
-| `table_no_rules` | low | `table`/`tabular` 没有 `\hline`/`\toprule` 等横线 |
-| `unbalanced_math` | high | `$` 个数为奇数 |
-| `numbered_math_no_label` | medium | 带编号公式（`equation`/`align`）没有 `\label` |
-| `missing_input` | high | `\input`/`\include` 指向的文件不在材料里 |
-| `cjk_without_support` | high | 含 CJK 但没有 `ctex`/`xeCJK`/`fontspec` |
-| `no_tex_engine` | low | 本机探测不到引擎（不影响静态核验） |
+## 一、16 项检查
 
-## 二、交付稿（assemble）
+| # | check | 判据 | 硬项 |
+|---|---|---|---|
+| 1 | `case_readable` | `case.json` 存在、可解析、非空 | ✔ |
+| 2 | `sampling_recorded` | `sampling.json` 的 schema 是 `tex-sampling/1.0`、`unrecorded` 为空、`use_counts` 有值（**每一类都写了"用了没 + 理由"**） | ✔ |
+| 3 | `skeleton_from_material` | `skeleton.json` 状态 `ok`、有 TODO、骨架里**没有材料之外的新数字** | |
+| 4 | `revised_delivered` | 交付稿存在且形态正确（含 `\documentclass`/`\begin{document}`），不是文件名 | ✔ |
+| 5 | `compile_reproducible` | 有引擎时编译真的跑过并有轮次记录；无引擎时如实 `not_attempted` | ✔ |
+| 6 | `errors_diagnosed` | 静态核验里每条问题都在 `diagnosis.json` 有对应条目 | ✔ |
+| 7 | `errors_addressed` | 每条高危问题都有处理状态（`fixed`/`accepted`/`needs_confirm`/`ignored`/`resolved`/`declared`） | ✔ |
+| 8 | `changes_traceable` | 每条改动能在交付稿里找到 `after` 片段 | |
+| 9 | `changes_cover_fixes` | 判为 `fixed` 的问题都有对应改动条目 | |
+| 10 | `source_map_verbatim` | 来源映射里的引文能在材料里逐字找到（`ANCHOR_KINDS` 类的条目不要求引文） | ✔ |
+| 11 | `numbers_in_material` | 交付物里的数字都能在材料或编译日志里找到 | |
+| 12 | `checklist_complete` | 模板必填项逐条出现在 `checklist.items`（含 `missing[]`） | |
+| 13 | `check_clean` | `check.json` 没有未解释的问题（unresolved 必须写明理由） | |
+| 14 | `contract_coverage` | 合同字段全覆盖（按别名归一后仍缺字段即失败） | ✔ |
+| 15 | `required_fields_present` | `output_contract` 里 `required: true` 的字段都在 `result.json` 里 | ✔ |
+| 16 | `missing_declared` | 未覆盖的字段都写进 `missing_information` 并在 `uncertainty` 里说明 | |
 
-| kind | 级别 | 判据 |
-|---|---|---|
-| `revised_missing` | high | 没有 `revised.tex` 或为空（退出码 2） |
-| `no_documentclass` | high | `revised.tex` 里没有 `\documentclass` |
-| `brace_unbalanced` | high | 交付稿花括号不配对 |
-| `end_without_begin` / `unclosed_env` | high | 交付稿环境不配对 |
-| `unresolved_input_in_deliverable` | medium | 交付稿仍 `\input` 未随包交付的子文件 |
-| `undefined_ref` / `undefined_citation` | high | 引用闭环破裂 |
-| `unused_label` / `uncited_bib_entry` | low | 残留 |
-| `no_citations` | medium | 既无引用也无文献库 |
+硬项（1/2/4/5/6/7/10/14/15）全过 → `case_status = complete`；有软项缺口 → `incomplete`；
+材料不可用或问答题没作答 → `blocked`；交付物一件都没有 → `failed`。
 
-## 三、不变量与交付完整性
+## 二、四种状态
 
-| kind | 级别 | 判据 |
-|---|---|---|
-| `protected_dropped_undeclared` | high | 主文件范围内的数值/引用/编号少了，且 `changes.jsonl` 里没说明 |
-| `protected_added_undeclared` | medium | 多出材料里没有的数值 |
-| `checklist_missing` | medium | 没有 `checklist.json` |
-| `template_item_unaddressed` | medium | 模板必填项仍缺失且清单里没说明 |
-| `changes_missing` | high | 没有 `changes.jsonl`，**或清单为空** |
-| `change_row_invalid` / `change_kind_unknown` | high / medium | 改动条目结构或 type 不合法 |
-| `change_reason_too_short` | low | 理由短于 6 字符 |
-| `source_map_missing` | medium | 没有 `source_map.json` |
-| `source_map_quote_missing` | low | 某条映射没写引文（短于 8 字符） |
-| `source_map_quote_not_in_material` | high | 引文在材料与交付稿里都找不到（锚点型条目除外） |
-| `diagnosis_missing` | medium | 没有 `diagnosis.json` |
-| `diagnosis_state_unknown` | low | `state` 不在 `fixed`/`needs_confirm`/`accepted` |
-| `prep_high_unaddressed` | high | prep 报的 high 没有在诊断里给出处置 |
-| `compile_plan_missing` | low | 没有 `compile_plan.json` |
-| `compile_plan_incomplete` | medium | 计划缺 `engine`/`commands`/`passes` |
+| 状态 | 触发 |
+|---|---|
+| `complete` | 硬项全过 |
+| `incomplete` | 硬项全过但软项有缺口 |
+| `blocked` | `case_readable` 失败（材料不可用），或问答题没有答案 |
+| `failed` | 第 5a 环未产出任何交付物 |
 
-## 四、真编译（有引擎时）
+`compile_status` 与 `case_status` 是两个独立状态：编译失败但材料齐全、诊断与改动都交齐时，
+`case_status` 仍可以是 `complete`（如实报告编译失败），不要用一个状态掩盖另一个。
 
-| kind | 级别 | 判据 |
-|---|---|---|
-| `compile_error:<category>` | high | 日志里解析出的每条错误（分类见 `log-parsing.md`） |
-| `compile_undefined_refs` | high | 日志显示未定义交叉引用 |
-| `compile_undefined_cites` | high | 日志显示未定义文献 |
-| `compile_needs_rerun` | low | 日志提示 `Rerun` |
-| `compile_overfull` | low | `Overfull \hbox` |
-| `compile_not_attempted` | low | 本机无引擎，未编译（**如实标注，不伪造**） |
+## 三、退出码
 
-## 五、刻意宽容（不报或降级）
+| 码 | 含义 |
+|---|---|
+| 0 | 正常（`case_status` 可为 `complete`/`incomplete`） |
+| 2 | 材料不可用、交付稿缺失或缺采样（`blocked`/`failed`） |
 
-- `23.5 %` ≡ `23.5%`；全角/半角标点、空白与换行差异一律等价。
-- 注释掉的 `%` 行不参与环境与括号计数。
-- `source_map` 中 `kind ∈ ANCHOR_KINDS` 的条目是**指针**（`\label`/公式/图表/引用号），不核对引文。
-- 子文件被内联进主文件造成的重复计数，不判为「丢失」（见 `invariants.md` 的 `protected_scope`）。
-- `table_no_rules` 只报 low：三线表不是论文硬性要求。
-- **表格只报"单元格多于声明列数"，不报"少于"**：LaTeX 只在多给单元格时报
-  `Extra alignment tab`，少给几格是合法的（后面自动留空），真实论文里到处都是。
-- 取不到行号时只给文件（TeX 日志本身可能没给 `l.NN`）。
-- `.bbl` 与正文 `thebibliography` 里的 `\bibitem` 都算有效文献来源（arXiv 常态）。
-- 直接写在正文里的 `thebibliography` 是**合法**的，不算"没有文献库"。
+## 四、降级路径（均退出码 2 或显式标注）
 
-## 真实论文回归基线
+1. **无 case**：`--case` 指向的文件不存在/为空 → `hard_failed=["case_readable"]`，不产出合同字段。
+2. **无材料**：`tex_prep.py` 报 `no_tex` → 不写 `revised`，`case_status=blocked`。
+3. **无采样**：`make_skeleton.py` 报 `no_sampling`；`answer_contract.py` 的 `sampling_recorded` 变红 →
+   先补跑第 1–2 环，不要手写骨架。
+4. **无主文件**：`reason=no_main_file` → 检查材料里是否有 `\documentclass`。
+5. **无引擎**：`compile.status="not_attempted"`，第 5 项豁免轮次要求，但不得出现 PDF。
+6. **交付稿缺失**：第 5a 环找不到 `revised.tex` → 退出码 2，不落半成品 `result.json`。
+7. **产物目录不存在**：`out_dir_missing` → 退出码 2。
 
-用四篇真实 arXiv 源码（含各自的模板与排版习惯）跑 `tex_prep.py`，**high 全部为 0**：
+## 五、口径纪律
 
-| 样本 | 形态 | prep 结果 |
-|---|---|---|
-| `1706.03762` Attention | 主文件 + 7 子文件 + `nips_2017.sty` + 手写 `thebibliography` | 0 high / 1 medium / 3 low |
-| `1512.03385` ResNet | 单文件 69 KB + `.bbl` + 自定义列型 `x{42}` + eps 图 | 0 high / 0 medium / 6 low |
-| `2005.11401` RAG | 主文件 + 8 子文件 + `.bbl` + `references.bib` + `\multicolumn` 满表 | 0 high / 3 medium / 201 low |
-| `1810.04805` BERT | 主文件 1.7 KB + 8 子文件 + `main.bbl` + `\&` 字面量 | 0 high / 0 medium / 10 low |
-
-四篇都能被本 Skill 真编译出 PDF（pdflatex，2–4 轮）。
-
-## 六、刻意不检查（写进 `unresolved`）
-
-1. 编译是否通过取决于运行环境是否有 TeX 引擎；报告如实标注 `compile.status`。
-2. 论文用词、论证与公式语义不在自动核验范围。
-3. 模板的完整合规性（页边距、字号、行距）需人工比对模板说明。
-4. PDF 排版美观、图表清晰度、图像内容不在范围。
-5. 「改动是否最优」不判断：只判断改动是否被登记、是否守住了不变量。
+- 检查只报**事实**：`changes_traceable` 报"第 7 条改动的 after 片段在交付稿里找不到"，
+  不报"作者可能写错了"。
+- 允许 `ok=true` 带 `detail`（例如"覆盖 7/7，其中 2 条为结构类字段，来源为材料"）。
+- **任何一项都不许静默通过**：判不了就写 `missing_information`，并在 `uncertainty` 里说明原因。
+- 采样也一样：某一类材料里确实没有时，写"材料里没有这类来源"进 `unrecorded` 或该类理由位，
+  这也算登记过；**留空才是不合格**。

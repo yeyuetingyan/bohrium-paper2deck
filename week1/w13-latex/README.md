@@ -1,70 +1,104 @@
 # paper-latex
 
-把 LaTeX 工程改到「编译得通、改得对、交得可用、复现得了」，每一步都留证据。
+把一份 LaTeX 工程改到「编译得通、改得对、交得可用、复现得了」，并且每一步都留下可逐条回查的证据。
+面向学术写作场景的 LaTeX 写作与编译 Skill。
 
-## 设计原则
+## 它解决什么
 
-- **确定性优先**：括号配对、环境配对、表格列数、`\label`/`\ref`/`\cite` 闭环、数值不变量，
-  全部用脚本算，不靠模型自述。模型只负责「怎么改」和「为什么这么改」。
-- **诊断到文件与行号**：静态核验给行号；真编译时用日志里的括号嵌套栈解析出当前文件，
-  再把 `l.NN` 归到该文件，连锁错误（`Emergency stop`、缺文件引发的瀑布）只**标注**不隐藏。
-- **不变量记账只用一套归一**：所有比对走 `texkit.norm_hard()`（去标点、压空白、小写）。
-  混用「保留标点」与「去标点」两套归一，会让 `2.1.0+cu118`、`data/x.yaml` 这类串永远匹配不上。
-- **不变量范围显式写出**：`check.json.metrics.protected_scope` 说明「缺失」是在哪个范围内判的
-  （默认只在主文件），避免把子文件被内联后产生的重复计数当成丢失。
-- **锚点与引文分开**：`source_map` 里指向 `\label`/公式的条目是指针，不要求逐字；
-  数值与论断类条目必须能在材料或交付稿里逐字找到。
-- **诚实优先**：没有 TeX 引擎就写 `compile.status = "not_attempted"`，绝不伪造 PDF 或「编译通过」。
+| 场景 | 没有 Skill 时 | 有这个 Skill 时 |
+|---|---|---|
+| 编译失败 | 从几百行日志里逐条猜位置 | 环 1 直接给文件与行号级问题清单，环 5 真编译并解析日志 |
+| 只看正文、漏掉材料里别的东西 | 数据文件、编译日志、代码、附录全靠记性 | 环 2 把 9 类来源逐条抄成带行号的事实（`sampling.json`） |
+| 结构靠人预置 | 骨架与材料无关，写着写着就跑偏 | 环 3 用材料自己的导言区与真实 `\section` 生成骨架，每节留来源与 TODO |
+| 交叉引用/表格/公式对不上 | 反复编译、反复肉眼核对 | 静态核验先清点编号、列数、`\cite` 与 bib 条目一致性 |
+| 汇报修了什么 | 只有一句话"修好了" | 每条改动带 `before`/`after`/`reason`/`source`，可回查 |
+| 换台机器复现 | 靠记忆敲命令 | `compile_plan.json` 记下引擎、轮次与命令；`environment/resources.yaml` 声明运行时 |
 
-## 覆盖率
+## 目录
 
-覆盖：结构（括号/环境/宏包顺序/表格/公式编号）、引用与文献闭环、数值与引用不变量、
-交付完整性（六份交付物齐备且非空）、真编译（引擎选择、多轮、bib、日志解析与错误分类）、
-复现计划完整性。
+```
+SKILL.md                 五环链路的说明与调用方式（Skill 入口）
+README.md                本文件
+environment/
+  resources.yaml         资源入口：脚本、参考、示例、预装运行时、输入输出位置
+scripts/
+  texkit.py              共用核：工程解析、编号清点、日志解析、简写与转义处理
+  tex_prep.py            环 1-2：静态核验 + 九类采样 → structure.md / issues.jsonl / sampling.json / sampling.md
+  make_skeleton.py       环 3：机器骨架 → skeleton.tex / skeleton.json
+  tex_assemble.py        环 5a：核验 + 真编译（含 \input 包含树 staging）+ 导出 → output/
+  answer_contract.py     环 5b：合同字段交付成内容 + 16 项核验 → verification.json
+  selfcheck.py           自检：五环真跑 + 故障注入，26 项断言
+references/
+  log-parsing.md         编译日志的错误分类与定位规则
+  verification-rules.md  核验的口径、判据与降级路径
+examples/
+  minimal-call.md        最小调用示例
+  sample_project/        最小可跑示例工程（main.tex / sections/method.tex / references.bib / factsheet.md）
+execution/
+  results/selfcheck.json 最近一次自检报告（由 scripts/selfcheck.py 生成，可重跑复现）
+```
 
-不覆盖（刻意不做，写进 `unresolved`）：论文用词与论证质量、公式语义正确性、
-模板页边距字号行距的完整合规、PDF 排版美观、图像内容。
+## 快速开始
 
-## 合同字段的形态
+材料相对路径按「case 目录 → 当前目录 → `/app/work` → `/input` → `/app`」依次解析；
+平台把材料放在 `/app/work`、`case.json` 放在 `/input` 时，下面这样直接跑即可。
 
-`result.json` 的合同字段装的是内容，不是文件名（`answer_contract.py` 负责）：
+```bash
+# 环 1-2
+python scripts/tex_prep.py    --case examples/sample_project/case.json --out /tmp/work
+# 环 3
+python scripts/make_skeleton.py --work /tmp/work
+# 环 4：Agent 读 /tmp/work/sampling.md、structure.md、skeleton.tex，写六份交付物到 /tmp/work
+# 环 5
+python scripts/tex_assemble.py    --case examples/sample_project/case.json --work /tmp/work --out /tmp/out
+python scripts/answer_contract.py --case examples/sample_project/case.json --out /tmp/out
+```
 
-| 字段 | 形态 |
-|---|---|
-| `revised` | `{path, text, lines, engine, passes, compile_status, pdf, pdf_bytes}` |
-| `changes` / `checklist` / `source_map` | `{count, items[]}`（`checklist` 另带 `documentclass` 与 `missing[]`） |
-| `diagnosis` | `{engine, count, by_kind, items[], unhandled_high}` |
-| `check` / `review` / `compile` | 指标与问题清单 / `{path, text}` / 编译结论与产物 |
+示意输出（**示例，不是正式案例结果**）：
 
-两个状态：`compile_status`（真编译结论）与 `case_status`（本次交付能否直接用），各自独立。
+```json
+{"compile_status": "ok", "case_status": "complete", "checks_passed": 16, "checks_total": 16}
+```
+
+## 两个状态
+
+- `compile_status`（`ok` / `failed` / `not_attempted`）：来自真编译，没引擎就是 `not_attempted`。
+- `case_status`（`complete` / `incomplete` / `blocked` / `failed`）：来自 16 项核验，缺必填项不开绿灯。
+
+其中两项是这一版新加的"过程核验"：`sampling_recorded`（采样清单必须真的登记过，且每类写了"用了没 + 理由"）
+与 `skeleton_from_material`（骨架由材料生成，且不含材料之外的新数字）。
+
+## 自检
+
+```bash
+python scripts/selfcheck.py --json execution/results/selfcheck.json
+```
+
+会在临时目录真跑五环并注入故障：A 基线 14 项、B 对照 3 项（完整采样 vs 只读正文的事实条数与类别数必须严格更多）、
+C 反例 5 项（采样不写理由 / 骨架塞材料外数字 / 删交付稿 / 伪造来源引文 / 诊断留高危项，都必须让对应核验变红）、
+D 降级 4 项（缺 case / 无 `.tex` / 缺采样 / 产物目录不存在 → 退出码 2）。
 
 ## 退出码
 
 | 码 | 含义 |
 |---|---|
 | 0 | 正常完成（`status` 可能是 `ok` 或 `partial`） |
-| 2 | 材料不可用（无 case / 无材料 / 空 / 读不出 / 无 `.tex`）或交付稿缺失 |
+| 2 | 材料不可用（无 case / 无材料 / 空 / 读不出 / 无 `.tex`）或交付稿缺失、缺采样 |
 
-`reason` 取值：`no_case`、`no_material`、`empty_material`、`unreadable_material`、`no_tex`、`engine_timeout`。
+## 版本与维护
 
-## 自检
+- 版本：`texkit/answer/1.0`（2026-12-01）。
+- 维护：改动 `scripts/` 后请重跑 `python scripts/selfcheck.py`（26 项断言），再跑装配与交付两步确认端到端。
+- 兼容性：Python ≥3.9（仅标准库）；TeX Live 2022+ / MiKTeX 22+。
 
-`python tests/selftest.py --json tests/selftest-report.json` → 期望 23/23 通过。
+## 已知限制
 
-## 目录
+- 只处理文本型 LaTeX 工程；`.cls`/`.sty` 内部逻辑不重写，只报冲突。
+- 不代装宏包/字体（可能触碰权限），只给命令与替代方案。
+- 版式美观属人工判断，本 Skill 只给规范检查结果。
+- 编译成功不等于学术内容正确。
 
-```
-SKILL.md                 技能说明（写作协议、核验口径、降级表）
-scripts/texkit.py        共用核：LaTeX 静态解析、TeX 工具链探测、多轮编译、日志解析
-scripts/tex_prep.py      第一步：解析工程、清点编号与引用、行号级问题清单
-scripts/tex_assemble.py  第三步：核验 + 真编译 + 导出
-examples/                合成工程（带真缺陷）+ 已修好的六份交付物 + 日志夹具 + 反例清单
-references/              字段字典、日志解析、不变量、核验规则
-```
+## 来源
 
-## 对照与自检
-
-- `docs/BASELINE_PROTOCOL.md` 先登记口径，`bench/run_matrix.py` 再跑矩阵（修订稿 vs 原始工程）。
-  上一轮 `gain_verified`：A 编译 `ok`、14/14 核验通过；B 编译 `failed`、9 条 high 问题。
-- `scripts/compare_baseline.py` 只用两份交付目录就能复核，没给 `--truth` 时拒绝自证增益。
-- `tests/selftest.py` 现场自检 27 项，含五类故障注入与对照复算。
+- 仓库：见 `GITHUB_URL.txt`
+- 许可与复用：脚本与文档可整体复制到其他 LaTeX 工程使用，保留本文件即可。
