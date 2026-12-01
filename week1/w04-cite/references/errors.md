@@ -17,6 +17,7 @@
 | 情况 | 处置 | 退出码 |
 |---|---|---|
 | 稿件路径无效 / 找不到 | `result.json.status=failed`、`reason=no_manuscript`、列出搜索目录 | 2 |
+| case.json 与材料不在同一目录（平台把材料放 `/app/work`、case 放 `/input`） | 相对路径依次在 **case 目录 → 当前目录 → `/app/work` → `/input` → `/app`** 下解析；都找不到才扫描各目录里的第一个候选文件 | 0（正常） |
 | 文献库为空 / 全是空行 | 不重排（避免把编号改坏），`uncertainty` 说明"citation resolution impossible; numbers left untouched" | 0（`failed`） |
 | 文献库只有编号制文本 | 启发式抽取，抽不到的字段留空并报 `missing_fields` | 0 |
 | docx 稿件 | 转 Markdown 处理，原 docx 不动，`uncertainty` 提示在 Word 里按映射回填 | 0 |

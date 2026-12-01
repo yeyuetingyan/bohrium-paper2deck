@@ -27,7 +27,9 @@ Word 文档原地回写（给映射，由人工执行）。
 | 合同 | case 的 `output_contract`：字段名必须**逐个交付真实内容** |
 | 插入计划（可选） | `--insert` 指向 `{"items":[{"anchor":"句子片段","key":"bib key"}]}` |
 
-字段名容错匹配；找不到时在 case 目录下取第一个非 `.bib/.ris` 文档与第一个 `.bib/.ris`。
+字段名容错匹配；相对路径依次在 **case 文件所在目录 → 当前工作目录 → `/app/work` →
+`/input` → `/app`** 下解析，仍找不到时扫描这些目录下第一个非 `.bib/.ris` 文档与第一个
+`.bib/.ris`（或编号制文本）。
 **只读实际文件，不按领域标签补内容。**
 
 两条硬规矩（先读这两条，再动手）：
@@ -82,7 +84,7 @@ Word 文档原地回写（给映射，由人工执行）。
 |---|---|---|
 | `case_status=incomplete` | 硬项不过 | 看 `verification.json` 里 `fail` 项的 `detail`，先修根因再重跑 |
 | `case_status=blocked`、退出码 2 | 判断类字段缺答 | 写 `answers.json`（`{"answers":{"字段":"作答"}}`）带 `--answers` 重跑 |
-| 退出码 2、`status=failed` | 稿件找不到或文献库不可解析 | 检查 `case.json` 路径与文件编码；确认文献库非空 |
+| 退出码 2、`status=failed` | 稿件找不到或文献库不可解析 | 检查 `case.json` 路径与文件编码；脚本会依次在 **case 文件所在目录 → 当前目录 → `/app/work` → `/input` → `/app`** 里找材料，仍找不到才会失败 |
 | `dangling_citation` | 正文引了表里没有的编号 | 原样保留、人工补条目；不要用编号猜测 |
 | `insert_anchor_not_found` | 锚点找不到或不唯一 | 换更长的唯一片段；工具不猜位置 |
 | `duplicate_doi`（去重后仍重复） | 合并判据未覆盖该形态 | 人工裁决并在 `basis` 中注明 |

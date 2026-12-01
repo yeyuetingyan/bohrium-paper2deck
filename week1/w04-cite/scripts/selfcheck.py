@@ -34,10 +34,10 @@ def add(name, ok, detail):
     return ok
 
 
-def run(args, timeout=180):
+def run(args, timeout=180, cwd=None):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     t0 = time.time()
-    p = subprocess.run([PY, RUN] + args, capture_output=True, text=True,
+    p = subprocess.run([PY, RUN] + args, capture_output=True, text=True, cwd=cwd,
                        encoding="utf-8", errors="replace", timeout=timeout, env=env)
     try:
         summary = json.loads((p.stdout or "").strip().splitlines()[-1])
@@ -223,7 +223,7 @@ def main():
             {"case_id": "nofile", "manuscript": "missing.md",
              "output_contract": {"manuscript": {"default": None}}}, ensure_ascii=False))
         out = os.path.join(work, "out")
-        c1 = run(["--case", os.path.join(work, "case.json"), "--out", out])
+        c1 = run(["--case", os.path.join(work, "case.json"), "--out", out], cwd=work)
         c1r = read_json(os.path.join(out, "result.json"), {})
         add("C1_missing_manuscript_fails", c1["rc"] == 2 and c1r.get("status") == "failed",
             "rc=%s status=%s" % (c1["rc"], c1r.get("status")))
@@ -256,6 +256,29 @@ def main():
             "rc=%s case_status=%s missing=%s" % (
                 c3["rc"], c3r.get("case_status"),
                 [m.get("field") for m in c3v.get("missing_information") or []]))
+
+        # --- D. 运行环境：材料与 case.json 不在同一目录（平台真实布局） ----
+        work = os.path.join(root, "d1")
+        inp = os.path.join(work, "input")
+        dat = os.path.join(work, "work")
+        os.makedirs(inp)
+        os.makedirs(dat)
+        for name in ("manuscript.md", "library.bib"):
+            shutil.copy2(os.path.join(EXAMPLE, name), os.path.join(dat, name))
+        write(os.path.join(inp, "case.json"), json.dumps(
+            {"case_id": "split-roots", "manuscript": "manuscript.md", "library": ["library.bib"],
+             "output_contract": {"manuscript": {"default": None},
+                                 "references": {"default": None},
+                                 "citation_style": {"default": None}}}, ensure_ascii=False))
+        out = os.path.join(work, "output")
+        d1 = run(["--case", os.path.join(inp, "case.json"), "--out", out], cwd=dat)
+        d1r = read_json(os.path.join(out, "result.json"), {})
+        add("D1_split_input_roots",
+            d1["rc"] == 0 and d1r.get("case_status") == "complete"
+            and (d1r.get("check_summary") or {}).get("n_entries") == 10,
+            "材料在 %s、case 在 %s：rc=%s case_status=%s 条目=%s" % (
+                "work", "input", d1["rc"], d1r.get("case_status"),
+                (d1r.get("check_summary") or {}).get("n_entries")))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

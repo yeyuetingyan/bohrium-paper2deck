@@ -97,8 +97,8 @@ python scripts/selfcheck.py --json execution/results/selfcheck.json
 | 判断类字段缺答 | `case_status=blocked`、退出码 2、`missing_information[].reason=question_not_answered` |
 
 自查：`python scripts/selfcheck.py --json execution/results/selfcheck.json` →
-17 项断言（基线 10 + 反例 4 组 + 降级 3 条），全过输出
-`{"checks_total": 17, "checks_passed": 17, "failed": []}`。
+18 项断言（基线 10 + 反例 4 组 + 降级 3 条 + 运行环境 1 条），全过输出
+`{"checks_total": 18, "checks_passed": 18, "failed": []}`。
 本包附带的真实执行证据在 `execution/results/selfcheck.json`。
 
 ## 7. 目录

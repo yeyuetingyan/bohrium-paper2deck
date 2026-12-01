@@ -52,38 +52,66 @@ def load_manuscript(path):
     return text, out_ext, ext.lstrip(".")
 
 
+def input_roots(ctx):
+    """候选根目录：case 文件所在目录 → 当前工作目录 → 平台的固定工作目录。
+
+    case.json 里的相对路径在不同运行环境下含义不同（平台把案例材料放在 /app/work，
+    而 case.json 在 /input），只认 case 目录会让"材料明明在眼前"的运行白白失败。
+    """
+    roots = []
+    for r in (ctx.get("base"), os.getcwd(), "/app/work", "/input", "/app"):
+        if r and r not in roots and os.path.isdir(r):
+            roots.append(r)
+    return roots
+
+
 def find_inputs(ctx):
     case = ctx.get("case") or {}
+    roots = input_roots(ctx)
     doc = None
     for k in DOC_KEYS:
         v = case.get(k) or (case.get("input") or {}).get(k) if isinstance(case.get("input"), dict) else case.get(k)
         if isinstance(v, str) and v:
-            cand = v if os.path.isabs(v) else os.path.join(ctx["base"], v)
-            if os.path.exists(cand):
-                doc = cand
-                break
+            for root in roots if not os.path.isabs(v) else [""]:
+                cand = v if os.path.isabs(v) else os.path.join(root, v)
+                if os.path.exists(cand):
+                    doc = cand
+                    break
+        if doc:
+            break
     libs = []
     for k in LIB_KEYS:
         v = case.get(k)
-        if isinstance(v, str) and v:
-            cand = v if os.path.isabs(v) else os.path.join(ctx["base"], v)
-            if os.path.exists(cand):
-                libs.append(cand)
-        elif isinstance(v, list):
-            for item in v:
-                if isinstance(item, str):
-                    cand = item if os.path.isabs(item) else os.path.join(ctx["base"], item)
-                    if os.path.exists(cand):
-                        libs.append(cand)
+        items = [v] if isinstance(v, str) else (v if isinstance(v, list) else [])
+        for item in items:
+            if not isinstance(item, str) or not item:
+                continue
+            for root in roots if not os.path.isabs(item) else [""]:
+                cand = item if os.path.isabs(item) else os.path.join(root, item)
+                if os.path.exists(cand) and cand not in libs:
+                    libs.append(cand)
+                    break
     if not doc:
-        cands = pk.find_files(ctx["base"], (".md", ".txt", ".tex", ".docx"))
-        cands = [c for c in cands if not c.lower().endswith((".bib", ".ris"))]
-        doc = cands[0] if cands else None
+        for root in roots:
+            cands = pk.find_files(root, (".md", ".txt", ".tex", ".docx"))
+            cands = [c for c in cands if not c.lower().endswith((".bib", ".ris"))]
+            if cands:
+                doc = cands[0]
+                break
     if not libs:
-        libs = pk.find_files(ctx["base"], (".bib", ".ris"))
+        for root in roots:
+            cands = pk.find_files(root, (".bib", ".ris"))
+            if cands:
+                libs = cands
+                break
         if not libs:
-            libs = [p for p in pk.find_files(ctx["base"], (".txt",))
-                    if re.search(r"^\s*\[?\d{1,3}[\].、]", open(p, encoding="utf-8", errors="replace").read(), re.M)][:1]
+            for root in roots:
+                cands = [p for p in pk.find_files(root, (".txt",))
+                         if re.search(r"^\s*\[?\d{1,3}[\].、]",
+                                      open(p, encoding="utf-8", errors="replace").read(), re.M)]
+                if cands:
+                    libs = cands[:1]
+                    break
     return doc, libs
 
 

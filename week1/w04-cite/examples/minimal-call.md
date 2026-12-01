@@ -109,8 +109,9 @@ Transformer 架构以自注意力替代循环结构，在机器翻译上取得�
 
 ```bash
 python scripts/selfcheck.py --json execution/results/selfcheck.json
-# {"checks_total": 17, "checks_passed": 17, "failed": [], "wall_time_s": 3.11}
+# {"checks_total": 18, "checks_passed": 18, "failed": [], "wall_time_s": 1.94}
 ```
 
 它真跑基线 + 4 组反例（悬空引用、同 DOI 重复、锚点不存在、全篇无引用）+ 3 条降级
-（缺稿件、空文献库、判断类字段缺答），并把实测结果写成 `execution/results/selfcheck.json`。
+（缺稿件、空文献库、判断类字段缺答）+ 1 条运行环境（材料在 `/app/work`、`case.json` 在
+`/input` 时仍能定位材料），并把实测结果写成 `execution/results/selfcheck.json`。

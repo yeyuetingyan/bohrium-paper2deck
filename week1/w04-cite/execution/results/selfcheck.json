@@ -1,11 +1,11 @@
 {
  "schema": "citekit/selfcheck/v1",
  "skill": "cite-manager",
- "run_at": "2026-12-01T10:30:14",
- "wall_time_s": 3.11,
+ "run_at": "2026-12-01T11:05:15",
+ "wall_time_s": 3.24,
  "python": "3.14.6",
- "checks_total": 17,
- "checks_passed": 17,
+ "checks_total": 18,
+ "checks_passed": 18,
  "failed": [],
  "checks": [
   {
@@ -92,6 +92,11 @@
    "name": "C3_question_field_blocks",
    "status": "pass",
    "detail": "rc=2 case_status=blocked missing=['which_entry_is_suspect']"
+  },
+  {
+   "name": "D1_split_input_roots",
+   "status": "pass",
+   "detail": "材料在 work、case 在 input：rc=0 case_status=complete 条目=10"
   }
  ]
 }
