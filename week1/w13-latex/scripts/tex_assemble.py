@@ -22,7 +22,6 @@ import io
 import json
 import os
 import re
-import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -88,61 +87,6 @@ def iss(issues, level, kind, where, detail, hint=""):
         row["hint"] = hint
     issues.append(row)
     return row
-
-
-INCLUDE_RE = re.compile(r"\\(?:input|include|subfile)\s*\{([^}]+)\}")
-
-
-def stage_include_tree(proj, main_src, ctx, work):
-    """把主文件 \\input/\\include 到的 .tex（含嵌套）按相对路径搬进临时工程。
-
-    终稿用包含树组织章节是合法写法；编译器只在工程目录里找文件，所以装配阶段
-    必须把这些章节文件一起 staging，否则会把"编译找不到文件"错记成作者的错。
-    返回已搬入的相对路径列表（便于在核验报告里说明）。
-    """
-    if not main_src:
-        return []
-    inputs = tk._as_list(ctx.get("material_paths"))
-    search_dirs = [os.path.dirname(os.path.abspath(p)) for p in inputs if p]
-    search_dirs.append(os.path.abspath(ctx.get("base") or "."))
-    search_dirs.append(work or "")
-    staged, queue, done = [], [m.group(1).strip() for m in INCLUDE_RE.finditer(
-        tk.strip_comments(main_src))], set()
-    while queue:
-        rel = queue.pop(0)
-        if not rel or rel in done:
-            continue
-        done.add(rel)
-        name = rel if rel.lower().endswith(".tex") else rel + ".tex"
-        src_p = None
-        for d in search_dirs:
-            cand = os.path.normpath(os.path.join(d, name))
-            if os.path.isfile(cand):
-                src_p = cand
-                break
-        if src_p is None:
-            for p in inputs:  # 相对路径写法与实际目录不一致时，按文件名兜底
-                cand = os.path.abspath(p)
-                if os.path.basename(cand).lower() == os.path.basename(name).lower():
-                    src_p = cand
-                    break
-        if src_p is None:
-            continue
-        dst = os.path.join(proj, name.replace("/", os.sep))
-        os.makedirs(os.path.dirname(dst) or proj, exist_ok=True)
-        try:
-            shutil.copyfile(src_p, dst)
-        except OSError:
-            continue
-        staged.append(name)
-        try:
-            with open(src_p, "r", encoding="utf-8-sig", errors="replace") as fh:
-                text = fh.read()
-        except OSError:
-            continue
-        for m in INCLUDE_RE.finditer(tk.strip_comments(text)):
-            queue.append(m.group(1).strip())
-    return staged
 
 
 def main(argv=None):
@@ -476,11 +420,6 @@ def main(argv=None):
                         data = fh.read()
                     with open(os.path.join(proj, extra), "wb") as fh:
                         fh.write(data)
-            # 交付稿用 \input/\include 组织章节是正常写法（终稿自包含与否不该由编译器
-            # 承担）：把包含树按相对路径搬进临时工程，否则编译只会报"找不到文件"。
-            staged = stage_include_tree(proj, main_src, ctx, work)
-            if staged:
-                metrics["staged_includes"] = staged
             compile_report = tk.compile_project(proj, main_name, engine=args.engine,
                                                 max_passes=args.max_passes, timeout=args.timeout)
             tk.dump_text(os.path.join(out, "compile.log"), compile_report.get("log_text") or "")

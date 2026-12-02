@@ -1,46 +1,65 @@
-# 编译日志：错误分类与定位规则
+# 日志解析（paper-latex）
 
-第 3 步（`tex_assemble.py`）与 `answer_contract.py` 的 `diagnosis` 字段都依赖这里的规则。
-所有分类都保留**原始日志片段**与**文件 + 行号**，不做二次解释性改写。
+TeX 日志里的报错从来不是一行一条：一条真错误会引出 `Emergency stop`、一串 `Undefined control
+sequence`、以及几十行无关的 `LaTeX Warning`。本项目的解析器目标不是「少报」，而是
+**每条真错误都定位到文件与行号，连锁错误只标注不隐藏**。
 
-## 一、定位优先级
+## 三步
 
-| 优先 | 模式 | 取到的位置 | 说明 |
-|---|---|---|---|
-| 1 | `l.NNN <源码片段>` | 行号 = `NNN` | 当前输入文件的上下文行，最可靠 |
-| 2 | `File: <path> Line: NNN` | 文件 + 行号 | `\input`/宏包报错常见 |
-| 3 | `<path>:NNN:` | 文件 + 行号 | 现代引擎（xelatex/lualatex）格式 |
-| 4 | `! LaTeX Error: ...` 之后的 `See the ... manual` | 只有类型 | 无位置，记为 `unknown_position` |
+1. **建立文件打开事件表**：TeX 用 `(` / `)` 嵌套表示「进入/离开某个文件」。
+   `track_file_events(text)` 扫全日志，把每个 `(` 记成 `open`、`)` 记成 `close`，
+   并用文件名正则（`.tex|.sty|.cls|.def|.ltx|cfg|fd|bib|bbl|aux|toc|out|clo|ldf`）取出路径。
+   日志里路径常被截断（`/usr/local/texlive/2024/.../article.cls` 与 `./sections/method.tex` 混排），
+   所以按「路径片段」而不是「完整路径」匹配。
 
-一条报错同时命中多档时取序号最小的一条，其余作为 `also_matched` 保留。
-**行号只用于定位，不要据此改写不相关的内容。**
+2. **定位当前文件**：`_file_at(events, pos, prefer_tex=True)` 取该位置最内层的**仍处于打开状态**
+   的文件；优先 `.tex`，否则回退到最近的任意已打开文件。
 
-## 二、七类错误（`by_kind` 的取值）
+3. **定位行号**：TeX 的行号形态是 `l.42`。`_next_lnum_after(text, pos)` 从报错位置往后找第一个
+   `l.NN`。**关键判据**：如果中间先出现**另一条真错误**，那这个行号不属于本条（本条无行号）；
+   但 `! Emergency stop` 与 `! ==> Fatal error` 属于**连锁标记**（`CHAIN_MARK_RE`），不阻断行号归属。
 
-| kind | 触发文本 | 常见根因 | 处置 |
-|---|---|---|---|
-| `missing_package` | `File \`x.sty' not found` | 模板依赖未装 | 报包名；给 `tlmgr install x` 或替代宏包 |
-| `missing_file` | `File \`x.tex' not found` / `! I can't find file` | `\input` 路径错 | 核对 `material_files` 顺序与相对路径 |
-| `undefined_control_sequence` | `Undefined control sequence` | 拼写 / 缺宏包 / 引擎不兼容 | 看 `l.NNN` 行，判断是拼写还是宏包 |
-| `environment_mismatch` | `\begin{x} on input line N ended by \end{y}` | 环境未配平 | 用 prep 的配平结果交叉验证 |
-| `table_column_mismatch` | `Extra alignment tab has been changed to \cr` | `&` 多于列定义 | 数 `tabular` 列定义与行内 `&` |
-| `citation_undefined` | `Citation \`k' undefined` / `There were undefined references` | bib 缺条目或未跑 bibtex | 与 `references.bib` 对账；确认轮次 |
-| `font_missing` | `Font ... not loadable` / `! Font \... not found` | 中文字体未装 | 只报缺哪个字体；不要静默换引擎 |
+## 连锁错误的两种归并
 
-`by_kind` 之外的记 `other`，并保留原文，避免"分类吞掉信息"。
+- **缺文件引发的瀑布**：`! LaTeX Error: File 'foo.sty' not found.` 之后紧跟 `! Emergency stop`，
+  后者并入前者，前者记 `merged: ['emergency_stop']`。
+- **插入型连锁**：`\begin{document} ended by \end{itemize}` 这类，往往是前面某处少了一个 `}`。
+  这类错误**保留**，只标注 `cascade: true` / `cascade_of: <根错误 log_line>` / `cascade_count`。
+  统计「根因数」时用 `root_errors`（排除 cascade），需要全部错误时用 `errors`。
 
-## 三、级联判定
+同一行日志上同时出现环境配对错误与普通错误时，**环境配对错误优先**（它更接近根因）。
+缺文件之后紧跟的无行号 `Undefined control sequence` 也并入缺文件那条。
 
-一条报错之后紧邻的同类报错，若**同一文件同一行附近**且由第一条导致，标 `cascaded_of: <首条序号>`。
-判定口径：首条修复后重编，若该条消失即确认级联。**不允许把级联条数计入"要修 N 处"。**
+## 错误分类与建议
 
-## 四、轮次与 bibtex
+| category | 触发 | 建议 |
+|---|---|---|
+| `missing_package` | `File 'x.sty' not found` / `\usepackage` 相关 | 装宏包或换等价宏包 |
+| `missing_class` | `File 'x.cls' not found` | 装模板类或用模板给的路径 |
+| `missing_bst` | `.bst` 找不到 | 给出 `.bst` 或换 `plain` 风格 |
+| `missing_file` | 其它 `File '…' not found` | 补文件或改路径 |
+| `wrong_engine` | `ifpdf`/`fontspec` 与新引擎冲突 | 换 `pdflatex` ↔ `xelatex` |
+| `math_syntax` | `Missing $ inserted` / `Double subscript` 等 | 补 `$` 或修公式 |
+| `brace_error` | `Missing } inserted` / `Extra }` | 配对花括号 |
+| `env_mismatch` | `\begin{X} ended by \end{Y}` | 配对环境 |
+| `citation` | `Citation 'x' undefined` | 补 bib 条目或删引用 |
+| `reference` | `Reference 'x' undefined` / `Rerun` | 补 label 或再编译一轮 |
+| `font_error` | `Font … not loadable` | 换字体或换 `xelatex` |
+| `encoding` | `Unicode character … not set up` | 加 `inputenc`/`fontspec` |
+| `template_requirement` | 模板类自己的必填项报错 | 按模板说明补齐 |
+| `unknown` | 其它 `!` 行 | 人工看日志 |
 
-- 有 `\cite` 且 bib 未被 `.bbl` 覆盖时，编译轮次至少 `pdflatex → bibtex → pdflatex → pdflatex`。
-- `arxiv` 类投稿包常自带 `.bbl`，此时**不要跑 bibtex**（会覆盖作者已生成的 `.bbl`）。
-- 每轮都记进 `compile.json.passes`，`compile_plan.json` 里给出可复现命令。
+## 多轮编译
 
-## 五、无引擎环境
+`compile_project()` 的顺序是：`engine → (bibtex|biber) → engine → engine …`，最多 `max_passes`
+轮，`needs_rerun(parsed)` 为假时提前结束。
 
-`toolchain_available = false` 时：`compile.status = "not_attempted"`，`diagnosis` 只含静态核验结果，
-并在 `uncertainty` 里写明"未真编译，日志类错误不可得"。**不得据静态结果声称编译通过。**
+- **引擎选择**：显式 `engine` > 源码 `%!TEX program` > 含中文或 `fontspec`/`xeCJK` → `xelatex` > `pdflatex`。
+- **文献工具**：`\addbibresource`/`\printbibliography` → `biber`；`\bibliography` → `bibtex`。
+- **bib 必须在 `.aux` 所在目录跑**，并注入 `BIBINPUTS` / `BSTINPUTS`（工程目录 + 输出目录），
+  否则报 `I couldn't open file name 'xxx.aux'` 或找不到 `.bib`。
+- `bibtex` **失败时退出码仍是 0**，所以要按日志标记判失败：
+  `I couldn't open` / `I found no \bibdata` / `I found no \bibstyle` / `I found no \citation` /
+  `error message` / `Error:` / `fatal error`，结果写进 `passes[].failed`。
+- MiKTeX 首次运行会**按需下载宏包**，第一轮可能几十秒到几分钟（实测 xelatex 首轮 249 秒）。
+  超时会被单列成 `reason = "engine_timeout"` 并给出提示，不会伪装成编译失败。

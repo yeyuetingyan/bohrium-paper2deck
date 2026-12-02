@@ -52,66 +52,38 @@ def load_manuscript(path):
     return text, out_ext, ext.lstrip(".")
 
 
-def input_roots(ctx):
-    """候选根目录：case 文件所在目录 → 当前工作目录 → 平台的固定工作目录。
-
-    case.json 里的相对路径在不同运行环境下含义不同（平台把案例材料放在 /app/work，
-    而 case.json 在 /input），只认 case 目录会让"材料明明在眼前"的运行白白失败。
-    """
-    roots = []
-    for r in (ctx.get("base"), os.getcwd(), "/app/work", "/input", "/app"):
-        if r and r not in roots and os.path.isdir(r):
-            roots.append(r)
-    return roots
-
-
 def find_inputs(ctx):
     case = ctx.get("case") or {}
-    roots = input_roots(ctx)
     doc = None
     for k in DOC_KEYS:
         v = case.get(k) or (case.get("input") or {}).get(k) if isinstance(case.get("input"), dict) else case.get(k)
         if isinstance(v, str) and v:
-            for root in roots if not os.path.isabs(v) else [""]:
-                cand = v if os.path.isabs(v) else os.path.join(root, v)
-                if os.path.exists(cand):
-                    doc = cand
-                    break
-        if doc:
-            break
+            cand = v if os.path.isabs(v) else os.path.join(ctx["base"], v)
+            if os.path.exists(cand):
+                doc = cand
+                break
     libs = []
     for k in LIB_KEYS:
         v = case.get(k)
-        items = [v] if isinstance(v, str) else (v if isinstance(v, list) else [])
-        for item in items:
-            if not isinstance(item, str) or not item:
-                continue
-            for root in roots if not os.path.isabs(item) else [""]:
-                cand = item if os.path.isabs(item) else os.path.join(root, item)
-                if os.path.exists(cand) and cand not in libs:
-                    libs.append(cand)
-                    break
+        if isinstance(v, str) and v:
+            cand = v if os.path.isabs(v) else os.path.join(ctx["base"], v)
+            if os.path.exists(cand):
+                libs.append(cand)
+        elif isinstance(v, list):
+            for item in v:
+                if isinstance(item, str):
+                    cand = item if os.path.isabs(item) else os.path.join(ctx["base"], item)
+                    if os.path.exists(cand):
+                        libs.append(cand)
     if not doc:
-        for root in roots:
-            cands = pk.find_files(root, (".md", ".txt", ".tex", ".docx"))
-            cands = [c for c in cands if not c.lower().endswith((".bib", ".ris"))]
-            if cands:
-                doc = cands[0]
-                break
+        cands = pk.find_files(ctx["base"], (".md", ".txt", ".tex", ".docx"))
+        cands = [c for c in cands if not c.lower().endswith((".bib", ".ris"))]
+        doc = cands[0] if cands else None
     if not libs:
-        for root in roots:
-            cands = pk.find_files(root, (".bib", ".ris"))
-            if cands:
-                libs = cands
-                break
+        libs = pk.find_files(ctx["base"], (".bib", ".ris"))
         if not libs:
-            for root in roots:
-                cands = [p for p in pk.find_files(root, (".txt",))
-                         if re.search(r"^\s*\[?\d{1,3}[\].、]",
-                                      open(p, encoding="utf-8", errors="replace").read(), re.M)]
-                if cands:
-                    libs = cands[:1]
-                    break
+            libs = [p for p in pk.find_files(ctx["base"], (".txt",))
+                    if re.search(r"^\s*\[?\d{1,3}[\].、]", open(p, encoding="utf-8", errors="replace").read(), re.M)][:1]
     return doc, libs
 
 
@@ -193,183 +165,6 @@ def apply_insertions(text, plan, by_key, by_old, style):
     return text, inserted, missed
 
 
-# ---------------------------------------------------------------------------
-# 交付层：把 output_contract 的字段交成**内容**，而不是文件名
-# ---------------------------------------------------------------------------
-DELIVERY_VERSION = "citekit/delivery/1.0"
-
-CONTRACT_EXACT = {
-    "manuscript": "manuscript", "revised_manuscript": "manuscript",
-    "manuscript_revised": "manuscript", "document": "manuscript",
-    "paper": "manuscript", "revised": "manuscript", "draft": "manuscript",
-    "references": "references", "bibliography": "references",
-    "reference_list": "references", "entries": "references",
-    "reference_entries": "references", "bibliography_entries": "references",
-    "citation_style": "style", "style": "style", "reference_style": "style",
-    "check": "check", "checks": "check", "report": "check", "issues": "check",
-    "citation_map": "map", "mapping": "map", "renumbering": "map",
-    "uncited": "uncited", "uncited_entries": "uncited", "unused_entries": "uncited",
-    "dangling": "dangling", "dangling_citations": "dangling",
-    "duplicates": "merged", "merged": "merged", "dedupe_log": "merged",
-    "candidates": "candidates", "candidates_needing_citation": "candidates",
-    "review": "review", "notes": "review", "summary": "review",
-    "change_log": "changelog", "changes": "changelog", "diff": "changelog",
-}
-
-# 必须由调用方作答（工具不替人做学术判断）的字段
-QUESTION_RE = re.compile(r"answer|question|qa\b|verdict|judge|explain|why\b|reason|rationale|"
-                         r"critique|comment|assessment|recommend|justif|\bwhich\b|\bwho\b|"
-                         r"suspect|wrong|needs?_citation|should_be_cited|opinion", re.I)
-
-
-def resolve_key(key):
-    """合同字段名 → 交付物类别；返回 None 表示无从映射。"""
-    k = re.sub(r"[^a-z0-9_]+", "_", str(key).strip().lower()).strip("_")
-    if k in CONTRACT_EXACT:
-        return CONTRACT_EXACT[k]
-    if QUESTION_RE.search(k):
-        return "question"
-    for token, kind in sorted(CONTRACT_EXACT.items(), key=lambda kv: -len(kv[0])):
-        if token in k:
-            return kind
-    return None
-
-
-def review_text(ctx):
-    """一页纸的人类可读结论（交付物之一）。"""
-    r = ctx["report"]
-    lines = [f"# 引用核验结论（case `{ctx['case_id']}`）", ""]
-    lines.append(f"- 文献条目：{ctx['n_in']} 条 → 去重后 {ctx['n_entries']} 条"
-                 f"（合并 {len(ctx['groups'])} 组）")
-    lines.append(f"- 引用标记：{ctx['n_cites']} 处；重排编号 {len(ctx['map_rows'])} 条")
-    lines.append(f"- 悬空引用：{r.get('dangling') or '无'}；未被引用条目：{r.get('uncited') or '无'}")
-    lines.append(f"- 结果文件：`{ctx['revised_name']}`、`{ctx['refs_name']}`、"
-                 f"`references_deduped.bib`、`citation_map.json`、`check.json`")
-    lines.append(f"- 运行状态：`{ctx['status']}`；交付状态：`{ctx['case_status']}`")
-    lines.append("")
-    lines.append("## 需要人工确认")
-    for u in ctx["uncertainty"]:
-        lines.append(f"- {u.get('item')}（{u.get('impact')}）")
-    return "\n".join(lines) + "\n"
-
-
-def build_content(kind, ctx):
-    if kind == "manuscript":
-        return {"path": ctx["revised_name"], "format": ctx["out_ext"],
-                "chars": len(ctx["revised"]), "markers_renumbered": len(ctx["map_rows"]),
-                "text": ctx["revised"]}
-    if kind == "references":
-        return ctx["ref_records"]
-    if kind == "style":
-        return {"style": ctx["style"], "target_spec": ctx["spec"],
-                "numeric_sequential": ctx["style"] == "numeric",
-                "compressed_ranges": bool(ctx["report"].get("compressed_ranges"))}
-    if kind == "check":
-        r = ctx["report"]
-        return {"status": r.get("status"), "n_entries": r.get("n_entries"),
-                "n_cited": r.get("n_cited"), "dangling": r.get("dangling"),
-                "uncited": r.get("uncited"), "n_duplicates_merged": r.get("n_duplicates_merged"),
-                "issues": r.get("issues", [])[:50]}
-    if kind == "map":
-        return {"renumbered": ctx["map_rows"], "merged": ctx["groups"],
-                "unresolved": ctx["unresolved"], "insertions": ctx["insertions"]}
-    if kind == "uncited":
-        return ctx["report"].get("uncited") or []
-    if kind == "dangling":
-        return ctx["report"].get("dangling") or []
-    if kind == "merged":
-        return ctx["groups"]
-    if kind == "candidates":
-        return ctx["candidates"]
-    if kind == "changelog":
-        return ctx["map_rows"] + [{"kind": "insert", **i} for i in ctx["insertions"]]
-    if kind == "review":
-        return {"path": "review.md", "text": review_text(ctx)}
-    raise KeyError(kind)
-
-
-def deliver_contract(contract, ctx, answers):
-    """按合同逐字段交付内容。返回 (交付物, 缺答字段, 无从映射字段)。"""
-    delivered, missing, unmapped = {}, [], []
-    for key, spec in (contract or {}).items():
-        if key in ctx["base_result"]:
-            continue
-        kind = resolve_key(key)
-        if kind in (None, "question"):
-            if key in answers:
-                delivered[key] = answers[key]
-                continue
-            row = {"field": key, "reason": "question_not_answered" if kind == "question"
-                   else "no_artifact_maps_to_field"}
-            if kind == "question":
-                missing.append(row)
-            else:
-                unmapped.append(row)
-            continue
-        delivered[key] = build_content(kind, ctx)
-    return delivered, missing, unmapped
-
-
-def verify_delivery(contract, delivered, ctx, missing, unmapped):
-    """交付核验：每一项都真跑在已有产物上，不猜、不自证。"""
-    checks = []
-    r = ctx["report"]
-
-    def add(name, ok, detail):
-        checks.append({"name": name, "status": "pass" if ok else "fail", "detail": detail})
-
-    keys = list((contract or {}).keys())
-    produced = set(delivered) | {k for k in keys if k in ctx["base_result"]}
-    add("required_fields_present", not missing,
-        "缺答字段：%s" % ([m["field"] for m in missing] or "无"))
-    add("contract_coverage",
-        bool(keys) and len(produced) == len(keys),
-        "合同字段 %d 个，交付 %d 个" % (len(keys), len(produced)))
-    man = delivered.get([k for k in keys if resolve_key(k) == "manuscript"][0], None) if any(
-        resolve_key(k) == "manuscript" for k in keys) else None
-    add("manuscript_delivered",
-        isinstance(man, dict) and bool(man.get("text")) and man.get("text") != man.get("path"),
-        "manuscript 字段是正文内容（%s 字符）" % (len(man.get("text", "")) if isinstance(man, dict) else 0))
-    refs = None
-    for k in keys:
-        if resolve_key(k) == "references":
-            refs = delivered.get(k)
-            break
-    add("references_match_entries",
-        isinstance(refs, list) and len(refs) == ctx["n_entries"],
-        "文献表 %s 条 / 去重后 %d 条" % (len(refs) if isinstance(refs, list) else "—", ctx["n_entries"]))
-    markers = sorted({int(m) for m in re.findall(r"\[(\d{1,3})\]", ctx["revised"])})
-    dangling = set(r.get("dangling") or [])
-    unknown = [m for m in markers if m > ctx["n_entries"] and m not in dangling]
-    add("markers_traceable", not unknown,
-        "无归属编号：%s" % (unknown or "无"))
-    ns = sorted(set(ctx["mapping"].values()))
-    add("numbers_continuous",
-        (not ns) or ns == list(range(1, len(ns) + 1)),
-        "新编号 %s" % (("1..%d" % len(ns)) if ns == list(range(1, len(ns) + 1)) else ns))
-    add("dedupe_basis_recorded",
-        all(g.get("basis") and g.get("merged") for g in ctx["groups"]),
-        "合并 %d 组，全部带依据" % len(ctx["groups"]) if all(
-            g.get("basis") and g.get("merged") for g in ctx["groups"]) else "有合并缺依据")
-    add("dangling_disclosed",
-        all(any(str(d) in json.dumps(u, ensure_ascii=False) for u in ctx["uncertainty"])
-            or str(d) in json.dumps(r.get("dangling"), ensure_ascii=False) for d in dangling),
-        "悬空引用 %s 已在 check.json 中披露" % (sorted(dangling) or "无"))
-    add("missing_declared", not unmapped or bool(ctx["uncertainty"]),
-        "无从映射字段：%s" % ([u["field"] for u in unmapped] or "无"))
-    hard = {"required_fields_present", "contract_coverage", "manuscript_delivered",
-            "references_match_entries", "markers_traceable", "numbers_continuous"}
-    passed = [c for c in checks if c["status"] == "pass"]
-    case_status = "complete"
-    if missing:
-        case_status = "blocked"
-    elif any(c["status"] == "fail" for c in checks if c["name"] in hard):
-        case_status = "incomplete"
-    elif len(passed) < len(checks):
-        case_status = "incomplete"
-    return checks, case_status
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", default="/input/case.json")
@@ -379,8 +174,6 @@ def main():
     ap.add_argument("--format", default="gbt7714", choices=["gbt7714", "plain"])
     ap.add_argument("--insert", default=None,
                     help="插入计划 json：{\"items\":[{\"anchor\":\"句子片段\",\"key\":\"bib key\"}]}")
-    ap.add_argument("--answers", default=None,
-                    help="只用于合同的判断类字段：{\"answers\":{\"字段名\":\"作答内容\"}}")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -468,52 +261,22 @@ def main():
         else:
             by_key = {e.get("key"): e for e in merged}
             ordered = [by_key[k] for k in order if k in by_key]
-    # 文献表覆盖**全部条目**：被引的按新编号排序，未被引用的另起一段保留（不丢条目）
-    cited_ids = {id(merged[i - 1]) for i in mapping
-                 if isinstance(i, int) and 1 <= i <= len(merged)}
-    if style == "numeric" and order:
-        ordered = [merged[i - 1] for i in order]
-    elif style == "latex" and order:
-        by_key = {e.get("key"): e for e in merged}
-        ordered = [by_key[k] for k in order if k in by_key]
-    elif style == "author-year":
-        ordered = merged                      # 著者-出版年制按库序保留，不做编号重排
     else:
-        ordered = []                          # 数字制但正文一个标记都没有：全部按未引用处理
-    uncited_entries = [e for e in merged if id(e) not in {id(e2) for e2 in ordered}]
-
-    def ref_line(e):
-        if args.format == "gbt7714":
-            return ck.format_gbt7714(e)
-        return (f"{e['fields'].get('author','')}. {e['fields'].get('title','')}. "
-                f"{e['fields'].get('journal','')}, {e['fields'].get('year','')}.")
-
-    # 文献表覆盖**全部条目**：被引的按新编号排序，未被引用的另起一段保留（不丢条目）
-    ref_lines, ref_records = [], []
+        ordered = merged
+    ref_lines = []
     for i, e in enumerate(ordered, 1):
-        line = ref_line(e)
-        ref_lines.append(f"[{i}] {line}")
-        ref_records.append({"index": i, "key": e.get("key"),
-                            "title": (e["fields"].get("title") or "")[:120],
-                            "doi": e["fields"].get("doi") or "",
-                            "cited": True, "text": line})
-    if uncited_entries:
-        ref_lines.append("")
-        ref_lines.append("# 以下条目在正文中没有引用标记，保留在表内以便人工处置（不参与编号）")
-        for e in uncited_entries:
-            line = ref_line(e)
-            ref_lines.append(f"— {line}")
-            ref_records.append({"index": None, "key": e.get("key"),
-                                "title": (e["fields"].get("title") or "")[:120],
-                                "doi": e["fields"].get("doi") or "",
-                                "cited": False, "text": line})
+        if args.format == "gbt7714":
+            ref_lines.append(f"[{i}] {ck.format_gbt7714(e)}")
+        else:
+            ref_lines.append(f"[{i}] {e['fields'].get('author','')}. {e['fields'].get('title','')}. "
+                             f"{e['fields'].get('journal','')}, {e['fields'].get('year','')}.")
     refs_path = os.path.join(args.out, "references_gbt7714.txt" if args.format == "gbt7714" else "references.txt")
     with open(refs_path, "w", encoding="utf-8") as f:
         f.write("\n".join(ref_lines) + "\n")
 
     bib_path = os.path.join(args.out, "references_deduped.bib")
     with open(bib_path, "w", encoding="utf-8") as f:
-        for e in ordered + uncited_entries:
+        for e in ordered:
             f.write(render_bib(e) + "\n\n")
 
     report = ck.check_entries(merged, cits, mapping, unresolved, groups)
@@ -566,97 +329,33 @@ def main():
                   "old": r["old"], "before": r["before"], "after": r["after"]}
                  for r in insertions[:20]]
 
-    # ---- 交付层：合同字段交内容 + 交付核验 + 两个独立状态 ----
-    answers = {}
-    if args.answers and os.path.exists(args.answers):
-        try:
-            raw = json.load(open(args.answers, encoding="utf-8"))
-            answers = raw.get("answers") if isinstance(raw, dict) and "answers" in raw else raw
-            answers = answers if isinstance(answers, dict) else {}
-        except (OSError, ValueError) as e:
-            uncertainty.append({"item": "answers file unreadable: %s" % e,
-                               "impact": "question fields were left unanswered"})
-
-    base_result = {}
-    ctx = {"case_id": case_id, "status": status, "style": style,
-           "spec": "GB/T 7714-2015" if args.format == "gbt7714" else "plain",
-           "revised": revised, "revised_name": os.path.basename(revised_path),
-           "refs_name": os.path.basename(refs_path), "out_ext": out_ext,
-           "report": report, "entries": entries, "merged": merged, "groups": groups,
-           "map_rows": map_rows, "insertions": insertions, "unresolved": unresolved,
-           "candidates": report["candidates_needing_citation"], "uncertainty": uncertainty,
-           "ordered": ordered, "ref_lines": ref_lines, "ref_records": ref_records,
-           "uncited_entries": uncited_entries, "mapping": mapping,
-           "n_entries": len(merged), "n_in": len(entries), "n_cites": len(cits),
-           "case_status": "incomplete", "base_result": base_result}
-
-    delivered, missing, unmapped = deliver_contract(contract, ctx, answers)
-    checks, case_status = verify_delivery(contract, delivered, ctx, missing, unmapped)
-    ctx["case_status"] = case_status
-    if missing:
-        uncertainty.append({"item": "contract fields not answered: %s"
-                                    % ", ".join(m["field"] for m in missing),
-                            "impact": "those fields carry no result and must be answered by the caller"})
-    if unmapped:
-        uncertainty.append({"item": "contract fields with no artifact to map: %s"
-                                    % ", ".join(m["field"] for m in unmapped),
-                            "impact": "listed so the reviewer can see what was not produced"})
-
-    review_path = os.path.join(args.out, "review.md")
-    with open(review_path, "w", encoding="utf-8") as f:
-        f.write(review_text(ctx))
-    if "review" not in delivered and any(resolve_key(k) == "review" for k in (contract or {})):
-        delivered["review"] = {"path": "review.md", "text": review_text(ctx)}
-
-    verification = {"schema": "citekit/verification/v1", "version": DELIVERY_VERSION,
-                    "case_id": case_id, "case_status": case_status,
-                    "run_status": status,
-                    "checks_passed": sum(1 for c in checks if c["status"] == "pass"),
-                    "checks_total": len(checks), "checks": checks,
-                    "missing_information": missing, "unmapped_fields": unmapped}
-    ver_path = os.path.join(args.out, "verification.json")
-    with open(ver_path, "w", encoding="utf-8") as f:
-        json.dump(verification, f, ensure_ascii=False, indent=1)
-
-    artifacts = [(revised_path, "manuscript", "text/markdown"),
-                 (refs_path, "bibliography", "text/plain"),
-                 (bib_path, "bibliography_bibtex", "text/plain"),
-                 (map_path, "citation_map", "application/json"),
-                 (check_path, "self_check", "application/json"),
-                 (review_path, "review", "text/markdown"),
-                 (ver_path, "verification", "application/json")]
-
-    result = pk.emit_result(os.path.join(args.out, "result.json"), case_id, status,
-                            {"entries_in": len(entries),
-                             "entries_after_dedupe": len(merged),
-                             "duplicates_merged": len(groups),
-                             "citations": len(cits),
-                             "renumbered": len(map_rows),
-                             "inserted": len(insertions),
-                             "insert_missed": len(insert_missed),
-                             "unresolved": len(unresolved),
-                             "uncited": report["uncited"]},
-                            evidence=evidence,
-                            uncertainty=uncertainty,
-                            artifacts=artifacts,
-                            contract=None,
-                            extra_top={"run_status": status, "case_status": case_status,
-                                       "verification": verification,
-                                       "check_summary": {k: report[k] for k in
-                                                         ("status", "n_entries", "n_cited", "dangling")}})
-    # 合同字段一律交内容（在 emit_result 写出后再补，避免被 default 覆盖）
-    result.update(delivered)
-    with open(os.path.join(args.out, "result.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, indent=1)
-
-    print(json.dumps({"run_status": status, "case_status": case_status, "style": style,
-                      "entries": len(entries), "after_dedupe": len(merged),
-                      "citations": len(cits), "renumbered": len(map_rows),
-                      "checks": "%d/%d" % (verification["checks_passed"],
-                                           verification["checks_total"]),
-                      "issues": len(report["issues"])}, ensure_ascii=False))
-    if missing:
-        return 2
+    pk.emit_result(os.path.join(args.out, "result.json"), case_id, status,
+                   {"manuscript": os.path.basename(revised_path),
+                    "references": os.path.basename(refs_path),
+                    "citation_style": style,
+                    "entries_in": len(entries),
+                    "entries_after_dedupe": len(merged),
+                    "duplicates_merged": len(groups),
+                    "citations": len(cits),
+                    "renumbered": len(map_rows),
+                    "inserted": len(insertions),
+                    "insert_missed": len(insert_missed),
+                    "unresolved": len(unresolved),
+                    "uncited": report["uncited"]},
+                   evidence=evidence,
+                   uncertainty=uncertainty,
+                   artifacts=[(revised_path, "manuscript", "text/markdown"),
+                              (refs_path, "bibliography", "text/plain"),
+                              (bib_path, "bibliography_bibtex", "text/plain"),
+                              (map_path, "citation_map", "application/json"),
+                              (check_path, "self_check", "application/json")],
+                   contract=contract,
+                   extra_top={"check_summary": {k: report[k] for k in
+                                                ("status", "n_entries", "n_cited", "dangling")}})
+    print(json.dumps({"status": status, "style": style, "entries": len(entries),
+                      "after_dedupe": len(merged), "citations": len(cits),
+                      "renumbered": len(map_rows), "issues": len(report["issues"])},
+                     ensure_ascii=False))
     return 0
 
 

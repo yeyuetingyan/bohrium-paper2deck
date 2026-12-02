@@ -1,118 +1,87 @@
 ---
-name: cite-manager
-description: 参考文献与引用管理。给定一份真实稿件与一份真实文献库，完成解析、去重（三档可解释判据）、按正文首次出现重排编号、GB/T 7714—2015 文献表生成、悬空引用/未被引用条目/字段缺失/重复 DOI 检核，并交付可继续编辑的稿件、同步的文献表与逐条可回溯的改动记录。当任务要求"核对或整理参考文献""引用编号重排""文献表格式转换""正文与文献表一致性检查""按计划插入引用"时使用。
+name: paper-cite
+description: 把一份文稿的参考文献一次收干净——合并重复条目、重排引用序号、按 GB/T 7714 或 plain 样式重制文献表、找出悬空引用与从未被引的条目、按计划把该引而未引的句子补上标记；命令一次跑完，产物里每条改动与每个问题都留痕。
 ---
 
-# cite-manager：引用核验与重排
+# 参考文献规范化与引用补全（一次跑完 + 可复核）
 
-引用管理出错通常错在四件事：**挂得不对**（引到了不需要证据的句子）、**编不顺**（增删后正文编号
-与文末表脱节）、**收不净**（预印本与正式版各留一条）、**对不上**（表里有稿件从没引过的条目）。
-本 Skill 完成后三件与"悬空引用"的机器复核，并给出每一处改动的依据；"挂得对不对"属于学术判断，
-只输出待人工确认的候选句。
+一个可被 Agent 调用的 Skill：读一份 Markdown/LaTeX 文稿与一份 `.bib`/纯文本文献库，产出**去重后的
+文献表 + 重排后的序号 + GB/T 7714 引用表 + 引用拓扑检查**，并把每处改动（合并、重排、插入）写成
+可回溯的记录。
 
-## 适用条件
+## 何时使用 / 不适用
 
-**用**：投稿前整理参考文献；把顺序编码制改成按首次出现；找出悬空引用/未被引用条目/重复 DOI/字段缺失；
-按 GB/T 7714—2015 重排文献表；在给定插入计划下把引用落到正确句位并联锁更新编号。
+- 用：投稿前统一引用格式；同一文献在多处被编成不同编号；文献表里有重复条目；正文引用了不存在的编号。
+- 用：要把"该引却没引"的句子补上引用标记（按计划，绝不自己猜位置）。
+- 不用：判断"这句话该不该引"（本 Skill 只执行计划，不替作者做学术判断）。
+- 不用：在线核实 DOI 是否真实存在（需要联网，明确不做，见 `uncertainty`）。
 
-**不用**：判断某句该引哪篇（只列候选）；著者-出版年制的字母序重排；联网核验 DOI 真实存在；
-Word 文档原地回写（给映射，由人工执行）。
+## 一条命令
 
-## 输入
+```bash
+python scripts/run_cite.py --case /input/case.json --out /app/output
+```
 
-| 角色 | 位置与形态 |
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--case` | `/input/case.json` | 案例说明（文稿、文献库、样式口径） |
+| `--manuscript` | 按案例 | 直接指定文稿 |
+| `--library` | 按案例 | 文献库，可重复 |
+| `--out` | `/app/output` | 产物目录 |
+| `--format` | `gbt7714` | `gbt7714` / `plain` |
+| `--insert` | 无 | 插入计划 JSON：`{"items":[{"anchor":"唯一片段","key":"bibkey"}]}` |
+
+退出码 `0`（`status` 为 `ok`/`partial`）或 `2`（缺文稿/文献库等致命输入）。
+
+## 产物
+
+| 文件 | 内容 |
 |---|---|
-| 稿件 | `/input/case.json` 的 `manuscript`（或 `manuscript_path`/`doc`/`document`/`paper_path`/`draft`）；`.md`/`.txt`/`.tex`/`.docx` |
-| 文献库 | 同 case 的 `library`（或 `bibliography`/`bib`/`refs`/`references`，可为列表）；`.bib`/`.ris`/编号制文本 |
-| 合同 | case 的 `output_contract`：字段名必须**逐个交付真实内容** |
-| 插入计划（可选） | `--insert` 指向 `{"items":[{"anchor":"句子片段","key":"bib key"}]}` |
+| `result.json` | **主交付**：`status`、`primary_result`、`references`、`manuscript`、`citation_style`、`check_summary`、`evidence`、`change_log`、`uncertainty` |
+| `citation_map.json` | 引用映射：`style`/`renumbered`（旧号→新号）/`merged`（重复条目与依据）/`order`/`unresolved`（+`insertions`/`insert_missed`） |
+| `references_deduped.bib` | 去重后的文献库 |
+| `references_gbt7714.txt` | 按样式重排的文献表 |
+| `manuscript_revised.md` | 重排（与插入）后的文稿 |
+| `check.json` | 引用拓扑检查：悬空引用、未被引条目、缺字段、重复合并数、待补引用候选 |
 
-字段名容错匹配；相对路径依次在 **case 文件所在目录 → 当前工作目录 → `/app/work` →
-`/input` → `/app`** 下解析，仍找不到时扫描这些目录下第一个非 `.bib/.ris` 文档与第一个
-`.bib/.ris`（或编号制文本）。
-**只读实际文件，不按领域标签补内容。**
+## 引用拓扑检查（`check.json`，每条都带可操作明细）
 
-两条硬规矩（先读这两条，再动手）：
-
-1. **状态由核验决定**：`case_status` 只在核验硬项全过时才是 `complete`；答不出来就写
-   `missing_information` 并让状态变 `blocked`，不要乐观交付。
-2. **合同字段交内容，不交文件名**：`manuscript` 交正文文本，`references` 交文献记录数组，
-   `citation_style` 交样式对象。填 `"manuscript_revised.md"` 这类字符串等于没交付。
-
-## Workflow（工作流）
-
-1. **读合同**：列出 `output_contract` 的每个字段，标出哪些是判断类字段（需要 `--answers` 作答）。
-2. **跑主流程**：
-   ```bash
-   cd /app/work                          # 平台把案例材料放在这里，相对路径都按它解析
-   python "$SKILL/scripts/run_cite.py" --case /input/case.json --out /app/output
-   ```
-   `case.json` 里的稿件/文献库写成相对路径时，按 **case 文件所在目录**解析；若找不到，
-   会扫描 case 目录下第一个非 `.bib/.ris` 文档与第一个 `.bib/.ris`。先确认 `run_status` 与
-   `case_status`，再往下走。
-3. **需要插入引用时**：先给插入计划，再带着 `--insert` 重跑（插入参与编号重排）。
-4. **读产物**：`check.json`（issue 全表）、`citation_map.json`（旧→新、合并依据、插入记录）。
-5. **人工确认三处**：合并裁决（`merged[].basis`）、待补引用候选（`candidates_needing_citation`）、
-   悬空编号（`dangling`）——这三处不做自动处置。
-6. **核验交付**：看 `verification.json` 的 9 项；有 `fail` 就按 `detail` 修，不要绕过。
-7. **自查（可选）**：`python "$SKILL/scripts/selfcheck.py" --json execution/results/selfcheck.json`。
-
-## 输出
-
-写到 `/app/output`：`manuscript_revised.<ext>`、`references_gbt7714.txt`、
-`references_deduped.bib`、`citation_map.json`、`check.json`、`review.md`、`verification.json`、
-`result.json`（含全部合同字段 + `run_status` + `case_status` + 证据 + 不确定性 + 产物哈希）。
-字段级说明见 `README.md` 第 3 节，格式规则见 `references/formats.md`。
-
-## Validation（交付核验 9 项）
-
-| 检查项 | 通过条件 |
+| 字段 | 含义 |
 |---|---|
-| `required_fields_present` | 判断类字段都拿到作答 |
-| `contract_coverage` | 合同每个字段都有内容交付 |
-| `manuscript_delivered` | `manuscript` 带正文文本且不等于文件名 |
-| `references_match_entries` | 文献表条数 == 去重后条目数（含未被引用条目） |
-| `markers_traceable` | 正文每个 `[n]` 落到文献表，或是已披露的悬空编号 |
-| `numbers_continuous` | 新编号 1..N 连续无缺口 |
-| `dedupe_basis_recorded` | 每条合并都带依据与被并条目 |
-| `dangling_disclosed` | 悬空引用同时出现在 `check.json` 与 `uncertainty` |
-| `missing_declared` | 无从映射的合同字段被显式声明，不静默填 null |
+| `dangling` | 正文引用了但文献表里没有的编号（`error`） |
+| `uncited` | 文献表里有但正文从没引过的条目（`warn`） |
+| `missing_fields` | 条目缺 `year` 等必填字段，附条目序号与字段名 |
+| `n_duplicates_merged` | 合并掉的重复条目数（按 DOI / 标题+年份 / 作者+年份 + 标题相似） |
+| `candidates_needing_citation` | 陈述句里没有引用标记、且带断言性表述的句子（候选，不自动插入） |
+| `status` | `ok` / `partial`（有 error 级问题）/ `failed` |
 
-## Failure modes（失败模式）
+## 补引用（Agent 的工作）
+
+1. 读 `check.json.candidates_needing_citation`；
+2. 写计划：`{"items":[{"anchor":"句子里唯一的片段","key":"bibkey"}]}`；
+3. `--insert plan.json` 重跑。插入落在该 anchor 所在句的句末标点**之前**；该位置已有标记则合并
+   `[6,9]`；LaTeX 用 `\cite{a,key}`。anchor 找不到或不唯一 → 记 `insert_anchor_not_found` 并把
+   `status` 置 `fail`，**绝不猜位置**。
+
+## 失败模式
 
 | 症状 | 原因 | 动作 |
 |---|---|---|
-| `case_status=incomplete` | 硬项不过 | 看 `verification.json` 里 `fail` 项的 `detail`，先修根因再重跑 |
-| `case_status=blocked`、退出码 2 | 判断类字段缺答 | 写 `answers.json`（`{"answers":{"字段":"作答"}}`）带 `--answers` 重跑 |
-| 退出码 2、`status=failed` | 稿件找不到或文献库不可解析 | 检查 `case.json` 路径与文件编码；脚本会依次在 **case 文件所在目录 → 当前目录 → `/app/work` → `/input` → `/app`** 里找材料，仍找不到才会失败 |
-| `dangling_citation` | 正文引了表里没有的编号 | 原样保留、人工补条目；不要用编号猜测 |
-| `insert_anchor_not_found` | 锚点找不到或不唯一 | 换更长的唯一片段；工具不猜位置 |
-| `duplicate_doi`（去重后仍重复） | 合并判据未覆盖该形态 | 人工裁决并在 `basis` 中注明 |
-| 文献表里出现 `— ` 开头的条目 | 该条目在正文没有引用标记 | 正常：覆盖全部条目，人工决定是否保留 |
-| 编号看着"少了几条" | 未被引用条目**不参与编号** | 见上一条；`.bib` 里条目齐全 |
+| `{"status":"failed","reason":"..."}`、退出码 2 | 缺文稿 / 缺文献库 / 文献库为空 | 检查 `--case` 与材料路径 |
+| `dangling` 非空 | 正文引用了不存在的编号 | 补条目，或按计划改写该处引用 |
+| `uncited` 非空 | 有些文献从没被引 | 补引用，或从文献表删掉 |
+| `insert_anchor_not_found` | anchor 不在原文或不唯一 | 换一段更独特的片段作为 anchor |
+| `missing_fields` | 条目缺 `year` 等 | 补字段后重跑（不猜年份） |
 
-## 最小调用示例
+## 依赖与限制
 
-`examples/` 内是随包示例（1 处悬空引用 `[12]`、1 条同 DOI 重复、1 条从未引用、1 条缺年份）：
+- Python 3.10+ 标准库即可；文件名优先用 `.md`/`.json`/`.txt`（平台 Skill 资源不接受 `.jsonl`/`.tsv`）。
+- 去重与重排是确定性的、可复算；同一输入必得同一输出。
+- 已知限制：不做 DOI 在线核验；不判断"这句话该不该引"；不生成新的文献条目。
+
+## 最小示例
 
 ```bash
-python scripts/run_cite.py --case examples/case.json --out /tmp/demo
+python scripts/run_cite.py --case examples/example_case.json --out /app/output
+# → {"status":"partial","entries":11,"after_dedupe":10,"citations":13,"renumbered":8,"issues":3}
 ```
-
-预期：11 条去重为 10 条，8 条被引用并按首次出现重排为 `[1]..[8]`，`check.json` 报 1 条悬空引用、
-2 条未被引用、1 条字段缺失，`verification.json` 9/9，`case_status=complete`。
-完整调用方式与示意输出见 `examples/minimal-call.md`（**示例数据，不是正式案例结果**）。
-
-## 限制
-
-- 不联网：DOI 只做形态与条目间一致性检查，真实存在性需外部检索；
-- 不做"该引哪篇"的推荐，只标记缺引用的断言句；
-- 著者-出版年样式只解析不重排；docx 只读不写；
-- 复杂英文姓名可能切分不准，建议抽查文末表前 5 条。
-
-## 依赖与资源
-
-仅 Python 标准库（≥3.9），无第三方依赖，无网络访问。
-资源清单与运行条件见 `environment/resources.yaml`；规则细节见
-`references/rules.md`、`references/formats.md`、`references/errors.md`；
-真实执行证据见 `execution/results/selfcheck.json`。
