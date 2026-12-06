@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "citekit/check/v1",
+  "title": "一致性检查报告",
+  "type": "object",
+  "required": ["schema", "status", "issues", "dangling", "uncited", "n_entries"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": {"type": "string", "const": "citekit/check/v1"},
+    "status": {"enum": ["ok", "pass", "partial", "fail", "failed"]},
+    "style": {"enum": ["numeric", "latex", "author-year", "none"]},
+    "input_format": {"type": "string"},
+    "n_entries": {"type": "integer", "minimum": 0, "description": "去重后条目数"},
+    "n_cited": {"type": "integer", "minimum": 0},
+    "n_citations": {"type": "integer", "minimum": 0},
+    "n_duplicates_merged": {"type": "integer", "minimum": 0},
+    "dangling": {
+      "type": "array", "items": {"type": "integer"},
+      "description": "正文引了但文献表里没有的编号；只报不猜"
+    },
+    "uncited": {
+      "type": "array", "items": {"type": "integer"},
+      "description": "文献表里有、正文从未引用的编号"
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "kind", "detail"],
+        "additionalProperties": true,
+        "properties": {
+          "level": {"enum": ["error", "warn", "info"]},
+          "kind": {
+            "enum": ["dangling_citation", "uncited_entry", "missing_fields",
+                     "duplicate_doi", "doi_syntax", "insert_anchor_not_found"]
+          },
+          "detail": {}
+        }
+      }
+    },
+    "candidates_needing_citation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "offset": {"type": "integer"},
+          "sentence": {"type": "string"}
+        }
+      },
+      "description": "有断言却没有引用标记的句子，仅提示，从不自动插入"
+    }
+  }
+}

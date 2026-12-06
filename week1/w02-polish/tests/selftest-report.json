@@ -1,0 +1,109 @@
+{
+ "schema": "paper-polish-selftest/1.0",
+ "status": "pass",
+ "summary": {
+  "checks": 19,
+  "passed": 19,
+  "failed": 0
+ },
+ "wall_time_s": 3.36,
+ "checks": [
+  {
+   "name": "sample_generated",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "name": "prep_ok",
+   "passed": true,
+   "detail": "rc=0 status=ok"
+  },
+  {
+   "name": "prep_segments",
+   "passed": true,
+   "detail": "segments=37"
+  },
+  {
+   "name": "assemble_ok",
+   "passed": true,
+   "detail": "rc=0 status=ok"
+  },
+  {
+   "name": "protected_preserved",
+   "passed": true,
+   "detail": "rate=1.0 missing=0"
+  },
+  {
+   "name": "no_unexplained",
+   "passed": true,
+   "detail": "unexplained=0"
+  },
+  {
+   "name": "terms_unified",
+   "passed": true,
+   "detail": "rate=1.0"
+  },
+  {
+   "name": "baseline_clean",
+   "passed": true,
+   "detail": "high=0 medium=0"
+  },
+  {
+   "name": "edits_have_reason",
+   "passed": true,
+   "detail": "edits=14 with_reason=14"
+  },
+  {
+   "name": "mutation_b1_protected_changed",
+   "passed": true,
+   "detail": "expect=protected_token_changed got=['number_invented', 'protected_token_changed', 'universal_quantifier_removed'] rc=0 note=23.5%->23.6%"
+  },
+  {
+   "name": "mutation_b2_hedging_strengthened",
+   "passed": true,
+   "detail": "expect=hedging_strengthened got=['hedging_strengthened', 'universal_quantifier_removed'] rc=0 note=may->will"
+  },
+  {
+   "name": "mutation_b3_negation_lost",
+   "passed": true,
+   "detail": "expect=negation_lost got=['negation_lost', 'universal_quantifier_removed'] rc=0 note=removed 'not '"
+  },
+  {
+   "name": "mutation_b4_edit_before_not_found",
+   "passed": true,
+   "detail": "got=['edit_before_not_found', 'universal_quantifier_removed'] rc=0"
+  },
+  {
+   "name": "mutation_b5_edit_type_unknown",
+   "passed": true,
+   "detail": "got=['edit_type_unknown', 'universal_quantifier_removed'] rc=0"
+  },
+  {
+   "name": "mutation_b6_term_drift",
+   "passed": true,
+   "detail": "expect=term_not_unified got=['term_not_unified', 'universal_quantifier_removed'] rc=0 note=phenethylammonium iodide->unlisted wording (drift)"
+  },
+  {
+   "name": "degrade_edits_missing",
+   "passed": true,
+   "detail": "rc=0 status=partial kinds=['edits_missing', 'edits_unreadable', 'hedging_softened_undeclared', 'unexplained_change', 'universal_quantifier_removed']"
+  },
+  {
+   "name": "degrade_revised_missing",
+   "passed": true,
+   "detail": "rc=2 status=failed kinds=['revised_missing']"
+  },
+  {
+   "name": "degrade_no_material",
+   "passed": true,
+   "detail": "rc=2 reason=no_material"
+  },
+  {
+   "name": "degrade_empty_material",
+   "passed": true,
+   "detail": "rc=2 reason=empty_material"
+  }
+ ],
+ "failures": [],
+ "tmp_dir": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\w02-selftest-xv7inzyu"
+}

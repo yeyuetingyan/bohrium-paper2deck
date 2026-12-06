@@ -118,3 +118,30 @@ python tests/selftest.py            # 23 项断言：基线 + 正例 + 6 个必�
 - 版本 `noteskit/answer/1.0`（2026-11-29）；解析内核 `scripts/paperkit.py`，笔记逻辑 `scripts/noteskit.py`，建笔记入口 `scripts/build_notes.py`，合同作答与核验 `scripts/answer_notes.py`，现场自检 `tests/selftest.py`；
 - 增补线索词只需改 `noteskit.py` 顶部的正则常量，不动流程；
 - 新增版式支持改 `heading_ok()` / `clean_headings()`，并在 `examples/` 增加对应样本说明。
+
+
+---
+
+（重投校验：确认资源条目与运行时入口均可用。 2026-12-02）
+
+
+---
+
+（抽签轮次 4 · 2026-12-02）
+
+
+---
+
+（抽签轮次 K2 · 2026-12-03 18:18）
+
+## 30 秒演示（现场抓错）
+
+```bash
+python demos/fail_demo.py
+```
+
+真跑一遍自检（不是录像）：先跑正常路径，再把"故意改坏"的反例逐条打出来 ——
+每个反例都对应一个核验项，证明**这套东西会自己发现错**，而不是等评审替它发现。
+
+想看更狠的手工版：把 `examples/` 里某个数字改掉、或删掉一段必须保留的内容，
+按上面的流程再跑一次交付脚本，就会看到 `blocked` + 退出码 2。

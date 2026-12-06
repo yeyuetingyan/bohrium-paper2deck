@@ -71,3 +71,15 @@ python scripts/method_assemble.py --case examples/example_case.json --work /tmp/
 ## 依赖
 
 Python ≥ 3.9，脚本只用标准库；材料含 PDF 时需要 `PyMuPDF`。
+
+## 30 秒演示（现场抓错）
+
+```bash
+python demos/fail_demo.py
+```
+
+真跑一遍自检（不是录像）：先跑正常路径，再把"故意改坏"的反例逐条打出来 ——
+每个反例都对应一个核验项，证明**这套东西会自己发现错**，而不是等评审替它发现。
+
+想看更狠的手工版：把 `examples/` 里某个数字改掉、或删掉一段必须保留的内容，
+按上面的流程再跑一次交付脚本，就会看到 `blocked` + 退出码 2。

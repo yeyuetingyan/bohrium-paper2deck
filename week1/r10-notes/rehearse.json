@@ -1,0 +1,24 @@
+{
+  "_note": "本地演练：生样例 PDF → 构建笔记 → 按合同作答（确定性规则）→ 检查产物",
+  "cases": [
+    { "name": "sample", "case": "examples/example_case.json" }
+  ],
+  "run": [
+    ["python", "examples/make_sample_pdf.py", "examples/sample.pdf"],
+    ["python", "scripts/build_notes.py", "--case", "{case}", "--out", "{workdir}"],
+    ["python", "scripts/answer_notes.py", "--case", "{case}", "--work", "{workdir}", "--auto", "--out", "{out}"]
+  ],
+  "expect_files": ["result.json", "verification.json"],
+  "contract_fields": ["notes", "sections", "findings", "anchors"],
+  "degrade": [
+    {
+      "name": "no_pdf",
+      "run": [
+        ["python", "scripts/build_notes.py", "--case", "{case}", "--pdf", "{workdir}/missing.pdf", "--out", "{workdir}"],
+        ["python", "scripts/answer_notes.py", "--case", "{case}", "--work", "{workdir}", "--auto", "--out", "{out}"]
+      ],
+      "rc": 2
+    }
+  ],
+  "limits": { "files": 50, "file_kb": 500, "total_mb": 2 }
+}

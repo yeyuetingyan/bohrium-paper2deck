@@ -2,7 +2,7 @@
  "schema": "paper-notes-selftest/1.0",
  "generated_by": "tests/selftest.py",
  "python": "3.14.6",
- "wall_time_s": 6.85,
+ "wall_time_s": 7.28,
  "summary": {
   "checks": 23,
   "passed": 23,

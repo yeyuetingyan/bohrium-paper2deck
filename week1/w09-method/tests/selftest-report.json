@@ -1,6 +1,6 @@
 {
  "schema": "paper-method-selftest/1.0",
- "started_at": "2026-11-29T01:04:40Z",
+ "started_at": "2026-12-06T10:00:03Z",
  "python": "3.14.6",
  "checks": [
   {
@@ -192,7 +192,7 @@
  ],
  "failures": [],
  "rtk_note": "本报告由 tests/selftest.py 现场跑出；每一次改动后请重跑，不要把它当历史存档。",
- "wall_time_s": 4.68,
+ "wall_time_s": 4.58,
  "summary": {
   "checks": 16,
   "passed": 16,

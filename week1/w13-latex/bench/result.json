@@ -1,0 +1,86 @@
+{
+  "schema": "tex-bench/1.0",
+  "case": "examples/example_case.json",
+  "arms": {
+    "A_skill": {
+      "tag": "A",
+      "prep_rc": 0,
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 8.28,
+      "compile_status": "ok",
+      "metrics": {
+        "errors_diagnosed": 11,
+        "changes_traceable": 8,
+        "source_map_items": 14,
+        "checklist_present": 6,
+        "passes": 4,
+        "issues_high": 0,
+        "dockerless_regressions": 0
+      }
+    },
+    "B_baseline": {
+      "tag": "B",
+      "prep_rc": 0,
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 2.45,
+      "compile_status": "failed",
+      "metrics": {
+        "errors_diagnosed": 0,
+        "changes_traceable": 0,
+        "source_map_items": 14,
+        "checklist_present": 6,
+        "passes": 1,
+        "issues_high": 9,
+        "dockerless_regressions": 0
+      }
+    }
+  },
+  "rows": [
+    {
+      "metric": "errors_diagnosed",
+      "skill": 11,
+      "baseline": 0,
+      "delta": 11.0
+    },
+    {
+      "metric": "changes_traceable",
+      "skill": 8,
+      "baseline": 0,
+      "delta": 8.0
+    },
+    {
+      "metric": "source_map_items",
+      "skill": 14,
+      "baseline": 14,
+      "delta": 0.0
+    },
+    {
+      "metric": "checklist_present",
+      "skill": 6,
+      "baseline": 6,
+      "delta": 0.0
+    },
+    {
+      "metric": "passes",
+      "skill": 4,
+      "baseline": 1,
+      "delta": 3.0
+    },
+    {
+      "metric": "issues_high",
+      "skill": 0,
+      "baseline": 9,
+      "delta": -9.0
+    },
+    {
+      "metric": "dockerless_regressions",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    }
+  ],
+  "verdict": "gain_verified",
+  "note": "同一工程、同一引擎（本机 LaTeX）、同一批核验口径；指标取自 compile.json / check.json。"
+}

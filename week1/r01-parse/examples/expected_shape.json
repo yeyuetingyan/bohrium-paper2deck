@@ -1,0 +1,58 @@
+{
+ "_note": "示例输出（examples/make_sample_pdf.py 生成的两页合成论文，仅演示字段形态，不是正式案例结果；页数、块数会随样例行数变化）",
+ "schema": "paperkit/1.0",
+ "case_id": "sample-demo",
+ "status": "ok",
+ "primary_result": {
+  "markdown": "document.md",
+  "blocks": 17,
+  "pages": 2,
+  "sections": 6,
+  "tables": 1,
+  "figures": 0,
+  "title": "Sparse Attention Routing for Long-Document Summarization",
+  "authors": "Demo Author, Second Author",
+  "language": "en"
+ },
+ "evidence": [
+  {
+   "page": 1,
+   "kind": "heading",
+   "block": "p1b1",
+   "quote": "Sparse Attention Routing for Long-Document Summarization"
+  },
+  {
+   "page": 1,
+   "kind": "heading",
+   "block": "p1b3",
+   "quote": "Abstract"
+  },
+  {
+   "page": 2,
+   "kind": "table",
+   "block": "p2b15",
+   "quote": "Synthetic configurations. Numbers are placeholders, not measurements."
+  }
+ ],
+ "uncertainty": [],
+ "artifacts": [
+  {
+   "path": "document.md",
+   "role": "markdown",
+   "media_type": "text/markdown",
+   "bytes": 2321
+  },
+  {
+   "path": "blocks.json",
+   "role": "block_anchors",
+   "media_type": "application/json",
+   "bytes": 3949
+  },
+  {
+   "path": "check.json",
+   "role": "self_check",
+   "media_type": "application/json",
+   "bytes": 466
+  }
+ ]
+}

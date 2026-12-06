@@ -1,0 +1,8 @@
+# paper-polish 运行依赖
+# 主体为纯标准库（python ≥3.9），下列仅在有对应输入格式时必需。
+
+# 仅在输入稿件是 .pdf 时需要（polishkit.read_text_any 用 fitz 抽文字层）
+pymupdf>=1.23
+
+# .docx 用标准库 zipfile + xml 解析，无需额外依赖：
+#   若换成 python-docx 亦可，但不是必需项，故不在此声明。

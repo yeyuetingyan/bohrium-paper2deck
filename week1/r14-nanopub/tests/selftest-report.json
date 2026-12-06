@@ -1,11 +1,11 @@
 {
  "schema": "nanokit/selftest/1.0",
- "run_at": "2026-11-30T14:34:20",
+ "run_at": "2026-12-06T18:00:45",
  "checks": 28,
  "passed": 28,
  "failed": 0,
  "failures": [],
- "wall_time_s": 17.1,
+ "wall_time_s": 18.0,
  "items": [
   {
    "check": "A1 基线装配成功（rc=0，status=ok）",

@@ -1,0 +1,153 @@
+{
+  "schema": "introkit-selftest/1.0",
+  "version": "introkit/answer/1.0",
+  "case": "examples/example_case.json",
+  "checks": [
+    {
+      "name": "A1 prep+assemble 成功",
+      "ok": true,
+      "detail": "rc=0 status=ok"
+    },
+    {
+      "name": "A2 assembly 无 high 问题",
+      "ok": true,
+      "detail": "high=0"
+    },
+    {
+      "name": "A3 answer_contract 退出码 0（完整案例）",
+      "ok": true,
+      "detail": "rc=0 err="
+    },
+    {
+      "name": "A4 case_status=complete",
+      "ok": true,
+      "detail": "case_status=complete hard_failed=[]"
+    },
+    {
+      "name": "A5 全部核验项通过",
+      "ok": true,
+      "detail": "13/13"
+    },
+    {
+      "name": "A6 合同字段数 ≥ 6",
+      "ok": true,
+      "detail": "contract_fields=7"
+    },
+    {
+      "name": "A8 写作侧预检对成稿全过",
+      "ok": true,
+      "detail": "rc=0 errors=[]"
+    },
+    {
+      "name": "A9 对照矩阵可复算且判定增益",
+      "ok": true,
+      "detail": "rc=0 verdict=gain_verified"
+    },
+    {
+      "name": "A10 对照是真对照（基线确有更差处）",
+      "ok": true,
+      "detail": "baseline evidence=0.0 issues_high=5"
+    },
+    {
+      "name": "B1 introduction 交付的是内容不是文件名",
+      "ok": true,
+      "detail": "type=dict len=2651"
+    },
+    {
+      "name": "B2 四节都可定位",
+      "ok": true,
+      "detail": "{\"background\": true, \"related\": true, \"gaps\": true, \"contributions\": true}"
+    },
+    {
+      "name": "B3 论断带逐字证据",
+      "ok": true,
+      "detail": "certified power conversion efficiency (PCE) above 25% [1]"
+    },
+    {
+      "name": "B4 引用表按 key 落内容",
+      "ok": true,
+      "detail": "count=12"
+    },
+    {
+      "name": "B5 verification.json 落盘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B6 双状态都在",
+      "ok": true,
+      "detail": "ok / complete"
+    },
+    {
+      "name": "B7 合同字段在根上镜像",
+      "ok": true,
+      "detail": "root mirrors ok"
+    },
+    {
+      "name": "C-b1 evidence_quote_verbatim 被检出",
+      "ok": true,
+      "detail": "逐字命中 14/15；未命中：c1"
+    },
+    {
+      "name": "C-b2 citations_resolve 被检出",
+      "ok": true,
+      "detail": "无文献记录：n:10, n:11, n:12"
+    },
+    {
+      "name": "C-b3 groups_comparative 被检出",
+      "ok": true,
+      "detail": "比较信息不全：gr1"
+    },
+    {
+      "name": "C-b4 gaps_cited 被检出",
+      "ok": true,
+      "detail": "缺引用或引用不在表内：gp1"
+    },
+    {
+      "name": "C-b5 contributions_anchored 被检出",
+      "ok": true,
+      "detail": "锚点缺失或对不上：k1"
+    },
+    {
+      "name": "C-b6 introduction_sections_present 被检出",
+      "ok": true,
+      "detail": "缺节：contributions"
+    },
+    {
+      "name": "C-b7 claims_have_evidence 被检出",
+      "ok": true,
+      "detail": "缺引文：c1, c2, c3, c4, c5, c6"
+    },
+    {
+      "name": "C-b7 反例后 case_status 不是 complete",
+      "ok": true,
+      "detail": "case_status=incomplete"
+    },
+    {
+      "name": "D1 空产物目录 → 退出码 2",
+      "ok": true,
+      "detail": "rc=2"
+    },
+    {
+      "name": "D2 空产物目录 → case_status=failed",
+      "ok": true,
+      "detail": "case_status=failed"
+    },
+    {
+      "name": "D3 case 文件不存在 → 退出码 2 且不静默成功",
+      "ok": true,
+      "detail": "rc=2"
+    },
+    {
+      "name": "D4 产物目录不存在 → 退出码 2",
+      "ok": true,
+      "detail": "rc=2"
+    }
+  ],
+  "summary": {
+    "total": 28,
+    "passed": 28,
+    "failed": 0
+  },
+  "wall_time_s": 4.65
+}

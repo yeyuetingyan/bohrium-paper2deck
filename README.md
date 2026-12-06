@@ -177,3 +177,15 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 ## 10. 许可
 
 本作品供赛事评审与复用；第三方组件遵循其原始许可。
+
+## 30 秒演示（现场抓错）
+
+```bash
+python demos/fail_demo.py
+```
+
+真跑一遍自检（不是录像）：先跑正常路径，再把"故意改坏"的反例逐条打出来 ——
+每个反例都对应一个核验项，证明**这套东西会自己发现错**，而不是等评审替它发现。
+
+想看更狠的手工版：把 `examples/` 里某个数字改掉、或删掉一段必须保留的内容，
+按上面的流程再跑一次交付脚本，就会看到 `blocked` + 退出码 2。

@@ -1,0 +1,81 @@
+{
+  "schema": "intro-baseline-compare/1.0",
+  "skill_out": "A",
+  "baseline_out": "B",
+  "rows": [
+    {
+      "metric": "claims_source_verified_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "cited_grouped_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "citation_map_entries",
+      "skill": 12,
+      "baseline": 1,
+      "delta": 11.0
+    },
+    {
+      "metric": "contributions_with_anchor",
+      "skill": 3,
+      "baseline": 3,
+      "delta": 0.0
+    },
+    {
+      "metric": "gaps",
+      "skill": 3,
+      "baseline": 3,
+      "delta": 0.0
+    },
+    {
+      "metric": "citations_unresolved",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    },
+    {
+      "metric": "numbers_not_in_material",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    },
+    {
+      "metric": "boilerplate_hits",
+      "skill": 0,
+      "baseline": 0,
+      "delta": 0.0
+    },
+    {
+      "metric": "references_uncited",
+      "skill": 0,
+      "baseline": 48,
+      "delta": -48.0
+    },
+    {
+      "metric": "issues_high",
+      "skill": 0,
+      "baseline": 5,
+      "delta": -5.0
+    },
+    {
+      "metric": "issues_medium",
+      "skill": 0,
+      "baseline": 7,
+      "delta": -7.0
+    }
+  ],
+  "skill_case_status": "complete",
+  "baseline_case_status": "incomplete",
+  "skill_checks": "13/13",
+  "baseline_checks": "5/13",
+  "gain_verified": true,
+  "reasons": [
+    "主指标严格更高的项数 3（≥3）"
+  ]
+}
