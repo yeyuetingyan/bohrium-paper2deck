@@ -1,0 +1,123 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 切句>=6",
+      "status": "pass",
+      "detail": "sentences=8"
+    },
+    {
+      "check": "A3 识别出可疑防御",
+      "status": "pass",
+      "detail": "candidates=2"
+    },
+    {
+      "check": "A4 识别出必须保留项",
+      "status": "pass",
+      "detail": "protected=4"
+    },
+    {
+      "check": "A5 保留项含设计边界与阴性结果",
+      "status": "pass",
+      "detail": "['design_boundary', 'future_suggestion', 'negative_result']"
+    },
+    {
+      "check": "A6 无据疑虑没被误标为必要限定",
+      "status": "pass",
+      "detail": "[('design_boundary', '冠军器件的光电转换效率由 21.4% 提升至 2'), ('design_boundary', '本研究为非随机对照设计，样品来自同一批次。'), ('negative_result', '在 200 小时的连续光照测试中未观察到显著衰减'), ('future_suggestion', '建议后续在更大样本中验证上述趋势。')]"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 case_status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 八项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 交付正文非空",
+      "status": "pass",
+      "detail": "chars=163"
+    },
+    {
+      "check": "B5 防御线索下降",
+      "status": "pass",
+      "detail": "{'sentences_draft': 8, 'sentences_revised': 6, 'hedge_cues_before': 3, 'hedge_cues_after': 0, 'protected_total': 4, 'edits_declared': 3}"
+    },
+    {
+      "check": "B6 verification.json 落盘且八项",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B7 evidence 带类型与引文",
+      "status": "pass",
+      "detail": "5"
+    },
+    {
+      "check": "B8 uncertainties 至少一条（诚实边界）",
+      "status": "pass",
+      "detail": "['未做人工语义复核；本结果只保证数字、边界与阴性结果未被破坏']"
+    },
+    {
+      "check": "C1 删设计边界 → protected_preserved 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['protected_preserved']"
+    },
+    {
+      "check": "C2 伪造数字 → no_invented_numbers 失败",
+      "status": "pass",
+      "detail": "['no_invented_numbers', 'numbers_preserved']"
+    },
+    {
+      "check": "C3 删阴性结果 → protected_preserved 失败",
+      "status": "pass",
+      "detail": "['protected_preserved', 'numbers_preserved']"
+    },
+    {
+      "check": "C4 抹掉数字 → numbers_preserved 失败",
+      "status": "pass",
+      "detail": "['numbers_preserved']"
+    },
+    {
+      "check": "C5 未清理 → defensive_reduced 失败且 status=partial",
+      "status": "pass",
+      "detail": "status=partial soft=['defensive_reduced']"
+    },
+    {
+      "check": "C6 无改动说明 → edits_declared 失败",
+      "status": "pass",
+      "detail": "['edits_declared']"
+    },
+    {
+      "check": "D1 没有 plan → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2 reason=no_plan"
+    },
+    {
+      "check": "D2 没有改写结果 → blocked rc2",
+      "status": "pass",
+      "detail": "rc=2 status=blocked"
+    },
+    {
+      "check": "D3 case 不存在 → rc2 且不静默成功",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 23,
+  "passed": 23,
+  "failed": 0,
+  "ok": true
+}
