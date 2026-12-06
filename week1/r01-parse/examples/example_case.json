@@ -1,0 +1,14 @@
+{
+ "_note": "先运行 python examples/make_sample_pdf.py examples/sample.pdf（提交包内不放二进制样例）",
+ "case_id": "sample-demo",
+ "paper_path": "sample.pdf",
+ "max_pages": 5,
+ "language": "en",
+ "output_contract": {
+  "markdown": null,
+  "blocks": null,
+  "pages": null,
+  "figures": null,
+  "tables": null
+ }
+}

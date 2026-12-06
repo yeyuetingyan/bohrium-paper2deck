@@ -63,38 +63,15 @@ python scripts/polish_assemble.py --case out-demo/case.json --work out-demo/work
 ## 文件地图
 
 ```
-SKILL.md                        主文档：流程、协议、评分口径、降级约定、配套资源表
+SKILL.md                        主文档：流程、协议、评分口径、降级约定
 README.md                       本文件
-METHOD.md                       方法说明：设计理由、三机制改进、方案边界、已知局限
 scripts/polishkit.py            共用核：切句、线索词表、不可变成分、IO、契约回填
 scripts/polish_prep.py          第 1 步：切段、候选问题、术语候选
 scripts/polish_assemble.py      第 3 步：硬核验、导出、报告
-scripts/compare_baseline.py     按 docs/BASELINE_PROTOCOL.md 口径对比两组产物
-docs/WORKFLOW.md                端到端调用流程与验收点
-docs/ERROR_HANDLING.md          异常处置表（材料层 / 写作层 / 环境）+ 退出码
-docs/BASELINE_PROTOCOL.md       对照实验协议（三硬约束、指标口径、判负也记）
-checks/checklist.md             交付前 30 项自查
-templates/edit-log-template.md  修改日志书写规范
-templates/glossary-template.md  术语表列定义与三条豁免规则
-templates/style-guide-template.md  五档 style 的语域检查项
-templates/baseline-record-template.md  对照实验记录表
-schema/edits.schema.json        edits 单行 schema
-schema/result.schema.json       result.json schema
-tests/selftest.py               现场自检（19 项断言，真跑流水线）
-tests/selftest-report.json      最近一次自检报告
 examples/make_sample_manuscript.py  合成稿件生成器（纯标准库）
-examples/example_*.{md,json,txt}    样例答卷与反向样例
-references/                     字段字典、修改类型表、强度规则、核验规则、评分映射
+examples/example_*.{md,jsonl,tsv}   样例答卷与反向样例
+references/                     字段字典、修改类型表、强度规则、核验规则
 ```
-
-## 自检与对照
-
-```bash
-python tests/selftest.py --json tests/selftest-report.json   # 期望 19/19 通过
-python scripts/compare_baseline.py <skill_out> <baseline_out>  # 增益是否成立
-```
-
-自检真跑整条流水线并做六类故障变异（改数字 / 删限定词 / 删否定 / 伪造 `before` / 非法修改类型 / 术语漂移）+ 四条降级路径，**不是读历史报告**。对照实验协议见 `docs/BASELINE_PROTOCOL.md`。
 
 ## 边界（本 Skill 不假装能做的事）
 

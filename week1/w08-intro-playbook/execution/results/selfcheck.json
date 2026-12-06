@@ -1,0 +1,136 @@
+{
+  "schema": "intro-selfcheck/1.0",
+  "generated_by": "scripts/selfcheck.py",
+  "checks_total": 25,
+  "checks_passed": 25,
+  "failed": [],
+  "wall_time_s": 2.43,
+  "python": "3.14.6",
+  "checks": [
+    {
+      "name": "A0_scripts_present",
+      "ok": true,
+      "detail": "missing: none"
+    },
+    {
+      "name": "A1_prepare_ok",
+      "ok": true,
+      "detail": "rc=0 status=ok material_chars=1952 bib=12"
+    },
+    {
+      "name": "A2_material_raw_written",
+      "ok": true,
+      "detail": "material.txt True"
+    },
+    {
+      "name": "A3_facts_numbered",
+      "ok": true,
+      "detail": "facts.md carries line numbers"
+    },
+    {
+      "name": "A4_contract_read",
+      "ok": true,
+      "detail": "contract_keys=7"
+    },
+    {
+      "name": "A5_writer_bound_citations",
+      "ok": true,
+      "detail": "{\"claims\": 8, \"groups\": 2, \"gaps\": 1, \"contributions\": 1, \"cited_sentences\": 8}"
+    },
+    {
+      "name": "B1_precheck_passes",
+      "ok": true,
+      "detail": "rc=0 ok=True errors=[]"
+    },
+    {
+      "name": "B2_precheck_sees_four_sections",
+      "ok": true,
+      "detail": "sections_missing=[]"
+    },
+    {
+      "name": "B3_documented_minimal_call_passes",
+      "ok": true,
+      "detail": "rc=0 {\"writing_status\": \"ok\", \"case_status\": \"complete\", \"checks_passed\": 10, \"checks_total\": 10, \"hard_failed\": [], \"soft_failed\": [], \"contract_fields\": 7}"
+    },
+    {
+      "name": "A6_delivered_complete",
+      "ok": true,
+      "detail": "rc=0 {\"writing_status\": \"ok\", \"case_status\": \"complete\", \"checks_passed\": 10, \"checks_total\": 10, \"hard_failed\": [], \"soft_failed\": [], \"contract_fields\": 7}"
+    },
+    {
+      "name": "A7_all_checks_pass",
+      "ok": true,
+      "detail": "10/10"
+    },
+    {
+      "name": "A8_contract_field_is_content",
+      "ok": true,
+      "detail": "introduction field is dict"
+    },
+    {
+      "name": "A9_contract_field_mirrored_on_root",
+      "ok": true,
+      "detail": "claims.count=8"
+    },
+    {
+      "name": "A10_two_statuses_reported",
+      "ok": true,
+      "detail": "writing=ok case=complete"
+    },
+    {
+      "name": "A11_verification_written",
+      "ok": true,
+      "detail": "10 checks recorded"
+    },
+    {
+      "name": "A12_hard_checks_named",
+      "ok": true,
+      "detail": "hard_failed=[]"
+    },
+    {
+      "name": "A13_no_file_name_as_value",
+      "ok": true,
+      "detail": "bare file-name values: none"
+    },
+    {
+      "name": "C_claims_have_evidence_red",
+      "ok": true,
+      "detail": "failed=['claims_have_evidence'] case_status=fail"
+    },
+    {
+      "name": "C_evidence_quote_verbatim_red",
+      "ok": true,
+      "detail": "failed=['evidence_quote_verbatim'] case_status=fail"
+    },
+    {
+      "name": "C_citations_resolve_red",
+      "ok": true,
+      "detail": "failed=['citations_resolve', 'numbers_traceable'] case_status=fail"
+    },
+    {
+      "name": "C_groups_comparative_red",
+      "ok": true,
+      "detail": "failed=['groups_comparative'] case_status=fail"
+    },
+    {
+      "name": "C_contributions_anchored_red",
+      "ok": true,
+      "detail": "failed=['contributions_anchored'] case_status=fail"
+    },
+    {
+      "name": "D1_no_case_rc2",
+      "ok": true,
+      "detail": "rc=2 out={\"status\": \"failed\", \"reason\": \"no_case\", \"detail\": \"case file not found: C:\\\\Users\\\\Lenovo\\\\AppData\\\\Local\\\\Temp\\\\paper"
+    },
+    {
+      "name": "D2_missing_material_reported",
+      "ok": true,
+      "detail": "rc=2 {\"status\": \"partial\", \"case_id\": \"no-material\", \"material_chars\": 0, \"bibliography_entries\": 0, \"contract_keys\": 1, \"missing\": 2}"
+    },
+    {
+      "name": "D3_no_artifacts_not_complete",
+      "ok": true,
+      "detail": "rc=2 {\"status\": \"failed\", \"reason\": \"out_dir_missing\", \"detail\": \"C:\\\\Users\\\\Lenovo\\\\AppData\\\\Local\\\\Temp\\\\paper-intro-selfcheck\\\\d3_out\"}"
+    }
+  ]
+}

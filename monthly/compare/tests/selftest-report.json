@@ -1,0 +1,113 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 读到 3 篇文档 9 段",
+      "status": "pass",
+      "detail": "[('paper-A', 3), ('paper-B', 3), ('paper-C', 3)]"
+    },
+    {
+      "check": "A3 抽到候选数值",
+      "status": "pass",
+      "detail": "27"
+    },
+    {
+      "check": "A4 段号可用作定位",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "A5 工单字段被读入",
+      "status": "pass",
+      "detail": "['material', 'pollutant', 'task', 'metric', 'value', 'unit', 'condition', 'budget', 'conclusion']"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 产物齐全",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 每个单元格都带来源与段号",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B6 不可比与未报告都保留",
+      "status": "pass",
+      "detail": "noncmp=1 unrep=3"
+    },
+    {
+      "check": "B7 可比性结论带六个维度",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "C1 伪造引文 → quote_verbatim 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['quote_verbatim', 'numbers_in_quote']"
+    },
+    {
+      "check": "C2 数值与引文不符 → numbers_in_quote 失败",
+      "status": "pass",
+      "detail": "['numbers_in_quote']"
+    },
+    {
+      "check": "C3 漏掉一篇论文 → docs_covered 失败",
+      "status": "pass",
+      "detail": "['docs_covered']"
+    },
+    {
+      "check": "C4 可比性只查了 3 个维度 → comparability_tested 失败",
+      "status": "pass",
+      "detail": "['comparability_tested']"
+    },
+    {
+      "check": "C5 归因不在受控词表 → verdicts_valid 失败",
+      "status": "pass",
+      "detail": "['verdicts_valid']"
+    },
+    {
+      "check": "C6 完全不给比较结论 → comparability_tested 失败",
+      "status": "pass",
+      "detail": "['comparability_tested']"
+    },
+    {
+      "check": "C7 字段不在工单里 → fields_in_schema 失败",
+      "status": "pass",
+      "detail": "['fields_in_schema', 'numbers_in_quote']"
+    },
+    {
+      "check": "D1 没有工单 → rc2 且 reason=no_workorder",
+      "status": "pass",
+      "detail": "rc=2 reason=no_workorder"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 21,
+  "passed": 21,
+  "failed": 0,
+  "ok": true
+}

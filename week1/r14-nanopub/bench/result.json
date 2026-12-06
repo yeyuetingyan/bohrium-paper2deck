@@ -1,0 +1,126 @@
+{
+  "schema": "nano-bench/1.0",
+  "case": "examples/example_case.json",
+  "naive_assertions": 20,
+  "vocab_size": 15,
+  "arms": {
+    "A_skill": {
+      "tag": "A",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 0.8,
+      "metrics": {
+        "assertion_count": 20,
+        "candidates_available": 25,
+        "candidates_used": 17,
+        "candidate_coverage": 0.68,
+        "quote_verified_rate": 1.0,
+        "minimal_evidence_rate": 1.0,
+        "relation_vocab_rate": 1.0,
+        "provenance_complete_rate": 1.0,
+        "condition_kept_rate": 1.0,
+        "duplicate_rate": 0.0,
+        "avg_statement_clauses": 1.5,
+        "avg_quote_chars": 89.1,
+        "with_issues": 0,
+        "by_relation": {
+          "compose": 4,
+          "differ": 5,
+          "require": 3,
+          "cause": 1,
+          "method_of": 2,
+          "increase": 1,
+          "measure": 4
+        },
+        "by_source_kind": {
+          "body": 15,
+          "caption": 2,
+          "table_row": 3
+        }
+      },
+      "extraction_status": "ok",
+      "case_status": "complete",
+      "checks_passed": 8,
+      "checks_total": 8
+    },
+    "B_baseline": {
+      "tag": "B",
+      "assemble_rc": 0,
+      "answer_rc": 0,
+      "wall_time_s": 0.83,
+      "metrics": {
+        "assertion_count": 20,
+        "candidates_available": 25,
+        "candidates_used": 17,
+        "candidate_coverage": 0.68,
+        "quote_verified_rate": 0.0,
+        "minimal_evidence_rate": 1.0,
+        "relation_vocab_rate": 0.0,
+        "provenance_complete_rate": 1.0,
+        "condition_kept_rate": 0.95,
+        "duplicate_rate": 0.0,
+        "avg_statement_clauses": 1.5,
+        "avg_quote_chars": 0.0,
+        "with_issues": 20,
+        "by_relation": {
+          "related_to": 20
+        },
+        "by_source_kind": {
+          "body": 15,
+          "caption": 2,
+          "table_row": 3
+        }
+      },
+      "extraction_status": "partial",
+      "case_status": "incomplete",
+      "checks_passed": 5,
+      "checks_total": 8
+    }
+  },
+  "rows": [
+    {
+      "metric": "assertion_count",
+      "skill": 20,
+      "baseline": 20,
+      "delta": 0.0
+    },
+    {
+      "metric": "candidate_coverage",
+      "skill": 0.68,
+      "baseline": 0.68,
+      "delta": 0.0
+    },
+    {
+      "metric": "quote_verified_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "minimal_evidence_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "relation_vocab_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "provenance_complete_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "duplicate_rate",
+      "skill": 0.0,
+      "baseline": 0.0,
+      "delta": 0.0
+    }
+  ],
+  "verdict": "gain_verified",
+  "note": "同一份抽取结果与同一版脚本；B 的断言引文为空、关系在词表外、条件全丢。"
+}

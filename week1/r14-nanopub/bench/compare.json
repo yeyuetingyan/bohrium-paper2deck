@@ -1,0 +1,57 @@
+{
+  "schema": "nano-baseline-compare/1.0",
+  "skill_out": "A",
+  "baseline_out": "B",
+  "rows": [
+    {
+      "metric": "assertion_count",
+      "skill": 20,
+      "baseline": 20,
+      "delta": 0.0
+    },
+    {
+      "metric": "candidate_coverage",
+      "skill": 0.68,
+      "baseline": 0.68,
+      "delta": 0.0
+    },
+    {
+      "metric": "quote_verified_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "minimal_evidence_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "relation_vocab_rate",
+      "skill": 1.0,
+      "baseline": 0.0,
+      "delta": 1.0
+    },
+    {
+      "metric": "provenance_complete_rate",
+      "skill": 1.0,
+      "baseline": 1.0,
+      "delta": 0.0
+    },
+    {
+      "metric": "duplicate_rate",
+      "skill": 0.0,
+      "baseline": 0.0,
+      "delta": 0.0
+    }
+  ],
+  "skill_case_status": "complete",
+  "baseline_case_status": "incomplete",
+  "skill_checks": "8/8",
+  "baseline_checks": "5/8",
+  "gain_verified": true,
+  "reasons": [
+    "本 Skill 交付 complete，基线 incomplete，主指标更高项数 2"
+  ]
+}

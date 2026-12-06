@@ -1,0 +1,253 @@
+{
+ "schema": "nanokit/answer/1.0",
+ "case_id": "example-synthetic-paper",
+ "extraction_status": "partial",
+ "case_status": "incomplete",
+ "checks": [
+  {
+   "check": "assertions_present",
+   "status": "pass",
+   "detail": "20 条断言"
+  },
+  {
+   "check": "required_fields_present",
+   "status": "pass",
+   "detail": "20 条断言字段齐备",
+   "missing": []
+  },
+  {
+   "check": "contract_coverage",
+   "status": "pass",
+   "detail": "6 个合同字段全部有内容",
+   "unanswered": []
+  },
+  {
+   "check": "quote_verbatim",
+   "status": "fail",
+   "detail": "20 条证据无法逐字回查",
+   "failed_quotes": [
+    {
+     "nanopub_id": "np:634392166f3eaeb6",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:03b3ae4617b08b94",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:158207605c58a427",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:04c4afa53f96e7cc",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:e8409a7367b6788f",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:b70b270dfaaeb88d",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:0757002095969d5b",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:7dd76227a1c483b9",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:be1ae5cdcaff645b",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:7c949994b254e316",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:af3c44d3628c4055",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:4917de73b2662fa3",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:ed46262a4ea730dc",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:dea9af9f6571895e",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:d2668e161936ddbf",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:5cfe881ee1e913ad",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:9f0b987af0d209cc",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:8f4ba979852d48dc",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:40410cdacea7a171",
+     "reason": "quote 为空"
+    },
+    {
+     "nanopub_id": "np:7911dd9f3660360a",
+     "reason": "quote 为空"
+    }
+   ]
+  },
+  {
+   "check": "number_traceable",
+   "status": "fail",
+   "detail": "5 条断言的数字不在证据里",
+   "untraceable": [
+    {
+     "nanopub_id": "np:ed46262a4ea730dc",
+     "numbers": [
+      "1"
+     ]
+    },
+    {
+     "nanopub_id": "np:d2668e161936ddbf",
+     "numbers": [
+      "1"
+     ]
+    },
+    {
+     "nanopub_id": "np:8f4ba979852d48dc",
+     "numbers": [
+      "28.4",
+      "412"
+     ]
+    },
+    {
+     "nanopub_id": "np:40410cdacea7a171",
+     "numbers": [
+      "187",
+      "26.9",
+      "512"
+     ]
+    },
+    {
+     "nanopub_id": "np:7911dd9f3660360a",
+     "numbers": [
+      "156",
+      "27.8"
+     ]
+    }
+   ]
+  },
+  {
+   "check": "relation_in_vocab",
+   "status": "fail",
+   "detail": "20 条断言用了词表外的关系",
+   "out_of_vocab": [
+    {
+     "nanopub_id": "np:634392166f3eaeb6",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:03b3ae4617b08b94",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:158207605c58a427",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:04c4afa53f96e7cc",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:e8409a7367b6788f",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:b70b270dfaaeb88d",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:0757002095969d5b",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:7dd76227a1c483b9",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:be1ae5cdcaff645b",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:7c949994b254e316",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:af3c44d3628c4055",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:4917de73b2662fa3",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:ed46262a4ea730dc",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:dea9af9f6571895e",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:d2668e161936ddbf",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:5cfe881ee1e913ad",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:9f0b987af0d209cc",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:8f4ba979852d48dc",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:40410cdacea7a171",
+     "relation": "related_to"
+    },
+    {
+     "nanopub_id": "np:7911dd9f3660360a",
+     "relation": "related_to"
+    }
+   ]
+  },
+  {
+   "check": "provenance_complete",
+   "status": "pass",
+   "detail": "每条断言都能追溯到页/来源指纹",
+   "incomplete": []
+  },
+  {
+   "check": "missing_declared",
+   "status": "pass",
+   "detail": "20 条问题断言都已在 review 中列出",
+   "undeclared": []
+  }
+ ],
+ "missing_information": []
+}

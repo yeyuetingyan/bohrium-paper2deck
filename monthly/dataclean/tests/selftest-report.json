@@ -1,0 +1,123 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 读到 11 行",
+      "status": "pass",
+      "detail": "rows=11"
+    },
+    {
+      "check": "A3 列名全部映射",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "A4 识别重复候选 3 组",
+      "status": "pass",
+      "detail": "[['R001', 'R002'], ['R006', 'R007'], ['R010', 'R011']]"
+    },
+    {
+      "check": "A5 区间/缺值/未知单位都进问题清单",
+      "status": "pass",
+      "detail": "['missing_value', 'range_value', 'unknown_unit']"
+    },
+    {
+      "check": "A6 给出换算建议",
+      "status": "pass",
+      "detail": "4"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 五个产物都在",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 每条变更都带规则号",
+      "status": "pass",
+      "detail": "7"
+    },
+    {
+      "check": "B6 换算变更带公式",
+      "status": "pass",
+      "detail": "[{'row_id': 'R001', 'rule_id': 'R02', 'field': 'value_std', 'from': {'value': 23.5, 'unit': '%'}, 'to': {'value': 0.235, 'unit': 'fraction'}, 'formula': '(23.5 * 0.01 ) / 1.0'}, {'row_id': 'R002', 'rule_id': 'R02', 'field': 'value_std', 'from': {'value': 23.5, 'unit': '%'}, 'to': {'value': 0.235, 'u"
+    },
+    {
+      "check": "B7 合并行不进主表但留在变更记录",
+      "status": "pass",
+      "detail": "['R001', 'R003', 'R004', 'R005', 'R006', 'R007', 'R008', 'R009', 'R010']"
+    },
+    {
+      "check": "B8 缺值保持空缺未填补",
+      "status": "pass",
+      "detail": "[{'row_id': 'R007', 'material': 'CsPbI3', 'metric': 'PCE', 'value_raw': '', 'unit_raw': '%', 'value': None, 'unit': '%', 'value_std': None, 'unit_std': '%', 'condition': '1 sun', 'method': '', 'experiment': 'exp-C', 'sample_size': '', 'source': 'paper-3', 'location': '2', 'value_status': 'pending'}]"
+    },
+    {
+      "check": "B9 缺值进待确认清单",
+      "status": "pass",
+      "detail": "6"
+    },
+    {
+      "check": "B10 区间只取一次且带理由",
+      "status": "pass",
+      "detail": "0.8889"
+    },
+    {
+      "check": "C1 合并了不存在的候选 → merges_declared 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['merges_declared']"
+    },
+    {
+      "check": "C2 区间取中值却没写理由 → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['no_point_estimate_without_reason']"
+    },
+    {
+      "check": "C3 未知单位 → 进待确认清单且不换算",
+      "status": "pass",
+      "detail": "['unknown_unit', 'unknown_unit', 'missing_value', 'unknown_unit', 'unknown_unit', 'unknown_unit']"
+    },
+    {
+      "check": "C4 不给裁决 → 原行全保留、重复候选进待确认",
+      "status": "pass",
+      "detail": "in=11 out=11"
+    },
+    {
+      "check": "C5 不给裁决时区间不取中值",
+      "status": "pass",
+      "detail": "['unknown_unit', 'unknown_unit', 'range_value', 'missing_value', 'unknown_unit', 'unknown_unit', 'unknown_unit']"
+    },
+    {
+      "check": "D1 没有表格 → rc2 且 reason=no_rows",
+      "status": "pass",
+      "detail": "rc=2"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 23,
+  "passed": 23,
+  "failed": 0,
+  "ok": true
+}

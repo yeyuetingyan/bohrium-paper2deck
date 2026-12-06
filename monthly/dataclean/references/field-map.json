@@ -1,0 +1,31 @@
+{
+  "version": "clean-kit/1.0",
+  "fields": {
+    "material": ["material", "substance", "compound", "sample", "材料", "物质", "样品", "体系"],
+    "metric": ["metric", "property", "indicator", "指标", "性质", "测量项"],
+    "value": ["value", "val", "数值", "测量值", "结果"],
+    "unit": ["unit", "units", "单位"],
+    "condition": ["condition", "conditions", "setting", "条件", "测试条件", "工况"],
+    "temperature": ["temperature", "temp", "温度"],
+    "method": ["method", "technique", "方法"],
+    "sample_size": ["n", "sample_size", "samples", "样本量"],
+    "source": ["source", "paper", "ref", "doi", "来源", "文献"],
+    "location": ["page", "paragraph", "location", "位置", "页码", "段落"],
+    "experiment": ["experiment", "exp", "run", "batch", "实验", "批次"],
+    "notes": ["notes", "note", "remark", "备注"]
+  },
+  "allowed_units": {
+    "concentration": ["M", "mM", "µM", "uM", "nM", "pM", "mg/mL", "g/L", "µg/mL", "ug/mL"],
+    "time": ["s", "ms", "µs", "us", "ns", "min", "h"],
+    "temperature": ["°C", "℃", "K"],
+    "pressure": ["Pa", "kPa", "MPa"],
+    "ratio": ["%", "fraction", "wt%", "vol%"],
+    "mass": ["g", "mg", "µg", "ug", "kg"],
+    "length": ["m", "mm", "µm", "um", "nm"],
+    "voltage": ["V", "mV"],
+    "current": ["A", "mA"],
+    "current_density": ["mA/cm2", "mA cm-2", "mA·cm-2", "A/cm2"],
+    "number_density": ["cm-3", "1/cm3", "cm^-3"],
+    "dimensionless": ["dimensionless", "au", "a.u."]
+  }
+}
