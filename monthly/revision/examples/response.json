@@ -1,0 +1,69 @@
+{
+  "version": "v2",
+  "items": [
+    {
+      "cid": "C01",
+      "decision": "partial",
+      "tone": "clarify",
+      "summary": "已在摘要与方法中补充把握度与随机化实施细节；未补做更大样本，理由见 evidence。",
+      "subs": [
+        { "sid": "C01.1", "decision": "partial", "note": "报告事后把握度 0.68；未能追加样本（研究已结束）" },
+        { "sid": "C01.2", "decision": "accept", "note": "方法中写明随机区组法，区组长度 4" }
+      ],
+      "actions": [
+        { "desc": "摘要补充事后把握度",
+          "location": { "section": "摘要", "para_id": "p001" },
+          "quote_before": "纳入 42 名受试者，随机分组后随访 12 周。",
+          "quote_after": "纳入 42 名受试者（事后把握度 0.68），随机分组后随访 12 周。" },
+        { "desc": "方法说明随机化实施方式",
+          "location": { "section": "方法", "para_id": "p002" },
+          "quote_before": "受试者按顺序编号后随机分配至干预组与对照组。",
+          "quote_after": "受试者按随机区组法（区组长度 4）随机分配至干预组与对照组。" }
+      ],
+      "evidence": [
+        { "kind": "experiment", "status": "not_possible",
+          "reason": "12 周随访已结束，无法追加受试者；补做需重新伦理审批与招募",
+          "alternative": "报告事后把握度并说明限制，讨论中保留外推谨慎的表述" },
+        { "kind": "protocol", "status": "provided", "pointer": "方法节 随机区组法（区组长度 4）" }
+      ]
+    },
+    {
+      "cid": "C02",
+      "decision": "accept",
+      "tone": "accept",
+      "summary": "已补充统计方法、效应量与误差线含义。",
+      "subs": [
+        { "sid": "C02.1", "decision": "accept", "note": "写明双因素方差分析（ANOVA）" },
+        { "sid": "C02.2", "decision": "accept", "note": "表 2 误差线标注为 ±SEM" },
+        { "sid": "C02.3", "decision": "accept", "note": "报告 Cohen's d = 0.71" }
+      ],
+      "actions": [
+        { "desc": "结果节补充统计方法、效应量与误差线说明",
+          "location": { "section": "结果", "para_id": "p002" },
+          "quote_before": "干预组空腹血糖下降 0.8 mmol/L，对照组下降 0.2 mmol/L，组间差异有统计学意义（P = 0.03）。",
+          "quote_after": "采用双因素方差分析（ANOVA）比较组间差异。干预组空腹血糖下降 0.8 mmol/L，对照组下降 0.2 mmol/L，组间差异有统计学意义（P = 0.03，Cohen's d = 0.71）。表 2 误差线为 ±SEM。" }
+      ],
+      "evidence": [
+        { "kind": "analysis", "status": "provided", "pointer": "结果节 P 值与 Cohen's d" }
+      ]
+    },
+    {
+      "cid": "C03",
+      "decision": "accept",
+      "tone": "accept",
+      "summary": "已补充 2 篇 2023 年以来的相关工作。",
+      "subs": [
+        { "sid": "C03.1", "decision": "accept", "note": "讨论中新增 [12]、[13]" }
+      ],
+      "actions": [
+        { "desc": "讨论补充相关引用",
+          "location": { "section": "讨论", "para_id": "p002" },
+          "quote_before": "既往研究 [7] 报道了类似趋势。",
+          "quote_after": "既往研究 [7]、[12]、[13] 报道了类似趋势。" }
+      ],
+      "evidence": [
+        { "kind": "literature", "status": "provided", "pointer": "参考文献 [12]、[13]" }
+      ]
+    }
+  ]
+}

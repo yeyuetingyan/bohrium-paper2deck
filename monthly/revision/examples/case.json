@@ -1,0 +1,5 @@
+{
+  "case_id": "example-revision-01",
+  "task": "按意见摘要修订基线稿件，交付修订稿、逐条回复、修改定位与未到位证据清单",
+  "output_contract": { "revised_manuscript": null, "response_letter": null, "change_log": null, "evidence_gaps": null }
+}

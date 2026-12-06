@@ -1,0 +1,133 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 拆出 3 条意见",
+      "status": "pass",
+      "detail": "3"
+    },
+    {
+      "check": "A3 拆出 6 个子要求",
+      "status": "pass",
+      "detail": "6"
+    },
+    {
+      "check": "A4 稿件切成 4 节",
+      "status": "pass",
+      "detail": "['摘要', '方法', '结果', '讨论']"
+    },
+    {
+      "check": "A5 读到合同字段",
+      "status": "pass",
+      "detail": "{'revised_manuscript': None, 'response_letter': None, 'change_log': None, 'evidence_gaps': None}"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十三项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 产物齐全",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 子要求全部有决策",
+      "status": "pass",
+      "detail": "{'comments': 3, 'sub_requirements': 6, 'answered_subs': 6, 'actions': 4, 'located_actions': 4, 'evidence_gaps': 1, 'files': ['revised.md', 'response-letter.md', 'change_log.json', 'evidence-gaps.json']}"
+    },
+    {
+      "check": "B6 每处改动都定位成功",
+      "status": "pass",
+      "detail": "4/4"
+    },
+    {
+      "check": "B7 未到位证据进清单",
+      "status": "pass",
+      "detail": "[{'cid': 'C01', 'kind': 'experiment', 'status': 'not_possible', 'reason': '12 周随访已结束，无法追加受试者；补做需重新伦理审批与招募', 'alternative': '报告事后把握度并说明限制，讨论中保留外推谨慎的表述'}]"
+    },
+    {
+      "check": "B8 回复信含每条意见编号",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B9 回复信带免责声明",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "C1 漏答一条意见 → comments_covered 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['comments_covered', 'subs_covered']"
+    },
+    {
+      "check": "C2 漏答一个子要求 → subs_covered 失败",
+      "status": "pass",
+      "detail": "['subs_covered']"
+    },
+    {
+      "check": "C3 决策不在三选一 → decisions_valid 失败",
+      "status": "pass",
+      "detail": "['decisions_valid']"
+    },
+    {
+      "check": "C4 声称的修改在修订稿里找不到 → actions_located 失败",
+      "status": "pass",
+      "detail": "['actions_located']"
+    },
+    {
+      "check": "C5 原文片段在基线里找不到 → quote_before_in_baseline 失败",
+      "status": "pass",
+      "detail": "['quote_before_in_baseline']"
+    },
+    {
+      "check": "C6 伪造审稿人原话 → no_fabricated_quotes 失败",
+      "status": "pass",
+      "detail": "['no_fabricated_quotes', 'no_forbidden_claims']"
+    },
+    {
+      "check": "C7 冒称已补实验 → no_forbidden_claims 失败",
+      "status": "pass",
+      "detail": "['no_forbidden_claims']"
+    },
+    {
+      "check": "C8 not_possible 不写原因 → evidence_valid 失败",
+      "status": "pass",
+      "detail": "['evidence_valid']"
+    },
+    {
+      "check": "C9 声称改了但原文未变 → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['changes_real']"
+    },
+    {
+      "check": "D1 没有稿件与意见 → rc2 且 reason=no_manuscript",
+      "status": "pass",
+      "detail": "rc=2 reason=no_manuscript"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 25,
+  "passed": 25,
+  "failed": 0,
+  "ok": true
+}
