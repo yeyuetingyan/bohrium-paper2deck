@@ -135,3 +135,18 @@ python tests/selftest.py --json tests/selftest-report.json
   上一轮 `gain_verified`：A `complete`、10/10 核验、锁定 9 条术语；B `incomplete`、8/10、锁定 0。
 - `scripts/compare_baseline.py` 只用两份交付目录就能复核，没给 `--truth` 时拒绝自证增益。
 - `tests/selftest.py` 现场自检 24 项，含反例/降级与对照复算。
+
+
+---
+
+（重投校验：确认资源条目与运行时入口均可用。 2026-12-02）
+
+
+---
+
+（抽签轮次 4 · 2026-12-02）
+
+
+---
+
+（抽签轮次 K2 · 2026-12-03 18:23）

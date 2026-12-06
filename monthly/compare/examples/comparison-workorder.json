@@ -1,6 +1,0 @@
-﻿{
-  "case_id": "example-compare-01",
-  "task": "比较三篇论文在光催化降解四环素上的性能，判断哪些可以定量合并",
-  "fields": ["material", "pollutant", "task", "metric", "value", "unit", "condition", "budget", "conclusion"],
-  "output_contract": { "matrix": null, "comparisons": null, "noncomparable": null, "unreported": null }
-}

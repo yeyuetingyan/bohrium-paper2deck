@@ -1,0 +1,90 @@
+{
+  "schema": "introkit-verification/1.0",
+  "version": "introkit/answer/1.0",
+  "case_id": "synth-w08-0001",
+  "writing_status": "ok",
+  "case_status": "complete",
+  "checks": [
+    {
+      "name": "case_readable",
+      "ok": true,
+      "hard": true,
+      "detail": "案例已读取（synth-w08-0001）"
+    },
+    {
+      "name": "introduction_sections_present",
+      "ok": true,
+      "hard": true,
+      "detail": "四节齐全"
+    },
+    {
+      "name": "claims_have_evidence",
+      "ok": true,
+      "hard": true,
+      "detail": "15 条论断全部带引文"
+    },
+    {
+      "name": "evidence_quote_verbatim",
+      "ok": true,
+      "hard": true,
+      "detail": "逐字命中 15/15"
+    },
+    {
+      "name": "citations_resolve",
+      "ok": true,
+      "hard": true,
+      "detail": "引用 12 个全部落表"
+    },
+    {
+      "name": "citation_map_complete",
+      "ok": true,
+      "hard": true,
+      "detail": "12 条文献元数据齐全"
+    },
+    {
+      "name": "groups_comparative",
+      "ok": true,
+      "hard": true,
+      "detail": "6 组都带比较维度"
+    },
+    {
+      "name": "groups_have_comparison",
+      "ok": true,
+      "hard": false,
+      "detail": "4/6 组在同一维度上比较了 ≥2 篇工作"
+    },
+    {
+      "name": "gaps_cited",
+      "ok": true,
+      "hard": true,
+      "detail": "3 条空白都带引用"
+    },
+    {
+      "name": "contributions_anchored",
+      "ok": true,
+      "hard": true,
+      "detail": "3 条贡献都有锚点"
+    },
+    {
+      "name": "contract_coverage",
+      "ok": true,
+      "hard": true,
+      "detail": "合同 7 个字段都有内容"
+    },
+    {
+      "name": "required_fields_present",
+      "ok": true,
+      "hard": true,
+      "detail": "必填 6 项齐全"
+    },
+    {
+      "name": "missing_declared",
+      "ok": true,
+      "hard": false,
+      "detail": "未满足项都已声明"
+    }
+  ],
+  "passed": 13,
+  "total": 13,
+  "missing_information": []
+}

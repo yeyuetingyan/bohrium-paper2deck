@@ -1,9 +1,0 @@
-{
-  "case_id": "example-clean-01",
-  "task": "把一组从三篇论文里抽取的钙钛矿器件数据清洗成可统计表，保留来源、转换记录与待确认项",
-  "table": "material,metric,value,unit,condition,experiment,source,page,notes\nMAPbI3,PCE,23.5,%,1 sun,exp-A,paper-1,3,\nMAPbI3,PCE,23.5,%,1 sun,exp-A,paper-1,3,重复录入（同一实验同一读数）\nMAPbI3,Voc,1.12,V,1 sun,exp-A,paper-1,3,\nFAPbI3,PCE,24.1,%,1 sun,exp-B,paper-2,5,\nFAPbI3,Jsc,25.8,mA/cm2,1 sun,exp-B,paper-2,5,\nCsPbI3,PCE,1.2–1.8,%,1 sun,exp-C,paper-3,2,区间值\nCsPbI3,PCE,,%,1 sun,exp-C,paper-3,2,抽取缺失\nCsPbI3,PLQY,0.85,fraction,RT,exp-C,paper-3,2,\nCsPbI3,trap density,3.2e16,cm-3,RT,exp-C,paper-3,2,\nMAPbI3,PL lifetime,35,ns,RT,exp-A,paper-1,4,\nMAPbI3,PL lifetime,0.035,µs,RT,exp-A,paper-1,4,同一次测量（单位不同）\n",
-  "materials": {
-    "extraction_note": "抽取自三篇论文的表格；exp-A 的 PL lifetime 在两个抽取工具里分别记为 35 ns 与 0.035 µs（同一测量）。",
-    "rules_hint": "同一实验同指标只保留一行；不同实验不得合并。"
-  }
-}

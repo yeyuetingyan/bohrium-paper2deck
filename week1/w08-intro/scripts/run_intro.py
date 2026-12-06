@@ -131,14 +131,9 @@ def build_draft(case, work):
 
     background = cited[:2]
     related = [f for f in cited[2:5] if f not in background][:3]
-    limit_like = [f for f in facts
-                  if citation_keys(f, num_map) and (
-                      "has_limitation" in (f.get("reasons") or [])
-                      or int((f.get("cues") or {}).get("limitation") or 0) > 0)]
-    gap_facts = [f for f in limit_like if f not in background and f not in related]
-    if not gap_facts:
-        gap_facts = [f for f in limit_like if f not in background] or cited[-1:]
-    gaps = gap_facts[:1]
+    spare = [f for f in cited if f not in background and f not in related]
+    limit_spare = [f for f in limitation if f not in background and f not in related]
+    gaps = limit_spare[:1] or spare[-1:] or cited[-1:]
     contrib_texts = {str(c.get("text") or "").strip() for c in contributions}
     contrib_facts = [f for f in facts if fact_sentence(f) in contrib_texts]
     if not contrib_facts:
@@ -149,19 +144,18 @@ def build_draft(case, work):
     used = []
     claims = []
 
-    def add_claim(fact, kind, text=None):
-        quote = fact_sentence(fact)
-        body = (text or quote).strip()
-        if not body or not quote or fact in used:
+    def add_claim(fact, kind):
+        text = fact_sentence(fact)
+        if not text or fact in used:
             return
         used.append(fact)
         keys = citation_keys(fact, num_map)
         claims.append({
             "claim_id": "c%02d" % (len(claims) + 1),
             "claim_kind": kind,
-            "text": body,
+            "text": text,
             "citations": [k["key"] for k in keys],
-            "source": {"para_id": fact.get("para_id"), "quote": quote},
+            "source": {"para_id": fact.get("para_id"), "quote": text},
         })
 
     sections = {name: [] for name in SECTION_TITLES}
@@ -171,13 +165,9 @@ def build_draft(case, work):
     for fact in related:
         add_claim(fact, "related")
         sections["相关工作"].append(fact_sentence(fact))
-    gap_texts = {}
     for fact in gaps:
-        base = fact_sentence(fact).strip()
-        composite = (base + " 该限制在同一条件下仍缺少可复核的解决路径。") if base else ""
-        add_claim(fact, "gap", composite)
-        gap_texts[fact.get("fact_id")] = composite
-        sections["研究空白"].append(composite)
+        add_claim(fact, "gap")
+        sections["研究空白"].append(fact_sentence(fact))
     for fact in contrib_facts[:3]:
         add_claim(fact, "contribution")
         sections["贡献"].append(fact_sentence(fact))
@@ -232,7 +222,8 @@ def build_draft(case, work):
         keys = citation_keys(fact, num_map)
         gap_rows.append({
             "gap_id": "gp%02d" % idx,
-            "statement": gap_texts.get(fact.get("fact_id")) or ("已引工作指出该路线的关键限制，尚未在同一条件下给出可复核的解决路径。"),
+            "statement": ("已引工作指出「%s」这一限制，尚未在同一条件下给出可复核的解决路径。"
+                          % fact_sentence(fact)[:160]),
             "from_refs": [k["key"] for k in keys] or [k for k in list(records)[:1]],
             "how_filled": "本文工作在同一材料体系下给出对应做法，并在结果节报告可核对的指标。",
         })

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "paper-polish/edits.schema.json",
+  "title": "edits.jsonl 单行结构（逐处修改）",
+  "description": "每行一个对象；键名固定，split 顺序无关。before/after 必须是原文/改文里逐字存在的片段。",
+  "type": "object",
+  "required": ["seg_id", "type", "before", "after", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "seg_id": {
+      "type": "string",
+      "pattern": "^p[0-9]{4}b[0-9]+$",
+      "description": "work/segments.json 里的句子编号；不符则报 edit_seg_unknown（medium）"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "grammar",
+        "syntax",
+        "punctuation",
+        "word-choice",
+        "terminology",
+        "register",
+        "hedging",
+        "clarity",
+        "consistency",
+        "no-change"
+      ],
+      "description": "受控表；越界报 edit_type_unknown（medium）"
+    },
+    "before": {
+      "type": "string",
+      "minLength": 1,
+      "description": "原文逐字片段，不是转述"
+    },
+    "after": {
+      "type": "string",
+      "description": "改后逐字片段；纯删除写空串"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 6,
+      "description": "为什么改；短于 6 字符报 edit_reason_too_short（low）"
+    }
+  },
+  "examples": [
+    {
+      "seg_id": "p0002b1",
+      "type": "grammar",
+      "before": "results shows",
+      "after": "results show",
+      "reason": "主谓一致：主语 results 为复数"
+    }
+  ]
+}

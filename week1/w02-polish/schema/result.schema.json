@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "paper-polish/result.schema.json",
+  "title": "result.json（主结果）",
+  "description": "每次运行必须回填 case_id 与状态，并给出证据、不确定性与产物哈希；契约字段按 output_contract 的键展开。",
+  "type": "object",
+  "required": ["schema", "case_id", "status", "primary_result", "evidence", "uncertainty"],
+  "properties": {
+    "schema": { "type": "string", "const": "paper-polish-result/1.0" },
+    "case_id": { "type": "string", "minLength": 1, "description": "必须等于 case.json 的 case_id" },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "partial", "failed"],
+      "description": "ok=全部检查通过；partial=产物可用但有未清零的非致命问题；failed=材料不可用或缺改后全文"
+    },
+    "status_detail": {
+      "type": "object",
+      "properties": {
+        "reason": { "type": "string" },
+        "hint": { "type": "string" }
+      }
+    },
+    "primary_result": {
+      "type": "object",
+      "description": "主结果摘要：至少含 revised 路径、edits 条数、similarity、protected_preserved_rate、term_unified_rate"
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["protected_ledger", "edit_list", "term_ledger", "strength_ledger", "selftest"]
+          },
+          "path": { "type": "string" },
+          "source": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "uncertainty": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "机器判不了的部分与上游告警；不许留空数组以外的沉默"
+    },
+    "metrics": {
+      "type": "object",
+      "description": "与 check.json.metrics 同源；关键键 protected_preserved_rate / unexplained_changes / term_unified_rate / issues_high / issues_medium",
+      "properties": {
+        "paragraphs_source": { "type": "integer" },
+        "paragraphs_revised": { "type": "integer" },
+        "segments_source": { "type": "integer" },
+        "protected_total": { "type": "integer" },
+        "protected_missing": { "type": "integer" },
+        "protected_preserved_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "similarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "minimal_edit_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "edits": { "type": "integer" },
+        "edits_with_reason": { "type": "integer" },
+        "unexplained_changes": { "type": "integer" },
+        "terms_locked": { "type": "integer" },
+        "term_unified_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "issues_high": { "type": "integer" },
+        "issues_medium": { "type": "integer" }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+          "path": { "type": "string" },
+          "bytes": { "type": "integer" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "kind", "where", "detail"],
+        "properties": {
+          "level": { "type": "string", "enum": ["high", "medium", "low"] },
+          "kind": { "type": "string" },
+          "where": { "type": "string" },
+          "detail": { "type": "string" },
+          "span": { "type": "string" }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}
