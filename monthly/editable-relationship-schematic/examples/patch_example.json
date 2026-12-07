@@ -1,0 +1,7 @@
+{
+  "set_entity_label": [
+    {"id": "E02", "value": "SOD2 (MnSOD)"}
+  ],
+  "set_category_color": [],
+  "_note": "示例补丁：改一个实体标签，用于验证「改动数据后图稿按同一管线重绘」"
+}
