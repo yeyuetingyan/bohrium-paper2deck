@@ -5,7 +5,7 @@
     {
       "assertion": "A1 prep 退出码 0（材料可读）",
       "ok": true,
-      "detail": "{\n  \"case_id\": \"example_editable_relationship_schematic\",\n  \"materials\": 1,\n  \"readable\": 1,\n  \"entities\": 4,\n  \"relations\": 5,\n  \"direction_risky\": 2,\n  \"numbers\": 3,\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-8srwaua8/A/work/workplan.json\"\n}\n"
+      "detail": "{\n  \"case_id\": \"example_editable_relationship_schematic\",\n  \"materials\": 1,\n  \"readable\": 1,\n  \"entities\": 4,\n  \"relations\": 5,\n  \"direction_risky\": 2,\n  \"numbers\": 3,\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-sfbrmc69/A/work/workplan.json\"\n}\n"
     },
     {
       "assertion": "A2 assemble 退出码 0（status=ok）",
@@ -40,7 +40,7 @@
     {
       "assertion": "A8 PNG 导出参数合规（300dpi / RGB）",
       "ok": true,
-      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-8srwaua8/A/out/figure.png\", \"bytes\": 129887, \"width_px\": 3517, \"height_px\": 1692, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colors"
+      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-sfbrmc69/A/out/figure.png\", \"bytes\": 129887, \"width_px\": 3517, \"height_px\": 1692, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colors"
     },
     {
       "assertion": "A9 PDF 含可提取文字层",
@@ -100,7 +100,7 @@
     {
       "assertion": "I1 无材料时 prep 退出码 2",
       "ok": true,
-      "detail": " 0,\n  \"entities\": 0,\n  \"relations\": 0,\n  \"direction_risky\": 0,\n  \"numbers\": 0,\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-8srwaua8/I/work/workplan.json\"\n}\n"
+      "detail": " 0,\n  \"entities\": 0,\n  \"relations\": 0,\n  \"direction_risky\": 0,\n  \"numbers\": 0,\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-sfbrmc69/I/work/workplan.json\"\n}\n"
     },
     {
       "assertion": "I2 无材料时 assemble 退出码 2（不许假装成功）",
