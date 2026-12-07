@@ -1,0 +1,7 @@
+﻿{
+  "case_id": "example-stats-01",
+  "design": "非随机分组的前后对照随访（观察性）",
+  "group_key": "group",
+  "value_key": "glucose_drop",
+  "output_contract": { "results_table": null, "analysis": null, "recompute": null }
+}

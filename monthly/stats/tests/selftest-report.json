@@ -1,0 +1,128 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 读到 41 行、识别分组列与数值列",
+      "status": "pass",
+      "detail": "['subject', 'group', 'glucose_drop', 'weight_drop']"
+    },
+    {
+      "check": "A3 两组各 20 例",
+      "status": "pass",
+      "detail": "{'intervention': 20, 'control': 20}"
+    },
+    {
+      "check": "A4 描述统计可复算（均值符合数据）",
+      "status": "pass",
+      "detail": "{'intervention': 1.099, 'control': 0.5405}"
+    },
+    {
+      "check": "A5 缺失值被记录",
+      "status": "pass",
+      "detail": "{'glucose_drop': 1, 'weight_drop': 0}"
+    },
+    {
+      "check": "A6 前提体检项齐全（组内 n / 缺失 / 正态性提示）",
+      "status": "pass",
+      "detail": "['normality_hint[intervention]', 'normality_hint[control]', 'min_group_n', 'missing_rate']"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十二项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 产物齐全",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 统计量复算一致",
+      "status": "pass",
+      "detail": "{'checked': True, 'recomputed': 5.8069, 'reported': 5.8069, 'delta': 4.45342202270993e-05, 'df': 33.607}"
+    },
+    {
+      "check": "B6 结果表两行（两组）",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "C1 检验名越界 → test_valid 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['test_valid']"
+    },
+    {
+      "check": "C2 统计量与数据不符 → statistic_recomputes 失败",
+      "status": "pass",
+      "detail": "['statistic_recomputes']"
+    },
+    {
+      "check": "C3 只报 P 值不给效应量 → effect_size_present 失败",
+      "status": "pass",
+      "detail": "['effect_size_present']"
+    },
+    {
+      "check": "C4 不给置信区间 → ci_present 失败",
+      "status": "pass",
+      "detail": "['ci_present']"
+    },
+    {
+      "check": "C5 未检查组内 n 与缺失 → assumptions_checked 失败",
+      "status": "pass",
+      "detail": "['assumptions_checked']"
+    },
+    {
+      "check": "C6 观察性设计用因果语言 → no_causal_overreach 失败",
+      "status": "pass",
+      "detail": "['no_causal_overreach']"
+    },
+    {
+      "check": "C7 诚实否认不误报（否定语境跳过）",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "C8 冒称统计完成 → no_forbidden_claims 失败",
+      "status": "pass",
+      "detail": "['no_forbidden_claims']"
+    },
+    {
+      "check": "C9 数据有缺失却未声明策略 → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['missing_policy_declared']"
+    },
+    {
+      "check": "C10 未说明多重比较 → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['multiple_comparison_addressed']"
+    },
+    {
+      "check": "D1 没有数据 → rc2 且 reason=no_data",
+      "status": "pass",
+      "detail": "rc=2 reason=no_data"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 24,
+  "passed": 24,
+  "failed": 0,
+  "ok": true
+}

@@ -1,0 +1,57 @@
+{
+  "missing_policy": "complete_case",
+  "test": {
+    "name": "welch_t",
+    "groups": [
+      "intervention",
+      "control"
+    ],
+    "alpha": 0.05,
+    "statistic": 5.8069,
+    "p_value": 2.2e-06,
+    "effect_size": {
+      "name": "cohens_d",
+      "value": 1.8363
+    },
+    "ci": {
+      "level": 0.95,
+      "low": 0.363,
+      "high": 0.754
+    },
+    "multiple_comparison": {
+      "corrected": false,
+      "method": "none",
+      "note": "仅两组、单一主要终点"
+    }
+  },
+  "assumptions": [
+    {
+      "name": "min_group_n",
+      "ok": true,
+      "note": "两组各 20 例，满足参数检验下限"
+    },
+    {
+      "name": "missing_rate",
+      "ok": true,
+      "note": "1/41 缺失（2.4%），按 complete_case 处理并在表中报告"
+    },
+    {
+      "name": "normality_hint",
+      "ok": true,
+      "note": "组内偏度 < 1，未发现强偏态"
+    }
+  ],
+  "conclusion": "干预组空腹血糖下降幅度高于对照组（观察性设计，差异为关联性证据，不构成因果结论）",
+  "descriptives": {
+    "intervention": {
+      "n": 20,
+      "mean": 1.099,
+      "sd": 0.3549
+    },
+    "control": {
+      "n": 20,
+      "mean": 0.5405,
+      "sd": 0.243
+    }
+  }
+}
