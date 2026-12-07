@@ -1,0 +1,8 @@
+﻿[
+  { "ref_id": "K001", "title": "Perovskite solar cells with 25.5% efficiency", "year": 2023, "doi": "10.1038/s41586-023-00001-x" },
+  { "ref_id": "K002", "title": "Stability of mixed-halide perovskites", "year": 2022, "doi": "10.1016/j.joule.2022.01.002" },
+  { "ref_id": "K003", "title": "Interface passivation for wide-bandgap perovskites", "year": 2024, "doi": "10.1002/aenm.202400123" },
+  { "ref_id": "K004", "title": "晶界钝化对钙钛矿器件稳定性的影响", "year": 2021, "doi": "10.1016/j.nanoen.2021.106000" },
+  { "ref_id": "K005", "title": "Suppressing non-radiative recombination in tin-lead perovskites", "year": 2023, "doi": "10.1021/jacs.3c00005" },
+  { "ref_id": "K006", "title": "Machine learning screening of perovskite additives", "year": 2024, "doi": "10.1039/d4ee00006a" }
+]

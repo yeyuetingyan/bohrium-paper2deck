@@ -1,0 +1,123 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 参考集 6 条 / 结果 5 条 / 查询 4 次",
+      "status": "pass",
+      "detail": "{'reference_set_size': 6, 'reference_set_sha256': '9372f91ce505f37581456f1ad9b56c120dca133968134f95a641d6f23d9ac877', 'results_size': 5, 'queries_size': 4, 'sources': ['crossref', 'europepmc']}"
+    },
+    {
+      "check": "A3 命中 4 / 覆盖率 0.6667",
+      "status": "pass",
+      "detail": "{'hits': 4, 'reference_total': 6, 'coverage': 0.6667, 'miss_rate': 0.3333}"
+    },
+    {
+      "check": "A4 漏检 K003 K004 被保留",
+      "status": "pass",
+      "detail": "['K003', 'K004']"
+    },
+    {
+      "check": "A5 参考集冻结哈希存在且 64 位",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "A6 DOI 归一命中（K001 走 exact_doi）",
+      "status": "pass",
+      "detail": "{'kind': 'exact_doi', 'score': 1.0, 'result_id': 'R001', 'source': 'crossref', 'query_id': 'Q01'}"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 产物齐全",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 覆盖率前后都记录",
+      "status": "pass",
+      "detail": "{'reference_total': 6, 'results_total': 5, 'hits': 4, 'coverage_before': 0.6667, 'coverage_after': 0.8333, 'misses': 2, 'classified_misses': 2, 'cause_breakdown': {'query_term_gap': 1, 'field_restriction': 1}, 'files': ['coverage.md', 'misses.csv', 'iteration-effect.json']}"
+    },
+    {
+      "check": "B6 归因分布统计",
+      "status": "pass",
+      "detail": "{'query_term_gap': 1, 'field_restriction': 1}"
+    },
+    {
+      "check": "B7 misses.csv 含两行漏检",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "C1 漏掉一条未归类 → misses_covered 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['misses_covered']"
+    },
+    {
+      "check": "C2 原因不在受控词表 → causes_valid 失败",
+      "status": "pass",
+      "detail": "['causes_valid']"
+    },
+    {
+      "check": "C3 归因没证据 → cause_evidence_present 失败",
+      "status": "pass",
+      "detail": "['cause_evidence_present']"
+    },
+    {
+      "check": "C4 新命中不在参考集 → new_hits_from_refset 失败",
+      "status": "pass",
+      "detail": "['new_hits_from_refset']"
+    },
+    {
+      "check": "C5 补检无实质新增却报告 → iteration_has_new_hits 失败",
+      "status": "pass",
+      "detail": "['iteration_has_new_hits']"
+    },
+    {
+      "check": "C6 冒称全库实时覆盖 → no_forbidden_claims 失败",
+      "status": "pass",
+      "detail": "['no_forbidden_claims']"
+    },
+    {
+      "check": "C7 诚实否认表述不误报（否定语境跳过）",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "C8 分母被事后改动 → refset_unchanged 失败",
+      "status": "pass",
+      "detail": "['refset_unchanged']"
+    },
+    {
+      "check": "D1 没有参考集 → rc2 且 reason=no_reference_set",
+      "status": "pass",
+      "detail": "rc=2 reason=no_reference_set"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 23,
+  "passed": 23,
+  "failed": 0,
+  "ok": true
+}

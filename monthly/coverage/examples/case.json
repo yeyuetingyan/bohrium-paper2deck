@@ -1,0 +1,5 @@
+﻿{
+  "case_id": "example-coverage-01",
+  "task": "针对某研究问题，评估检索策略对已知相关文献的覆盖率，归类漏检并给出补检方案",
+  "output_contract": { "coverage_report": null, "miss_analysis": null, "iteration_effect": null }
+}

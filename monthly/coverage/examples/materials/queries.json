@@ -1,0 +1,6 @@
+﻿[
+  { "id": "Q01", "query": "perovskite solar cell efficiency", "field": "title,abstract", "year_from": 2020, "year_to": 2024, "source": "crossref", "iteration": 1 },
+  { "id": "Q02", "query": "non-radiative recombination perovskite", "field": "title", "year_from": 2020, "year_to": 2024, "source": "europepmc", "iteration": 1 },
+  { "id": "Q03", "query": "machine learning perovskite additive", "field": "title,abstract", "year_from": 2023, "year_to": 2024, "source": "europepmc", "iteration": 2 },
+  { "id": "Q04", "query": "钙钛矿 晶界 钝化 稳定性", "field": "title,abstract", "year_from": 2015, "year_to": 2024, "source": "crossref", "iteration": 2 }
+]

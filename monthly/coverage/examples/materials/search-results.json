@@ -1,0 +1,7 @@
+﻿[
+  { "id": "R001", "title": "Perovskite solar cells with 25.5% efficiency", "year": 2023, "doi": "10.1038/s41586-023-00001-x", "source": "crossref", "query_id": "Q01" },
+  { "id": "R002", "title": "Stability of mixed-halide perovskites", "year": 2022, "doi": "10.1016/j.joule.2022.01.002", "source": "crossref", "query_id": "Q01" },
+  { "id": "R003", "title": "Antisolvent engineering in perovskite films", "year": 2020, "doi": "10.1002/adma.202000030", "source": "crossref", "query_id": "Q01" },
+  { "id": "R004", "title": "Suppressing non-radiative recombination in tin-lead perovskites", "year": 2023, "doi": "10.1021/jacs.3c00005", "source": "europepmc", "query_id": "Q02" },
+  { "id": "R005", "title": "Machine learning screening of perovskite additives", "year": 2024, "doi": "10.1039/d4ee00006a", "source": "europepmc", "query_id": "Q03" }
+]
