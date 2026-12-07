@@ -107,7 +107,11 @@ def candidate_entities(materials):
         rec["compartment_cues"] = allc[0][1] if allc else []
         rec["compartment_candidates"] = [{"compartment": c, "cues": cs} for c, cs in allc]
         rec["shuttles"] = len(allc) > 1
-        rec["compartment_source"] = "inferred_from_mentions" if comp else None
+        # 区分「材料明写的位置」与「按类型的保守默认」：前者灌进图谱，后者只作布局兜底
+        cues0 = allc[0][1] if allc else []
+        rec["compartment_source"] = (
+            "explicit_in_material" if cues0 and not any(str(c).startswith("default:") for c in cues0)
+            else "default_by_kind")
         out.append(rec)
     return out
 

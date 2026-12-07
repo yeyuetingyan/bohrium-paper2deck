@@ -5,7 +5,7 @@
     {
       "assertion": "A1 prep 退出码 0",
       "ok": true,
-      "detail": "\": 3,\n  \"withheld\": 2,\n  \"naming_issues\": 0,\n  \"compartments\": {\n    \"nucleus\": 4,\n    \"organelle\": 1,\n    \"membrane\": 1,\n    \"unknown\": 1,\n    \"extracellular\": 1,\n    \"cytoplasm\": 1\n  },\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/A/work/bioplan.json\"\n}\n"
+      "detail": "  \"direction_risky\": 3,\n  \"withheld\": 2,\n  \"naming_issues\": 0,\n  \"compartments\": {\n    \"nucleus\": 4,\n    \"organelle\": 1,\n    \"membrane\": 1,\n    \"cytoplasm\": 2,\n    \"extracellular\": 1\n  },\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-e0hzv5g_/A/work/bioplan.json\"\n}\n"
     },
     {
       "assertion": "A2 assemble 退出码 0（status=ok）",
@@ -40,7 +40,7 @@
     {
       "assertion": "A8 PNG 导出合规（300dpi / RGB）",
       "ok": true,
-      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/A/out/figure.png\", \"bytes\": 262883, \"width_px\": 3517, \"height_px\": 3592, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colorspa"
+      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-e0hzv5g_/A/out/figure.png\", \"bytes\": 268071, \"width_px\": 3517, \"height_px\": 3592, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colorspa"
     },
     {
       "assertion": "A9 PDF 文字层可提取",
@@ -115,7 +115,7 @@
     {
       "assertion": "J1 无材料时 prep 退出码 2",
       "ok": true,
-      "detail": "direction_risky\": 0,\n  \"withheld\": 0,\n  \"naming_issues\": 0,\n  \"compartments\": {},\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/J/work/bioplan.json\"\n}\n"
+      "detail": "direction_risky\": 0,\n  \"withheld\": 0,\n  \"naming_issues\": 0,\n  \"compartments\": {},\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-e0hzv5g_/J/work/bioplan.json\"\n}\n"
     },
     {
       "assertion": "J2 无材料时 assemble 退出码 2（不许假装成功）",

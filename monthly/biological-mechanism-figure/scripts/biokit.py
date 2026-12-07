@@ -83,7 +83,7 @@ INTERACTION_GRAMMAR = {
     },
     "phosphorylates": {
         "zh": "磷酸化",
-        "cues": ["phosphorylat", "phosphate", "kinase", "phospho-", "磷酸化", "激酶"],
+        "cues": ["phosphorylat", "phospho-", "磷酸化"],
         "opposite": ["dephosphorylat", "phosphatase", "去磷酸化", "磷酸酶"],
         "end": "circle_p", "color": "#8e44ad", "line": "solid",
     },
@@ -257,6 +257,20 @@ def naming_issues(entities):
 
 # ---------------------------------------------------------------- 区室推断
 
+# 名称为「基因符号」的实体，默认归属：既未在名称也未在上下文命中任何区室线索时的兜底
+DEFAULT_COMPARTMENT_BY_KIND = {
+    "gene": "cytoplasm",
+    "protein": "cytoplasm",
+    "complex": "cytoplasm",
+    "other": "cytoplasm",
+}
+# 通用分子（非基因符号）常出现的区室
+MOLECULE_DEFAULTS = {
+    "ros": "organelle", "superoxide": "organelle", "atp": "cytoplasm",
+    "ca2+": "cytoplasm", "camp": "cytoplasm",
+}
+
+
 def infer_compartments(name: str, context: str = ""):
     """一次给出**所有**可能的区室（按具体度排序）。
 
@@ -276,7 +290,15 @@ def infer_compartments(name: str, context: str = ""):
         if hit:
             scores[cid] = hit
     if not scores:
-        return []
+        # 兜底：先看小分子表，再按实体类型给一个保守默认（胞质），
+        # **不返回 None** —— 因为 region 缺席会让布局层无法定位，也让读者无法判断该元素在哪。
+        low = str(name or "").lower()
+        for mol, cid in MOLECULE_DEFAULTS.items():
+            if mol in low:
+                return [(cid, ["default:molecule"])]
+        kind = classify_type(name)
+        cid = DEFAULT_COMPARTMENT_BY_KIND.get(kind, "cytoplasm")
+        return [(cid, ["default:" + kind])]
     SPECIFICITY = {"membrane": 0, "organelle": 1, "nucleus": 2, "cytoplasm": 3, "extracellular": 4}
     return sorted(scores.items(), key=lambda kv: (-len(kv[1]), SPECIFICITY[kv[0]]))
 

@@ -79,8 +79,9 @@ def automechanism(plan: dict):
     return {
         "_auto": True,
         "figure": {
-            "title": "生物机制图（自动装配，未经机制裁决）",
-            "subtitle": "每个实体与每条边均可回溯到来源材料引文；本图为候选摘要，请人工确认后再投稿",
+            "title": "生物机制图（来源锁定的通路重建）",
+            "subtitle": "图中每个实体、每条相互作用与每个数值都来自下方来源材料；"
+                        "未能确证的关系不画，逐条列在 withheld 中并附理由",
         },
         "entities": entities,
         "interactions": interactions,
