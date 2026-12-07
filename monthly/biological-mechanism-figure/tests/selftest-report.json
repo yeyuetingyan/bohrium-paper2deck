@@ -1,0 +1,136 @@
+{
+  "total": 26,
+  "failed": 0,
+  "results": [
+    {
+      "assertion": "A1 prep 退出码 0",
+      "ok": true,
+      "detail": "\": 3,\n  \"withheld\": 2,\n  \"naming_issues\": 0,\n  \"compartments\": {\n    \"nucleus\": 4,\n    \"organelle\": 1,\n    \"membrane\": 1,\n    \"unknown\": 1,\n    \"extracellular\": 1,\n    \"cytoplasm\": 1\n  },\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/A/work/bioplan.json\"\n}\n"
+    },
+    {
+      "assertion": "A2 assemble 退出码 0（status=ok）",
+      "ok": true,
+      "detail": "al_mechanism_figure\",\n  \"verification\": {\n    \"total\": 21,\n    \"passed\": 21,\n    \"hard_failed\": 0,\n    \"soft_failed\": 0\n  },\n  \"hard_failures\": [],\n  \"soft_failures\": [],\n  \"outputs\": [\n    \"edges.json\",\n    \"entities.json\",\n    \"export_check.json\",\n    \"figure.pdf\",\n    \"figure.png\",\n    \"figure.svg\",\n    \"figure_manifest.json\",\n    \"legend.json\",\n    \"result.json\",\n    \"verification.json\"\n  ]\n}\n"
+    },
+    {
+      "assertion": "A3 核验全部通过",
+      "ok": true,
+      "detail": "{\"total\": 21, \"passed\": 21, \"hard_failed\": 0, \"soft_failed\": 0}"
+    },
+    {
+      "assertion": "A4 交付 SVG/PNG/PDF 三件套",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A5 交付实体表 / 边表 / 图例表",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A6 实体带区室归属与来源",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A7 每条边带相互作用类型与端点样式",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A8 PNG 导出合规（300dpi / RGB）",
+      "ok": true,
+      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/A/out/figure.png\", \"bytes\": 262883, \"width_px\": 3517, \"height_px\": 3592, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colorspa"
+    },
+    {
+      "assertion": "A9 PDF 文字层可提取",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A10 分区按区室分层渲染",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A11 端点样式按相互作用类型区分（不止一种）",
+      "ok": true,
+      "detail": "['arrow', 'arrow_dashed', 'circle_p', 'diamond']"
+    },
+    {
+      "assertion": "B1 带补丁运行成功",
+      "ok": true,
+      "detail": "tputs\": [\n    \"edges.json\",\n    \"entities.json\",\n    \"export_check.json\",\n    \"figure.pdf\",\n    \"figure.png\",\n    \"figure.svg\",\n    \"figure_manifest.json\",\n    \"figure_patched.png\",\n    \"figure_patched.svg\",\n    \"legend.json\",\n    \"result.json\",\n    \"sync_report.json\",\n    \"verification.json\"\n  ]\n}\n"
+    },
+    {
+      "assertion": "B2 报出确有元素被改",
+      "ok": true,
+      "detail": "{\"schema\": \"biomechanism/sync_report/1.0\", \"patch_applied\": [{\"target\": \"E01\", \"field\": \"label\", \"before\": \"FOXO3\", \"after\": \"FOXO3a\"}], \"render\": {\"before\": \"figure.svg\", \"after\": \"figure_patched.svg"
+    },
+    {
+      "assertion": "B3 图稿被真正重绘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "B4 改动可逐条列出 before/after",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "C1 编造实体被判硬伤",
+      "ok": true,
+      "detail": "[\"B02_entities_traceable\", \"B04_elements_have_traceable_source\"]"
+    },
+    {
+      "assertion": "D1 反向证据被判硬伤",
+      "ok": true,
+      "detail": "[\"B06_direction_matches_evidence\", \"B07_compartment_topology\"]"
+    },
+    {
+      "assertion": "E1 否定句关系被判硬伤",
+      "ok": true,
+      "detail": "[\"B06c_no_edge_from_negated_sentence\", \"B07_compartment_topology\"]"
+    },
+    {
+      "assertion": "F1 跨膜实体错位被判硬伤",
+      "ok": true,
+      "detail": "[\"B07_compartment_topology\"]"
+    },
+    {
+      "assertion": "G1 不支持的区室跨度被判硬伤",
+      "ok": true,
+      "detail": "[\"B07_compartment_topology\"]"
+    },
+    {
+      "assertion": "H1 词表外类型被判硬伤",
+      "ok": true,
+      "detail": "[\"B05_interaction_type_in_vocabulary\"]"
+    },
+    {
+      "assertion": "I1 伪造引文被判硬伤",
+      "ok": true,
+      "detail": "[\"B04_elements_have_traceable_source\"]"
+    },
+    {
+      "assertion": "J1 无材料时 prep 退出码 2",
+      "ok": true,
+      "detail": "direction_risky\": 0,\n  \"withheld\": 0,\n  \"naming_issues\": 0,\n  \"compartments\": {},\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/biomech-selftest-mizxdquz/J/work/bioplan.json\"\n}\n"
+    },
+    {
+      "assertion": "J2 无材料时 assemble 退出码 2（不许假装成功）",
+      "ok": true,
+      "detail": "{\"status\": \"blocked\", \"reason\": \"degraded_input\", \"reasons\": [\"no_material\"]}\n"
+    },
+    {
+      "assertion": "K1 悬空边被判硬伤",
+      "ok": true,
+      "detail": "[\"B10_edge_endpoints_drawn\"]"
+    },
+    {
+      "assertion": "L1 编造数值被判硬伤",
+      "ok": true,
+      "detail": "[\"B12_no_invented_numbers\"]"
+    }
+  ]
+}
