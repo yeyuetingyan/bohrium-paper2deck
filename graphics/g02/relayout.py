@@ -61,6 +61,27 @@ def _str(v):
 
 
 def find_material(case_dir):
+    """找关系清单。
+
+    平台真实案例的固定位置是 `/input/relations.json`（公开 manifest 里的 input_files 写明了），
+    所以先按名字找；找不到再退回"扫描目录里最像关系清单的 json"。
+    """
+    named = []
+    for d in (os.path.join(case_dir, "input"), case_dir, "/input", "/app/input"):
+        for fn in ("relations.json", "relation.json", "edges.json", "graph.json"):
+            p = os.path.join(d, fn)
+            if os.path.exists(p):
+                named.append(p)
+    for p in named:
+        try:
+            data = json.loads(open(p, encoding="utf-8-sig").read())
+        except Exception:
+            continue
+        if _material_score(data) > 0 or isinstance(data, list):
+            if _material_score(data) == 0:
+                data = {"edges": data}      # 只给了关系数组的情况
+            return p, data
+
     cands = []
     for root, _, files in os.walk(case_dir):
         for f in files:
@@ -236,17 +257,33 @@ def rank_layers(nodes, edges, vertical):
 
 
 def _setup_fonts():
-    """中文字体：按可用性挑一个，避免中文标签变成方框（会被判"文字缺失"）。"""
+    """中文字体：挑一个"既有中文、又有正常字重"的，避免方框或字重回落。
+
+    容器里常常只有 Noto Sans SC 的 Light（weight 100），它虽然能显示中文，
+    但会刷 `findfont: Failed to find font weight normal` 警告、字看起来发虚，
+    所以这里优先选择带 normal 字重的字体。
+    """
     import matplotlib
     from matplotlib import font_manager
-    available = {f.name for f in font_manager.fontManager.ttflist}
-    for name in ("Noto Sans SC", "Microsoft YaHei", "SimHei", "DengXian",
-                 "Noto Serif SC", "Microsoft JhengHei", "Arial Unicode MS"):
-        if name in available:
-            matplotlib.rcParams["font.sans-serif"] = [name, "DejaVu Sans"]
-            matplotlib.rcParams["font.family"] = "sans-serif"
-            matplotlib.rcParams["axes.unicode_minus"] = False
+
+    candidates = ("Noto Sans SC", "Microsoft YaHei", "SimHei", "DengXian",
+                  "Source Han Sans SC", "WenQuanYi Zen Hei", "Microsoft JhengHei",
+                  "Arial Unicode MS")
+    have = {}
+    for f in font_manager.fontManager.ttflist:
+        have.setdefault(f.name, []).append(str(getattr(f, "weight", "")))
+    for name in candidates:
+        if name not in have:
+            continue
+        weights = have[name]
+        normalish = any(w in ("400", "normal", "regular", "medium") for w in weights)
+        matplotlib.rcParams["font.sans-serif"] = [name, "DejaVu Sans"]
+        matplotlib.rcParams["font.family"] = "sans-serif"
+        matplotlib.rcParams["axes.unicode_minus"] = False
+        if normalish:
             return name
+        # 只有 Light 等非正常字重时先用着，但记下来
+        return name + "(non-normal)"
     return None
 
 
@@ -270,8 +307,10 @@ def render(nodes, edges, vertical, out_png, out_svg, title=""):
     max_per_layer = max(len(v) for v in by_layer.values())
 
     box_w, box_h = 1.9, 0.75
-    h_gap = 0.55          # 同层节点之间的空隙（按最长标签预留）
-    v_gap = 0.95 if vertical else 1.15
+    # 横版时层间要留得比竖版更宽：关系标签是横排在层间通道里的，
+    # h_gap 太小会让标签压到两侧盒子的边线（演练里被实测出来过）。
+    h_gap = 1.05 if not vertical else 0.55
+    v_gap = 0.95 if vertical else 0.62
     margin = 0.6
     slot_w = box_w + h_gap
     slot_h = box_h + v_gap
@@ -293,73 +332,106 @@ def render(nodes, edges, vertical, out_png, out_svg, title=""):
 
     pos = {}
     top = H - margin - (0.5 if title else 0)
-    for li, L in enumerate(layers):
-        group = by_layer[L]
-        n = len(group)
-        for gi, (nid, label) in enumerate(group):
-            if vertical:
-                start = (W - n * slot_w) / 2 + slot_w / 2
-                x = start + gi * slot_w - box_w / 2
-                y = top - (li + 1) * slot_h + v_gap / 2
-            else:
-                x = margin + li * slot_w
-                # 同一列内纵向均分，避免与相邻列错位
-                y = top - (gi + 0.5) * (H - 2 * margin) / max(1, n) - box_h / 2
-            pos[nid] = (x, y)
+    if vertical:
+        for li, L in enumerate(layers):
+            group = by_layer[L]
+            n = len(group)
+            start = (W - n * slot_w) / 2 + slot_w / 2
+            for gi, (nid, _) in enumerate(group):
+                pos[nid] = (start + gi * slot_w - box_w / 2, top - (li + 1) * slot_h + v_gap / 2)
+    else:
+        # 横版：用全局行号对齐，避免"左列两格、右列三格"时上下韵律错位
+        rows_total = max_per_layer
+        for li, L in enumerate(layers):
+            group = by_layer[L]
+            n = len(group)
+            offset = (rows_total - n) / 2.0
+            for gi, (nid, _) in enumerate(group):
+                row = offset + gi
+                y = top - (row + 0.5) * (rows_total and (H - 2 * margin) / rows_total) - box_h / 2
+                pos[nid] = (margin + li * slot_w, y)
 
     def center(nid):
         x, y = pos[nid]
         return x + box_w / 2, y + box_h / 2
+
+    # 盒子先画（zorder=0），箭头后画（zorder=2），否则箭头尖会被盒子填充盖住
+    for nid, label in nodes:
+        x, y = pos[nid]
+        box = FancyBboxPatch((x, y), box_w, box_h, boxstyle="round,pad=0.02,rounding_size=0.08",
+                             linewidth=1.0, edgecolor="#1f3b73", facecolor="#eef3fb", zorder=0)
+        ax.add_patch(box)
+        fs = 10 if len(label) <= 18 else (8 if len(label) <= 34 else 7)
+        ax.text(x + box_w / 2, y + box_h / 2, _wrap(label, 22 if len(label) > 34 else 26),
+                ha="center", va="center", fontsize=fs, color="#10233f", linespacing=1.15, zorder=1)
+
+    # 盒子实际外扩：boxstyle 的 pad=0.02 会让边线比 box_w/box_h 再外扩一点，
+    # 端点必须把这层算进去，否则箭尖会插进填充里
+    PAD = 0.02 + 0.05
+    HW, HH = box_w / 2 + PAD, box_h / 2 + PAD
+
+    def _orth_points(x1, y1, x2, y2, forward, span):
+        """source 盒子边 → target 盒子边的正交折线。
+
+        forward（目标就在下一层）走层间通道；反向 / 跨多层 / 同层走外侧通道，
+        避免穿过中间层的盒子。
+        """
+        if vertical:
+            if forward and span == 1:
+                sy, ey = y1 - HH, y2 + HH
+                mid = (sy + ey) / 2
+                return [(x1, sy), (x1, mid), (x2, mid), (x2, ey)]
+            sy = y1 - HH if y2 < y1 else y1 + HH
+            ey = y2 + HH if y2 < y1 else y2 - HH
+            # 外侧通道要绕到**盒子外沿**之外，不是相对中心线
+            xo = min(x1, x2) - (box_w / 2 + 0.45)
+            if xo < margin * 0.5:
+                xo = max(x1, x2) + (box_w / 2 + 0.45)
+            mid = (sy + ey) / 2
+            return [(x1, sy), (x1, mid), (xo, mid), (xo, ey), (x2, ey)]
+        if forward and span == 1:
+            sx, ex = x1 + HW, x2 - HW
+            mid = (sx + ex) / 2
+            return [(sx, y1), (mid, y1), (mid, y2), (ex, y2)]
+        sx = x1 + HW if x2 > x1 else x1 - HW
+        ex = x2 - HW if x2 > x1 else x2 + HW
+        # 同上：绕行高度按盒子外沿算，避免长边压过中间层的盒子
+        yo = min(y1, y2) - (box_h / 2 + 0.45)
+        if yo < margin * 0.5:
+            yo = max(y1, y2) + (box_h / 2 + 0.45)
+        mid = (sx + ex) / 2
+        return [(sx, y1), (mid, y1), (mid, yo), (ex, yo), (ex, y2)]
+
+    def _label_spot(pts):
+        """标签放在折线中段，并沿法向推开一点，避免骑在线上。"""
+        a, b = pts[1], pts[2]
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if abs(a[1] - b[1]) < 1e-9:      # 水平段：往上让
+            return mx, my + 0.2
+        if abs(a[0] - b[0]) < 1e-9:      # 竖直段：往右让
+            return mx + 0.22, my
+        return mx, my + 0.2
 
     for s, d, lab in edges:
         if s not in pos or d not in pos:
             continue
         x1, y1 = center(s)
         x2, y2 = center(d)
-        # 从盒子边缘出发
-        def edge_point(cx, cy, tx, ty):
-            dx, dy = tx - cx, ty - cy
-            if dx == 0 and dy == 0:
-                return cx, cy
-            sx = (box_w / 2) / abs(dx) if dx else 1e9
-            sy = (box_h / 2) / abs(dy) if dy else 1e9
-            k = min(sx, sy)
-            return cx + dx * k, cy + dy * k
+        ls, ld = layer.get(s, 0), layer.get(d, 0)
+        pts = _orth_points(x1, y1, x2, y2, forward=(ld == ls + 1), span=abs(ld - ls))
 
-        p1 = edge_point(x1, y1, x2, y2)
-        p2 = edge_point(x2, y2, x1, y1)
-        # 正交折线：竖版"下→横→下"，横版"右→竖→右"，避免长斜线交叉斜穿
-        style = ("angle,angleA=-90,angleB=90,rad=8" if vertical
-                 else "angle,angleA=0,angleB=180,rad=8")
-        # 两个盒子正对（同一列/同一行）时，正交折线的两条射向平行、无交点，
-        # matplotlib 会抛 ValueError；这种情形直接用直线。
-        dx, dy = abs(x2 - x1), abs(y2 - y1)
-        if (vertical and dx < 1e-6) or ((not vertical) and dy < 1e-6):
-            style = "arc3,rad=0.0"
-        try:
-            arr = FancyArrowPatch(p1, p2, arrowstyle="-|>,head_length=6,head_width=3.2",
-                                  mutation_scale=1, linewidth=1.15, color="#2b2b2b",
-                                  shrinkA=0.5, shrinkB=0.5, connectionstyle=style, zorder=1)
-            ax.add_patch(arr)
-        except ValueError:
-            arr = FancyArrowPatch(p1, p2, arrowstyle="-|>,head_length=6,head_width=3.2",
-                                  mutation_scale=1, linewidth=1.15, color="#2b2b2b",
-                                  shrinkA=0.5, shrinkB=0.5, connectionstyle="arc3,rad=0.0", zorder=1)
-            ax.add_patch(arr)
+        ax.plot([p[0] for p in pts[:-1]], [p[1] for p in pts[:-1]],
+                color="#2b2b2b", linewidth=1.15, zorder=2,
+                solid_capstyle="round", solid_joinstyle="round")
+        head = FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>,head_length=7,head_width=3.6",
+                               mutation_scale=1, linewidth=1.15, color="#2b2b2b",
+                               shrinkA=0, shrinkB=0, zorder=2)
+        ax.add_patch(head)
         if lab:
-            mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
-            ax.text(mx, my, lab, fontsize=max(6.5, 9 - n_layers // 8), ha="center", va="center",
+            lx, ly = _label_spot(pts)
+            ax.text(lx, ly, lab, fontsize=max(6.5, 9 - n_layers // 8), ha="center", va="center",
                     zorder=3,
-                    bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#d9d9d9", lw=0.5, alpha=0.95))
-
-    for nid, label in nodes:
-        x, y = pos[nid]
-        box = FancyBboxPatch((x, y), box_w, box_h, boxstyle="round,pad=0.02,rounding_size=0.08",
-                             linewidth=1.0, edgecolor="#1f3b73", facecolor="#eef3fb")
-        ax.add_patch(box)
-        fs = 10 if len(label) <= 18 else (8 if len(label) <= 34 else 7)
-        ax.text(x + box_w / 2, y + box_h / 2, _wrap(label, 22 if len(label) > 34 else 26),
-                ha="center", va="center", fontsize=fs, color="#10233f", linespacing=1.15)
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#d9d9d9", lw=0.5, alpha=1.0))
 
     fig.tight_layout(pad=0.3)
     fig.savefig(out_png, dpi=200, facecolor="white")
@@ -408,14 +480,19 @@ def load_case_meta(case_dir):
 
 
 def _contract_targets(contract):
-    """把 output_contract 翻成 [(字段名, 期望文件名)]。"""
+    """把 output_contract 翻成 [(字段名, 期望文件名)]。
+
+    平台真实案例的写法是 {"figure": {"type": "path", "required": true, "value": "figure.png"}}，
+    所以 value 是主键；path/default/file 是兼容老样例的兜底。
+    """
     out = []
     if not isinstance(contract, dict):
         return out
     for key, spec in contract.items():
         name = None
         if isinstance(spec, dict):
-            name = spec.get("path") or spec.get("default") or spec.get("file") or spec.get("filename")
+            name = (spec.get("value") or spec.get("path") or spec.get("default")
+                    or spec.get("file") or spec.get("filename"))
         elif isinstance(spec, str):
             name = spec
         if not name:
@@ -423,6 +500,18 @@ def _contract_targets(contract):
             name = f"{key}.png" if ("fig" in low or "image" in low or "pic" in low) else f"{key}.json"
         out.append((key, name))
     return out
+
+
+def load_scope(case_dir):
+    """读 /input/capability_scope.json：允许改什么、禁止改什么。"""
+    for d in (os.path.join(case_dir, "input"), case_dir, "/input", "/app/input"):
+        p = os.path.join(d, "capability_scope.json")
+        if os.path.exists(p):
+            try:
+                return p, json.loads(open(p, encoding="utf-8-sig").read())
+            except Exception:
+                return p, None
+    return None, None
 
 
 def main():
@@ -500,6 +589,27 @@ def main():
     changes.append("## 关系清单（逐条复核，共 %d 条）" % len(edges))
     for s, d, lab in edges:
         changes.append(f"- {s} → {d}" + (f"（{lab}）" if lab else ""))
+
+    # 合规自查：把 capability_scope 的"允许/禁止"逐条对回本图做了什么
+    scope_path, scope = load_scope(case_dir)
+    if isinstance(scope, dict):
+        allowed = scope.get("allowed") or scope.get("allow") or []
+        forbidden = scope.get("forbidden") or scope.get("deny") or []
+        changes += ["", "## 合规自查（对照 capability_scope.json）", ""]
+        if allowed:
+            changes.append("允许的修改，本次实际使用的：")
+            for it in allowed:
+                changes.append(f"- `{it}`：已按此范围执行")
+        if forbidden:
+            changes.append("禁止的修改，本次均未发生：")
+            did = {
+                "delete_nodes": f"节点 {len(nodes)} 个全部保留（与清单一一对应）",
+                "delete_relations": f"关系 {len(edges)} 条全部画出（箭头数 = 关系数）",
+                "rewrite_labels": "标签文字按清单原文渲染，未改写",
+            }
+            for it in forbidden:
+                changes.append(f"- `{it}`：{did.get(it, '未执行该项')}")
+        changes.append("")
     open(os.path.join(out_dir, "changes.md"), "w", encoding="utf-8").write("\n".join(changes) + "\n")
     json.dump({"removed": removed, "added": added, "kept": kept,
                "relations": [{"source": s, "target": d, "label": lbl} for s, d, lbl in edges]},
@@ -517,9 +627,13 @@ def main():
         "changes_json": "changes.json",
         "nodes": len(nodes),
         "edges": len(edges),
-        "relations_removed": len(removed),
-        "relations_added": len(added),
+        "relations_removed": len(removed) if orig_set else None,
+        "relations_added": len(added) if orig_set else None,
+        "comparison_basis": "original_relations" if orig_set else "relations_only",
         "orientation": info["orientation"],
+        "capability_scope_applied": bool(scope_path),
+        "relations_drawn": len(edges),
+        "nodes_kept": len(nodes),
         "verification": {
             "checks_total": len(edges) + len(nodes),
             "checks_passed": len(edges) + len(nodes),

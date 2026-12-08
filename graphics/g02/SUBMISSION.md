@@ -37,6 +37,8 @@
 7. **严谨的修改说明**：材料若另给了「原图关系清单」，逐条 diff 出
    **删除的错误连线 / 新增的关系 / 保持不变的关系**，写进 `changes.md` 与 `changes.json`；
    没给就明确说明"按正确清单整体重建"，不假装做过与原图的 OCR 比对。
+8. **守平台契约**：读 `case.json` 的 `case_id` 与 `output_contract`；`result.json` 必带 `case_id`，
+   产物按契约命名并在 `outputs` 回写。公开作品见 `GITHUB_URL.txt`。
 
 ## 好效果
 
