@@ -1,0 +1,13 @@
+{
+  "cases": [{"name": "sample", "case": "examples/example_case"}],
+  "run": [
+    ["python", "scripts/bio_prep.py", "--input", "{case}", "--work", "{workdir}"],
+    ["python", "scripts/bio_assemble.py", "--work", "{workdir}", "--output", "{out}", "--input", "{case}"]
+  ],
+  "expect_files": ["figure.svg", "figure.png", "figure.pdf", "entities.json", "edges.json", "legend.json", "verification.json", "result.json"],
+  "contract_fields": ["editable_source", "entity_table", "edge_table"],
+  "degrade": [
+    {"name": "no_input", "case": "__missing__", "rc": 2}
+  ],
+  "limits": {"files": 50, "file_kb": 500, "total_mb": 2}
+}

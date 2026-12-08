@@ -1,0 +1,17 @@
+Extracellular and intracellular regulation of the FOXO3–SOD2 antioxidant axis (excerpt from the primary source accompanying figure03).
+
+The secreted ligand TNF is released into the extracellular space and binds the plasma membrane receptor TNFRSF1A.
+
+Ligand binding recruits the adaptor TRADD to the cytoplasmic tail of TNFRSF1A, and the assembled complex activates the kinase IKBKB.
+
+IKBKB phosphorylates NFKB1 at Ser337, which drives NFKB1 translocation into the nucleus and activates transcription of its target genes.
+
+AKT1 phosphorylates FOXO3 at Ser253 in the cytoplasm and thereby inhibits FOXO3 activity by promoting its export from the nucleus.
+
+SIRT1 deacetylates FOXO3 in the nucleus; this modification promotes nuclear retention of FOXO3 and enhances transcription of SOD2.
+
+The mitochondrial protein SOD2 reduces superoxide in the mitochondrial matrix.
+
+Note on evidence boundaries: the source does not report a direct physical interaction between SIRT1 and TNFRSF1A, and no evidence for ubiquitination of FOXO3 was found.
+
+In the treated cohort SOD2 activity reduced superoxide levels by 45% within 30 min.

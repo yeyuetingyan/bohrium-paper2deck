@@ -1,0 +1,13 @@
+{
+  "cases": [{"name": "sample", "case": "examples/example_case"}],
+  "run": [
+    ["python", "scripts/schematic_prep.py", "--input", "{case}", "--work", "{workdir}"],
+    ["python", "scripts/schematic_assemble.py", "--work", "{workdir}", "--output", "{out}", "--input", "{case}"]
+  ],
+  "expect_files": ["figure.svg", "figure.png", "figure.pdf", "figure_manifest.json", "verification.json", "export_check.json", "result.json"],
+  "contract_fields": ["editable_source", "exports"],
+  "degrade": [
+    {"name": "no_input", "case": "__missing__", "rc": 2}
+  ],
+  "limits": {"files": 50, "file_kb": 500, "total_mb": 2}
+}

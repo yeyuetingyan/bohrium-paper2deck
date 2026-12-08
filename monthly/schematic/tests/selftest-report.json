@@ -1,0 +1,136 @@
+{
+  "total": 26,
+  "failed": 0,
+  "results": [
+    {
+      "assertion": "A1 prep 退出码 0（材料可读）",
+      "ok": true,
+      "detail": "{\n  \"case_id\": \"example_editable_relationship_schematic\",\n  \"materials\": 1,\n  \"readable\": 1,\n  \"entities\": 4,\n  \"relations\": 5,\n  \"direction_risky\": 2,\n  \"numbers\": 3,\n  \"status\": \"ok\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-yqrfd11o/A/work/workplan.json\"\n}\n"
+    },
+    {
+      "assertion": "A2 assemble 退出码 0（status=ok）",
+      "ok": true,
+      "detail": "{\n  \"status\": \"ok\",\n  \"case_id\": \"example_editable_relationship_schematic\",\n  \"verification\": {\n    \"total\": 19,\n    \"passed\": 19,\n    \"hard_failed\": 0,\n    \"soft_failed\": 0\n  },\n  \"hard_failures\": [],\n  \"soft_failures\": [],\n  \"outputs\": [\n    \"export_check.json\",\n    \"figure.pdf\",\n    \"figure.png\",\n    \"figure.svg\",\n    \"figure_manifest.json\",\n    \"result.json\",\n    \"verification.json\"\n  ]\n}\n"
+    },
+    {
+      "assertion": "A3 核验全部通过",
+      "ok": true,
+      "detail": "{\"total\": 19, \"passed\": 19, \"hard_failed\": 0, \"soft_failed\": 0}"
+    },
+    {
+      "assertion": "A4 交付了 SVG/PNG/PDF 三件套",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A5 SVG 是可编辑文字（不是路径描边）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A6 result.json 带 case_id 与 artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "A7 合同字段已替换为内容（非文件名）",
+      "ok": true,
+      "detail": "['figure.png', 'figure.pdf']"
+    },
+    {
+      "assertion": "A8 PNG 导出参数合规（300dpi / RGB）",
+      "ok": true,
+      "detail": "{\"path\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-yqrfd11o/A/out/figure.png\", \"bytes\": 140833, \"width_px\": 3517, \"height_px\": 1692, \"dpi_requested\": 300, \"dpi_effective\": 300.03, \"colors"
+    },
+    {
+      "assertion": "A9 PDF 含可提取文字层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "B1 带补丁运行成功",
+      "ok": true,
+      "detail": "0\n  },\n  \"hard_failures\": [],\n  \"soft_failures\": [],\n  \"outputs\": [\n    \"export_check.json\",\n    \"figure.pdf\",\n    \"figure.png\",\n    \"figure.svg\",\n    \"figure_manifest.json\",\n    \"figure_patched.png\",\n    \"figure_patched.svg\",\n    \"result.json\",\n    \"sync_report.json\",\n    \"verification.json\"\n  ]\n}\n"
+    },
+    {
+      "assertion": "B2 报出确有元素被改",
+      "ok": true,
+      "detail": "{\"schema\": \"editable_schematic/sync_report/1.0\", \"patch_applied\": [{\"target\": \"E02\", \"field\": \"label\", \"before\": \"SOD2\", \"after\": \"SOD2 (MnSOD)\"}], \"render\": {\"before\": \"figure.svg\", \"after\": \"figure_"
+    },
+    {
+      "assertion": "B3 图稿被真正重绘（不是只改了数据）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "B4 改动可逐条列出 before/after",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "assertion": "C1 编造实体被判硬伤",
+      "ok": true,
+      "detail": "[\"V02_no_invented_entities\"]"
+    },
+    {
+      "assertion": "D1 反向证据被判硬伤",
+      "ok": true,
+      "detail": "[\"V05_relation_direction_matches_evidence\"]"
+    },
+    {
+      "assertion": "E1 编造数值被判硬伤",
+      "ok": true,
+      "detail": "[\"V07_no_invented_numbers\"]"
+    },
+    {
+      "assertion": "F1 否定句关系被判硬伤",
+      "ok": true,
+      "detail": "[\"V05c_no_relation_from_negated_sentence\"]"
+    },
+    {
+      "assertion": "G1 缺来源被判硬伤",
+      "ok": true,
+      "detail": "[\"V03_elements_have_traceable_source\"]"
+    },
+    {
+      "assertion": "H1 伪造引文被判硬伤",
+      "ok": true,
+      "detail": "[\"V03_elements_have_traceable_source\"]"
+    },
+    {
+      "assertion": "I1 无材料时 prep 退出码 2",
+      "ok": true,
+      "detail": " 0,\n  \"entities\": 0,\n  \"relations\": 0,\n  \"direction_risky\": 0,\n  \"numbers\": 0,\n  \"status\": \"degraded\",\n  \"out\": \"C:/Users/Lenovo/AppData/Local/Temp/schematic-selftest-yqrfd11o/I/work/workplan.json\"\n}\n"
+    },
+    {
+      "assertion": "I2 无材料时 assemble 退出码 2（不许假装成功）",
+      "ok": true,
+      "detail": "{\"status\": \"blocked\", \"reason\": \"degraded_input\", \"reasons\": [\"no_material\"]}\n"
+    },
+    {
+      "assertion": "I3 如实记录降级原因",
+      "ok": true,
+      "detail": "{\"case_id\": \"unknown_case\", \"status\": \"blocked\", \"reason\": \"degraded_input\", \"degraded_reasons\": [\"no_material\"], \"materials\": [], \"artifacts\": {}}"
+    },
+    {
+      "assertion": "J1 词表外关系类型被判硬伤",
+      "ok": true,
+      "detail": "[\"V04_relation_type_in_vocabulary\"]"
+    },
+    {
+      "assertion": "K1 悬空关系被判硬伤",
+      "ok": true,
+      "detail": "[\"V06_relation_endpoints_drawn\"]"
+    },
+    {
+      "assertion": "L1 图例计数与实体不符被报出（软伤）",
+      "ok": true,
+      "detail": "{\"total\": 19, \"passed\": 18, \"hard_failed\": 0, \"soft_failed\": 1}"
+    },
+    {
+      "assertion": "M1 颜色映射不一致被报出（软伤）",
+      "ok": true,
+      "detail": "{\"total\": 19, \"passed\": 18, \"hard_failed\": 0, \"soft_failed\": 1}"
+    }
+  ]
+}

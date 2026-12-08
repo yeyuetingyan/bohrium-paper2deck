@@ -1,0 +1,15 @@
+{
+  "case_id": "example_biological_mechanism_figure",
+  "task": "Build an editable biological mechanism / pathway figure for figure03 from the primary source, then deliver an editable source file plus journal-ready exports.",
+  "note": "示例输入（非正式案例）：仅用于演示调用方式，不冒充平台正式案例。",
+  "output_contract": {
+    "editable_source": "figure.svg",
+    "exports": ["figure.png", "figure.pdf"],
+    "entity_table": "entities.json",
+    "edge_table": "edges.json",
+    "legend": "legend.json",
+    "manifest": "figure_manifest.json",
+    "verification": "verification.json",
+    "status": "ok|partial|blocked"
+  }
+}
