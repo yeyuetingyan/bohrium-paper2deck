@@ -1,0 +1,16 @@
+{
+  "case_id": "example-sqlite-db-01",
+  "design": "非随机分组的前后对照随访（观察性）",
+  "group_key": "grp",
+  "value_key": "glucose_drop",
+  "table_name": "measurements",
+  "output_contract": {
+    "data_source": null,
+    "results_table": null,
+    "recompute": null,
+    "research_type": null,
+    "missing_policy": null,
+    "conclusion": null
+  },
+  "_example_note": "示例（不是固定案例答案）：说明 case.json 在 SQLite 输入下的写法。table_name 是可选字段——给了就按它选表；不给则按「含数值列且行数最多」自动选，并把选表理由写进 plan.json/result.json。"
+}

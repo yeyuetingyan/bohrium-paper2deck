@@ -1,0 +1,9 @@
+{
+  "case_id": "example-old-placeholder-3row",
+  "design": "非随机（观察性）",
+  "_example_note": "示例（不是固定案例答案）：旧案例的「重复三行占位符」形态。本包遇到这种输入会如实报告并拒绝据此计算推断统计量（只能降级 descriptive_only，并在结论里写明限制）。",
+  "output_contract": {
+    "complete_judgment": null,
+    "conclusion": null
+  }
+}

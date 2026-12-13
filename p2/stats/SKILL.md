@@ -1,0 +1,238 @@
+---
+name: stats-analysis-recompute
+description: 科研数据分析与结果解读——从数据算描述统计、先做前提体检（组内 n / 缺失 / 正态性提示）、选检验并报告统计量、P 值、效应量与置信区间，用原始数据复算核验报告的数字，并阻止非随机设计写因果结论。支持 SQLite（.db/.sqlite）与 CSV 输入，识别并如实记录 UCI Concrete / Iris(bezdek 变体) / Wine 快照的来源与版本，遇到旧案例的「重复三行占位符」会如实报告并拒绝照算。当任务要求"统计分析与结果解读""数据处理与统计""报告统计结果""复算核验"或输入可能是 SQLite 数据库时使用。
+---
+
+# stats-analysis-recompute
+
+## 四条硬规矩（先读）
+
+1. **每个数字都要能复算**：校验脚本会用 `work/data.json` 复算该检验的统计量**与 P 值**，
+   差值超容差判硬伤。**换成 SQLite 输入也一样**（复算只看 `data.json` 的逐行原始值，与输入源无关），
+   **换个检验名也一样**（7 种受控推断检验各有复算实现）。
+2. **先体检再检验，而且门禁真的设闸**：组内 n、缺失率、正态性提示必须逐项检查，
+   **并且要读结论**——组内 n < 5 或正态性提示不过，就不许用参数检验
+   （`assumption_gate` 硬伤）；改非参数检验或只做描述才放行。
+3. **不许缺件**：只报 P 值不给效应量、不给置信区间 → 硬伤（`effect_size_present` / `ci_present`）。
+4. **结论不许超出设计**：非随机/观察性设计写"导致/证明有效"→ 硬伤（`no_causal_overreach`）。
+
+## 何时触发
+
+- 拿到实验数据要出统计分析与结果段
+- 需要把"这个 P 值怎么来的"交代清楚（可复算）
+- 输入是数据库导出的表 / `.db` / `.sqlite`，要先弄清"用的是哪个库、哪张表、哪些列"
+- 数据里出现行数极少、值高度重复的"占位符"，需要判断能不能拿来算统计量
+- 审稿人质疑统计口径，要重新核对
+
+## 输入
+
+- `/input/case.json`（含 `output_contract`、可选 `design` / `group_key` / `value_key` / `table_name`）
+- **`/input/task.md`**（任务说明；同义名 `task.txt` / `requirement.md` / `requirements.md` /
+  `instructions.md` 也会找）。读到就记 `sha256` / 全文 / 命中的约束句式；**没读到就如实记
+  "找过哪里"**，不假装读过。
+- 数据源，按以下顺序自动识别（`scripts/datasource.py`）：
+
+  | 优先级 | 形态 | 说明 |
+  |---|---|---|
+  | 1 | `case.json` 内嵌 `rows` / `table` | 直接使用 |
+  | 2 | `case.json` 的 `data_file` / `db` / `sqlite` / `database` 指路径 | 按路径读 |
+  | 3 | `.db` / `.sqlite` / `.sqlite3`（或文件头是 `SQLite format 3`） | 列库内所有表 → 判定并选数据表 → 读列 |
+  | 4 | `materials/` 或 `/input` 下的 `.csv` / `.tsv` / `.txt` / `.data` | 分隔符文本（**, ; tab |** 都支持） |
+
+`.db` 文件也可以放在 `materials/` 下；库里的表名会被读取（**UCI 快照同样可能以 SQLite 数据库形式给出**）。
+
+### 表头判定（真实 UCI 原件没有表头）
+
+真实 `iris.data` / `wine.data` 这类文件**首行就是数据**。本包按**整列类型一致性**判定，
+不靠猜：第一行若是数值格（表头不会长这样）→ 判**无表头**，首行保留为数据；
+否则保持"首行即表头"。判定结论、依据、列名来源全部写进
+`plan.data.notation` / `result.provenance` / 合同字段 `data_format`，并进 `uncertainties`。
+
+无表头时列名默认 `column_1..column_N`（**不推断字段语义**）；若来源在目录里登记过
+**同列宽**的数据集，才用登记名并在 `header_source` 里写明"为可读性命名，量纲按名称标注"。
+此时 `case.json` 的列指示按**列位置**解析：`group_key`/`value_key` 写成
+`column_3` 或数字，或直接用 `group_index` / `value_index`（0 基下标）。
+
+## 流程（三步，第一与第三步确定性）
+
+### 第 1 步：`scripts/stats_prep.py`
+
+```bash
+python scripts/stats_prep.py --input /input --out /app/work
+```
+
+产出 `work/plan.json`：数据结构（列 / 行 / 每列缺失数）、**来源溯源**（数据集族 / 版本 / 库文件 + sha256 / 表 / 列 / 选表理由）、**数据质量体检**（疑似占位符扫描、重复行计数）、**分组描述统计**（n / 均值 / 标准差 / 中位数 / 四分位）、前提体检（`min_group_n` / `missing_rate` / `normality_hint`）、候选检验清单、`forbidden`（禁止做的检验）；`work/data.json` 保留逐行数据供复算。
+
+**SQLite 选表规则（写进 `selection_reason`，可复核）**：
+
+1. `case.json` 给了 `table_name` → 用指定的表（不存在就如实失败，不静默改选）
+2. 否则在"含数值列"的表里取行数最多的；并列取列数最多的
+3. 再否则取行数最多的表，并写明这是"退化选择"
+4. 一张表都没有 / 文件损坏 → 如实失败并写明原因
+
+### 第 2 步：Agent 写 `work/analysis.json`
+
+```json
+{
+  "missing_policy": "complete_case",
+  "test": {"name": "welch_t", "groups": ["intervention", "control"], "alpha": 0.05,
+           "statistic": 5.8069, "p_value": 0.0000022,
+           "effect_size": {"name": "cohens_d", "value": 1.8363},
+           "ci": {"level": 0.95, "low": 0.363, "high": 0.754},
+           "multiple_comparison": {"corrected": false, "method": "none", "note": "单一主要终点"}},
+  "assumptions": [{"name": "min_group_n", "ok": true, "note": "两组各 20 例"},
+                  {"name": "missing_rate", "ok": true, "note": "1/41 缺失，按 complete_case 处理"},
+                  {"name": "normality_hint", "ok": true, "note": "偏度 < 1"}],
+  "conclusion": "干预组血糖下降幅度高于对照组（观察性设计，属关联性证据）"
+}
+```
+
+- `test.name` 取 `welch_t / student_t / mann_whitney_u / anova_oneway / chi_square / pearson_r / spearman_rho / descriptive_only`
+- `missing_policy` 取 `complete_case / pairwise / listwise / none`；**写成插补类策略（如 `impute_mean`）会被判硬伤**
+- **置信区间只能由原始数据算**，不能从 P 值反推
+- 可选 `output_contract_values`：**只有 Agent 本人能提供的合同字段**（例如它另外产出的图表清单）从这里给，会被原样采用；本包**不产图**，若合同要 `figures` 而你不提供，该字段会如实标 `missing`
+
+### 第 3 步：`scripts/stats_assemble.py`
+
+```bash
+python scripts/stats_assemble.py --work /app/work --out /app/output
+```
+
+产出 `result.json`（**合同字段真的填在根上**）、`analysis.md`、`results-table.csv`、`recompute.json`、`report.md`、`verification.json`。
+
+## Validation（脚本执行并逐条落盘）
+
+| 检查 | 判据 | 硬/软 |
+|---|---|---|
+| `analysis_present` | 有检验或描述统计 | 硬 |
+| `test_valid` | 检验名在受控词表内 | 硬 |
+| `statistic_recomputes` | 用 `data.json` 复算该检验的统计量，与报告值差 ≤ 检验对应的容差 | 硬 |
+| `recompute_source_independent` | 报了推断检验就必须复算成功（**不允许用换输入源绕过复算**） | 硬 |
+| `recompute_covers_all_tests` | 检验名必须有复算实现（**改个名字绕不过去**） | 硬 |
+| `p_value_recomputes` | **P 值也复算**：与独立复算值相对偏差 ≤ 0.10 | 硬 |
+| `assumption_gate` | **假设门禁真的读结论**：组内 n / 正态性提示 / analysis 自报的 `ok`，任一项不过就不许用参数检验（改非参数或只做描述才放行） | 硬 |
+| `effect_size_present` | 报告效应量（非参数/判别类检验不适用 Cohen's d → 给与检验对应的效应量或口径说明） | 硬 |
+| `ci_present` | 报告置信区间；ANOVA / 卡方 / 相关的区间**口径不同**（见下表），没给区间但给了匹配的效应量或口径说明也放行 | 硬 |
+| `single_member_group_handled` | 组内 n<2 时标准差未定义 → 不许算需要组内方差的检验，必须降级（**不崩溃、不留误导性产物**） | 硬 |
+| `assumptions_checked` | 组内 n 与缺失率都检查过 | 硬 |
+| `no_causal_overreach` | 非随机设计不出现因果词（**否定语境跳过**） | 硬 |
+| `no_forbidden_claims` | 不冒称"已完成全部统计 / 数据完整无缺失" | 硬 |
+| `contract_fields_present` | 合同字段都在 `result.json` 根上、语义相符、**没有被同一坨数据冒充**；与规范根键同名时**不覆盖根字段** | 硬 |
+| `imputation_not_performed` | 不插补缺失（不推断总体统计量） | 硬 |
+| `input_not_placeholder` | 疑似「重复三行占位符」时不得报推断检验 | 硬 |
+| `task_md_recorded` | `/input/task.md` 是否读到；读到就记正文与命中的约束，没读到就如实记"找过哪里" | 硬 |
+| `units_scope_honest` | 来源没登记量纲就不许声称有单位 | 硬 |
+| `source_provenance_recorded` | SQLite 写明库/表/列；识别到公开数据集行数不符时如实上报 | 硬 |
+| `missing_policy_declared` | 有缺失时必须声明策略（策略非法 → 硬伤） | 软 |
+| `multiple_comparison_addressed` | 说明是否校正 | 软 |
+| `p_value_reported` | 报告 P 值（或明确只做描述） | 软 |
+| `contract_fields_resolved` | 每个合同字段都给出了真实内容（给不出的标 `missing` 是正确行为，只算软伤） | 软 |
+| `secondary_numbers_recomputes` | 效应量与置信区间也给独立复算值与偏差 | 软 |
+| `effect_size_name_matches_test` | 效应量口径与检验匹配（防"换了检验名却沿用旧口径"，如 ANOVA 报 Cohen's d） | 软 |
+
+### 检验 ↔ 分布 ↔ 效应量口径对照表
+
+**别把不同检验的公式互相套**（本项目踩过一次：卡方的 p 用了 t 双侧公式，差 1852 倍）：
+
+| 检验 | 统计量 | **P 值分布** | 效应量口径 | 区间口径 |
+|---|---|---|---|---|
+| `welch_t` / `student_t` | t | t **双侧** | Cohen's d | 均值差区间 |
+| `mann_whitney_u` | U | 穷举精确（n₁+n₂ ≤ 12 且无并列）/ 含并列校正的**正态近似** | rank-biserial / r | 秩检验无均值差区间 |
+| `anova_oneway` | F | F **上尾** | η² / partial η² / ω² | 多组均值差的同时区间 |
+| `chi_square` | χ² | 卡方**上尾** Q(df/2, χ²/2) | Cramér's V / φ / OR | 无均值差区间 |
+| `pearson_r` | r | t **双侧**（t = r·√(df/(1−r²))） | r / r² | 相关系数区间（Fisher z） |
+| `spearman_rho` | ρ | t **双侧**（对秩） | ρ / rank-biserial | 相关系数区间 |
+
+## 三个状态怎么读
+
+- `status = ok`：无硬伤、无软伤
+- `status = partial`：无硬伤但有软伤（缺缺失策略 / 缺多重比较说明 / 合同字段有如实标缺失的）
+- `status = blocked` + 退出码 2：出现硬伤 → 不要交
+
+`result.json` 里另有 `provenance`（来源溯源）、`data_quality`（占位符扫描）、`contract_fields`（每个合同字段填了什么 / 为什么给不出）、`rubric_coverage`（七类情形逐条覆盖状态：covered / partial / not_covered / not_applicable）、`uncertainties`（不确定性）。
+
+## 数据来源如实记录（出处别含糊）
+
+识别到已登记的公开数据集快照时，`provenance` 会写：
+
+- `dataset_title` / `dataset_family`（`concrete` / `iris` / `wine`）
+- `attribution`（出处）
+- `declared_rows` vs `observed_rows` 与 `row_count_match`（**发布行数 1030 / 150 / 178**，不符就如实报 False，不按发布值改写数据）
+- **Iris 必须标明变体**：用公开勘误说明里的两行标记（第 35 / 38 行）判定
+  `bezdek`（更正后）/ `fisher_uncorrected`（已知勘误）；判不出就写 `unknown` 并留下实际观测值，**不猜**
+- `units`：只登记来源真的声明过的量纲（Concrete 的 kg/m³、day、MPa；Iris 的 cm）；
+  Wine 未逐列声明量纲，就明确说**没有**，不猜
+- `value_level_verification: not_performed`：**本包不含真值副本，不做逐值比对**，也不声称数值与原件逐值一致；核对的只是结构层（列名 / 行数）
+
+## Failure modes
+
+| 症状 | 动作 |
+|---|---|
+| `reason=no_data`（rc2） | 没有可用数据源；`plan.json` 的 `where_we_looked` 列出看过的候选 |
+| `reason=sqlite_read_failed…`（rc2） | 库文件损坏 / 被截断 / 指定的表不存在；**不许假装读到了数据** |
+| `reason=read_failed…`（rc2） | 分隔符文本读到 0 行（空文件 / 只有表头） |
+| `statistic_recomputes` 失败 | 报告值必须来自实际数据；不要"手估"统计量 |
+| `recompute_covers_all_tests` 失败 | 该检验名没有复算实现 → 换受控词表里有的检验名 |
+| `p_value_recomputes` 失败 | P 值必须与数据复算一致（t/F/卡方分布精确值，或该检验的既定近似） |
+| `assumption_gate` 失败 | 组内 n < 5、正态性提示不过、或 `normality_hint` 自报 false：改 `mann_whitney_u` / `spearman_rho` / `descriptive_only` |
+| **某组只有 1 例** | `single_member_group_handled` 硬伤：该组标准差/大样本近似**未定义**（不是 0）。改 `descriptive_only`；本包会照常产出全部产物并把未定义值印成"未定义"，**不会崩、也不会留下看不出崩过的 result.json** |
+| **卡方 P 值算错** | `p_value_recomputes` 硬伤。记住卡方是**上尾** Q(df/2, χ²/2)，不是 t 双侧 |
+| 行数与发布值不符 | `row_count_match=False` 并写进 `uncertainties`；**不重写数据** |
+| `input_not_placeholder` 失败 | 输入疑似重复占位符：改 `descriptive_only`，并在结论里写明该限制 |
+| `assumptions_checked` 失败 | 补 `min_group_n` 与 `missing_rate` 两条假设检查 |
+| `no_causal_overreach` 失败 | 非随机设计改写成"与…相关""观察到差异" |
+| `contract_fields_present` 失败 | 合同字段没在根上，或两个**不同语义类**的字段内容逐字相同（疑似冒充） |
+| `contract_fields_resolved` 软伤 | 有字段如实标了 `missing`：补 `output_contract_values`，或如实承认给不出 |
+| 合同字段与根键同名 | 根字段**不会被覆盖**；值改放 `result.contract_field_values.<name>`，冲突记在 `contract_field_conflicts` |
+| 组内 n < 5 | 改 `mann_whitney_u` 或只做描述统计（`descriptive_only`） |
+| P 值显著但效应量小 | 在结论里同时给出效应量，不要把显著性当重要性 |
+
+## 复算覆盖范围（V6 说明）
+
+`welch_t` / `student_t` / `mann_whitney_u` / `anova_oneway` / `chi_square` /
+`pearson_r` / `spearman_rho` —— **全部 7 种推断检验都有确定性复算实现**
+（`statkit.recompute_statistic`，只用标准库 + numpy）。P 值的求法也逐种写明：
+
+| 检验 | 统计量 | P 值求法 |
+|---|---|---|
+| `welch_t` / `student_t` | t（Welch df / 合并 df） | **Student t 分布精确**（不完全 Beta） |
+| `mann_whitney_u` | U | n₁+n₂ ≤ 12 且无并列 → **穷举精确**；否则含并列校正的正态近似 |
+| `anova_oneway` | F | **F 分布精确**（= 不完全 Beta） |
+| `chi_square` | χ²（r×c） | **卡方分布上尾精确**（= 正则化不完全 Gamma）；期望频数 < 5 会给提示 |
+| `pearson_r` / `spearman_rho` | r / ρ | t = r·√(df/(1−r²)) 后**t 分布精确** |
+
+复算所需的第二个变量列 / 第二分类列从 `analysis.test` 的
+`x_key` / `y_key` / `category_key` 取，取不到再从数据里挑；
+**实际用了哪些列**记在 `recompute.columns_used`。取不到就判硬伤，不放行。
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+python demos/fail_demo.py
+```
+
+103 项断言真跑「读数据 → 读 task.md → 溯源 → 表头判定 → 体检 → 出分析 → 复算核验」，覆盖：
+原有 60 条（含 SQLite 输入源、UCI 快照识别、占位符、合同字段真镜像、不插补、单位口径），
+加上**两轮独立盲验提出的否决项回归断言**：`V1`–`V8`（假设门禁读值 / P 值复算 /
+小样本策略可见 / 根键保护 / task.md 真读 / 全检验复算 / 无表头判定 / 同义字段不误杀），
+`V9` 系列（单例组不崩溃、如实降级、不留误导性产物），
+`V10` 系列（卡方 P 值用对分布、正确值放行 + 错误值判死、七种检验分布对账），
+以及 `NB1`–`NB5`（口径同步：区间与效应量按检验对齐、假设声明规则一致），
+一条**独立实现**（不 import 本包原语）重算 Welch t 与 P 值的交叉验证（`M1`），
+和一条核验名单一致性断言（`O1`）。
+
+## 预算与边界
+
+- 预处理与核验是纯脚本（**仅标准库 + numpy**，含自己实现的不完全 Beta / t 分布 / 卡方分布），
+  Agent 只写一遍分析；3 个案例不需要 64 次请求。
+- **P 值不再用正态近似兜底**：t / F / 卡方都用分布函数精确求；只有 Mann-Whitney U
+  在样本较大时用含并列校正的正态近似（这是该检验的既定做法，`p_method` 会写明）。
+- 不做多重插补、不做 Bootstrap、不做混合效应模型；这些需要额外依赖。
+- **不产图、不选图型**：包内不含绘图依赖。合同要 `figures` 时如实标 `missing`（软伤），不塞无关数据充数。
+- **不做异常值剔除 / 稳健估计 / 离群点检验**：只把 min/max/四分位摆出来供人工判断。
+- **不判断已登记单位对不对**：只拦"来源没声明却声称有单位"的越界声明；
+  判定"cm 写成 meters 是错的"需要可信的单位别名表，猜单位等于伪造来源信息。
+- 不做领域判断（该测什么、指标是否合理），只保证数字可复算、前提有检查、结论不越界。
+- 不做逐值真值比对（包内不含真值副本），来源记录只写到结构层 + 出处。
+- 修订记录（含对独立盲验 8 条否决项的逐条处置与书面驳回理由）见 `REVISIONS.md`。

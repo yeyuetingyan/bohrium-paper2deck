@@ -1,0 +1,149 @@
+# SUBMISSION.md
+
+## 好任务
+
+**面向的任务**：**科研数据分析与结果解读**（challenge-c0e1e220）—— 从原始数据算出描述统计、
+先做前提体检、选检验并报告统计量 / P 值 / 效应量 / 置信区间，**并用原始数据把报告的数字复算一遍**。
+
+**适用对象与场景**：要出"结果"段的研究者；被审稿人质疑统计口径的修订；需要把"这个 P 值怎么来的"
+交代清楚的场合；**输入是数据库导出的表而不是干净 CSV** 的时候。
+
+**真实问题**：科研人员拿到的往往不是一份干净的表，而是数据库查询结果、导出的 CSV、或
+拼凑出来的快照。统计写作的常见问题是四个，都能被机器核验，所以值得做成流水线：
+
+1. **数字不可复算** —— 报了一个"看着合理"的统计量，但没人能重算；
+2. **来源说不清** —— 用的是哪个库、哪张表、哪几列、哪个版本的数据集，全程没人交代；
+3. **前提没检查 / 越界** —— 组里只有 3 个样本就上 t 检验；数据有缺失却悄悄插补；
+   观察性设计写成"干预导致血糖下降，证明疗法有效"；
+4. **拿占位符当真数据** —— 输入其实是几行重复的占位记录，照样算出一串漂亮的 P 值。
+
+**典型输入**：`/input/case.json`（含 `output_contract`、可选 `design` / `group_key` / `value_key` /
+`table_name`）+ 数据源（`.db` / `.sqlite` 库文件，或 `materials/` 下的 CSV/TSV 快照，或
+`case.json` 内嵌 `rows`/`table`）。
+
+**期望产出**：`result.json`（合同字段真的填在根上）、`analysis.md`、`results-table.csv`、
+`recompute.json`、`verification.json`、`report.md`。
+
+**明确不处理**：不做多重插补 / Bootstrap / 混合效应模型；不做异常值剔除或稳健估计；
+不产图、不选图型；不做领域判断（该测什么指标）；不做逐值真值比对。
+
+## 好作品
+
+| 部分 | 职责 |
+|---|---|
+| `scripts/statsmath.py` | **分布与检验的纯标准库实现**：正则化不完全 Beta、Student t 双侧 p 与分位点、Welch/Student t、Mann-Whitney U（小样本穷举精确）、单因素 ANOVA、r×c 卡方、Pearson/Spearman、合并 d、均值差置信区间 |
+| `scripts/statkit.py` | 原语：描述统计、Welch t（含精确 p 与方法说明）、偏度式正态性提示、因果语言检测、冒称检测（否定语境感知）、表格解析、**统一复算入口 `recompute_statistic`** |
+| `scripts/datasource.py` | **输入源适配层**：内嵌 → 指定路径 → SQLite（列表 / 判选数据表 / 读列）→ 分隔符文本；UCI 快照识别（Concrete / Iris / Wine，含 Iris 变体判定）；占位符扫描；**task.md 读取**；运行环境与脚本指纹 |
+| `scripts/tabular.py` | **表头判定**：按整列类型一致性区分"有表头 / 无表头"，无表头时保留首行、生成列名、按列位置解析 case.json 的列指示 |
+| `scripts/contract.py` | **合同字段真镜像**：按字段语义逐个解析 → 真实内容 / 如实标 missing；**规范根键保护**；区分同义字段与真造假的防伪检测；七类情形覆盖自证 |
+| `scripts/stats_prep.py` | 预处理：数据结构与缺失统计、来源溯源、表头判定、分组描述统计、前提体检、候选检验、禁止项、task.md 记录 |
+| `scripts/stats_assemble.py` | **复算核验（统计量 + P 值 + 效应量 + CI）** + 逐条检查 + 假设门禁 + 生成结果表/分析报告/复算明细 + 状态判定 + 合同字段填充 |
+| `examples/make_fixtures.py` | **运行时**生成自检夹具（含临时 SQLite 库：UCI 表放库里 / 干扰表 / 无数值列表 / 损坏库 / 占位符 / 无表头文件 / 同义与撞车合同） |
+| `tests/selftest.py` | 87 项断言真跑全流程 |
+| `demos/fail_demo.py` | 30 秒现场抓错演示 |
+| `REVISIONS.md` | 独立盲验 8 条否决项的逐条处置（改了什么 / 为什么 / 哪处有意收紧 / 哪处书面驳回） |
+
+**主要判断规则**：
+
+1. **复算**：统计量用 `work/data.json` 重算，与报告值差超容差 → 硬伤；
+   **P 值同样复算**（相对偏差 > 0.10 → 硬伤）；报推断检验却复算不出来 → 也是硬伤
+   （`recompute_source_independent`，**换输入源绕不过去**）；
+   **7 种受控推断检验各有复算实现**（`recompute_covers_all_tests`，**改名字也绕不过去**）。
+2. **假设门禁**：门禁**读结论**——`analysis.assumptions` 里自报 `ok:false` 的项、
+   prep 从数据算出的 `min_group_n.ok=false`、任一 `normality_hint` 不满足，
+   三者任一命中就不许使用参数检验（`assumption_gate` 硬伤）；
+   改非参数检验或 `descriptive_only` 才放行（这正是"不过就换非参数或只做描述"的落地）。
+3. **来源溯源**：SQLite 必须写明库文件（含 sha256）、选中的表、列清单与选表理由；
+   识别到公开数据集要核对发布行数（Concrete 1030 / Iris 150 / Wine 178），不符就报 False 而不改写数据。
+4. **Iris 变体**：用公开勘误说明里的第 35 / 38 行标记判定 `bezdek`（更正后）还是
+   `fisher_uncorrected`（已知勘误）；判不出写 `unknown` + 实际观测值，**不猜、不笼统写成"iris 数据集"**。
+5. **表头判定**：真实 UCI 原件没有表头。按整列类型一致性判定；判为无表头就保留首行、
+   列名不取数据值、并把判定依据写进 `notation` / `data_format` / `uncertainties`。
+6. **占位符**：行数 ≤ 3、或行数 ≤ 12 且每行完全相同 → 判为疑似重复占位符，
+   报推断检验直接判死；降级 `descriptive_only` 才放行，且必须写进结论与不确定性。
+7. **体检门禁**：`min_group_n` 与 `missing_rate` 必须都检查过；缺失策略必须声明（非法值 → 硬伤）；
+   **声明插补 → 硬伤**（`imputation_not_performed`，本包不做插补、不推断总体）。
+8. **缺件判死**：没效应量、没置信区间 = 硬伤；非参数检验不适用 Cohen's d 与均值差 CI，
+   改报与检验对应的效应量或口径说明（口径不符不算"缺件"）。
+9. **因果越界**：非随机设计出现"导致/证明有效" → 硬伤；写"未证明因果关系"不误报。
+10. **合同字段**：每个字段按语义填真实内容；给不出的**如实标 `missing` 并写明原因**，
+    **绝不把同一坨数据复制到所有字段名上**；与规范根键同名时**不覆盖根字段**（值改放子对象并记录冲突）。
+11. **task.md**：读到就记 sha256 / 全文 / 命中的约束句式；没读到就如实记"找过哪里"，**不假装读过**。
+12. **单位口径**：来源没登记量纲就不许声称有单位（`units_scope_honest`）。
+
+## 好效果
+
+**做过的验证**（全部可复跑；命令与输出都是实际跑出来的，不是描述）：
+
+- `python tests/selftest.py --json tests/selftest-report.json` → **103 项断言全过，rc=0**。
+- 合成数据（41 行、两组各 20 例、1 个缺失）：描述统计可复算（干预组均值 1.099、对照组 0.5405）；
+  Welch t **报告 5.8069 = 复算 5.8069445（Δ=4.5e-05）**；
+  **P 值报告 1.5978e-06 = 独立复算 1.5978046e-06（相对偏差 2.9e-06）**；
+  效应量 d=1.8363（复算 1.8363171）、95% CI [0.363, 0.754]（复算 [0.3629586, 0.7540414]）。
+- **P 值精确性经独立对拍**：本包 `statsmath` 用标准库实现正则化不完全 Beta 函数，
+  算出的 t 双侧 p 与验收方用独立方法（连分式 + 400 万点辛普森积分）得到的
+  `1.597804604269867e-06` **逐位相同**；`t_ppf(0.975, 30)` = 2.0422724（查表 2.042272）、
+  `t_p(2.0, 2)` = 0.1835034（查表 0.183503）。
+- **跨输入源一致性**：同一份 41 行数据分别以 CSV 与 SQLite 库给出，
+  两者复算出的 Welch t **完全相同**（断言 `E4`）。SQLite 用例里库里还放了一张干扰表
+  `subject_codes`，选表仍正确选中 `measurements` 并写出理由（断言 `E1`/`E2`）。
+- **库里放 UCI 表也识别**：Iris 表在 SQLite 中时，数据集族 / 版本 / 行数核对同样成立（断言 `F8`/`F9`）。
+- **独立实现交叉验证**：自检内用**不 import 本包原语**的 raw 公式（连分式求 p、二分求分位点）
+  重算 Welch t 与 P 值，与包内复算值差 < 1e-3 / < 1e-12（断言 `M1`）。
+- **行数核对**：Concrete 用 1029 行喂进去 → `row_count_match=False` 并如实上报，数据未被改写（断言 `F6`）。
+- **Iris 变体可区分**：更正版本判 `bezdek`，未更正版本判 `fisher_uncorrected`，两者都不含糊（断言 `F3`/`F4`）。
+- **占位符**：3 行全同 → 判疑似 + 拒绝码；此时报 `welch_t` → `input_not_placeholder` 硬伤 + rc2；
+  降级 `descriptive_only` → 放行且限制写进不确定性（断言 `G1`~`G4`）。
+- **损坏的库**：带 SQLite 文件头的截断文件 → `sqlite_read_failed` + rc2，
+  写明是哪个文件读不出来，**不假装读到了数据**（断言 `F10`）。
+- **合同字段防回归**：不同语义类的字段被填成同一坨数据会被判失败（断言 `V8c`）；
+  给不出内容的字段（`figures`）如实标 `missing` 并只算软伤，不冒充（断言 `H5`）。
+- 十组"故意做错"的分析都被抓到（断言 `C1`~`C10`），两条降级路径照旧（断言 `D1`/`D2`）。
+- **确定性**：连续两次运行自检，报告文件 sha256 完全一致。
+- **包卫生**：22 个文件、约 373 KB（实测见行首数字随自检报告重写而微变）、
+  单文件最大 75,117 字节，全部为文本文件，无二进制、无 `.db`、无 `__pycache__`
+  （远低于 50 文件 / 500KB / 2MB 上限）。
+- `python demos/fail_demo.py --brief` → `全部通过`，32 条反例/降级条目 **0 条漏掉**。
+- **本次提交未改动** `bohrium/monthly/`（基线目录）下任何文件。
+
+### 独立盲验 8 条否决项的修复与回归（`V1`–`V8`）
+
+验收报告：`status/verify-stats-2026-12-13.md`；逐条处置见本包 `REVISIONS.md`。
+每条都新增了**会真的失败**的回归断言，不是"存在即通过"：
+
+| 否决项 | 改了什么 | 回归断言（断的是行为，不是存在） |
+|---|---|---|
+| V1 假设门禁只查键名 | 门禁改读 `ok` 的值（analysis 自报 + prep 从数据算的 `min_group_n`/`normality_hint`），不过就判硬伤；非参数检验与 `descriptive_only` 仍放行 | `V1` 两组各 2 例报 Welch t → rc2 + `assumption_gate` 硬伤；`V1b` analysis 自报 `ok:false` 也拦；`V1c` 同数据改 `mann_whitney_u` 即放行 |
+| V2 P 值不复算 + 示例 P 值错 | 新增 `p_value_recomputes` 硬核验；**示例 `2.2e-06` 改成 `1.5978e-06`**；效应量与 CI 也复算 | `V2` 示例值通过复算；`V2b` 填回旧值 `2.2e-06` → rc2；`V2c` 示例文件真的改对了 |
+| V3 `p_note` 没落地 | 新增 `statsmath.py`（标准库 t 分布）；`p_method`/`p_inference_ok`/`p_note` 透传到 result / analysis.md / report.md / uncertainties | `V3` 小样本场景三项都在产物里且 markdown 有"样本量"；`V3b` 同时进 uncertainties |
+| V4 合同字段覆盖根键 | 保护集 = 核心根键 ∪ 动态根键；值改放 `contract_field_values`，冲突落 `contract_field_conflicts` | `V4` 合同含 `case_id/status/result/checks` 时根字段类型不变；`V4b` 子对象 + moved_to；`V4c` 不谎报 |
+| V5 `task.md` 从不读 | 新增 `read_task_md()`（6 个同义名），记 sha256/全文/命中约束；没有就记"找过哪里" | `V5` plan 带 sha256 与约束；`V5b` 交付物 `task` 字段带正文；`V5c` 缺失时如实记录 |
+| V6 只有 welch_t 复算 | 7 种推断检验全实现复算（含卡方/相关），列来源记 `columns_used`；新增 `recompute_covers_all_tests` | `V6` `student_t`+999 → 复算 delta=993.19 → rc2；`V6b` 覆盖词表；`V6c` 卡方也真复算 |
+| V7 无表头静默误读 | 新增 `tabular.py` 按列类型一致性判表头；无表头保留首行、列名不取数据值、位置化解析列指示 | `V7` 150 行且列名无数字；`V7b` 仍识别数据集与变体；`V7c` 进 uncertainties + `data_format`；`V7d` `group_index/value_index`；`V7e` 有表头不受影响 |
+| V8 同义字段被误杀 | 防伪检测区分"同义别名"与"真造假"：同语义类允许同内容 | `V8` 同义合同 rc0 且 detail 含"同义"；`V8b` 各字段如实填上；`V8c` 不同语义类填成同一坨仍硬失败；`V8d` 与根键撞车走 V4 保护 |
+
+### 第二轮复验 2 条否决项的修复与回归（`V9`–`V10` + `NB1`–`NB5`）
+
+| 否决项 | 改了什么 | 回归断言 |
+|---|---|---|
+| **V10 卡方 P 值用错分布**（上一轮修复自己引入：卡方走了 t 双侧公式，χ²=15.4286/df=1 时报 0.1587 而正确值是 8.5683e-05，差 1852 倍；且门禁反向——报对判死、报错放行） | 新增正则化不完全 Gamma（级数 + Lentz 连分式），`chi2_upper_p = Q(df/2, χ²/2)`；`p_method` 改为 `chi2_upper_tail_exact`；**并逐一对账七种检验各自的 p 分布**并写进 SKILL 对照表 | `V10` 与闭式解 `erfc(√(χ²/2))` 差 <1e-15 且与旧错公式差 >1e-3；**`V10b` 报正确 p → rc0 放行**；**`V10c` 报旧错 p → rc2 硬伤**；`V10d` 七种检验分布对账 + 4 个卡方临界值全对到 1e-12 |
+| **V9 单例组崩溃**（组内 n=1 时 `sd=None` 格式化 TypeError → rc1；且崩前已写一份 `partial`/空硬伤的 result.json，`analysis.md` 没生成） | `sd` 未定义改为安全格式化（`undefined(n=1)` / markdown 明写"不可计算"）；新增硬核验 `single_member_group_handled`（判据来自数据本身）；`assumption_gate` 同步加"标准差未定义"理由；`main()` 外包 try/except 把**任何未处理异常**重写成 `failed`/`internal_error` 失败记录；脚本 stdout 改 utf-8（窄编码控制台会把 `χ²` 打成 UnicodeEncodeError → rc1） | `V9` 单例组 **rc=2 而非 rc=1**、stderr 无 traceback、六产物齐全、`analysis.md` 生成；`V9b` 硬伤 + 门禁写明；`V9c` 表格/markdown 写"未定义"；`V9d` `result.json` 是 `blocked` + 硬伤列全（不再是 `partial`/空）；`V9e` 降级 `descriptive_only` → rc0；`V9f` 未处理异常留下失败记录 |
+| 非阻塞 1：`ci_present` 只放宽了 MWU/spearman，ANOVA/卡方/相关仍"有数字即过" | 抽出口径表 `CI_INAPPLICABLE_NOTE`，五种非均值差检验统一按"合法区间 / 匹配效应量或口径说明 / 都没有则判死"；加软核验 `effect_size_name_matches_test` | `NB1` ANOVA 报 η² 不再判死；`NB2` 口径不符被点名；`NB3` 卡方什么都不给仍判死 |
+| 非阻塞 2：`contract.py` 注释与实现矛盾、`explicit` 是死代码 | 删死代码，注释/实现/`REVISIONS.md` 三处统一为**不豁免** | 由 `V8c` 守着（注入同一坨仍硬失败） |
+| 非阻塞 3：`assumption_gate` 漏读 `normality_hint` | 门禁改读三项（`normality_hint` 未声明时不强求） | `NB5` |
+| 非阻塞 4：无 test 可 ok，而 `descriptive_only` 反而要声明假设 | `assumptions_checked` 改成"只要 analysis 有内容就必须声明"，两种情况同规则 | `NB4` |
+| 非阻塞 5：自报字节数与实测不符 | 本轮改动后按**实测值**重写 | 见下"包卫生"行 |
+
+**仍会失败或有限制的地方**（如实写）：
+
+- **包自报字节数**：本轮改动后重新实测，上面"包卫生"一行按实测值写；报告文件
+  （`tests/selftest-report.json`）每次运行自检都会重写，所以那个数字会随自检内容变化 ——
+  **以实测为准**（`Get-ChildItem -Recurse -File . | Measure-Object Length -Sum`）。- **不做缺失插补**：只报告缺失并检查策略声明；`complete_case` 是按完整案例处理，可能引入偏倚。
+- **不产图**：`figures` 类合同字段一律如实标 `missing`（`contract_fields_resolved` 软伤）；若案例硬要求图表，需 Agent 用 `output_contract_values` 自带。
+- **不做异常值处理**：不做剔除、稳健估计或离群点检验，只把 min/max/四分位摆出来（`rubric_coverage.异常值` = `partial`）。
+- **不判断已登记单位对不对**：只拦"来源没声明却声称有单位"的越界声明。判定"cm 写成 meters 是错的"需要可信的单位别名表，猜单位等于伪造来源信息——这是有意不做的，已在 `REVISIONS.md` 里书面说明。
+- **Mann-Whitney U 的 P 值**：n₁+n₂ ≤ 12 且无并列时用穷举精确；样本更大时用含并列校正的**正态近似**（该检验的既定做法，`p_method` 会写明，不是 t 分布精确值）。
+- **卡方的小期望频数**：期望频数 < 5 只在 `p_note` / `aux.min_expected` 里给提示，**不做**连续性校正或 Fisher 精确检验（需要更大的组合枚举，且会让"统计量=什么"变得含混）。这是明确的边界。
+- **不做逐值真值比对**：包内不含公开数据集真值副本，UCI 识别只核对结构层（列名 / 行数）并给出出处；`value_level_verification` 明确写 `not_performed`。三个 UCI 自检夹具是**同形状合成数据**，不是真实数据的复现；无表头用例用的是**同形状合成文件**，不是组织方那份原件（不把真实文件的字节打进提交包）。
+- **"清洗表"不额外产出**（设计选择，已书面说明）：逐行原值在 `work/data.json`，`/app/output` 不另产"清洗后分析表"——因为本包明确不做清洗与插补，产一份"清洗表"会与这个边界冲突。
+- **未在题目固定 3 个案例上运行过**（案例输入不在本包内）。以上数字全部来自包自带的合成夹具与本地临时库。
