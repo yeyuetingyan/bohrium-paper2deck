@@ -1,0 +1,358 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 读到 11 行",
+      "status": "pass",
+      "detail": "rows=11"
+    },
+    {
+      "check": "A3 列名全部映射",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "A4 识别重复候选 3 组",
+      "status": "pass",
+      "detail": "[['R001', 'R002'], ['R006', 'R007'], ['R010', 'R011']]"
+    },
+    {
+      "check": "A5 区间/缺值/未知单位都进问题清单",
+      "status": "pass",
+      "detail": "['missing_value', 'range_value', 'unit_kept_as_is']"
+    },
+    {
+      "check": "A6 给出换算建议",
+      "status": "pass",
+      "detail": "4"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 五个产物都在",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 每条变更都带规则号",
+      "status": "pass",
+      "detail": "7"
+    },
+    {
+      "check": "B6 换算变更带公式",
+      "status": "pass",
+      "detail": "[{'row_id': 'R001', 'rule_id': 'R02', 'field': 'value_std', 'line': 2, 'from': {'value': 23.5, 'unit': '%'}, 'to': {'value': 0.235, 'unit': 'fraction'}, 'formula': '(23.5 * 0.01 ) / 1.0'}, {'row_id': 'R002', 'rule_id': 'R02', 'field': 'value_std', 'line': 3, 'from': {'value': 23.5, 'unit': '%'}, 'to"
+    },
+    {
+      "check": "B7 合并行不进主表但留在变更记录",
+      "status": "pass",
+      "detail": "['R001', 'R003', 'R004', 'R005', 'R006', 'R007', 'R008', 'R009', 'R010']"
+    },
+    {
+      "check": "B8 缺值保持空缺未填补",
+      "status": "pass",
+      "detail": "[{'row_id': 'R007', 'line': 8, 'material': 'CsPbI3', 'metric': 'PCE', 'value_raw': '', 'unit_raw': '%', 'value_repaired': '', 'unit_repaired': '', 'value': None, 'unit': '%', 'value_std': None, 'unit_std': 'fraction', 'unit_equiv_std': '', 'condition': '1 sun', 'method': '', 'experiment': 'exp-C', '"
+    },
+    {
+      "check": "B9 缺值进待确认清单",
+      "status": "pass",
+      "detail": "1"
+    },
+    {
+      "check": "B10 区间只取一次且带理由",
+      "status": "pass",
+      "detail": "0.8889"
+    },
+    {
+      "check": "C1 合并了不存在的候选 → merges_declared 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['merges_declared']"
+    },
+    {
+      "check": "C2 区间取中值却没写理由 → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['no_point_estimate_without_reason']"
+    },
+    {
+      "check": "C3 未知单位 → 进待确认清单且不换算",
+      "status": "pass",
+      "detail": "['unit_override_rejected', 'missing_value']"
+    },
+    {
+      "check": "C4 不给裁决 → 原行全保留、重复候选进待确认",
+      "status": "pass",
+      "detail": "in=11 out=11"
+    },
+    {
+      "check": "C5 不给裁决时区间不取中值",
+      "status": "pass",
+      "detail": "['range_value', 'missing_value']"
+    },
+    {
+      "check": "D1 没有表格 → rc2 且 reason=no_rows",
+      "status": "pass",
+      "detail": "rc=2"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    },
+    {
+      "check": "E1 字典读到：markdown 表格解析出 6 个指标",
+      "status": "pass",
+      "detail": "rc=0 found=True n=6 path=D:\\波尔工作区\\bohrium\\p2\\dataclean\\examples\\faulty\\dictionary.md"
+    },
+    {
+      "check": "E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
+      "status": "pass",
+      "detail": "{'metric': 'PCE', 'allowed_units': ['%'], 'canonical_unit': '%', 'qc_min': 0.0, 'qc_max': 100.0, 'description': '光电转换效率（power conversion efficiency）', 'sentinels': [], 'declared': True}"
+    },
+    {
+      "check": "E3 工单读到并逐条分类（9 条，其中 1 条是插补请求）",
+      "status": "pass",
+      "detail": "[('W01', 'bom'), ('W02', 'mojibake'), ('W03', 'eol'), ('W04', 'sentinels'), ('W05', 'units'), ('W06', 'qc'), ('W07', 'refuse_impute'), ('W08', 'csv_quote'), ('W09', 'unclassified')]"
+    },
+    {
+      "check": "E4 存储/编码故障按类型检出（BOM/mojibake/行尾/引号/截断/控制字符/非法字节/混编码）",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "E5 每条故障都带证据（行号/偏移 + 原始字节 hex 或字符上下文）",
+      "status": "pass",
+      "detail": "14 findings; 无证据=[]"
+    },
+    {
+      "check": "E6 不给修复声明 → 一处都不修（0 条 R11、findings 全未修复）",
+      "status": "pass",
+      "detail": "r11=0 status=ok"
+    },
+    {
+      "check": "E7 故障转写件正常路径 status=ok 且硬伤为零",
+      "status": "pass",
+      "detail": "rc=0 status=ok hard=[]"
+    },
+    {
+      "check": "E8 显式声明的修复真的执行了（2 处单元格级 mojibake）；文档级不再谎称已修",
+      "status": "pass",
+      "detail": "repaired=['F08', 'F10'] declined_whys=['not_applicable_to_input_bytes', 'not_losslessly_repairable']"
+    },
+    {
+      "check": "E9 每条修复都进 change_log 且可回退（rule_id/inverse/from/to/finding_id 齐全）",
+      "status": "pass",
+      "detail": "[('F08', {'op': 'replace_text', 'from': 'μ', 'to': 'Î¼'}), ('F10', {'op': 'replace_text', 'from': '°', 'to': 'Â°'})]"
+    },
+    {
+      "check": "E10 原始单元格不被修复改写（unit_raw 仍是乱码 Î¼M；unit/unit_repaired 才是修好的 µ 单位）",
+      "status": "pass",
+      "detail": "['Î¼M', 'μM', 'μM', 'mM']"
+    },
+    {
+      "check": "E11 缺失哨兵（-999 / N/A）识别为缺失且绝不填补",
+      "status": "pass",
+      "detail": "{'R008': None, 'R011': None}"
+    },
+    {
+      "check": "E12 QC 越界只报告不改写（PCE 240% 仍是 240，进 pending 的 qc_out_of_range）",
+      "status": "pass",
+      "detail": "out_of_range_above_max"
+    },
+    {
+      "check": "E13 单位不在该指标允许列表 → 只报告（R012 的 % 对 PLQY 只允许 fraction）",
+      "status": "pass",
+      "detail": "['non_numeric_value', 'sentinel_missing', 'qc_out_of_range', 'sentinel_missing', 'unit_not_in_metric_dictionary', 'non_numeric_value', 'unit_not_in_metric_dictionary']"
+    },
+    {
+      "check": "E14 工单逐项报告：插补请求被拒绝执行（refused_by_policy）",
+      "status": "pass",
+      "detail": "{'refused_by_policy': 3, 'pending_declaration': 1, 'done': 3, 'refused_unsafe': 1, 'needs_human': 1}"
+    },
+    {
+      "check": "E15 不可无损修复的引号故障被拒（refused_unsafe），未假装修好",
+      "status": "pass",
+      "detail": "{'refused_by_policy': 3, 'pending_declaration': 1, 'done': 3, 'refused_unsafe': 1, 'needs_human': 1}"
+    },
+    {
+      "check": "E16 读不懂的工单条目标 needs_human 而不是猜",
+      "status": "pass",
+      "detail": "{'refused_by_policy': 3, 'pending_declaration': 1, 'done': 3, 'refused_unsafe': 1, 'needs_human': 1}"
+    },
+    {
+      "check": "E17 每条工单条目都有终态，且 done 必须带证据",
+      "status": "pass",
+      "detail": "{'refused_by_policy': 3, 'pending_declaration': 1, 'done': 3, 'refused_unsafe': 1, 'needs_human': 1}"
+    },
+    {
+      "check": "E18 output_contract 的 8 个字段全部镜像到 result.json 根层",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "E19 诚实性声明：imputation=none / 未推断总体统计量 / 未伪造值",
+      "status": "pass",
+      "detail": "none"
+    },
+    {
+      "check": "F1 声明了字典但读不到 → present=True / found=False（不假装读过）",
+      "status": "pass",
+      "detail": "[\"声明了数据字典（键 dictionary = 'no_such_dictionary_anywhere.md'）但既不是内联对象、也没在 case 同目录 / materials / /input 下找到该文件\"]"
+    },
+    {
+      "check": "F2 字典读不到 → assemble blocked，硬伤点名 dictionary_read",
+      "status": "pass",
+      "detail": "rc=2 hard=['dictionary_read']"
+    },
+    {
+      "check": "G1 数据来自 materials/ 下的 .csv 字节文件：读到 4 行并从真实字节检出 BOM/mojibake/行尾",
+      "status": "pass",
+      "detail": "rc=0 source=file:materials\\table.csv rows=4 kinds=['bom_utf8', 'line_ending_mixed', 'mojibake']"
+    },
+    {
+      "check": "G2 内联 JSON 字典 + 契约镜像 + 240% 越界只报告（values_modified=0）",
+      "status": "pass",
+      "detail": "status=ok qc={'rows_evaluated': 4, 'metrics_declared': 2, 'metrics_missing': 2, 'unit_violations': 0, 'qc_applied': 2, 'qc_violations': 1, 'by_violation': {'below_min': 0, 'above_max': 1}, 'values_modified': 0}"
+    },
+    {
+      "check": "V1 GBK 乱码落在单位列不再崩溃：rc=0 且 plan/rows/faults/issues 四件齐全",
+      "status": "pass",
+      "detail": "rc=0 outputs=True kinds=['mojibake_gbk']"
+    },
+    {
+      "check": "V1b 单位认不出且同现 GBK 乱码 → 进待确认，提示说真话（不自动还原）",
+      "status": "pass",
+      "detail": "['单位无法识别：锛傦級（unknown_unit）；该行另有 mojibake_gbk 故障 F01（\"锛傦級\"）：不自动还原，需对照原文确认']"
+    },
+    {
+      "check": "V1c GBK 乱码单位仍只报告不改写：unknown_unit 进待确认、clean 表 unit 原样",
+      "status": "pass",
+      "detail": "['unknown_unit']"
+    },
+    {
+      "check": "V2 纯 CRLF 输入 → 交付的 clean.csv 只有 LF（不再与工单声明相反）",
+      "status": "pass",
+      "detail": "CRLF=0 bareCR=0 LF=3"
+    },
+    {
+      "check": "V2b 文档级修复（作用于输入文件字节）标 declined/not_applicable，不再记成\"已修复\"",
+      "status": "pass",
+      "detail": "[('F01', 'not_applicable_to_input_bytes')]"
+    },
+    {
+      "check": "V2d 全部交付物均无 CR、无 BOM（含 result.json / report.md / verification.json）",
+      "status": "pass",
+      "detail": "{}"
+    },
+    {
+      "check": "V2c 声明了却改不动 → declined，且不会出现在 R11 \"已修复\"里",
+      "status": "pass",
+      "detail": "declined=['F01', 'F05', 'F08', 'F12'] r11=['F10']"
+    },
+    {
+      "check": "V3 跨量纲 unit_overrides（V→s）被拒：blocked + 原值原单位不变",
+      "status": "pass",
+      "detail": "rc=2 hard=['unit_override_valid'] unit=V"
+    },
+    {
+      "check": "V3b 同量纲白名单内的覆盖仍被接受（V→mV）：R01u 带行号、unit 生效",
+      "status": "pass",
+      "detail": "rc=0 unit=mV r01u=[{'row_id': 'R003', 'rule_id': 'R01u', 'field': 'unit', 'line': 4, 'from': 'V', 'to': 'mV', 'reason': '原文表头写 mV，抽取时丢了前缀', 'evidence_required': '需原文证据（rules.md R01u）：程序无法核验，请把出处写进 reason'}]"
+    },
+    {
+      "check": "V4 control_char 真的修得了：repaired=True、R11 带 from、行内 NUL 已消失",
+      "status": "pass",
+      "detail": "repair={'op': 'strip_control', 'from': '\\x00', 'to': ''} hit=[('\\x00', '')]"
+    },
+    {
+      "check": "V5 change_log 每条变更都带 line（R02/R05 不再缺），changes_have_line 通过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "V6 R06 真的给出建议：指标全称/中文名 ≈ PCE，MAPbI3/mapbi3 写法不一致",
+      "status": "pass",
+      "detail": "[('R002', 'metric', 'power conversion efficiency', '→', 'PCE'), ('R003', 'metric', '光电转换效率', '→', 'PCE'), ('R002', 'material', 'mapbi3', '→', 'MAPbI3')]"
+    },
+    {
+      "check": "V6b 建议只建议不改写：clean 表里仍是原写法，synonyms_advised 通过",
+      "status": "pass",
+      "detail": "['power conversion efficiency', '光电转换效率']"
+    },
+    {
+      "check": "V7 (value, unit) 是同一读数：2.5 µM 不再被拼成 2.5 mM",
+      "status": "pass",
+      "detail": "[2.5, 'μM', 0.0025, 'mM']"
+    },
+    {
+      "check": "V7b 列语义写进产物：result.columns 覆盖 6 个口径列，report.md 有口径说明",
+      "status": "pass",
+      "detail": "['condition', 'experiment', 'line', 'location', 'material', 'method']"
+    },
+    {
+      "check": "V8 NUL 落在 value 列：声明修复后不再被 no_imputation 判成插补（rc=0 / ok）",
+      "status": "pass",
+      "detail": "status=ok hard=[] value=20.1 repairs=1"
+    },
+    {
+      "check": "V8b 同一份输入只换 NUL 所在列（notes）：两列结论一致，都是 rc=0 / ok",
+      "status": "pass",
+      "detail": "status=ok hard=[]"
+    },
+    {
+      "check": "V8c 反证：真插补（源仍缺失/哨兵/原标量被改）仍被 no_imputation 抓到",
+      "status": "pass",
+      "detail": "impute=[{'row_id': 'R1', 'why': '修复后的源值仍是 missing，却出现了值'}] repair_ok=[]"
+    },
+    {
+      "check": "V9 包认不出的契约字段（charts/quality_checks/notes）：进根层 + 不编造 → partial 而非 blocked",
+      "status": "pass",
+      "detail": "status=partial hard=[] soft=['output_contract_values_resolved'] charts=None"
+    },
+    {
+      "check": "V9b 声明了契约却解析不出任何字段名 → 仍是硬伤（blocked / rc=2），不假装满足契约",
+      "status": "pass",
+      "detail": "rc=2 status=blocked hard=['output_contract_mirrored']"
+    },
+    {
+      "check": "V9c 硬核验目录自检不是空转：故障样例里发出的硬核验数 == HARD 目录数（22），无未登记项",
+      "status": "pass",
+      "detail": "目录=22 故障样例发出=22"
+    },
+    {
+      "check": "V10 同一 finding 被重复声明：修复只记一次，storage_repairs/applied/change_log 三处一致",
+      "status": "pass",
+      "detail": "R11=1 storage_repairs=1 problems=['duplicate_declaration']"
+    },
+    {
+      "check": "V11 RFC4180 跨行引号字段：2 条逻辑记录解析成 2 行，不误判引号/截断，不出幽灵行",
+      "status": "pass",
+      "detail": "rows=2/2 kinds=[] notes='line one\\nline two'"
+    },
+    {
+      "check": "V11b 跨行字段写进交付表仍是合法 CSV（无 CR，且能被重读回 2 行）",
+      "status": "pass",
+      "detail": "delivered_eol_lf"
+    }
+  ],
+  "total": 70,
+  "passed": 70,
+  "failed": 0,
+  "ok": true
+}

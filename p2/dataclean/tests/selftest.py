@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+"""tests/selftest.py —— 真跑 prep → assemble，并用"故意做错"的裁决验证核验真的会抓。
+
+用法：python tests/selftest.py [--json report.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PREP = os.path.join(ROOT, "scripts", "clean_prep.py")
+ASM = os.path.join(ROOT, "scripts", "clean_assemble.py")
+CASE = os.path.join(ROOT, "examples", "case.json")
+DEC = os.path.join(ROOT, "examples", "decisions.json")
+# 第二组：被注入存储/编码故障的「已发表汇总表」转写件 + 现场材料（字典/工单/输出契约）
+FCASE = os.path.join(ROOT, "examples", "faulty", "case.json")
+FDEC = os.path.join(ROOT, "examples", "faulty", "decisions.json")
+ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+
+checks = []
+
+
+def add(name, ok, detail=""):
+    checks.append({"check": name, "status": "pass" if ok else "fail", "detail": str(detail)[:300]})
+
+
+def run(args):
+    p = subprocess.run([sys.executable] + args, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=ENV)
+    return p.returncode, p.stdout, p.stderr
+
+
+def last_json(s):
+    try:
+        return json.loads(s.strip().splitlines()[-1])
+    except Exception:
+        return {}
+
+
+def fresh():
+    return tempfile.mkdtemp(prefix="dc-")
+
+
+def prepare(work, case=CASE):
+    rc, out, err = run([PREP, "--case", case, "--out", work])
+    plan = json.load(open(os.path.join(work, "plan.json"), encoding="utf-8"))
+    rows = json.load(open(os.path.join(work, "rows.json"), encoding="utf-8"))
+    return rc, plan, rows
+
+
+def prepare_full(work, case=CASE):
+    """prep 的完整产物：plan / rows / faults（缺 faults 时给空壳，不假装有）。"""
+    rc, plan, rows = prepare(work, case)
+    fp = os.path.join(work, "faults.json")
+    faults = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {"findings": []}
+    return rc, plan, rows, faults
+
+
+def assemble(work, out, case=CASE):
+    rc, so, se = run([ASM, "--case", case, "--work", work, "--out", out])
+    res = json.load(open(os.path.join(out, "result.json"), encoding="utf-8"))
+    return rc, res
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json")
+    args = ap.parse_args()
+
+    # ---------- A 预处理
+    w = fresh()
+    rc, plan, rows = prepare(w)
+    add("A1 prep exit 0", rc == 0, f"rc={rc}")
+    add("A2 读到 11 行", len(rows) == 11, f"rows={len(rows)}")
+    add("A3 列名全部映射", len(plan["unmapped_columns"]) == 0, plan["unmapped_columns"])
+    add("A4 识别重复候选 3 组", len(plan["duplicate_candidates"]) == 3,
+        [d["rows"] for d in plan["duplicate_candidates"]])
+    add("A5 区间/缺值/未知单位都进问题清单", len(plan["issues"]) >= 3,
+        sorted({i["kind"] for i in plan["issues"]}))
+    add("A6 给出换算建议", len(plan["conversions"]) >= 2, len(plan["conversions"]))
+
+    # ---------- B 正常路径
+    shutil.copy(DEC, os.path.join(w, "decisions.json"))
+    out = os.path.join(w, "out")
+    rc, res = assemble(w, out)
+    add("B1 正常路径 exit 0", rc == 0, f"rc={rc}")
+    add("B2 status=ok", res["status"] == "ok", res["status"])
+    add("B3 十项核验全过", all(c["status"] == "pass" for c in res["checks"]),
+        [c["check"] for c in res["checks"] if c["status"] != "pass"])
+    add("B4 五个产物都在", all(os.path.exists(os.path.join(out, f)) for f in
+                          ("clean.csv", "clean.json", "change_log.json", "pending.json", "report.md")))
+    cl = json.load(open(os.path.join(out, "change_log.json"), encoding="utf-8"))["changes"]
+    add("B5 每条变更都带规则号", all(c.get("rule_id") for c in cl), len(cl))
+    add("B6 换算变更带公式", all(c.get("formula") for c in cl if c.get("rule_id") == "R02"),
+        [c for c in cl if c.get("rule_id") == "R02"][:2])
+    clean = json.load(open(os.path.join(out, "clean.json"), encoding="utf-8"))["rows"]
+    ids = {r["row_id"] for r in clean}
+    add("B7 合并行不进主表但留在变更记录", "R002" not in ids and any(
+        c["row_id"] == "R002" for c in cl), sorted(ids))
+    miss = [r for r in clean if r["row_id"] == "R007"]
+    add("B8 缺值保持空缺未填补", miss and miss[0]["value"] is None, miss)
+    pend = json.load(open(os.path.join(out, "pending.json"), encoding="utf-8"))["pending"]
+    add("B9 缺值进待确认清单", any(p["row_id"] == "R007" and p["kind"] == "missing_value" for p in pend), len(pend))
+    add("B10 区间只取一次且带理由", res["result"]["value_coverage"] > 0.8, res["result"]["value_coverage"])
+
+    # ---------- C 变异：必须被抓到
+    w2 = fresh()
+    prepare(w2)
+    bad = json.load(open(DEC, encoding="utf-8"))
+    bad["merges"].append({"candidate_id": "D99", "keep": "R001", "drop": ["R003"], "reason": "乱合并"})
+    json.dump(bad, open(os.path.join(w2, "decisions.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc2, r2 = assemble(w2, os.path.join(w2, "out"))
+    add("C1 合并了不存在的候选 → merges_declared 失败且 rc2",
+        rc2 == 2 and "merges_declared" in r2["failed_hard"], f"rc={rc2} hard={r2['failed_hard']}")
+
+    w3 = fresh()
+    prepare(w3)
+    bad = json.load(open(DEC, encoding="utf-8"))
+    bad["point_estimates"] = {"R006": {"value": 1.5}}
+    json.dump(bad, open(os.path.join(w3, "decisions.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc3, r3 = assemble(w3, os.path.join(w3, "out"))
+    add("C2 区间取中值却没写理由 → 软伤 partial",
+        r3["status"] == "partial" and "no_point_estimate_without_reason" in r3["failed_soft"],
+        f"status={r3['status']} soft={r3['failed_soft']}")
+
+    w4 = fresh()
+    prepare(w4)
+    bad = json.load(open(DEC, encoding="utf-8"))
+    bad["unit_overrides"] = {"R003": {"unit": "furlong", "reason": "测试未知单位"}}
+    json.dump(bad, open(os.path.join(w4, "decisions.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc4, r4 = assemble(w4, os.path.join(w4, "out"))
+    pend4 = json.load(open(os.path.join(w4, "out", "pending.json"), encoding="utf-8"))["pending"]
+    rows4 = {r["row_id"]: r for r in
+             json.load(open(os.path.join(w4, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    # V3 之后：白名单外的覆盖被**拒绝**（而不是悄悄接受再让 units_allowed 漏掉），
+    # 语义仍是「未知单位 → 进待确认 + 不换算」，只是判据更硬了。
+    add("C3 未知单位 → 进待确认清单且不换算",
+        any(p["kind"] in ("unknown_unit", "unit_override_rejected") for p in pend4)
+        and rows4["R003"]["unit"] == "V" and rows4["R003"]["value"] == 1.12
+        and not any(c.get("rule_id") == "R02" and c.get("row_id") == "R003"
+                    for c in json.load(open(os.path.join(w4, "out", "change_log.json"),
+                                            encoding="utf-8"))["changes"]),
+        [p["kind"] for p in pend4])
+
+    w5 = fresh()
+    prepare(w5)  # 不提供 decisions.json
+    rc5, r5 = assemble(w5, os.path.join(w5, "out"))
+    pend5 = json.load(open(os.path.join(w5, "out", "pending.json"), encoding="utf-8"))
+    add("C4 不给裁决 → 原行全保留、重复候选进待确认",
+        r5["result"]["rows_out"] == r5["result"]["rows_in"]
+        and len(pend5["duplicate_candidates"]) == 3,
+        f"in={r5['result']['rows_in']} out={r5['result']['rows_out']}")
+    add("C5 不给裁决时区间不取中值", any(p["kind"] == "range_value" for p in pend5["pending"]),
+        [p["kind"] for p in pend5["pending"]])
+
+    # ---------- D 降级
+    w6 = fresh()
+    empty = os.path.join(w6, "empty_case.json")
+    json.dump({"case_id": "empty", "table": ""}, open(empty, "w", encoding="utf-8"))
+    rc6, so6, _ = run([PREP, "--case", empty, "--out", os.path.join(w6, "work")])
+    add("D1 没有表格 → rc2 且 reason=no_rows", rc6 == 2, f"rc={rc6}")
+
+    w7 = fresh()
+    rc7, r7 = assemble(w7, os.path.join(w7, "out"))
+    add("D2 没有预处理产物 → rc2 且 reason=no_plan",
+        rc7 == 2 and r7.get("reason") == "no_plan", f"rc={rc7}")
+
+    # ---------- E 现场材料：数据字典 / 清洗工单 / 输出契约 + 存储编码故障取证
+    we = fresh()
+    rcE, Eplan, Erows, Efaults = prepare_full(we, FCASE)
+    dE = Eplan["dictionary"]
+    add("E1 字典读到：markdown 表格解析出 6 个指标", rcE == 0 and dE["found"] and dE["metrics_count"] == 6,
+        f"rc={rcE} found={dE['found']} n={dE['metrics_count']} path={dE['path']}")
+    pce = dE["metrics"].get("pce") or {}
+    add("E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
+        pce.get("allowed_units") == ["%"] and pce.get("qc_min") == 0 and pce.get("qc_max") == 100, pce)
+    add("E3 工单读到并逐条分类（9 条，其中 1 条是插补请求）",
+        Eplan["workorder"]["found"] and len(Eplan["workorder"]["items"]) == 9
+        and sum(1 for i in Eplan["workorder"]["items"] if i["op"] == "refuse_impute") == 1,
+        [(i["item_id"], i["op"]) for i in Eplan["workorder"]["items"]])
+    kinds = set((Efaults.get("summary") or {}).get("by_kind", {}))
+    want = {"bom_utf8", "mojibake", "line_ending_mixed", "csv_quote_unbalanced",
+            "truncated_row", "control_char", "decode_replacement", "mixed_encoding"}
+    add("E4 存储/编码故障按类型检出（BOM/mojibake/行尾/引号/截断/控制字符/非法字节/混编码）",
+        want <= kinds, sorted(want - kinds))
+    ev_bad = [f["id"] for f in Efaults["findings"]
+              if not ((f.get("line") is not None or f.get("byte_offset") is not None)
+                      and (f.get("evidence_hex") or f.get("evidence_repr")))]
+    add("E5 每条故障都带证据（行号/偏移 + 原始字节 hex 或字符上下文）",
+        bool(Efaults["findings"]) and not ev_bad,
+        f"{len(Efaults['findings'])} findings; 无证据={ev_bad[:5]}")
+
+    outN = os.path.join(we, "out_nodecl")
+    rcN, rN = assemble(we, outN, FCASE)
+    fN = json.load(open(os.path.join(outN, "faults.json"), encoding="utf-8"))
+    clN = json.load(open(os.path.join(outN, "change_log.json"), encoding="utf-8"))["changes"]
+    add("E6 不给修复声明 → 一处都不修（0 条 R11、findings 全未修复）",
+        not [c for c in clN if c["rule_id"] == "R11"] and all(not f["repaired"] for f in fN["findings"]),
+        f"r11={len([c for c in clN if c['rule_id'] == 'R11'])} status={rN['status']}")
+
+    shutil.copy(FDEC, os.path.join(we, "decisions.json"))
+    outE = os.path.join(we, "out")
+    rcE2, rE = assemble(we, outE, FCASE)
+    add("E7 故障转写件正常路径 status=ok 且硬伤为零", rcE2 == 0 and rE["status"] == "ok" and not rE["failed_hard"],
+        f"rc={rcE2} status={rE['status']} hard={rE['failed_hard']}")
+    dE2 = json.load(open(os.path.join(outE, "faults.json"), encoding="utf-8"))
+    rep = [f for f in dE2["findings"] if f["repaired"]]
+    dwhy = {d["why"] for d in dE2["repairs_declined"]}
+    add("E8 显式声明的修复真的执行了（2 处单元格级 mojibake）；文档级不再谎称已修",
+        len(rep) == 2 and {f["kind"] for f in rep} == {"mojibake"}
+        and "not_applicable_to_input_bytes" in dwhy,
+        f"repaired={[f['id'] for f in rep]} declined_whys={sorted(dwhy)}")
+    clE = json.load(open(os.path.join(outE, "change_log.json"), encoding="utf-8"))["changes"]
+    r11 = [c for c in clE if c["rule_id"] == "R11"]
+    add("E9 每条修复都进 change_log 且可回退（rule_id/inverse/from/to/finding_id 齐全）",
+        len(r11) == 2 and all(c.get("inverse") and c.get("from") is not None
+                              and c.get("to") is not None and c.get("finding_id") for c in r11),
+        [(c["finding_id"], c.get("inverse")) for c in r11])
+    rowsE = json.load(open(os.path.join(outE, "clean.json"), encoding="utf-8"))["rows"]
+    byid = {r["row_id"]: r for r in rowsE}
+    add("E10 原始单元格不被修复改写（unit_raw 仍是乱码 Î¼M；unit/unit_repaired 才是修好的 µ 单位）",
+        byid["R005"]["unit_raw"] == "Î¼M"
+        and "Î" not in byid["R005"]["unit_repaired"]
+        and byid["R005"]["unit"] == byid["R005"]["unit_repaired"]
+        and byid["R005"]["unit_std"] == "mM" and byid["R005"]["value"] == 2.5,
+        [byid["R005"]["unit_raw"], byid["R005"]["unit_repaired"],
+         byid["R005"]["unit"], byid["R005"]["unit_std"]])
+    pendE = json.load(open(os.path.join(outE, "pending.json"), encoding="utf-8"))["pending"]
+    sent = {r["row_id"]: r for r in rowsE if r["value_status"] == "missing_sentinel"}
+    add("E11 缺失哨兵（-999 / N/A）识别为缺失且绝不填补",
+        len(sent) == 2 and all(r["value"] is None for r in sent.values()),
+        {k: v["value"] for k, v in sent.items()})
+    add("E12 QC 越界只报告不改写（PCE 240% 仍是 240，进 pending 的 qc_out_of_range）",
+        byid["R010"]["value_raw"] == "240" and byid["R010"]["value"] == 240.0
+        and any(p.get("kind") == "qc_out_of_range" and p["row_id"] == "R010" for p in pendE),
+        byid["R010"]["qc_status"])
+    add("E13 单位不在该指标允许列表 → 只报告（R012 的 % 对 PLQY 只允许 fraction）",
+        any(p.get("kind") == "unit_not_in_metric_dictionary" and p["row_id"] == "R012" for p in pendE),
+        [p["kind"] for p in pendE])
+    wo = json.load(open(os.path.join(outE, "workorder_report.json"), encoding="utf-8"))
+    add("E14 工单逐项报告：插补请求被拒绝执行（refused_by_policy）",
+        any(i["op"] == "refuse_impute" and i["status"] == "refused_by_policy" for i in wo["items"]),
+        wo["counts"])
+    add("E15 不可无损修复的引号故障被拒（refused_unsafe），未假装修好",
+        any(i["op"] == "csv_quote" and i["status"] == "refused_unsafe" for i in wo["items"]), wo["counts"])
+    add("E16 读不懂的工单条目标 needs_human 而不是猜",
+        any(i["status"] == "needs_human" for i in wo["items"]), wo["counts"])
+    add("E17 每条工单条目都有终态，且 done 必须带证据",
+        all(i["status"] != "pending" for i in wo["items"])
+        and all(i["evidence"] for i in wo["items"] if i["status"] == "done"), wo["counts"])
+    contract = ["status", "clean_csv", "change_log", "pending", "report",
+                "rows_out", "value_coverage", "faults"]
+    add("E18 output_contract 的 8 个字段全部镜像到 result.json 根层",
+        all(f in rE for f in contract), [f for f in contract if f not in rE])
+    add("E19 诚实性声明：imputation=none / 未推断总体统计量 / 未伪造值",
+        rE["honesty"]["imputation"] == "none" and rE["honesty"]["fabricated_values"] == 0
+        and rE["honesty"]["population_statistics_inferred"] is False, rE["honesty"]["imputation"])
+
+    # ---------- F 降级：材料声明了却读不到 → 如实报 blocked，不假装读过
+    wf = fresh()
+    fcase = os.path.join(wf, "case.json")
+    json.dump({"case_id": "missing-dict",
+               "table": "material,metric,value,unit\nMAPbI3,PCE,20,%\n",
+               "dictionary": "no_such_dictionary_anywhere.md"},
+              open(fcase, "w", encoding="utf-8"), ensure_ascii=False)
+    rcF, Fplan, _, _ = prepare_full(os.path.join(wf, "work"), fcase)
+    add("F1 声明了字典但读不到 → present=True / found=False（不假装读过）",
+        rcF == 0 and Fplan["dictionary"]["present"] is True and Fplan["dictionary"]["found"] is False,
+        Fplan["dictionary"].get("uncertainty"))
+    rcF2, rF = assemble(os.path.join(wf, "work"), os.path.join(wf, "out"), fcase)
+    add("F2 字典读不到 → assemble blocked，硬伤点名 dictionary_read",
+        rcF2 == 2 and "dictionary_read" in rF["failed_hard"],
+        f"rc={rcF2} hard={rF['failed_hard']}")
+
+    # ---------- G 真实运行形态：materials/ 下的字节文件 + 内联 JSON 字典
+    wg = fresh()
+    os.makedirs(os.path.join(wg, "materials"))
+    gcase = os.path.join(wg, "case.json")
+    json.dump({"case_id": "file-bytes-01",
+               "dictionary": {"metrics": {"PCE": {"allowed_units": ["%"], "qc_min": 0,
+                                                  "qc_max": 100, "description": "efficiency"}}},
+               "workorder": ["去除文件开头的 BOM。", "把缺失哨兵 -999 识别为缺失。"],
+               "output_contract": ["status", "clean_csv", "faults"]},
+              open(gcase, "w", encoding="utf-8"), ensure_ascii=False)
+    graw = (b"\xef\xbb\xbf" + "material,metric,value,unit,condition\n".encode("utf-8")
+            + "MAPbI3,PCE,23.5,%,1 sun\r\n".encode("utf-8")
+            + "MAPbI3,PCE,240,%,1 sun\r\n".encode("utf-8")
+            + "MAPbI3,Cs concentration,2.5,Î¼M,RT\n".encode("utf-8")
+            + "MAPbI3,Voc,-999,V,RT\n".encode("utf-8"))
+    with open(os.path.join(wg, "materials", "table.csv"), "wb") as f:
+        f.write(graw)
+    gw = os.path.join(wg, "work")
+    rcG, Gplan, _, Gfaults = prepare_full(gw, gcase)
+    kindsG = set((Gfaults.get("summary") or {}).get("by_kind", {}))
+    add("G1 数据来自 materials/ 下的 .csv 字节文件：读到 4 行并从真实字节检出 BOM/mojibake/行尾",
+        rcG == 0 and Gplan["source"].startswith("file:") and Gplan["row_count"] == 4
+        and {"bom_utf8", "mojibake", "line_ending_mixed"} <= kindsG,
+        f"rc={rcG} source={Gplan['source']} rows={Gplan['row_count']} kinds={sorted(kindsG)}")
+    rcG2, rG = assemble(gw, os.path.join(wg, "out"), gcase)
+    add("G2 内联 JSON 字典 + 契约镜像 + 240% 越界只报告（values_modified=0）",
+        rG["dictionary"]["found"] and rG["dictionary"]["metrics_count"] == 1
+        and all(f in rG for f in ("status", "clean_csv", "faults"))
+        and rG["qc"]["qc_violations"] == 1 and rG["qc"]["values_modified"] == 0,
+        f"status={rG['status']} qc={rG['qc']}")
+
+    # ---------- V 组：独立验收（status/verify-dc-2026-12-13.md）7 条否决项的回归断言
+    # V1【崩溃级】GBK 乱码落在「单位解析不了」的行上 → 原来 TypeError、rc=1、零产物
+    wv = fresh()
+    vcase = os.path.join(wv, "case.json")
+    json.dump({"case_id": "V1-gbk-in-unit",
+               "table": "material,metric,value,unit\nMAPbI3,PCE,23.5,锛傦級\n"},
+              open(vcase, "w", encoding="utf-8"), ensure_ascii=False)
+    vwork = os.path.join(wv, "work")
+    rcV1, V1plan, _V1rows, V1faults = prepare_full(vwork, vcase)
+    v1_out = all(os.path.exists(os.path.join(vwork, f))
+                 for f in ("plan.json", "rows.json", "faults.json", "issues.md"))
+    vk = set((V1faults.get("summary") or {}).get("by_kind", {}))
+    add("V1 GBK 乱码落在单位列不再崩溃：rc=0 且 plan/rows/faults/issues 四件齐全",
+        rcV1 == 0 and v1_out and "mojibake_gbk" in vk,
+        f"rc={rcV1} outputs={v1_out} kinds={sorted(vk)}")
+    vhint = [i["detail"] for i in V1plan.get("issues", []) if i["kind"] == "unknown_unit"]
+    add("V1b 单位认不出且同现 GBK 乱码 → 进待确认，提示说真话（不自动还原）",
+        rcV1 == 0 and any("不自动还原" in h for h in vhint), vhint[:1])
+    rcV1b, rV1 = assemble(vwork, os.path.join(wv, "out"), vcase)
+    v1pend = json.load(open(os.path.join(wv, "out", "pending.json"), encoding="utf-8"))["pending"]
+    add("V1c GBK 乱码单位仍只报告不改写：unknown_unit 进待确认、clean 表 unit 原样",
+        rcV1b == 0 and any(p.get("kind") == "unknown_unit" for p in v1pend),
+        [p["kind"] for p in v1pend])
+
+    # V2【交付级】clean.csv 实际 CRLF 而日志声称 LF；且 no_silent_repair 会放行"声明了没改"
+    wv2 = fresh()
+    v2case = os.path.join(wv2, "case.json")
+    json.dump({"case_id": "V2-crlf",
+               "output_contract": ["status", "clean_csv"]},
+              open(v2case, "w", encoding="utf-8"), ensure_ascii=False)
+    os.makedirs(os.path.join(wv2, "materials"))
+    with open(os.path.join(wv2, "materials", "t.csv"), "wb") as f:
+        f.write(b"material,metric,value,unit\r\nMAPbI3,PCE,23.5,%\r\nMAPbI3,Voc,1.1,V\r\n")
+    v2work = os.path.join(wv2, "work")
+    rcV2, V2plan, _v2rows, V2faults = prepare_full(v2work, v2case)
+    v2fid = [f["id"] for f in V2faults["findings"] if f["kind"] == "line_ending_crlf"]
+    json.dump({"repairs": [{"finding_id": v2fid[0], "reason": "工单第 3 条：行尾统一为 LF"}]},
+              open(os.path.join(v2work, "decisions.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcV2b, rV2 = assemble(v2work, os.path.join(wv2, "out"), v2case)
+    v2csv = open(os.path.join(wv2, "out", "clean.csv"), "rb").read()
+    v2_crlf = v2csv.count(b"\r\n")
+    v2_cr = v2csv.count(b"\r") - v2_crlf
+    v2_lf = v2csv.count(b"\n")
+    add("V2 纯 CRLF 输入 → 交付的 clean.csv 只有 LF（不再与工单声明相反）",
+        rcV2b == 0 and v2_crlf == 0 and v2_cr == 0 and v2_lf >= 3,
+        f"CRLF={v2_crlf} bareCR={v2_cr} LF={v2_lf}")
+    v2cl = json.load(open(os.path.join(wv2, "out", "change_log.json"), encoding="utf-8"))["changes"]
+    v2r11 = [c for c in v2cl if c["rule_id"] == "R11"]
+    v2dl = json.load(open(os.path.join(wv2, "out", "faults.json"), encoding="utf-8"))["repairs_declined"]
+    add("V2b 文档级修复（作用于输入文件字节）标 declined/not_applicable，不再记成\"已修复\"",
+        not v2r11 and len(v2dl) == 1
+        and v2dl[0]["why"] == "not_applicable_to_input_bytes"
+        and any(c["check"] == "delivered_eol_lf" and c["status"] == "pass" for c in rV2["checks"]),
+        [(d["finding_id"], d["why"]) for d in v2dl])
+    v2files = {}
+    for fn in sorted(os.listdir(os.path.join(wv2, "out"))):
+        b = open(os.path.join(wv2, "out", fn), "rb").read()
+        v2files[fn] = (b.count(b"\r"), b.startswith(b"\xef\xbb\xbf"))
+    add("V2d 全部交付物均无 CR、无 BOM（含 result.json / report.md / verification.json）",
+        all(cr == 0 and not bom for cr, bom in v2files.values()),
+        {k: v for k, v in v2files.items() if v[0] or v[1]})
+
+    # V2c：声明修复但实际改不动 → 必须 declined，不能报成"已修复"（堵住自证循环）
+    wv2c = fresh()
+    v2cwork = os.path.join(wv2c, "work")
+    shutil.copytree(we, v2cwork)
+    vrows2c = json.load(open(os.path.join(v2cwork, "rows.json"), encoding="utf-8"))
+    for r in vrows2c:
+        if r["row_id"] == "R005":
+            r["canonical"]["unit"] = "微摩尔单位"      # 让声明的 mojibake token 定位不到
+    json.dump(vrows2c, open(os.path.join(v2cwork, "rows.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcV2c, rV2c = assemble(v2cwork, os.path.join(wv2c, "out"), FCASE)
+    v2cd = json.load(open(os.path.join(wv2c, "out", "faults.json"), encoding="utf-8"))
+    decl2c = {d["finding_id"] for d in v2cd["repairs_declined"]}
+    r11_2c = {c.get("finding_id") for c in
+              json.load(open(os.path.join(wv2c, "out", "change_log.json"),
+                             encoding="utf-8"))["changes"] if c["rule_id"] == "R11"}
+    add("V2c 声明了却改不动 → declined，且不会出现在 R11 \"已修复\"里",
+        bool(decl2c) and not (decl2c & r11_2c) and bool(r11_2c),
+        f"declined={sorted(decl2c)} r11={sorted(r11_2c)}")
+
+    # V3：unit_overrides 不许绕过白名单/量纲（V → s 的 1000 倍玩笑）
+    wv3 = fresh()
+    prepare(wv3)
+    d3 = json.load(open(DEC, encoding="utf-8"))
+    d3["unit_overrides"] = {"R003": {"unit": "s", "reason": "adversarial: V→s"}}
+    json.dump(d3, open(os.path.join(wv3, "decisions.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcV3, rV3 = assemble(wv3, os.path.join(wv3, "out"))
+    rowsV3 = {r["row_id"]: r for r in
+              json.load(open(os.path.join(wv3, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    pendV3 = json.load(open(os.path.join(wv3, "out", "pending.json"), encoding="utf-8"))["pending"]
+    add("V3 跨量纲 unit_overrides（V→s）被拒：blocked + 原值原单位不变",
+        rcV3 == 2 and "unit_override_valid" in rV3["failed_hard"]
+        and rowsV3["R003"]["unit"] == "V" and rowsV3["R003"]["value_std"] == 1.12
+        and any(p.get("kind") == "unit_override_rejected"
+                and p.get("why") == "dimension_mismatch" for p in pendV3),
+        f"rc={rcV3} hard={rV3['failed_hard']} unit={rowsV3['R003']['unit']}")
+
+    # V3b：同量纲、白名单内的覆盖仍然要能用（证明闸门不是一刀切）
+    wv3b = fresh()
+    prepare(wv3b)
+    d3b = json.load(open(DEC, encoding="utf-8"))
+    d3b["unit_overrides"] = {"R003": {"unit": "mV", "reason": "原文表头写 mV，抽取时丢了前缀"}}
+    json.dump(d3b, open(os.path.join(wv3b, "decisions.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcV3b, rV3b = assemble(wv3b, os.path.join(wv3b, "out"))
+    rowsV3b = {r["row_id"]: r for r in
+               json.load(open(os.path.join(wv3b, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    clV3b = json.load(open(os.path.join(wv3b, "out", "change_log.json"), encoding="utf-8"))["changes"]
+    r01u = [c for c in clV3b if c.get("rule_id") == "R01u"]
+    add("V3b 同量纲白名单内的覆盖仍被接受（V→mV）：R01u 带行号、unit 生效",
+        rcV3b == 0 and "unit_override_valid" not in rV3b["failed_hard"]
+        and rowsV3b["R003"]["unit"] == "mV" and rowsV3b["R003"]["unit_raw"] == "V"
+        and r01u and r01u[0].get("line") == 4,
+        f"rc={rcV3b} unit={rowsV3b['R003']['unit']} r01u={r01u[:1]}")
+
+    # V4【诚实级】control_char 原来 repairable=True 却永远修不了
+    wv4 = fresh()
+    v4work = os.path.join(wv4, "work")
+    prepare(v4work, FCASE)
+    d4 = json.load(open(FDEC, encoding="utf-8"))
+    d4["repairs"] = [{"kind": "control_char", "line": 4, "reason": "删除 NUL 字节"}]
+    d4["merges"] = []
+    json.dump(d4, open(os.path.join(v4work, "decisions.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcV4, rV4 = assemble(v4work, os.path.join(wv4, "out"), FCASE)
+    d4f = json.load(open(os.path.join(wv4, "out", "faults.json"), encoding="utf-8"))
+    v4f = [f for f in d4f["findings"] if f["kind"] == "control_char"][0]
+    v4cl = [c for c in json.load(open(os.path.join(wv4, "out", "change_log.json"),
+                                      encoding="utf-8"))["changes"] if c["rule_id"] == "R11"]
+    v4rows = {r["row_id"]: r for r in
+              json.load(open(os.path.join(wv4, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    v4hit = [c for c in v4cl if c.get("finding_id") == v4f["id"]]
+    add("V4 control_char 真的修得了：repaired=True、R11 带 from、行内 NUL 已消失",
+        v4f["repairable"] is True and v4f["repaired"] is True
+        and bool(v4hit) and v4hit[0].get("from") is not None
+        and "\x00" not in (v4rows["R003"].get("notes") or ""),
+        f"repair={v4f.get('repair')} hit={[(c.get('from'), c.get('to')) for c in v4hit]}")
+
+    # V5：change_log 每条变更都要带物理行号
+    add("V5 change_log 每条变更都带 line（R02/R05 不再缺），changes_have_line 通过",
+        bool(clE) and all(c.get("line") is not None for c in clE)
+        and any(c["check"] == "changes_have_line" and c["status"] == "pass" for c in rE["checks"]),
+        [c["rule_id"] for c in clE if c.get("line") is None])
+
+    # V6：R06 同义名归一 —— 原来三处声明、零实现
+    wv6 = fresh()
+    v6case = os.path.join(wv6, "case.json")
+    json.dump({"case_id": "V6-synonyms",
+               "dictionary": {"metrics": {"PCE": {"allowed_units": ["%"],
+                                                  "qc_min": 0, "qc_max": 100}}},
+               "table": ("material,metric,value,unit\n"
+                         "MAPbI3,PCE,23.5,%\n"
+                         "mapbi3,power conversion efficiency,24.1,%\n"
+                         "CsPbI3,光电转换效率,17.9,%\n")},
+              open(v6case, "w", encoding="utf-8"), ensure_ascii=False)
+    v6work = os.path.join(wv6, "work")
+    rcV6, V6plan, _v6rows, _v6f = prepare_full(v6work, v6case)
+    rcV6b, rV6 = assemble(v6work, os.path.join(wv6, "out"), v6case)
+    v6syn = V6plan.get("synonym_suggestions") or []
+    v6rows = {r["row_id"]: r for r in
+              json.load(open(os.path.join(wv6, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    v6pend = json.load(open(os.path.join(wv6, "out", "pending.json"), encoding="utf-8"))["pending"]
+    add("V6 R06 真的给出建议：指标全称/中文名 ≈ PCE，MAPbI3/mapbi3 写法不一致",
+        rcV6 == 0 and len([s for s in v6syn if s["field"] == "metric"]) >= 2
+        and any(s["field"] == "material" for s in v6syn)
+        and any(p.get("kind") == "synonym_suggestion" for p in v6pend),
+        [(s["row_id"], s["field"], s["value"], "→", s["canonical"]) for s in v6syn])
+    add("V6b 建议只建议不改写：clean 表里仍是原写法，synonyms_advised 通过",
+        v6rows["R002"]["metric"] == "power conversion efficiency"
+        and v6rows["R003"]["metric"] == "光电转换效率"
+        and any(c["check"] == "synonyms_advised" and c["status"] == "pass" for c in rV6["checks"]),
+        [v6rows["R002"]["metric"], v6rows["R003"]["metric"]])
+
+    # V7：value 与 unit 必须同口径（原来 2.5 µM 被拼成 2.5 mM，1000 倍误读）
+    v7row = byid["R005"]
+    add("V7 (value, unit) 是同一读数：2.5 µM 不再被拼成 2.5 mM",
+        v7row["value"] == 2.5 and v7row["unit"] != "mM" and v7row["unit"].endswith("M")
+        and v7row["unit_std"] == "mM" and abs(v7row["value_std"] - 0.0025) < 1e-12
+        and v7row["unit_equiv_std"] == "mM",
+        [v7row["value"], v7row["unit"], v7row["value_std"], v7row["unit_std"]])
+    add("V7b 列语义写进产物：result.columns 覆盖 6 个口径列，report.md 有口径说明",
+        all(k in (rE.get("columns") or {}) for k in
+            ("value", "unit", "value_std", "unit_std", "unit_equiv_std", "value_raw",
+             "unit_raw", "value_repaired", "unit_repaired"))
+        and "口径" in open(os.path.join(outE, "report.md"), encoding="utf-8").read(),
+        sorted((rE.get("columns") or {}).keys())[:6])
+
+    # ---------- V8：no_imputation 的基准必须是**修复后**的值
+    # 病根：拿 prep 写的 rows.json（修复前快照）当基准 → 声明修复把 20\x00.1 变成 20.1
+    #       会被判成"来源是 text 却出现了值"= 插补 → 修好一个故障反而使整单不可交付。
+    def _nul_case(tag, col):
+        wd = fresh()
+        cell = {"material": "MAPbI3", "metric": "PCE", "value": "20.1", "unit": "%",
+                "notes": "ok"}
+        cell[col] = "20\x00.1" if col == "value" else "no\x00te"
+        csv = ("material,metric,value,unit,notes\n"
+               f"{cell['material']},{cell['metric']},{cell['value']},{cell['unit']},"
+               f"{cell['notes']}\n")
+        cp = os.path.join(wd, "case.json")
+        with open(cp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"case_id": tag, "table": csv}, f, ensure_ascii=False)
+        wk, ot = os.path.join(wd, "w"), os.path.join(wd, "o")
+        _rc1, _p, _r, f8 = prepare_full(wk, cp)
+        cc = [f for f in f8.get("findings", []) if f["kind"] == "control_char"]
+        with open(os.path.join(wk, "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"repairs": [{"finding_id": cc[0]["id"], "reason": "声明修复控制字符"}]
+                       if cc else []}, f, ensure_ascii=False)
+        _rc2, res8 = assemble(wk, ot, cp)
+        rows8 = json.load(open(os.path.join(ot, "clean.json"), encoding="utf-8"))["rows"]
+        return _rc1, _rc2, res8, cc, rows8
+
+    rc8a, rc8b_, res8, cc8, rows8 = _nul_case("V8-nul-in-value", "value")
+    ck8 = {c["check"]: c["status"] for c in res8["checks"]}
+    add("V8 NUL 落在 value 列：声明修复后不再被 no_imputation 判成插补（rc=0 / ok）",
+        rc8a == 0 and rc8b_ == 0 and res8["status"] == "ok" and not res8["failed_hard"]
+        and ck8.get("no_imputation") == "pass" and ck8.get("repair_ledger_consistent") == "pass"
+        and rows8[0]["value"] == 20.1 and rows8[0]["storage_repairs"] == 1
+        and "\x00" in (rows8[0].get("value_raw") or ""),
+        f"status={res8['status']} hard={res8['failed_hard']} "
+        f"value={rows8[0]['value']} repairs={rows8[0]['storage_repairs']}")
+    rc8c, rc8d, res8b, cc8b, rows8b = _nul_case("V8-nul-in-notes", "notes")
+    add("V8b 同一份输入只换 NUL 所在列（notes）：两列结论一致，都是 rc=0 / ok",
+        rc8c == 0 and rc8d == 0 and res8b["status"] == "ok" and not res8b["failed_hard"],
+        f"status={res8b['status']} hard={res8b['failed_hard']}")
+
+    # V8c 反证：把基准换回去（或喂一条真插补）时，no_imputation 仍然会抓 —— 这条核验没有变空转
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import clean_assemble as A  # noqa: E402
+    out_ok = [{"row_id": "R1", "value": 20.1, "value_status": "ok"}]
+    eff_real_impute = {"R1": {"kind": "missing", "value": None, "sentinel_hit": False,
+                              "repaired": True}}
+    eff_sentinel = {"R1": {"kind": "sentinel", "value": None, "sentinel_hit": True,
+                           "repaired": False}}
+    eff_scalar_tampered = {"R1": {"kind": "scalar", "value": 30.5, "sentinel_hit": False,
+                                  "repaired": False}}
+    eff_repair_ok = {"R1": {"kind": "scalar", "value": 20.1, "sentinel_hit": False,
+                            "repaired": True}}
+    add("V8c 反证：真插补（源仍缺失/哨兵/原标量被改）仍被 no_imputation 抓到",
+        A.imputation_violations(out_ok, eff_real_impute) != []
+        and A.imputation_violations(out_ok, eff_sentinel) != []
+        and A.imputation_violations(out_ok, eff_scalar_tampered) != []
+        and A.imputation_violations(out_ok, eff_repair_ok) == []
+        and A.imputation_violations([{"row_id": "R1", "value": None,
+                                      "value_status": "missing"}],
+                                    eff_real_impute) == [],
+        f"impute={A.imputation_violations(out_ok, eff_real_impute)[:1]} "
+        f"repair_ok={A.imputation_violations(out_ok, eff_repair_ok)[:1]}")
+
+    # ---------- V9：契约字段「进根层但取不到值」= 软伤（partial），不是硬伤（blocked）
+    wv9 = fresh()
+    v9case = os.path.join(wv9, "case.json")
+    with open(v9case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "V9-contract",
+                   "table": "material,metric,value,unit\nMAPbI3,PCE,23.5,%\n",
+                   "output_contract": {"fields": ["case_id", "rows_out", "charts",
+                                                  "quality_checks", "notes"]}},
+                  f, ensure_ascii=False)
+    v9work, v9out = os.path.join(wv9, "w"), os.path.join(wv9, "o")
+    rcV9p, _p9, _r9, _f9 = prepare_full(v9work, v9case)
+    rcV9, res9 = assemble(v9work, v9out, v9case)
+    ck9 = {c["check"]: c["status"] for c in res9["checks"]}
+    v9fields = ["case_id", "rows_out", "charts", "quality_checks", "notes"]
+    add("V9 包认不出的契约字段（charts/quality_checks/notes）：进根层 + 不编造 → partial 而非 blocked",
+        rcV9p == 0 and rcV9 == 0 and res9["status"] == "partial"
+        and not res9["failed_hard"] and all(f in res9 for f in v9fields)
+        and ck9.get("output_contract_mirrored") == "pass"
+        and ck9.get("output_contract_values_resolved") == "fail"
+        and os.path.exists(os.path.join(v9out, "clean.csv")),
+        f"status={res9['status']} hard={res9['failed_hard']} "
+        f"soft={res9['failed_soft'][:4]} charts={res9.get('charts')!r}")
+    # V9b：硬分支留给"字段根本没进根层"。正常契约下镜像总会写键（哪怕值是 null），
+    #      所以这条硬伤的真实触发场景是「声明了契约、却解析不出任何字段名」—— 那时不能假装满足契约。
+    wv9b = fresh()
+    v9bcase = os.path.join(wv9b, "case.json")
+    with open(v9bcase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "V9b-empty-contract",
+                   "table": "material,metric,value,unit\nMAPbI3,PCE,23.5,%\n",
+                   "output_contract": {"fields": []}}, f, ensure_ascii=False)
+    v9bwork, v9bout = os.path.join(wv9b, "w"), os.path.join(wv9b, "o")
+    rcV9bp, _p9b, _r9b, _f9b = prepare_full(v9bwork, v9bcase)
+    rcV9b, res9b = assemble(v9bwork, v9bout, v9bcase)
+    add("V9b 声明了契约却解析不出任何字段名 → 仍是硬伤（blocked / rc=2），不假装满足契约",
+        rcV9bp == 0 and rcV9b == 2 and res9b["status"] == "blocked"
+        and res9b["failed_hard"] == ["output_contract_mirrored"],
+        f"rc={rcV9b} status={res9b['status']} hard={res9b['failed_hard']}")
+    add("V9c 硬核验目录自检不是空转：故障样例里发出的硬核验数 == HARD 目录数（22），无未登记项",
+        len(A.HARD) == 22
+        and len([c for c in rE["checks"] if c["hard"]]) == len(A.HARD)
+        and any(c["check"] == "hard_catalog_documented" and c["status"] == "pass"
+                for c in rE["checks"]),
+        f"目录={len(A.HARD)} 故障样例发出={len([c for c in rE['checks'] if c['hard']])}")
+
+    # ---------- V10：同一 finding 声明两次 → 只记一次，账要自洽
+    wv10 = fresh()
+    v10case = os.path.join(wv10, "case.json")
+    with open(v10case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "V10-dup-decl",
+                   "table": ("material,metric,value,unit,notes\n"
+                             "MAPbI3,PCE,20\x00.1,%,ok\n")}, f, ensure_ascii=False)
+    v10work, v10out = os.path.join(wv10, "w"), os.path.join(wv10, "o")
+    _rc10p, _p10, _r10, f10 = prepare_full(v10work, v10case)
+    cc10 = [f for f in f10.get("findings", []) if f["kind"] == "control_char"]
+    dec10 = {"repairs": ([{"finding_id": cc10[0]["id"], "reason": "按 id 声明"},
+                          {"kind": cc10[0]["kind"], "line": cc10[0]["line"],
+                           "reason": "按 kind/line 再声明一次"}] if cc10 else [])}
+    with open(os.path.join(v10work, "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(dec10, f, ensure_ascii=False)
+    rcV10, res10 = assemble(v10work, v10out, v10case)
+    ck10 = {c["check"]: c["status"] for c in res10["checks"]}
+    cl10 = json.load(open(os.path.join(v10out, "change_log.json"), encoding="utf-8"))["changes"]
+    r11_10 = [c for c in cl10 if c.get("rule_id") == "R11"]
+    rows10 = json.load(open(os.path.join(v10out, "clean.json"), encoding="utf-8"))["rows"]
+    rep10 = json.load(open(os.path.join(v10out, "result.json"), encoding="utf-8"))
+    add("V10 同一 finding 被重复声明：修复只记一次，storage_repairs/applied/change_log 三处一致",
+        rcV10 == 0 and res10["status"] == "ok"
+        and len(r11_10) == 1 and rows10[0]["storage_repairs"] == 1
+        and ck10.get("repair_ledger_consistent") == "pass"
+        and ck10.get("no_silent_repair") == "pass"
+        and len(res10["repairs"]["applied"]) == 1
+        and any(d.get("why") == "duplicate_declaration"
+                for d in (res10["repairs"].get("declaration_problems") or [])),
+        f"R11={len(r11_10)} storage_repairs={rows10[0]['storage_repairs']} "
+        f"problems={[d.get('why') for d in (res10['repairs'].get('declaration_problems') or [])]}")
+
+    # ---------- V11：合法 RFC4180 跨行引号字段不许被误判，也不许造幽灵行
+    wv11 = fresh()
+    v11case = os.path.join(wv11, "case.json")
+    with open(v11case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "V11-multiline",
+                   "table": ("material,metric,value,unit,notes\n"
+                             'MAPbI3,PCE,23.5,%,"line one\nline two"\n'
+                             "MAPbI3,Voc,1.1,V,ok\n")}, f, ensure_ascii=False)
+    v11work, v11out = os.path.join(wv11, "w"), os.path.join(wv11, "o")
+    rcV11p, _p11, rows11p, f11 = prepare_full(v11work, v11case)
+    rcV11, res11 = assemble(v11work, v11out, v11case)
+    rows11 = json.load(open(os.path.join(v11out, "clean.json"), encoding="utf-8"))["rows"]
+    kinds11 = [f["kind"] for f in f11.get("findings", [])]
+    add("V11 RFC4180 跨行引号字段：2 条逻辑记录解析成 2 行，不误判引号/截断，不出幽灵行",
+        rcV11p == 0 and rcV11 == 0 and len(rows11p) == 2 and len(rows11) == 2
+        and "csv_quote_unbalanced" not in kinds11 and "truncated_row" not in kinds11
+        and rows11[0]["notes"] == "line one\nline two"
+        and all(r["value"] is not None for r in rows11)
+        and all(c["status"] == "pass" for c in res11["checks"] if c["check"] == "rows_accounted"),
+        f"rows={len(rows11p)}/{len(rows11)} kinds={kinds11} "
+        f"notes={rows11[0]['notes']!r}")
+    add("V11b 跨行字段写进交付表仍是合法 CSV（无 CR，且能被重读回 2 行）",
+        b"\r" not in open(os.path.join(v11out, "clean.csv"), "rb").read()
+        and [c["status"] for c in res11["checks"]
+             if c["check"] == "delivered_eol_lf"] == ["pass"],
+        "delivered_eol_lf")
+
+    passed = sum(1 for c in checks if c["status"] == "pass")
+    report = {"checks": checks, "total": len(checks), "passed": passed,
+              "failed": len(checks) - passed, "ok": passed == len(checks)}
+    print(json.dumps({"total": len(checks), "passed": passed, "failed": len(checks) - passed,
+                      "ok": passed == len(checks)}, ensure_ascii=False))
+    for c in checks:
+        if c["status"] != "pass":
+            print("FAIL:", c["check"], "|", c["detail"])
+    if args.json:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

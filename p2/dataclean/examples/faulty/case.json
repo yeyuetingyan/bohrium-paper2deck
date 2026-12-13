@@ -1,0 +1,23 @@
+{
+  "case_id": "faulty-agg-table-01",
+  "task": "把一张已发表汇总表的转写件清洗成可统计表；表上被注入了存储/编码故障，现场另有数据字典、清洗工单与输出契约。",
+  "source_kind": "published_aggregate_table_transcription",
+  "source_encoding": "utf-8",
+  "raw_bytes_b64": "77u/bWF0ZXJpYWwsbWV0cmljLHZhbHVlLHVuaXQsY29uZGl0aW9uLGJhdGNoLHNvdXJjZSxwYWdlLG5vdGVzDQpDc1BiSTMsUENFLDIzLjQsJSwxIHN1bixFWFAtQSxhZ2ctdGFibGUtQSwxMiwKQ3NQYkkzLFBDRSwyMy40LCUsMSBzdW4sRVhQLUEsYWdnLXRhYmxlLUEsMTIsZHVwbGljYXRlIHRyYW5zY3JpcHRpb24NCkNzUGJJMyxWb2MsMS4xNSxWLDEgc3VuLEVYUC1BLGFnZy10YWJsZS1BLDEyLAAKQ3NQYkkzLEpzYywyNC44LG1BL2NtMiwxIHN1bixFWFAtQSxhZ2ctdGFibGUtQSwxMiwNQ3NQYkkzLENzIGNvbmNlbnRyYXRpb24sMi41LMOOwrxNLFJULEVYUC1CLGFnZy10YWJsZS1CLDEzLG1vamliYWtlIHVuaXQKQ3NQYkkzLFBDRSwxLjLDouKCrOKAnDEuOCwlLEFNMS41RyxFWFAtQSxhZ2ctdGFibGUtQSwxMyxyYW5nZSBhcyBwcmludGVkCkNzUGJJMyxQTFFZLDAuODUsZnJhY3Rpb24sUlQsRVhQLUEsYWdnLXRhYmxlLUEsMTMsCkNzUGJJMyxQTFFZLC05OTksZnJhY3Rpb24sUlQsRVhQLUEsYWdnLXRhYmxlLUEsMTMsc2VudGluZWwgLTk5OQpDc1BiSTMsdHJhcCBkZW5zaXR5LDMuMmUxNixjbS0zLFJULEVYUC1BLGFnZy10YWJsZS1BLDEzLApDc1BiSTMsUENFLDI0MCwlLDEgc3VuLEVYUC1CLGFnZy10YWJsZS1CLDE0LG91dCBvZiBRQyByYW5nZQpDc1BiSTMsUExRWSxOL0EsZnJhY3Rpb24sUlQsRVhQLUIsYWdnLXRhYmxlLUIsMTQsc2VudGluZWwgTi9BCkNzUGJJMyxQTFFZLDAuODgsJSxSVCxFWFAtQixhZ2ctdGFibGUtQiwxNCx1bml0IG5vdCBpbiBkaWN0aW9uYXJ5CkNzUGJJMyxWb2MsMS4xLFYsMjXDgsKwQyxFWFAtQixhZ2ctdGFibGUtQiwxNSxjb25kaXRpb24gbW9qaWJha2UKQ3NQYkkzLEpzYywiMjQuOCxtQS9jbTIsMSBzdW4sRVhQLUIsYWdnLXRhYmxlLUIsMTUsdW5iYWxhbmNlZCBxdW90ZQpDc1BiSTMsUENFLDIyLjksJSwxIHN1bixFWFAtQwpDc1BiSTMsVm9jLDEuMDgsViwxIHN1bixFWFAtQyxhZ2ctdGFibGUtQywxNiy1",
+  "dictionary": "dictionary.md",
+  "workorder": "workorder.md",
+  "output_contract": {
+    "status": "清洗结果状态 ok/partial/blocked",
+    "clean_csv": "清洗后的表（标准单位，原值并列）",
+    "change_log": "行级变更记录",
+    "pending": "待确认清单",
+    "report": "人读报告",
+    "rows_out": "输出行数",
+    "value_coverage": "标准值覆盖率",
+    "faults": "存储/编码故障取证"
+  },
+  "materials": {
+    "note": "raw_bytes_b64 是转写件的**原始字节**（含 BOM、mojibake、混行尾、未闭合引号、截断行与一个非法字节），base64 存放以保证包内只有文本文件；解码后与真实 .csv 字节完全一致。",
+    "provenance": "aggregate tables A/B/C of the published comparison set"
+  }
+}

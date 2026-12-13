@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""clean_prep.py —— 确定性预处理：读入现场材料，规范列名，标出所有「需要裁决」的地方。
+
+不调用模型。除了原来的表格归一，这一版还要读题面新增的三件现场材料：
+  - 数据字典（字段语义 / 每指标允许单位 / QC 上下限）
+  - 清洗工单（逐项要做什么）
+  - output_contract（result.json 根上必须出现哪些字段）
+并对输入字节做存储/编码取证（BOM、mojibake、混编码、行尾、CSV 引号、截断行）。
+
+输出（写到 --out）：
+  work/rows.json      逐行归一后的原始记录（raw 与物理行号永远保留）
+  work/plan.json      列映射、单位现状、换算建议、缺值/越界/区间、重复候选、规格摘要
+  work/issues.md      人读的问题清单
+  work/faults.json    存储/编码故障的完整取证（行号 + 原始字节 hex + 字符上下文）
+
+用法：
+    python scripts/clean_prep.py --case /input/case.json --out /app/work
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import glob
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clean_kit as K  # noqa: E402
+import clean_forensics as F  # noqa: E402
+import clean_qc as QC  # noqa: E402
+import clean_spec as SPEC  # noqa: E402
+
+TARGET_UNITS = {
+    "concentration": "mM",
+    "mass_conc": "g/L",
+    "time": "h",
+    "temperature": "K",
+    "pressure": "kPa",
+    "ratio": "fraction",
+    "mass": "g",
+    "length": "mm",
+    "dimensionless": "dimensionless",
+}
+
+BYTE_KEYS = ("raw_bytes_b64", "table_bytes_b64", "bytes_b64", "raw_table_bytes_b64")
+ENC_KEYS = ("source_encoding", "encoding", "charset", "source_charset")
+
+
+def load_field_map(explicit=None):
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for p in [explicit, os.path.join(here, "references", "field-map.json")]:
+        if p and os.path.exists(p):
+            data = K.read_json(p, default={})
+            if data:
+                return data
+    return {"fields": {}, "allowed_units": {}}
+
+
+def _decode(raw: bytes, declared: str = None):
+    """解码原始字节：严格编码优先；都不行时**不**用单字节编码把整份文件重解释。
+
+    顺序：声明编码 → UTF-8(sig) →（非法字节占比 <5% 时）UTF-8/replace → cp1252 → gb18030。
+    为什么不让 cp1252 无脑兜底：一份 99% 合法 UTF-8 的表里混入一个非法字节时，
+    按 cp1252 解码会把**所有**非 ASCII 字符二次损坏（`µ` → `Âµ`），
+    反而制造出更多 mojibake。这里宁可保留替换字符，把故障原样交给取证。
+    返回 (text, encoding, fell_back)。
+    """
+    order = ([declared] if declared else []) + ["utf-8-sig"]
+    for enc in order:
+        try:
+            return raw.decode(enc), enc, enc != (declared or "utf-8-sig")
+        except (UnicodeDecodeError, LookupError):
+            continue
+    replaced = raw.decode("utf-8", errors="replace")
+    bad = replaced.count("\ufffd")
+    if len(raw) and (bad / len(raw)) < 0.05:
+        # 夹在合法 UTF-8 里的少量坏字节：保留替换字符（不拿 cp1252 二次损坏整份文件），
+        # 但 BOM 属于容器层标记，按 utf-8-sig 的语义剥掉，避免污染首列表头名。
+        body = raw[3:] if raw.startswith(b"\xef\xbb\xbf") else raw
+        return body.decode("utf-8", errors="replace"), "utf-8(replace)", True
+    for enc in ("cp1252", "gb18030"):
+        try:
+            return raw.decode(enc), enc, True
+        except UnicodeDecodeError:
+            continue
+    return replaced, "utf-8(replace)", True
+
+
+def resolve_source(case, case_path):
+    """定输入来源，返回 (kind, text, raw_bytes, encoding, declared, label)。
+
+    kind: "bytes" 原始字节（含 case 里的 b64）/ "text" 内联表格 / "list" 结构化数组。
+    """
+    if isinstance(case, dict):
+        for bk in BYTE_KEYS:
+            b64 = case.get(bk)
+            if isinstance(b64, str) and b64.strip():
+                try:
+                    raw = base64.b64decode("".join(b64.split()))
+                except Exception:
+                    return "text", "", b"", None, None, f"case.json:{bk} (base64 解码失败)"
+                declared = None
+                for ek in ENC_KEYS:
+                    if case.get(ek):
+                        declared = str(case[ek])
+                        break
+                text, enc, _fb = _decode(raw, declared)
+                return "bytes", text, raw, enc, declared, f"case.json:{bk}(decoded {enc})"
+
+        for key in ("table", "csv", "tsv", "raw_table"):
+            v = case.get(key)
+            if isinstance(v, str) and ("\n" in v) and ("," in v or "\t" in v):
+                return "text", v, v.encode("utf-8"), "utf-8", None, f"case.json:{key}"
+
+        for key in ("rows", "records", "data", "items"):
+            v = case.get(key)
+            if isinstance(v, list) and v and isinstance(v[0], dict):
+                return "list", "", b"", None, None, f"case.json:{key}"
+
+    base = os.path.dirname(os.path.abspath(case_path))
+    # 注意：`materials/` 必须相对 **case 所在目录** 解析。原来的写法用的是裸相对路径
+    # "materials"，等于相对当前工作目录找 —— 从别处调用脚本时永远找不到，会误报 no_rows。
+    dirs = []
+    for d in (os.path.join(base, "materials"), "/input/materials", base, "/input"):
+        if d not in dirs:
+            dirs.append(d)
+    for d in dirs:
+        for pat in ("*.csv", "*.tsv", "*.txt", "*.json"):
+            for p in sorted(glob.glob(os.path.join(d, pat))):
+                if os.path.abspath(p) == os.path.abspath(case_path):
+                    continue
+                with open(p, "rb") as f:
+                    raw = f.read()
+                if p.endswith(".json"):
+                    j = K.read_json(p, default=None)
+                    if isinstance(j, list) and j and isinstance(j[0], dict):
+                        return "list", "", b"", None, None, f"file:{os.path.relpath(p, base)}"
+                    continue
+                text, enc, _fb = _decode(raw)
+                if "," in text or "\t" in text:
+                    return "bytes", text, raw, enc, None, f"file:{os.path.relpath(p, base)}"
+    return "none", "", b"", None, None, ""
+
+
+# ---------------------------------------------------------------- R06 同义名建议
+# 指标全称/中文名 → 常见缩写。**只用来生成建议**，从不改写任何单元格（R06）。
+METRIC_ABBREV = {
+    "pce": ("power conversion efficiency", "photovoltaic conversion efficiency",
+            "光电转换效率", "能量转换效率", "转换效率"),
+    "voc": ("open circuit voltage", "open-circuit voltage", "开路电压"),
+    "jsc": ("short circuit current density", "short-circuit current density", "短路电流密度"),
+    "plqy": ("photoluminescence quantum yield", "光致发光量子产率", "发光量子产率", "量子产率"),
+    "ff": ("fill factor", "填充因子"),
+    "eqe": ("external quantum efficiency", "外量子效率"),
+    "iqe": ("internal quantum efficiency", "内量子效率"),
+}
+
+
+def _suggest_synonyms(rows, dictionary):
+    """给出「这两个写法可能是同一个东西」的建议清单。
+
+    两类依据，都是可复核的字符串关系，不含语义猜测：
+      1. **字典别名**：某行的指标名等于字典里某个指标的已知全称/中文名/缩写写法
+         （`METRIC_ABBREV` + 字典指标名本身），但字面不等于字典指标名。
+      2. **同表写法不一致**：两个材料名 NFKC+小写后相同、字面不同（`MAPbI3` / `mapbi3`）。
+
+    结果只进 `plan.json` / `pending.json` / `report.md` 的**建议清单**，不改任何值。
+    """
+    out = []
+    metrics = [m["metric"] for m in (dictionary.get("metric_list") or [])]
+    if not metrics:
+        return out
+    canon_keys = {K.norm_key(n): n for n in metrics}
+    alias = {}
+    for name in metrics:
+        ck = K.norm_key(name)
+        alias.setdefault(ck, (name, "字典指标名"))
+        for a in METRIC_ABBREV.get(ck, ()):
+            alias.setdefault(K.norm_key(a), (name, f"字典指标「{name}」的已知写法"))
+
+    for rec in rows:
+        val = K.text((rec.get("canonical") or {}).get("metric", "")).strip()
+        k = K.norm_key(val)
+        if not k or k in canon_keys:
+            continue
+        hit = alias.get(k)
+        if hit:
+            out.append({"row_id": rec["row_id"], "line": rec.get("line"), "field": "metric",
+                        "value": val, "canonical": hit[0], "basis": hit[1]})
+
+    # 同表内材料写法不一致
+    groups = {}
+    for rec in rows:
+        val = K.text((rec.get("canonical") or {}).get("material", "")).strip()
+        if not val:
+            continue
+        groups.setdefault(K.norm_key(val), []).append((val, rec))
+    for k, items in groups.items():
+        literals = []
+        for v, _r in items:
+            if v not in literals:
+                literals.append(v)
+        if len(literals) < 2:
+            continue
+        counts = {v: sum(1 for x, _ in items if x == v) for v in literals}
+        best = max(literals, key=lambda v: (counts[v], -literals.index(v)))
+        for v, rec in items:
+            if v != best:
+                out.append({"row_id": rec["row_id"], "line": rec.get("line"),
+                            "field": "material", "value": v, "canonical": best,
+                            "basis": "同表内同一材料的写法不一致（大小写/分隔符/全半角）"})
+    return out
+
+
+def _in_whitelist(unit, allowed_map):
+    """单位是否登记在 field-map.json 的 allowed_units 里（白名单 = 我们知道它是什么）。"""
+    s = str(unit or "").strip().lower()
+    if not s:
+        return False
+    for units in (allowed_map or {}).values():
+        for u in units or []:
+            if str(u).strip().lower() == s or K.norm_key(u) == K.norm_key(unit):
+                return True
+    return False
+
+
+def _cid(case, path):
+    if isinstance(case, dict):
+        for k in ("case_id", "id", "name"):
+            if case.get(k):
+                return str(case[k])
+    return os.path.basename(os.path.dirname(os.path.abspath(path)))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--case", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--field-map")
+    args = ap.parse_args()
+
+    case = K.read_json(args.case, default={}) or {}
+    fm = load_field_map(args.field_map)
+    fields = fm.get("fields", {})
+    allowed = fm.get("allowed_units", {})
+
+    # ---------- 现场材料：字典 / 工单 / 输出契约
+    spec = SPEC.load_spec(case, args.case)
+    dictionary, workorder, contract = spec["dictionary"], spec["workorder"], spec["contract"]
+    s_pool = SPEC.sentinel_pool(dictionary)
+
+    # ---------- 输入与取证
+    kind, text, raw, enc, declared, src = resolve_source(case, args.case)
+    if kind == "none":
+        K.write_json(os.path.join(args.out, "plan.json"),
+                     {"status": "failed", "reason": "no_rows", "case_id": _cid(case, args.case)})
+        print(json.dumps({"status": "failed", "reason": "no_rows"}, ensure_ascii=False))
+        return 2
+
+    if kind == "list":
+        forensics = {"source": src, "byte_length": 0, "detected_encoding": None,
+                     "line_count": 0, "eol_counts": {}, "findings": [], "uncertain": [],
+                     "clean": True,
+                     "summary": {"total": 0, "by_kind": {}, "by_severity": {},
+                                 "repairable": 0, "uncertain": 0},
+                     "note": "输入是结构化数组（case.json 的 rows/records），没有原始字节可取证"}
+    else:
+        forensics = F.detect(raw, src, declared)
+
+    # ---------- 解析表格（带物理行号）
+    header, raw_rows = ([], [])
+    if kind == "list":
+        recs = case.get("rows") or case.get("records") or case.get("data") or case.get("items")
+        header = list(recs[0].keys())
+        raw_rows = [{"line": i + 1, "cells": {k: K.text(v) for k, v in r.items()},
+                     "cells_list": [K.text(v) for v in r.values()]} for i, r in enumerate(recs)]
+    else:
+        header, raw_rows = K.parse_csv_lines(text)
+    if not raw_rows:
+        K.write_json(os.path.join(args.out, "plan.json"),
+                     {"status": "failed", "reason": "no_rows", "case_id": _cid(case, args.case)})
+        print(json.dumps({"status": "failed", "reason": "no_rows"}, ensure_ascii=False))
+        return 2
+
+    # ---------- 列名 → 规范字段
+    columns = [c for c in header if c not in ("", None)]
+    mapping, unmapped = {}, []
+    for col in columns:
+        nc = K.norm_key(col)
+        hit = None
+        for canon, syns in fields.items():
+            if nc in {K.norm_key(s) for s in syns} or nc == K.norm_key(canon):
+                hit = canon
+                break
+        if hit:
+            mapping[col] = hit
+        else:
+            unmapped.append(col)
+
+    # 行号 → 该行的 mojibake 故障（用于解释「为什么这个单位认不出」）
+    moji_by_line = {}
+    for f in forensics.get("findings", []):
+        if f["kind"] in ("mojibake", "mojibake_gbk") and f.get("line"):
+            moji_by_line.setdefault(f["line"], []).append(f)
+
+    out_rows, issues, conv, dup_keys = [], [], [], {}
+    sentinel_hits, qc_preview = [], []
+
+    for i, rr in enumerate(raw_rows, 1):
+        rid = f"R{i:03d}"
+        line_no = rr.get("line")
+        line_span = rr.get("lines") or ([line_no] if line_no is not None else [])
+        canon = {}
+        for col, field in mapping.items():
+            canon.setdefault(field, K.text(rr["cells"].get(col)).strip())
+        raw_value = canon.get("value", "")
+        raw_unit = canon.get("unit", "")
+
+        # --- 缺失哨兵优先于数值解析（R12）：-999 不能被当成合法读数
+        sent_hit, sent_token = (False, "")
+        if K.text(raw_value).strip() != "":
+            sent_hit, sent_token = K.is_sentinel(raw_value, s_pool)
+
+        if sent_hit:
+            parsed = {"kind": "sentinel", "raw": raw_value, "token": sent_token}
+            sentinel_hits.append({"row_id": rid, "line": line_no, "field": "value",
+                                  "token": sent_token, "action": "识别为缺失，保持 null，不填补"})
+            issues.append({"row_id": rid, "line": line_no, "kind": "sentinel_missing",
+                           "field": "value",
+                           "detail": f"命中缺失哨兵 {sent_token!r}：按缺失处理，绝不填补"})
+        else:
+            parsed = K.parse_number(raw_value)
+
+        rec = {
+            "row_id": rid,
+            "line": line_no,
+            "lines": line_span,
+            "multiline": bool(rr.get("multiline")),
+            "input": {k: v for k, v in rr["cells"].items()},
+            "canonical": canon,
+            "value_parsed": parsed,
+            "sentinel": {"hit": sent_hit, "token": sent_token},
+        }
+        out_rows.append(rec)
+
+        if not sent_hit:
+            if parsed["kind"] == "missing":
+                issues.append({"row_id": rid, "line": line_no, "kind": "missing_value",
+                               "field": "value", "detail": "数值为空：保持空缺，不推断"})
+            elif parsed["kind"] in ("range", "pm"):
+                issues.append({"row_id": rid, "line": line_no, "kind": "range_value",
+                               "field": "value",
+                               "detail": f"区间/± 值（{parsed['raw']}）：不自动取中值，"
+                                         "需确认是否允许 point estimate"})
+            elif parsed["kind"] == "text":
+                issues.append({"row_id": rid, "line": line_no, "kind": "non_numeric_value",
+                               "field": "value",
+                               "detail": f"无法解析为数值：{parsed['raw'][:40]}"})
+
+        # --- 单位
+        if raw_unit:
+            cu, dim, factor, offset, reason = K.unit_info(raw_unit)
+            if not cu:
+                # V1：hint 只能读「已经给出修复协议」的 finding。mojibake_gbk 按设计不自动还原
+                # （repair=None），原实现无条件下标取 mf['repair']['to'] → TypeError、rc=1、零产物。
+                hint = ""
+                for mf in moji_by_line.get(line_no, []):
+                    sug = (mf.get("repair") or {}).get("to")
+                    if sug:
+                        hint += (f"；该行另有 mojibake 故障 {mf['id']}"
+                                 f"（{mf['evidence_repr']}，疑似应为 {sug!r}）")
+                    else:
+                        hint += (f"；该行另有 {mf['kind']} 故障 {mf['id']}"
+                                 f"（{mf['evidence_repr']}）：不自动还原，需对照原文确认")
+                if _in_whitelist(raw_unit, allowed):
+                    # 白名单里登记过、但本换算表没有目标单位的学科特有单位（V / mA/cm2 / cm-3…）：
+                    # 它就是该量纲的规范写法，原样保留即可 —— 记为信息项，不算未知单位。
+                    issues.append({"row_id": rid, "line": line_no, "kind": "unit_kept_as_is",
+                                   "field": "unit",
+                                   "detail": f"单位 {raw_unit} 在白名单内但无可换算目标：原样保留，不换算"})
+                else:
+                    issues.append({"row_id": rid, "line": line_no, "kind": "unknown_unit",
+                                   "field": "unit",
+                                   "detail": f"单位无法识别：{raw_unit}（{reason}）{hint}"})
+            else:
+                target = TARGET_UNITS.get(dim) if isinstance(dim, str) else None
+                if target and cu != target and parsed["kind"] in ("scalar", "range", "pm"):
+                    conv.append({"row_id": rid, "from": cu, "to": target, "dimension": dim})
+
+        # --- 字典规则预检（权威核对在 assemble 用标准单位再做一次）
+        if dictionary.get("found"):
+            ent, how = QC.lookup(dictionary.get("metrics", {}), canon.get("metric", ""), K)
+            val = parsed.get("value") if parsed["kind"] == "scalar" else None
+            chk = QC.check(ent, val, raw_unit, K)
+            chk["row_id"] = rid
+            chk["line"] = line_no
+            chk["metric_raw"] = canon.get("metric", "")
+            chk["match"] = how
+            qc_preview.append(chk)
+            if chk.get("unit_ok") is False:
+                issues.append({"row_id": rid, "line": line_no, "kind": "unit_not_in_metric_dictionary",
+                               "field": "unit", "detail": chk["unit_message"]})
+            if chk.get("violation"):
+                issues.append({"row_id": rid, "line": line_no, "kind": "qc_preview_out_of_range",
+                               "field": "value",
+                               "detail": QC.describe(chk) + "（预检：标准值核对在 assemble 进行）"})
+
+        # 重复候选：材料 + 指标 + 条件 + 实验 全同 → 可能是重复记录
+        key_parts = [K.norm_key(canon.get(f, "")) for f in
+                     ("material", "metric", "condition", "experiment")]
+        key = "|".join(key_parts)
+        if any(key_parts[:2]):
+            dup_keys.setdefault(key, []).append(rid)
+
+    dup_candidates = [
+        {"candidate_id": f"D{n:02d}", "key": key, "rows": ids,
+         "note": "同材料+指标+条件+实验出现多行：可能是重复录入，也可能是一次记录的多次读数；"
+                 "只有确认是**重复记录**才合并，不同实验必须保留"}
+        for n, (key, ids) in enumerate((kv for kv in dup_keys.items() if len(kv[1]) > 1), 1)
+    ]
+
+    # --- R06 同义名归一：**只给建议，绝不改写**（V6：原来规则声明了但零实现）
+    synonym_suggestions = _suggest_synonyms(out_rows, dictionary)
+    for s in synonym_suggestions:
+        issues.append({"row_id": s["row_id"], "line": s["line"],
+                       "kind": "synonym_suggestion", "field": s["field"],
+                       "detail": f"「{s['value']}」疑似与「{s['canonical']}」同义"
+                                 f"（依据：{s['basis']}）；只建议，不自动改写（R06）"})
+
+    fs = forensics.get("summary", {})
+    plan = {
+        "status": "ok",
+        "schema": K.VERSION,
+        "case_id": _cid(case, args.case),
+        "source": src,
+        "source_kind": kind,
+        "source_encoding": enc,
+        "declared_encoding": declared,
+        "row_count": len(out_rows),
+        "columns": columns,
+        "field_mapping": mapping,
+        "unmapped_columns": unmapped,
+        "target_units": {k: v for k, v in TARGET_UNITS.items()},
+        "allowed_units": allowed,
+        "conversions": conv,
+        "issues": issues,
+        "duplicate_candidates": dup_candidates,
+        "synonym_suggestions": synonym_suggestions,
+        "storage_faults": {
+            "clean": forensics.get("clean", True),
+            "count": fs.get("total", 0),
+            "by_kind": fs.get("by_kind", {}),
+            "repairable": fs.get("repairable", 0),
+            "uncertain": fs.get("uncertain", 0),
+            "eol_counts": forensics.get("eol_counts", {}),
+            "detected_encoding": forensics.get("detected_encoding"),
+            "note": forensics.get("note", ""),
+        },
+        "dictionary": {
+            "present": dictionary.get("present"),
+            "found": dictionary.get("found"),
+            "key": dictionary.get("key"),
+            "path": dictionary.get("path"),
+            "format": dictionary.get("format"),
+            "metrics_count": len(dictionary.get("metric_list") or []),
+            "metrics": dictionary.get("metrics", {}),
+            "metric_list": dictionary.get("metric_list", []),
+            "sentinels": dictionary.get("sentinels", []),
+            "warnings": dictionary.get("warnings", []),
+            "uncertainty": dictionary.get("uncertainty", []),
+        },
+        "workorder": {
+            "present": workorder.get("present"),
+            "found": workorder.get("found"),
+            "key": workorder.get("key"),
+            "path": workorder.get("path"),
+            "format": workorder.get("format"),
+            "items": workorder.get("items", []),
+            "uncertainty": workorder.get("uncertainty", []),
+        },
+        "output_contract": {
+            "present": contract.get("present"),
+            "key": contract.get("key"),
+            "order": contract.get("order", []),
+            "fields": contract.get("fields", {}),
+            "uncertainty": contract.get("uncertainty", []),
+        },
+        "sentinel_pool": s_pool,
+        "sentinel_pool_size": len(set(s_pool) | set(K.SENTINELS_DEFAULT)),
+        "sentinel_declared_count": len(s_pool),
+        "sentinel_default_count": len(K.SENTINELS_DEFAULT),
+        "sentinel_hits": sentinel_hits,
+        "qc_preview": qc_preview,
+        "rules": [
+            "R01 列名按 references/field-map.json 归一；无法映射的列进待确认清单，不猜",
+            "R02 单位换算只新增列，原始值保留在 input 中",
+            "R03 缺值保持空缺（null），不填补、不推断",
+            "R04 区间与 ± 值不自动取中值；确认后才允许 point estimate 并记录理由",
+            "R05 重复记录合并必须有判定键与理由；不同实验的相同读数保留为两行",
+            "R06 同义名归一：只给建议，不自动改写；同义不同物保留原文",
+            "R07 非数值/量级异常只登记，不删行、不改原值",
+            "R08 变更记录贯穿全流程，无规则号的改动视为硬伤",
+            "R09 导出必须保留 row_id 与来源/位置列，可回溯到输入物理行",
+            "R10 冲突优先级：不可改成份 > 单位换算 > 去重合并 > 同义归一",
+            "R11 存储/编码故障取证并报告；修复必须显式声明且可回退（不静默修复）",
+            "R11r 修复必须可逆：只允许可无损恢复的故障，且每条修复带 inverse",
+            "R12 缺失哨兵识别为一律不填补，保持缺失语义",
+            "R13 按字典套用每指标单位/QC 规则；越界只报告，不改写成「看起来合理」的值",
+            "R14 不推断总体统计量、不插补缺失/无效原值（题面禁令）",
+            "R15 output_contract 字段必须镜像到 result.json 根层",
+            "R16 现场材料（字典/工单/契约）必须按 present/found/uncertainty 三分如实报告",
+        ],
+    }
+    K.write_json(os.path.join(args.out, "plan.json"), plan)
+    K.write_json(os.path.join(args.out, "rows.json"), out_rows)
+    K.write_json(os.path.join(args.out, "faults.json"), forensics)
+
+    # ---------------------------------------------------------------- issues.md
+    lines = ["# 清洗预处理清单", "", f"- 来源：`{src}`（{kind}）",
+             f"- 行数：{len(out_rows)}", ""]
+    lines += ["## 现场材料（字典 / 工单 / 输出契约）", ""]
+    lines += SPEC.summary_lines(dictionary, workorder, contract)
+    lines += ["", "## 存储/编码取证", ""]
+    if forensics.get("note"):
+        lines.append(f"- {forensics['note']}")
+    if not forensics.get("findings"):
+        lines.append("- 未发现存储/编码故障（检测了 BOM / UTF-8 合法性 / mojibake / 行尾 / "
+                     "CSV 引号 / 字段数 / 控制字符）")
+    else:
+        lines += [f"- 共 **{fs.get('total', 0)}** 条，按类型 {fs.get('by_kind', {})}；"
+                  f"其中可无损修复 {fs.get('repairable', 0)} 条、无法无损恢复 "
+                  f"{fs.get('uncertain', 0)} 条（**均未自动修复**）", ""]
+        lines += ["| 编号 | 类型 | 严重度 | 行 | 证据（原始字节 / 字符） | 说明 |", "|---|---|---|---|---|---|"]
+        for f in forensics.get("findings", []):
+            ev = f["evidence_hex"] or f["evidence_repr"]
+            lines.append(f"| {f['id']} | `{f['kind']}` | {f['severity']} | {f.get('line') or '—'} "
+                         f"| `{ev}` | {f['detail'][:120]} |")
+    if forensics.get("uncertain"):
+        lines += ["", "### 不确定（没有当作干净处理）", ""]
+        lines += [f"- {u}" for u in forensics["uncertain"]]
+
+    if sentinel_hits:
+        lines += ["", "## 缺失哨兵命中（不填补）", ""]
+        lines += [f"- {s['row_id']}（第 {s['line']} 行）`{s['token']}` → 保持缺失" for s in sentinel_hits]
+    if synonym_suggestions:
+        lines += ["", "## 同义名建议（R06：只建议，不自动改写）", "",
+                  "| 行 | 字段 | 原写法 | 疑似规范写法 | 依据 |", "|---|---|---|---|---|"]
+        lines += [f"| {s['row_id']} | {s['field']} | `{s['value']}` | `{s['canonical']}` | {s['basis']} |"
+                  for s in synonym_suggestions]
+    if mapping:
+        lines += ["", "## 列映射", "", "| 原列 | 规范字段 |", "|---|---|"]
+        lines += [f"| `{c}` | `{f}` |" for c, f in mapping.items()]
+    if unmapped:
+        lines += ["", "## 未映射列（需确认）", ""] + [f"- `{c}`" for c in unmapped]
+    if conv:
+        lines += ["", "## 需要换算的行", "", "| 行 | 原单位 | 目标单位 | 维度 |", "|---|---|---|---|"]
+        lines += [f"| {c['row_id']} | {c['from']} | {c['to']} | {c['dimension']} |" for c in conv]
+    if issues:
+        lines += ["", "## 问题清单", ""]
+        lines += [f"- {i['row_id']} `{i['kind']}` {i['detail']}" for i in issues]
+    if dup_candidates:
+        lines += ["", "## 重复候选", ""]
+        lines += [f"- {d['candidate_id']} 行 {d['rows']}（{d['key']}）" for d in dup_candidates]
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "issues.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+    print(json.dumps({
+        "status": "ok",
+        "case_id": plan["case_id"],
+        "source": src,
+        "rows": len(out_rows),
+        "mapped_fields": len(mapping),
+        "unmapped": len(unmapped),
+        "conversions": len(conv),
+        "issues": len(issues),
+        "duplicates": len(dup_candidates),
+        "storage_faults": fs.get("total", 0),
+        "fault_kinds": sorted(fs.get("by_kind", {}).keys()),
+        "sentinels": len(sentinel_hits),
+        "dictionary_metrics": len(dictionary.get("metric_list") or []),
+        "workorder_items": len(workorder.get("items") or []),
+        "contract_fields": len(contract.get("order") or []),
+        "work": os.path.abspath(args.out),
+    }, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

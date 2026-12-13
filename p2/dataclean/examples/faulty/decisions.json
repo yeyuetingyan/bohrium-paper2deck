@@ -1,0 +1,41 @@
+{
+  "repairs": [
+    {
+      "kind": "bom_utf8",
+      "line": 1,
+      "reason": "工单第 1 条：文件头 BOM。文档级修复，不改动任何已解析单元格；已记入 change_log(R11) 并可回退"
+    },
+    {
+      "kind": "mojibake",
+      "line": 6,
+      "reason": "工单第 2 条：该单元格的 Î¼M 是 µM 的 UTF-8 字节被按 cp1252 读；按取证结论还原，原值保留在 unit_raw"
+    },
+    {
+      "kind": "mojibake",
+      "line": 14,
+      "reason": "工单第 2 条：25Â°C 的 Â° 同因还原为 °；原值保留在 input 中"
+    },
+    {
+      "kind": "line_ending_mixed",
+      "reason": "工单第 3 条：行尾统一为 LF。文档级修复，不改动任何已解析单元格"
+    },
+    {
+      "kind": "csv_quote_unbalanced",
+      "line": 15,
+      "reason": "工单第 8 条：声明修复意图，交由 assemble 判定是否可无损执行"
+    }
+  ],
+  "merges": [
+    {
+      "candidate_id": "D01",
+      "keep": "R001",
+      "drop": ["R002"],
+      "reason": "同一张汇总表（agg-table-A 第 12 页）同材料+同指标+同条件+同批次被转写了两遍，确认为重复记录"
+    }
+  ],
+  "point_estimates": {},
+  "notes": [
+    "R006 的区间 1.2–1.8 不取中值：题面明令不得推断总体统计量，区间保留在 value_raw 并进待确认",
+    "全部缺失/哨兵值保持 null；未做任何插补"
+  ]
+}

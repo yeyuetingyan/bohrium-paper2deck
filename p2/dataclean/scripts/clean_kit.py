@@ -1,0 +1,363 @@
+"""clean_kit.py —— 文献抽取记录清洗的核心原语（确定性，无模型调用）。
+
+设计约束（与题面口径对齐）
+------------------------
+1. **不改原始数值记录**：换算只产生新列 + 变更记录，原值永远留档。
+2. **不敢确认的不许猜**：未知单位、维度不匹配、区间值、歧义同义词 → 进待确认清单。
+3. **每个改动可追溯**：变更记录带 rule_id / input_row / from / to / formula。
+4. **重复记录 ≠ 重复实验**：只有在判定键（材料+指标+条件+实验）完全一致时才可合并，
+   不同实验的相同读数必须保留为两行。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import unicodedata
+
+VERSION = "clean-kit/1.1"
+
+# ---------------------------------------------------------------- 单位表
+# value_in_base = value * factor  (+ offset 用于温度)
+UNITS = {
+    # 浓度（mol/L 为基准）
+    "M": ("concentration", 1.0, 0.0),
+    "mM": ("concentration", 1e-3, 0.0),
+    "µM": ("concentration", 1e-6, 0.0),
+    "uM": ("concentration", 1e-6, 0.0),
+    "μM": ("concentration", 1e-6, 0.0),
+    "nM": ("concentration", 1e-9, 0.0),
+    "pM": ("concentration", 1e-12, 0.0),
+    # 质量浓度：mg/mL = g/L
+    "mg/mL": ("mass_conc", 1.0, 0.0),
+    "g/L": ("mass_conc", 1.0, 0.0),
+    "µg/mL": ("mass_conc", 1e-3, 0.0),
+    "ug/mL": ("mass_conc", 1e-3, 0.0),
+    # 时间（秒）
+    "s": ("time", 1.0, 0.0),
+    "min": ("time", 60.0, 0.0),
+    "h": ("time", 3600.0, 0.0),
+    # 温度（开尔文）
+    "K": ("temperature", 1.0, 0.0),
+    "°C": ("temperature", 1.0, 273.15),
+    "℃": ("temperature", 1.0, 273.15),
+    # 压力（帕）
+    "Pa": ("pressure", 1.0, 0.0),
+    "kPa": ("pressure", 1e3, 0.0),
+    "MPa": ("pressure", 1e6, 0.0),
+    # 质量（克）
+    "g": ("mass", 1.0, 0.0),
+    "mg": ("mass", 1e-3, 0.0),
+    "µg": ("mass", 1e-6, 0.0),
+    "ug": ("mass", 1e-6, 0.0),
+    "kg": ("mass", 1e3, 0.0),
+    # 长度（米）
+    "m": ("length", 1.0, 0.0),
+    "mm": ("length", 1e-3, 0.0),
+    "µm": ("length", 1e-6, 0.0),
+    "um": ("length", 1e-6, 0.0),
+    "nm": ("length", 1e-9, 0.0),
+    # 比例
+    "%": ("ratio", 0.01, 0.0),
+    "fraction": ("ratio", 1.0, 0.0),
+    # 无量纲
+    "dimensionless": ("dimensionless", 1.0, 0.0),
+    "au": ("dimensionless", 1.0, 0.0),
+    "a.u.": ("dimensionless", 1.0, 0.0),
+}
+
+UNIT_ALIASES = {
+    "mol/l": "M", "mol·l-1": "M", "mol l-1": "M", "mm": "mM",
+    "μm": "µM", "um": "µM", "micromolar": "µM", "nm": "nM",
+    "mg/ml": "mg/mL", "g/l": "g/L", "ug/ml": "ug/mL",
+    "hours": "h", "hr": "h", "hrs": "h", "minutes": "min", "seconds": "s",
+    "c": "°C", "degc": "°C", "kelvin": "K",
+    "mpa": "MPa", "kpa": "kPa",
+    "percent": "%", "pct": "%", "‰": "‰",
+}
+
+RANGE_SEP = r"(?:–|—|-|~|to|至)"      # 区间分隔（en dash / em dash / 连字符 / ~ / to）
+NUM = r"[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?"
+
+
+def text(v) -> str:
+    return "" if v is None else str(v)
+
+
+def norm_key(s: str) -> str:
+    """字段名/材料名归一：NFKC、小写、去空白与常见分隔符。"""
+    s = unicodedata.normalize("NFKC", text(s)).strip().lower()
+    s = re.sub(r"[\s_\-·/]+", "", s)
+    return s
+
+
+def norm_unit(u: str):
+    """返回 (canonical_unit, dimension, factor, offset) 或 (None, reason)。"""
+    if u is None:
+        return None, "missing_unit"
+    raw = unicodedata.normalize("NFKC", text(u)).strip()
+    if raw == "":
+        return None, "missing_unit"
+    key = raw.replace(" ", "")
+    if key in UNITS:
+        d, f, o = UNITS[key]
+        return key, d, f, o
+    low = key.lower()
+    if low in UNIT_ALIASES:
+        k = UNIT_ALIASES[low]
+        if k in UNITS:
+            d, f, o = UNITS[k]
+            return k, d, f, o
+    # 复合单位 a/b：要求量与分母都在表内，维度为 a-b
+    if "/" in key and key.count("/") == 1:
+        a, b = key.split("/")
+        ca, da, fa, _, ra = unit_info(a)
+        cb, db, fb, _, rb = unit_info(b)
+        if ca and cb:
+            return f"{ca}/{cb}", f"{da}_per_{db}", (fa / fb), 0.0
+    return None, "unknown_unit"
+
+
+def unit_info(u):
+    """安全包装：返回 (canonical, dimension, factor, offset, reason)。失败时 canonical 为 None。"""
+    r = norm_unit(u)
+    if not isinstance(r, tuple) or len(r) == 2:
+        return None, None, None, None, (r[1] if isinstance(r, tuple) else "unknown_unit")
+    return r[0], r[1], r[2], r[3], None
+
+
+def parse_number(v):
+    """解析数值/区间/±。返回 dict：
+    {kind: 'scalar'|'range'|'pm'|'missing'|'text', low, high, mid, raw, note}
+    区间与 ± **不自动取中值**，交给调用方决定（默认进待确认）。"""
+    raw = text(v).strip()
+    if raw == "":
+        return {"kind": "missing", "raw": raw}
+    s = unicodedata.normalize("NFKC", raw)
+    s = s.replace(",", ".")
+    m = re.match(rf"^\s*({NUM})\s*±\s*({NUM})\s*$", s)
+    if m:
+        c = float(m.group(1))
+        d = float(m.group(2))
+        return {"kind": "pm", "mid": c, "plus": d, "low": c - d, "high": c + d, "raw": raw}
+    m = re.match(rf"^\s*({NUM})\s*{RANGE_SEP}\s*({NUM})\s*$", s)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        if a > b:
+            a, b = b, a
+        return {"kind": "range", "low": a, "high": b, "mid": (a + b) / 2, "raw": raw}
+    m = re.match(rf"^\s*(?:≈|~|about|approx\.?)?\s*({NUM})\s*$", s, re.I)
+    if m:
+        return {"kind": "scalar", "value": float(m.group(1)), "raw": raw}
+    m = re.match(rf"^\s*({NUM})\s*$", s)
+    if m:
+        return {"kind": "scalar", "value": float(m.group(1)), "raw": raw}
+    return {"kind": "text", "raw": raw}
+
+
+def convert(value: float, from_unit: str, to_unit: str):
+    """换算并返回 (value, formula) 或 (None, reason)。
+
+    修：原实现直接解包 `norm_unit()` 的返回值，遇到无法识别的单位（返回 2 元组）
+    会 `ValueError` 崩掉而不是返回原因；这里统一走 `unit_info()` 的安全包装。
+    """
+    fu, fd, ff, fo, fr = unit_info(from_unit)
+    tu, td, tf, to, tr = unit_info(to_unit)
+    if not fu:
+        return None, fr or "unknown_unit"
+    if not tu:
+        return None, tr or "unknown_unit"
+    if fd != td:
+        return None, "unit_dimension_mismatch"
+    base = value * ff + fo
+    out = (base - to) / tf
+    formula = f"({value} * {ff}{' + ' + str(fo) if fo else ''} {'- ' + str(to) if to else ''}) / {tf}"
+    return out, formula
+
+
+def round_sig(value: float, digits: int = 6) -> float:
+    """保留有效位，避免 0.30000000000000004 之类的噪声。"""
+    if value == 0:
+        return 0.0
+    from math import floor, log10
+    d = digits - 1 - int(floor(log10(abs(value))))
+    return round(value, max(0, d))
+
+
+# ---------------------------------------------------------------- IO
+
+
+def read_json(path, default=None):
+    try:
+        with open(path, "rb") as f:
+            return json.loads(f.read().decode("utf-8-sig", errors="replace"))
+    except Exception:
+        return default
+
+
+def write_json(path, obj):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def read_text(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read().decode("utf-8-sig", errors="replace")
+    except Exception:
+        return ""
+
+
+# ---------------------------------------------------------------- 缺失哨兵
+# 缺失哨兵识别（R12）：识别为一律**不填补**，保持缺失语义。
+# 前三条是题面点名的数值哨兵；文本哨兵覆盖各数据库导出的常见写法。
+SENTINELS_DEFAULT = (
+    "-999", "-9999", "-99999",
+    "n.d.", "n.d", "nd", "n.d. (not detected)",
+    "n/a", "#n/a", "#na", "na", "nan", "null", "none", "nil",
+    "-", "--", "—", "?", "", ".",
+    "missing", "not reported", "not reported.", "n.r.", "nr",
+    "未报告", "未检出", "缺失", "无", "不详",
+)
+SENTINEL_NUMBERS_DEFAULT = (-999.0, -9999.0, -99999.0)
+
+
+def is_sentinel(v, extra=()):
+    """判断一个单元格是否命中缺失哨兵表。
+
+    返回 (hit: bool, token: str)。token 是命中的原文（用于证据与待确认清单）。
+    只做**表内精确匹配** + 数值哨兵精确等价，不做模糊猜测（R12 的适用条件）。
+    """
+    raw = text(v)
+    s = unicodedata.normalize("NFKC", raw).strip()
+    s = s.strip('"').strip("'").strip()
+    low = s.lower()
+    pool = {x.lower() for x in SENTINELS_DEFAULT}
+    nums = set(SENTINEL_NUMBERS_DEFAULT)
+    for x in extra or ():
+        xs = unicodedata.normalize("NFKC", text(x)).strip()
+        pool.add(xs.lower())
+        try:
+            nums.add(float(xs))
+        except Exception:
+            pass
+    if low in pool:
+        return True, s
+    try:
+        f = float(low)
+    except Exception:
+        return False, ""
+    return (True, s) if f in nums else (False, "")
+
+
+def split_lines(raw: bytes):
+    """按 CRLF / CR / LF 切行，保留原始字节、行尾类型与绝对字节偏移。"""
+    lines = []
+    i, n, ln = 0, len(raw), 0
+    while i < n:
+        start = i
+        while i < n and raw[i] not in (0x0A, 0x0D):
+            i += 1
+        body = raw[start:i]
+        eol = "NONE"
+        if i < n:
+            if raw[i] == 0x0D and i + 1 < n and raw[i + 1] == 0x0A:
+                eol, i = "CRLF", i + 2
+            elif raw[i] == 0x0D:
+                eol, i = "CR", i + 1
+            else:
+                eol, i = "LF", i + 1
+        ln += 1
+        lines.append({"line": ln, "body": body, "eol": eol, "byte_offset": start})
+    return lines
+
+
+def split_csv_cells(text: str, delim: str = ","):
+    """按引号规则切分**一条逻辑记录**的单元格（引号内的分隔符与换行都不切）。"""
+    cells, cur, q = [], [], False
+    for ch in text:
+        if ch == '"':
+            q = not q
+        elif ch == delim and not q:
+            cells.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    cells.append("".join(cur))
+    return [c.strip() for c in cells]
+
+
+def scan_csv_records(lines):
+    """把物理行拼成**逻辑记录**（RFC4180：引号字段可以跨行）。
+
+    输入 [ (行号, 行文本), ... ]（行尾已归一为 \\n），返回
+    [{"start_line", "end_line", "lines": [行号...], "text": 原始文本, "unterminated": bool}]。
+
+    为什么必须按记录而不是按行解析：`"line one\\nline two"` 是**一条**合法记录，
+    按行切会把续行当成新记录 —— 那正是「幽灵行」的来源（V11）。
+    """
+    recs, buf, in_q, start = [], [], False, None
+    for no, text in lines:
+        if start is None and not in_q and not text.strip():
+            continue                      # 引号外的空行：跳过，不产生记录
+        if start is None:
+            start = no
+        buf.append((no, text))
+        for ch in text:
+            if ch == '"':
+                in_q = not in_q           # `""` 翻两次 = 不变，天然支持转义引号
+        if not in_q:
+            recs.append({"start_line": start, "end_line": buf[-1][0],
+                         "lines": [b[0] for b in buf],
+                         "text": "\n".join(b[1] for b in buf), "unterminated": False})
+            buf, start = [], None
+    if buf:
+        recs.append({"start_line": start, "end_line": buf[-1][0],
+                     "lines": [b[0] for b in buf],
+                     "text": "\n".join(b[1] for b in buf), "unterminated": True})
+    return recs
+
+
+def csv_delimiter(first_line: str) -> str:
+    return "\t" if first_line.count("\t") > first_line.count(",") else ","
+
+
+def parse_csv_lines(raw: str):
+    """带行号的 CSV 解析（RFC4180：引号字段可跨行）：返回 (header, rows)。
+
+    rows 里每项是 {"line": 起始行号(1 起，表头为 1), "lines": [覆盖的物理行],
+    "cells": {列名: 值}, "cells_list": [...], "multiline": bool}。
+    行号用于把变更/故障证据回溯到输入的物理行（R09 可追溯导出）；
+    `lines` 让"某物理行上的故障 → 属于哪条记录"在跨行字段里也能对上。
+    """
+    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    phys = list(enumerate(raw.split("\n"), 1))
+    first = next((t for _n, t in phys if t.strip()), "")
+    delim = csv_delimiter(first)
+    header, rows = None, []
+    for rec in scan_csv_records(phys):
+        cells = split_csv_cells(rec["text"], delim)
+        if header is None:
+            header = cells
+            continue
+        rows.append({
+            "line": rec["start_line"],
+            "lines": rec["lines"],
+            "multiline": rec["end_line"] != rec["start_line"],
+            "cells_list": cells,
+            "cells": {header[j]: (cells[j] if j < len(cells) else "") for j in range(len(header))},
+        })
+    return header or [], rows
+
+
+def parse_csv(raw: str):
+    """极简 CSV（逗号或制表符；引号内的分隔符与换行都不切）。返回 list[dict]。
+
+    现在委托给 `parse_csv_lines`（按 RFC4180 逻辑记录解析），
+    这样"跨行引号字段"不会被切成两条记录。
+    """
+    _header, rows = parse_csv_lines(raw)
+    return [r["cells"] for r in rows]
