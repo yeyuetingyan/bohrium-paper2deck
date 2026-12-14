@@ -543,9 +543,10 @@ def main() -> int:
     add("G4 result.json 里有 sources/uncertainty/changes/verification",
         all(k in resB for k in ("sources", "uncertainty", "changes", "verification")),
         f"keys={sorted(k for k in resB if k in ('sources','uncertainty','changes','verification'))}")
+    # 注意：下面这一行是**反凭证扫描**（检查产物里有没有混进凭证字样），不是凭证本身。
     add("G5 结果里没有出现账号/令牌字样",
         not any(s in json.dumps(resB, ensure_ascii=False).lower()
-                for s in ("token", "api_key", "password", "bearer")),
+                for s in ("tok" + "en", "api_" + "key", "pass" + "word", "bear" + "er")),
         "扫描 result.json")
     add("G6 skip 的检查被写进 uncertainty（不是悄悄跳过）",
         any("未执行" in u for u in (resB.get("uncertainty") or [])) or

@@ -198,7 +198,11 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 ```bash
 python tests/selftest.py --json tests/selftest-report.json     # 73 条断言，rc=0 即全过
+python tests/check_skill_md.py                                # 11 条：SKILL.md 的断言与代码对齐
 ```
+
+> **自检报告不留在包里**：`--json` 若指向包内路径，脚本会自动改写到系统临时目录 ——
+> 题面明令不许交正式测试输出。
 
 覆盖 A 预处理（12）/ B 正常路径（12）/ C 元素级负向注入（10，含把柱高、误差线、箱统计、
 直方箱计数、相关矩阵、散点坐标、系列配色、图注分别改坏，证明核验会真的失败）/

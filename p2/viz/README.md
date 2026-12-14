@@ -46,8 +46,11 @@ examples/
   make_specs.py                 生成 6 个正例 + 4 个负例 spec
 tests/
   selftest.py                   73 条断言（含逐元素负向注入与降级路径）
-  selftest-report.json          最近一次自检的落盘报告
+  check_skill_md.py             11 条断言：SKILL.md 点名的检查名必须在代码里真的存在
 ```
+
+> 自检**不往包里写报告**：`--json` 传包内路径时会自动改写到临时目录，
+> 因为题面明令「不许交正式测试输出」（`Do not submit prepared answers or formal test outputs`）。
 
 ## 三条设计要点
 
