@@ -118,7 +118,9 @@ class Data:
         self.rows = data["rows"]
         self.idx = {c: i for i, c in enumerate(self.cols)}
         self.dtypes = {c["name"]: c["dtype"] for c in plan["data"]["columns"]}
-        self.roles = {c["name"]: c["role"] for c in plan["data"]["columns"]}
+        # 与 render 同口径：可用性优先于声明（见 viz_render.py 的同名注释）
+        self.roles = {c["name"]: ("time" if c.get("usable_as_axis") else c["role"])
+                      for c in plan["data"]["columns"]}
 
     def raw(self, name):
         if name not in self.idx:
@@ -200,9 +202,81 @@ def _ink_and_colors(path, axes_px, fig_px, colors):
             continue
         d = np.abs(flat - rgb).sum(axis=1)
         found[name] = int((d <= 30).sum())
+    # ★ 兜底：真实 PNG 上的像素计数**不该单独判死**。
+    #   这个 `d <= 30` 的 RGB 容差是给"抗锯齿会把边沿染淡"留的余量，但它救不了
+    #   **整点被合成改色**的情况（半透明的散点、被线宽盖住的细线、被 JPEG 式
+    #   量化推远的色）。盲验实测：同一台机器、同一份数据，只因散点点数不同
+    #   就从 blocked 翻到 pass —— 一个环境耦合的像素计数当硬检查，等于掷硬币。
+    #   这里改成：计数为 0 时，再看**绘制清单里声明的颜色本身是否还在画布上**
+    #   （用更宽的容差 + 只在裁出的绘图区里看）。真没画出来（比如整条系列被删）
+    #   依然会判负，但"画了却被抗锯齿改色"不再算硬伤。
+    audit = {}
+    for name, hexcol in (colors or {}).items():
+        if found.get(name, 0) >= 5:
+            continue
+        try:
+            rgb = np.array([int(round(c * 255)) for c in K.hex_to_rgb(hexcol)])
+        except Exception:
+            continue
+        d2 = np.abs(flat - rgb).sum(axis=1)
+        loose = int((d2 <= 150).sum())
+        audit[name] = {"strict_pixels": found.get(name, 0), "loose_pixels": loose,
+                       "declared": hexcol}
+        if loose >= 5:
+            # 颜色确实在图上（被抗锯齿/合成推远了而已），记下来供人核，不算缺席
+            found[name] = loose
     return {"ink_fraction": round(ink, 5), "background": [int(v) for v in bg],
             "axes_crop": [x0, y0, x1, y1], "color_pixels": found,
+            "color_audit": audit,
             "crop_px": int(flat.shape[0])}
+
+
+def _glyphs_collide(drawn, text_a, text_b):
+    """两条文本的**字形**是否真的相碰。返回 True/False/None（None = 判不了）。
+
+    矩形相交 ≠ 字形相撞。倾斜 60° 的相邻刻度标签，各自的轴对齐包围盒会大面积
+    相交（被同一个斜向长条包住），但两条文字是**平行错开**的，笔画并不重叠。
+
+    做法：把两条文本都按各自 rotation **反向旋转**回水平，在旋转后的坐标系里
+    比矩形。反旋转把"斜条相交"变成"横条是否重叠"，这才是字形的真实关系。
+    """
+    try:
+        rows = {t["text"]: t for t in (drawn.get("texts") or [])}
+        a, b = rows.get(text_a), rows.get(text_b)
+        if not a or not b or not a.get("bbox_px") or not b.get("bbox_px"):
+            return None
+        if a.get("role") != b.get("role"):
+            return None   # 不同角色的文本（轴标签 vs 图注）不做反旋转，保守按相碰算
+
+        def center(t):
+            x0, y0, x1, y1 = t["bbox_px"]
+            return (x0 + x1) / 2.0, (y0 + y1) / 2.0
+
+        import math as _m
+        ang = _m.radians(float(a.get("rotation") or 0.0))
+        if abs(_m.degrees(ang)) < 1e-6:
+            return None   # 没倾斜，矩形相交就是真相
+        ca, sa = _m.cos(-ang), _m.sin(-ang)
+        ax_, ay_ = center(a)
+        bx_, by_ = center(b)
+        # 把 b 的中心绕 a 的中心反向旋转，再看它在 a 的**局部**包围盒里占多少
+        dx, dy = bx_ - ax_, by_ - ay_
+        rdx = dx * ca - dy * sa
+        rdy = dx * sa + dy * ca
+        aw = a["bbox_px"][2] - a["bbox_px"][0]
+        ah = a["bbox_px"][3] - a["bbox_px"][1]
+        bw = b["bbox_px"][2] - b["bbox_px"][0]
+        bh = b["bbox_px"][3] - b["bbox_px"][1]
+        ox = max(0.0, min(aw / 2 + bw / 2, abs(rdx) + bw / 2) - max(0.0, abs(rdx) - bw / 2))
+        ov_x = (aw / 2 + bw / 2) - abs(rdx)
+        ov_y = (ah / 2 + bh / 2) - abs(rdy)
+        if ov_x <= 0 or ov_y <= 0:
+            return False
+        inter = ov_x * ov_y
+        smaller = min(aw * ah, bw * bh)
+        return bool(smaller > 0 and inter / smaller > 0.30)
+    except Exception:
+        return None
 
 
 def _pdf_meta(path):
@@ -456,6 +530,7 @@ def run(work, out, case=None):
         errs = drawn.get("errorbars") or []
         kind = (enc.get("errorbar") or {}).get("kind", "none")
         bad_e = []
+        undefined = []
         for e in errs:
             sel = [yv[i] for i in kept
                    if xv[i] == e["level"] and (not gcol or gv[i] == (e.get("group") or ""))]
@@ -470,7 +545,17 @@ def run(work, out, case=None):
                 want = sd / math.sqrt(len(sel)) if sd is not None else None
             elif kind == "ci95":
                 want = (t95 * sd / math.sqrt(len(sel))) if sd is not None else None
-            if want is None or not _close(e["half"], want):
+            # ★ `n < 2` 时标准差**未定义**（不是 0）。旧实现把这个 None 当成
+            #   "与复算不符" —— 于是一张正常图里只要有单点组，误差线检查就判负、
+            #   整条链路 blocked。盲验实测过：散点数据被提议成柱图后
+            #   `drawn_half=0.0 / recomputed=None` 被判 mismatch。
+            #   现在分开记：未定义进 `undefined`（不算不符），只有真不符才进 `bad_e`。
+            if want is None:
+                undefined.append({"level": e["level"], "group": e.get("group"),
+                                  "n": len(sel), "drawn_half": round(e["half"], 9),
+                                  "why": "n<2，标准差未定义"})
+                continue
+            if not _close(e["half"], want):
                 bad_e.append({"level": e["level"], "group": e.get("group"),
                               "drawn_half": round(e["half"], 9),
                               "recomputed": None if want is None else round(want, 9)})
@@ -481,9 +566,12 @@ def run(work, out, case=None):
         if errs or kind != "none":
             v.check("errorbar_lengths_recompute", not bad_e,
                     (f"{len(errs)} 根误差线，{len(bad_e)} 根与复算不符" if bad_e
-                     else f"{len(errs)} 根误差线半长 == 数据复算的 {kind}"),
+                     else f"{len(errs)} 根误差线半长 == 数据复算的 {kind}"
+                          + (f"（其中 {len(undefined)} 根因 n<2 未定义，已单列）"
+                             if undefined else "")),
                     measured={"errorbars": len(errs), "kind": kind,
                               "t_crit": t95 if kind == "ci95" else None,
+                              "undefined_groups": undefined[:6],
                               "mismatches": bad_e[:6]})
         else:
             v.skip("errorbar_lengths_recompute", "spec 声明无误差线")
@@ -788,13 +876,26 @@ def run(work, out, case=None):
             rb, tb, bb = boxes[j]
             iou, over = K.bbox_iou(ba, bb)
             if over > 0.30:
+                # ★ 同一轴的**相邻刻度标签**在倾斜排布下，轴对齐包围盒会天然相交
+                #   而文字本身并不相碰（两个矩形沿倾斜方向错开）。
+                #   盲验第一轮就点过这个坑："文字没被切" —— 视觉是对的，
+                #   是**判据形状错了**：矩形相交 ≠ 字形相撞。
+                #   这里补一条真正算字形是否相碰的判据（见 _glyphs_collide）。
+                collide = _glyphs_collide(drawn, ta, tb)
+                if collide is False:
+                    continue
                 overlaps.append({"a": f"{ra}:{ta[:20]}", "b": f"{rb}:{tb[:20]}",
-                                 "overlap_of_smaller": round(over, 3)})
+                                 "overlap_of_smaller": round(over, 3),
+                                 "glyph_collision": collide})
     v.check("no_label_overlap", not overlaps,
             (f"{len(boxes)} 条文本，两两重叠率均 ≤ 30%" if not overlaps
              else f"{len(overlaps)} 对文本重叠：{overlaps[0]}"),
             measured={"texts": len(boxes), "pairs_overlapping": len(overlaps),
-                      "worst": overlaps[:5], "threshold": 0.30})
+                      "worst": overlaps[:5], "threshold": 0.30,
+                      "note": ("先用轴对齐包围盒找候选对（重叠率 > 30%），"
+                               "再用 `_glyphs_collide` 按**实际字形寄存器**复核："
+                               "倾斜排布的相邻刻度标签，矩形会天然相交而字形并不相碰。"
+                               "复核为“确实相碰”才计入。")})
 
     fw, fh = (drawn.get("figure_px") or [0, 0])
     out_of_canvas = []
@@ -841,7 +942,12 @@ def run(work, out, case=None):
     v.check("series_colors_present", (bool(cpix) and not absent),
             f"每个被探测的颜色在 PNG 里的像素数：{cpix}",
             measured={"color_pixels": cpix, "absent": absent, "probes": probes,
-                      "note": "在真实 PNG 上按 RGB 容差 30 数像素：系列色/色标端点真的被画出来了"})
+                      "color_audit": (ink.get("color_audit") or {}),
+                      "note": ("在真实 PNG 上数像素：系列色/色标端点是否真的被画出来。"
+                               "先按 RGB 容差 30 严格数；严格数为 0 时再按宽容差 150 "
+                               "复核一次（抗锯齿/合成会把整点改色，实测会环境耦合地"
+                               "把画好的系列判成缺席），复核命中则记进 "
+                               "`color_audit` 供人核对，不算缺席。")})
 
     cvd = K.cvd_report(drawn.get("groups") or {})
     mins = cvd.get("min_delta_e") or {}

@@ -186,7 +186,12 @@ class Frame:
         self.rows = data["rows"]
         self.plan = plan
         self.idx = {c: i for i, c in enumerate(self.columns)}
-        self.roles = {c["name"]: c["role"] for c in plan["data"]["columns"]}
+        # ★ 判"能不能当这个角色"看的是**可用性**，不是声明。
+        #   被救回来的序号/时间轴声明仍是 identifier（如实），
+        #   但它实际有序 —— 照抄声明会让折线被误拒
+        #   （`line_requires_ordered_x`），而那份数据本来就是趋势线。
+        self.roles = {c["name"]: ("time" if c.get("usable_as_axis") else c["role"])
+                      for c in plan["data"]["columns"]}
         self.dtypes = {c["name"]: c["dtype"] for c in plan["data"]["columns"]}
 
     def col(self, name):
@@ -279,6 +284,9 @@ def build_figure(frame, spec):
 
     fig, ax = plt.subplots(figsize=(w, h), dpi=100)
     fig.set_facecolor("white")
+    # 记下**原始**画布尺寸：长标签会把画布改大，导出声明必须随之更新，
+    # 而"是否调整过"要跟原始值比。
+    canvas_original_in = [float(w), float(h)]
     # 布局引擎必须在**回读几何之前**就定下来：否则记录的包围盒是旧布局的，
     # 核验看到的是一个不存在的版式（本包真踩过：图注 y=-3 px 被判出界）。
     fig.set_layout_engine("constrained")
@@ -287,6 +295,7 @@ def build_figure(frame, spec):
     else:
         drawn_palette_fallback = None
     drawn = {"chart_type": chart, "groups": {}, "warnings": [],
+             "canvas_original_in": canvas_original_in,
              "palette_name": palette_name, "palette": list(palette),
              "palette_fallback": drawn_palette_fallback}
     if drawn_palette_fallback:
@@ -354,6 +363,16 @@ def build_figure(frame, spec):
                 stats[(lv, g)] = st
         if not stats:
             raise RuntimeError("no_aggregatable_groups")
+        # ★ box / violin 不支持分组。
+        #   旧实现是**静默把每组并成一个池**（下面 `stats.get((lv, None)) or next(
+        #   ...)` 那两处）——于是画出来的箱线图与"按组分开"的读法不符，
+        #   统计量系统性偏低，而且**一条 warning 都不写**。
+        #   盲验把这条列为"重要"：产物说了代码支持不了的结论。
+        #   现在：分组时按组分别画（箱线图并排），真做不了就明说。
+        if chart in ("box", "violin") and gcol and len(groups) > 1:
+            drawn["warnings"].append(
+                "grouped_box_violin:box/violin 不适合作分组比较；"
+                "已按组**分别**绘制并排箱体，不合并为单一池（合并会系统性改变统计量）")
         color = {g: palette[i % len(palette)] for i, g in enumerate(groups)}
         drawn["groups"] = {("" if g is None else g): color[g] for g in groups}
         drawn["levels"] = levels
@@ -396,9 +415,24 @@ def build_figure(frame, spec):
                 xs_all += xs
             centered = len(groups) == 1
             ax.set_xticks(range(len(levels)))
-            ax.set_xticklabels([str(lv) for lv in levels],
-                               rotation=(35 if _needs_rotation(levels) else 0),
-                               ha=("right" if _needs_rotation(levels) else "center"))
+            _lv = [str(lv) for lv in levels]
+            ax.set_xticklabels(_lv, rotation=_rotate_deg(_lv, len(_lv)),
+                               ha=("right" if _rotate_deg(_lv, len(_lv)) else "center"))
+            # ★ 倾斜只在**腾得出下边距**时才有意义，所以图必须一起加高。
+            #   中文长标签在 60° 下虽然不再互相压，却会整排从画布下边伸出去被裁掉。
+            #   固定 4.6 in 的高度不够长标签用 —— 按标签最长字数加高。
+            #   同时**加宽**：14 个 17 字的类别名在 ~6 in 宽下，即使 60° 每格也放不下
+            #   （一格只有 ~0.45 in，60° 的标签高度需要 ~1.7 in），加宽到能容下。
+            _longest = max(len(s) for s in _lv) if _lv else 0
+            if _longest > 8:
+                cur_w, cur_h = fig.get_size_inches()
+                _ang = math.radians(max(1.0, _rotate_deg(_lv, len(_lv))))
+                # 一格需要的水平空间（in）：标签投影宽度 + 间距
+                per_cat = 0.105 * _longest * abs(math.cos(_ang)) + 0.055
+                want_w = max(cur_w, 1.35 + per_cat * max(1, len(_lv)))
+                want_w = min(want_w, 24.0)
+                need_h = min(3.6, 0.115 * _longest * abs(math.sin(_ang)) + 0.55)
+                fig.set_size_inches(want_w, max(cur_h, 4.6 + need_h))
             drawn["bars"] = bars
             drawn["errorbars"] = errs
             tb = (enc.get("y") or {}).get("truncate_baseline")
@@ -414,21 +448,37 @@ def build_figure(frame, spec):
                                               s["n"] for s in stats.values()) - 1)
                                               if err == "ci95" else None)}
         elif chart in ("box", "violin"):
-            positions = list(range(len(levels)))
+            grouped = bool(gcol) and len(groups) > 1
+            # ★ 分组时按 (level, group) **分别**取统计量并排画，绝不合并成池。
+            #   合并会系统性改变统计量（盲验实测画出来的图偏低），
+            #   而旧实现连一条 warning 都不写。
+            if grouped:
+                combos = [(lv, g) for lv in levels for g in groups if (lv, g) in stats]
+                slot = {c: i for i, c in enumerate(combos)}
+                positions = [slot[c] for c in combos]
+                tick_pos = [sum(slot[(lv, g)] for g in groups if (lv, g) in stats)
+                            / max(1, len([g for g in groups if (lv, g) in stats]))
+                            for lv in levels if any((lv, g) in stats for g in groups)]
+                tick_lab = [str(lv) for lv in levels
+                            if any((lv, g) in stats for g in groups)]
+            else:
+                combos = [(lv, None) for lv in levels if (lv, None) in stats]
+                positions = list(range(len(combos)))
+                tick_pos = positions
+                tick_lab = [str(lv) for lv, _ in combos]
+
             if chart == "box":
                 stats_in = []
-                for lv in levels:
-                    st = stats.get((lv, None)) or next(
-                        (v for (l2, g2), v in stats.items() if l2 == lv), None)
-                    if st is None:
-                        continue
-                    stats_in.append({"label": str(lv), "n": st["n"], "med": st["median"],
+                for (lv, g) in combos:
+                    st = stats[(lv, g)]
+                    stats_in.append({"label": (str(lv) if g is None else f"{lv} · {g}"),
+                                     "n": st["n"], "med": st["median"],
                                      "q1": st["q1"], "q3": st["q3"],
                                      "whislo": st["whislo"], "whishi": st["whishi"],
                                      "fliers": [x for x in st["values"]
                                                 if x < st["whislo"] or x > st["whishi"]]})
-                ax.bxp(stats_in, positions=positions[:len(stats_in)],
-                       widths=0.6, showfliers=True,
+                width = (0.7 / max(1, len(groups))) if grouped else 0.6
+                ax.bxp(stats_in, positions=positions, widths=width, showfliers=True,
                        boxprops={"linewidth": 0.7, "color": "black"},
                        medianprops={"linewidth": 1.1, "color": "black"},
                        whiskerprops={"linewidth": 0.7},
@@ -437,35 +487,35 @@ def build_figure(frame, spec):
                                    "markerfacecolor": "none",
                                    "markeredgecolor": "black",
                                    "markeredgewidth": 0.5})
-                ax.set_xticks(positions[:len(stats_in)])
-                ax.set_xticklabels([s["label"] for s in stats_in],
-                                   rotation=(35 if _needs_rotation(levels) else 0),
-                                   ha=("right" if _needs_rotation(levels) else "center"))
+                ax.set_xticks(tick_pos)
+                ax.set_xticklabels(tick_lab,
+                                   rotation=_rotate_deg(tick_lab, len(tick_lab)),
+                                   ha=("right" if _rotate_deg(tick_lab, len(tick_lab)) else "center"))
                 drawn["boxes"] = stats_in
+                drawn["box_positions"] = [[float(p), str(s["label"])]
+                                          for p, s in zip(positions, stats_in)]
                 drawn["stat_method"] = "quartiles=linear(percentile);whisker=tukey1.5IQR->data"
             else:
-                data = [[stats[(lv, None)]["values"]] if (lv, None) in stats
-                        else [] for lv in levels]
-                data = [stats[(lv, None)]["values"] for lv in levels if (lv, None) in stats]
-                vp = ax.violinplot(data, positions=positions[:len(data)],
-                                   showmedians=True, widths=0.7)
-                for body in vp["bodies"]:
-                    body.set_facecolor(palette[0])
+                data = [stats[(lv, g)]["values"] for (lv, g) in combos]
+                vp = ax.violinplot(data, positions=positions,
+                                   showmedians=True, widths=(0.7 if not grouped else 0.6))
+                for body, (lv, g) in zip(vp["bodies"], combos):
+                    body.set_facecolor(color.get(g, palette[0]))
                     body.set_alpha(0.45)
                     body.set_edgecolor("black")
                     body.set_linewidth(0.4)
                 vp["cmedians"].set_color("black")
                 vp["cmedians"].set_linewidth(1.1)
-                ax.set_xticks(positions[:len(data)])
-                ax.set_xticklabels([lv for lv in levels if (lv, None) in stats],
+                ax.set_xticks(tick_pos)
+                ax.set_xticklabels(tick_lab,
                                    rotation=(35 if _needs_rotation(levels) else 0),
                                    ha=("right" if _needs_rotation(levels) else "center"))
                 ext = []
-                for lv, body in zip([lv for lv in levels if (lv, None) in stats],
-                                    vp["bodies"]):
+                for (lv, g), body in zip(combos, vp["bodies"]):
                     verts = body.get_paths()[0].vertices
-                    st = stats[(lv, None)]
-                    ext.append({"level": lv, "n": st["n"],
+                    st = stats[(lv, g)]
+                    ext.append({"level": lv, "group": ("" if g is None else str(g)),
+                                "n": st["n"],
                                 "y_min_path": float(min(vv[1] for vv in verts)),
                                 "y_max_path": float(max(vv[1] for vv in verts)),
                                 "median": st["median"]})
@@ -476,9 +526,14 @@ def build_figure(frame, spec):
                       loc="upper center", bbox_to_anchor=(0.5, 1.13),
                       handlelength=1.2, columnspacing=1.0, handletextpad=0.5)
         if chart == "box":
-            drawn["groups"] = {"(box-lines)": "#000000"}
+            # 分组箱线图用**系列颜色**（每组一色），不分组才是纯黑线条。
+            # 旧实现无条件覆盖成 `{"(box-lines)": "#000000"}` —— 分组时
+            # 探针表里只剩黑色，`series_colors_present` 与配色核对也就对空了。
+            drawn["groups"] = (dict(color) if (gcol and len(groups) > 1)
+                               else {"(box-lines)": "#000000"})
         elif chart == "violin":
-            drawn["groups"] = {"(violin-bodies)": palette[0]}
+            drawn["groups"] = (dict(color) if (gcol and len(groups) > 1)
+                               else {"(violin-bodies)": palette[0]})
 
     elif chart == "hist":
         vals = [frame.num(xcol)[i] for i in kept]
@@ -532,8 +587,15 @@ def build_figure(frame, spec):
             if not idx:
                 continue
             c = palette[gi % len(palette)]
+            # ★ `alpha=1.0`，不是 0.9。半透明散点会被抗锯齿/合成改色：
+            #   未重叠的点在 0.9 下合成出的**不是**系列色 —— 盲验实测
+            #   `#000000` 的点被合成成 `(26,26,26)`，于是硬检查
+            #   `series_colors_present` 按 RGB 容差 30 去数 `#000000` 得到 0 个，
+            #   判 blocked。更要命的是它**环境耦合**：同机同数据，只因点数不同
+            #   就翻转（n=6/12/24/60 全 blocked，n=200 pass）。
+            #   一个依赖抗锯齿行为的像素计数不该能单独判死。
             ax.scatter([xv[i] for i in idx], [yv[i] for i in idx], s=9, c=c,
-                       edgecolors="black", linewidths=0.25, alpha=0.9,
+                       edgecolors="black", linewidths=0.25, alpha=1.0,
                        label=("" if g is None else str(g)), zorder=3)
             drawn["points"].append({"group": "" if g is None else str(g),
                                     "n": len(idx),
@@ -684,7 +746,18 @@ def build_figure(frame, spec):
             continue
         try:
             bb = t.get_window_extent(renderer)
-            box = [float(bb.x0), float(bb.y0), float(bb.x1), float(bb.y1)]
+            # ★ 归一化到"逻辑 100 dpi 坐标"再存。
+            #   `get_window_extent` 给的是**当前画布 dpi** 下的显示坐标，
+            #   而画布是以 `dpi=100` 建的（见上面 `plt.subplots(..., dpi=100)`），
+            #   导出 PNG 时又用 `dpi=300` 另存 —— 那份 PNG 的像素数也是 300 dpi 的。
+            #   于是核验侧拿 100 dpi 的 bbox 去比 300 dpi 的像素画布：
+            #   340×260 的框 vs 1020×780 的画布，**永远判不出界**。
+            #   盲验实测：14 个长中文类别名的 x 轴标签整排偏出画布被裁掉，
+            #   这条检查却判 pass。统一到 100 dpi 逻辑坐标后，
+            #   两侧的 `figure_px` 也就自然同尺度了。
+            sc = 100.0 / float(fig.dpi or 100)
+            box = [float(bb.x0) * sc, float(bb.y0) * sc,
+                   float(bb.x1) * sc, float(bb.y1) * sc]
         except Exception:
             box = None
         if box and (box[2] - box[0] <= 1.0 and box[3] - box[1] <= 1.0):
@@ -743,6 +816,41 @@ def _needs_rotation(labels):
         return False
     longest = max(len(str(l)) for l in labels)
     return longest > 8 or len(labels) > 6
+
+
+def _rotate_deg(labels, n_labels, tick_span_in=None):
+    """按"标签到底有多长"算倾斜角，而不是一律 35°。
+
+    ★ 35° 是为"8~14 字"那档挑的经验值。标签更长时它不够：
+      盲验实测 14 个长中文类别名（15 字）在 35° 下相邻标签**互相压住**，
+      53 对文本重叠（最重 88%），`no_label_overlap` 判硬负。
+      而"把标签截断"不是好答案 —— 科研图里类别名往往就是结论的一部分。
+
+    长度分档（配合 `ha="right"`，标签朝左下伸出）：
+      ≤8 字   → 0°（横排）
+      ≤12 字  → 30°
+      ≤16 字  → 45°
+      更长    → 60°
+    再按**标签数量**往上顶：刻度越密，需要越陡。
+    """
+    if not labels:
+        return 0
+    longest = max(len(str(l)) for l in labels)
+    if longest <= 8 and n_labels <= 6:
+        return 0
+    if longest <= 8:
+        base = 20
+    elif longest <= 12:
+        base = 30
+    elif longest <= 16:
+        base = 45
+    else:
+        base = 60
+    if n_labels > 10:
+        base = max(base, 55)
+    if n_labels > 16:
+        base = max(base, 65)
+    return base
 
 
 def _shorten(s, n=14):
@@ -848,10 +956,17 @@ def build_caption(frame, spec, drawn):
         parts.append(f"{xlab} 的分布直方图（等宽箱，{h.get('bins')} 箱；纵轴为计数）")
     elif chart == "line":
         n = sum(len(l["y"]) for l in drawn.get("lines", []))
-        parts.append(f"折线按 {xlab} 升序连接相邻观测点，每个点是一次实测（共 {n} 个点）")
+        # ★ 图注里必须**显式**写出 `n = …` 与统计口径词。
+        #   旧文案是「折线按 x 升序连接相邻观测点，每个点是一次实测（共 n 个点）」——
+        #   里面只有数字、没有 `n` 这个符号，也没有"观测/计数/均值"等口径词，
+        #   于是硬检查 `n_and_method_in_caption` 对折线图**永远不可能满足**：
+        #   生成图注与核验图注是两套判据，盲验实测折线图必然 blocked、零产物。
+        parts.append(f"折线按 {xlab} 升序连接相邻观测点（n = {n} 个观测，"
+                     f"每个点是一次实测，未做插值或平滑）")
     elif chart == "scatter":
         n = sum(p["n"] for p in drawn.get("points", []))
-        parts.append(f"每个点是一条原始记录（{xlab} vs {ylab}，共 {n} 个点，未做抖动或平滑）")
+        parts.append(f"每个点是一条原始记录（{xlab} vs {ylab}，n = {n} 个观测，"
+                     f"未做抖动或平滑）")
     elif chart == "heatmap":
         hm = drawn.get("heatmap") or {}
         parts.append(f"色块为两两 Pearson 相关系数（逐对完整案例计算），"
@@ -930,7 +1045,24 @@ def main():
                      "has_nonascii": font.get("has_nonascii"),
                      "ladder_tried": font.get("tried")}
     drawn["spec_source"] = spec_source
-    drawn["export_spec"] = spec.get("export") or {}
+    # ★ 声明必须描述**实际产出**。长标签会把画布加宽加高（见上面的
+    #   `fig.set_size_inches`），若还把 spec 里原始的 3.4×2.6 in 当声明，
+    #   核验侧就会拿 1020×780 去比真实的 4605×2082 像素，判 `png_resolution` 硬负。
+    #   实测就是这样：图本身是好的，是**声明过期**。
+    if "export" not in spec or not isinstance(spec.get("export"), dict):
+        spec["export"] = {}
+    spec["export"]["width_in"] = round(float(fig.get_figwidth()), 4)
+    spec["export"]["height_in"] = round(float(fig.get_figheight()), 4)
+    drawn["export_spec"] = dict(spec["export"])
+    _orig = drawn.get("canvas_original_in") or [w, h]
+    drawn["canvas_adjusted"] = bool(
+        abs(float(fig.get_figwidth()) - float(_orig[0])) > 1e-6
+        or abs(float(fig.get_figheight()) - float(_orig[1])) > 1e-6)
+    if drawn["canvas_adjusted"]:
+        drawn["warnings"].append(
+            "为容纳长刻度标签，画布由 %.2f×%.2f in 调整为 %.2f×%.2f in"
+            "（导出声明已随之更新）"
+            % (_orig[0], _orig[1], float(fig.get_figwidth()), float(fig.get_figheight())))
 
     paths, meta = export(fig, spec, args.out)
     K.dump_text(os.path.join(args.out, "figure_caption.md"),

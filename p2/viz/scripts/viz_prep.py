@@ -422,6 +422,31 @@ GOAL_PATTERNS = [
 ]
 
 
+def _is_monotone(rows, col_idx):
+    """该列的数值是否**严格单调**（单调增或单调减）—— 用于从数据形状辨认趋势线。
+
+    ★ 按**列下标**取，不按列名取。本包的 `rows` 是 `list[list[str]]`
+      （原始单元格），不是 `list[dict]` —— 按名字取会静默拿到 `None` 或抛错，
+      盲验实测就是这个：救轴判据明明写了却从不生效。
+    缺失值/非数值一律让判定失败（返回 False）—— 宁可不动，也不要在有洞的轴上画折线。
+    """
+    vals = []
+    for r in rows:
+        try:
+            v = r[col_idx] if not isinstance(r, dict) else list(r.values())[col_idx]
+        except Exception:
+            return False
+        try:
+            vals.append(float(v))
+        except Exception:
+            return False
+    if len(vals) < 6:
+        return False
+    inc = all(vals[i] < vals[i + 1] for i in range(len(vals) - 1))
+    dec = all(vals[i] > vals[i + 1] for i in range(len(vals) - 1))
+    return bool(inc or dec)
+
+
 def infer_goal(task_text, case):
     for key in ("goal", "analysis_goal", "question_type"):
         if isinstance(case.get(key), str) and case[key].strip():
@@ -634,10 +659,37 @@ def main():
                     f"列名与 {family_name} 相符但行数 {len(rows)} ≠ 发布行数 "
                     f"{family.get('declared_rows')}，因此不采用该族的量纲登记")
     declared_units = {k: v["unit"] for k, v in units_info.items() if v["unit"]}
+    _axis_notes = []
 
     # 角色：排除 identifier / 常数列 / 缺失率 > 0.5 的列
     usable = [c for c in cols if c["role"] != "identifier"
               and c["missing_rate"] <= 0.5 and c["n_unique"] > 1]
+    # ★ `identifier` 只该是**"这张表的主键"**这一种解释，不该顺手丢掉一根测量轴。
+    #   判据（名字像 ID 除外）：数值且唯一 + 严格单调 —— 那它更像**自变量/时间轴/序号轴**。
+    #   盲验实测：干净的趋势数据 `t`(0..29) 被判 identifier → 整列消失 →
+    #   另一列 `v` 成了 x、`y=None` → `no_chart_rule` 拒答、**零产物**。
+    #   注意：这**不改变**任何列的 `role` 字段（对外仍如实写 identifier），
+    #   只在"能不能拿来画图"这一层放行 —— 报告里也照实说明。
+    axis_ok = []
+    for ci, c in enumerate(cols):
+        if c["role"] != "identifier":
+            continue
+        if not (c["dtype"] == "numeric" and c["n_unique"] == len(rows)
+                and c["missing_rate"] <= 0.5):
+            continue
+        named_like_axis = bool(re.search(
+            r"date|time|year|month|day|日期|时间|年份|月份|天|"
+            r"step|iter|序号|轮次|批次", str(c["name"]).lower()))
+        if named_like_axis or _is_monotone(rows, ci):
+            axis_ok.append(c)
+            c["usable_as_axis"] = True
+    for c in axis_ok:
+        _axis_notes.append({"column": c["name"], "role_declared": "identifier",
+                            "usable_as_axis": True,
+                            "why": ("名字/取值都像 ID，但取值**唯一且严格单调** —— "
+                                    "更可能是序号轴/时间轴，因此允许当 x 轴使用。"
+                                    "列的 `role` 仍如实记为 identifier。")})
+        usable.append(c)
     task_lower = (task_text or "").lower()
     num = rank_numeric([c for c in usable if c["dtype"] == "numeric"], task_lower)
     cats = [c for c in usable if c["role"] in ("categorical", "ordinal")]
@@ -698,8 +750,47 @@ def main():
             else:
                 roles["x"] = other_num[0] if other_num else None
 
+    # 被救回来的轴列（原判 identifier、实为序号/时间轴）**优先当 x**：
+    #   它在数据里的角色就是"自变量/顺序"，而 `rank_numeric` 会按"像不像测量量"
+    #   把它排到最后，于是 x/y 会对调成"用测量量当 x、用序号当 y"。
+    #   盲验实测就是这个：救回 `t` 之后 roles 成了 {'x':'v','y':'t'}，仍然拒答。
+    _axis_names = [c["name"] for c in axis_ok]
+    if (not chart_hint and _axis_names
+            and roles["x"] not in _axis_names and roles["y"] in _axis_names):
+        roles["x"], roles["y"] = roles["y"], roles["x"]
+
     by_name = {c["name"]: c for c in cols}
-    role_map = {k: (by_name[v]["role"] if v else None) for k, v in roles.items()}
+
+    # ★ 两列都是**数值**、且 x 单调递增/唯一，那它实质上是一条**趋势线**。
+    #   `goal` 来自 task 文本，纯英文任务（"analyze the data"）不含任何
+    #   `trend/分布/对比` 词 → `unspecified` → x 落在数值列上。
+    #   旧行为：落到"相关性/散点"（甚至因为另一列没被选上而 `no_chart_rule` 直接拒答）。
+    #   盲验实测：一份干净的时间趋势数据（t, v，30 行）走完整链 → blocked、零产物。
+    #   这不是"猜图型"，是**从数据形状读出它本来是什么**。
+    proposed_trend_by_shape = False
+    _names = [c["name"] for c in cols]
+    if (roles["x"] and roles["y"] and not roles["group"]
+            and goal in ("unspecified", "compare", "correlation", "relationship")
+            and not chart_hint):
+        xn = by_name.get(roles["x"]) or {}
+        if (xn.get("dtype") == "numeric" and xn.get("n_unique") == len(rows)
+                and len(rows) >= 6 and _is_monotone(rows, _names.index(roles["x"]))):
+            goal = "trend"
+            if goal_src == "none":
+                goal_src = "data_shape"
+            proposed_trend_by_shape = True
+    # ★ `role_map` 交给 `propose_chart` 的是**能不能当这个角色用**，
+    #   不是"声明上它是什么"。被救回来的轴列声明仍是 identifier，
+    #   但它实际就是 x 轴（序号/时间）；照抄声明会让规则库认不出趋势/散点，
+    #   于是继续 `no_chart_rule` 拒答。对外报告里两边都写：
+    #   `role`（声明，如实）+ `usable_as_axis`（可用性）。
+    role_map = {}
+    for k, v in roles.items():
+        if not v:
+            role_map[k] = None
+            continue
+        cc = by_name.get(v) or {}
+        role_map[k] = "time" if cc.get("usable_as_axis") else cc.get("role")
     n_cat = None
     if roles["x"] and by_name[roles["x"]]["role"] in ("categorical", "ordinal"):
         n_cat = by_name[roles["x"]]["n_unique"]
