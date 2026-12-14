@@ -1,0 +1,20 @@
+{
+ "case_id": "EXAMPLE-CASE",
+ "task": "paper to academic deck",
+ "material": "paper.pdf",
+ "template": "target-template.pptx",
+ "slide_count": 12,
+ "audience": "同一方向的研究生组会，熟悉钙钛矿光伏，但没读过本文",
+ "duration_min": 15,
+ "language": "zh",
+ "output_contract": [
+  "editable_source",
+  "export_artifact",
+  "content_map",
+  "evidence_map",
+  "compliance_checks",
+  "exceptions",
+  "rerun"
+ ],
+ "notes": "这是示例输入，用来说明 case.json 会被读出哪些键。真实案例的键名可能不同，脚本按候选名探测，探测不到就不声称已核。"
+}

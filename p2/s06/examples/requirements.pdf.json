@@ -1,0 +1,15 @@
+{
+  "case_id": "s06-pdf-vector-embedded",
+  "file_name": "figure_pdf.pdf",
+  "format": "PDF",
+  "page_size_mm": {
+    "width": 86.36,
+    "height": 66.04
+  },
+  "dpi": 600,
+  "color_space": "RGB",
+  "font_embedding": "required",
+  "transparency": true,
+  "line_width_pt": 0.5,
+  "max_file_size_kb": 900
+}

@@ -1,0 +1,17 @@
+{
+  "case_id": "s06-tiff-lzw-300dpi",
+  "file_name": "figure_tiff.tiff",
+  "format": "TIFF",
+  "physical_size": {
+    "width": 3.4,
+    "height": 2.6,
+    "unit": "in"
+  },
+  "resolution_dpi": 300,
+  "color_mode": "RGB",
+  "compression": "LZW",
+  "embed_fonts": true,
+  "transparency": false,
+  "min_line_width_pt": 0.6,
+  "max_file_size_mb": 8
+}

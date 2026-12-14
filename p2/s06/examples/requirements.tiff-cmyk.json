@@ -1,0 +1,16 @@
+{
+  "case_id": "s06-cmyk-600dpi-deflate",
+  "file_name": "figure_cmyk.tiff",
+  "format": "TIFF",
+  "physical_size_in": {
+    "width": 6.0,
+    "height": 4.0
+  },
+  "dpi": 600,
+  "color_mode": "CMYK",
+  "compression": "deflate",
+  "embed_fonts": true,
+  "transparency": false,
+  "max_file_size_mb": 20,
+  "font_family": "Noto Sans SC"
+}
