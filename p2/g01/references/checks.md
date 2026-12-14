@@ -1,0 +1,123 @@
+# 检查清单与阈值依据（`series_check.py`）
+
+`series_check.py` 从**落盘的产物**反抽实测值后逐条核对。这份文档写清
+每条检查**查什么、怎么查、阈值为什么是这个数、不过怎么办**。
+
+阈值集中在 `scripts/series_check.py` 顶部的 `TH` 字典，改阈值要同步改这里。
+
+---
+
+## 一、输入与样式单
+
+| 检查 | 查什么 | 怎么查 | 不过怎么办 |
+|---|---|---|---|
+| `input_read` | 输入是否真读到 | `input_report.json` 里每张图有 path+sha256；为空即失败 | 输入目录传错了 |
+| `task_recorded` | task.md 读没读到 | 读到记 path+sha256+字符数；没读到记"找过哪些名字" | 软伤。不假装读过 |
+| `style_spec_present` | 样式单是否成形 | 必须同时有配色表、字号层级、对象尺寸 | 案例没给样式单时走内置默认，并记 `style_spec_absent` |
+| `style_spec_reusable` | 配置能不能被下一张图用 | 必须有 `usage.how_to_reuse` / `how_to_add_one_figure` / `stable_entry_points` | 补 `usage` 段；这是"可继续复用"评分的落点 |
+| `renderers_probed` | 环境有哪些栅格化后端 | 探测 cairosvg / rsvg / inkscape / 内置 | 结果写进 result，决定 PNG 走哪条路 |
+
+## 二、产物存在与可读
+
+| 检查 | 查什么 | 怎么查 |
+|---|---|---|
+| `figures_exist` | 每张图 SVG 落盘且非空 | 逐图报字节数 |
+| `figures_readable` | 能读回来 | 失败时点名图名与原因 |
+| `svg_text_preserved` | 文字没被转成路径 | 每张图的 `<text>` 数必须 > 0 |
+| `png_preview_present` | 有真实像素 | 每张图 PNG 字节 > 0（软伤；无栅格化后端时记 skip） |
+
+## 三、跨图一致性（核心）
+
+**全部是"实测值两两比对"，不是"读声明"。**
+
+| 检查 | 判据 | 报出来时的样子 |
+|---|---|---|
+| `palette_consistent` | 各图填充色集合**完全相同**（排除背景白与画布底色） | 列出共识集合、本图多出/缺少哪些色 |
+| `type_colour_consistent` | 同一 `object_type` 在每张图里同色 | 「对象类型 device 在不同图里颜色不同：`['series_a']` 里是 `#2a9d8f`，而 `['series_b']` 里是 `#1b6ca8`」 |
+| `font_sizes_consistent` | 各图的字号集合**完全相同** | 「字号 16 只在 `['series_b']` 里出现，而 `['series_a']` 里没有」 |
+| `font_family_consistent` | 字体族只有一种 | 列出全部字体族与按图分布 |
+| `stroke_widths_consistent` | 各图线宽集合相同，且都在样式单声明的档位里 | 列出该图集合、其余图集合、共识 |
+| `canvas_consistent` | 画布尺寸完全相同 | 列出全部尺寸与按图分布 |
+| `object_rendering_consistent` | 同类对象的形状签名/描边色/线宽一致 | 列出每种变体及其出现在哪些图 |
+| `icon_consistent` | 同一素材在系列里必用同一图标 | 列出素材与它的多个图标 |
+| `figure_matches_style_spec` | 每张图实测的字号/配色/线宽/字体都落在样式单声明的取值上 | 「图 series_b 的 font_sizes_not_in_spec 超出样式单：实测 `[16.0]`，样式单声明 `[9.0, 9.5, 11.0, 13.0, 15.0]`」 |
+| `png_palette_matches_spec` | 图上用到的每个类别色在真实像素里**真的出现** | 「对象类型 device 在图 series_b 的 SVG 里画的是 #2a9d8f，但在该图的真实像素里只找到 0 个像素（阈值 5）」 |
+
+**关于 `figure_matches_style_spec` 的判据**：比较对象是样式单里声明的
+**颜色字面量全集**（类别色 + `roles` 里的墨色/灰 + 背景 + 连接线色）与
+**线宽档位全集**（对象描边 + 细/粗 + 连接线 + 图标自带的 `stroke-width`）。
+不是只比类别色 —— 否则"用了样式单自己声明的墨色"会被误报成越界。
+
+**关于 `palette_consistent` 与 `png_palette_matches_spec` 的分工**：
+前者比的是"各图 SVG 里出现的填充色集合"，后者比的是"SVG 里写的色在 PNG 上
+是否真被画出来"。两者都不能少 —— 前者拦"第 2 张换了色"，
+后者拦"写了但没画出来"。
+
+## 四、对象与素材
+
+| 检查 | 查什么 | 判据 |
+|---|---|---|
+| `objects_match_plan` | 图上每个对象（`data-node-id` / `data-object-type` / `data-label` / `data-asset-id`）与计划一一对应 | 空字符串与"没有素材"归一为 None 再比 |
+| `asset_count_matches_declared` | 案例声明几个素材就应给几个、用几个 | `n_usable == required` **且** `n_used == required`；案例没声明时记 **skip**（零命中不算成功） |
+| `every_asset_used` | 每个给定素材都在图里出现 | 文件名与去扩展名写法视为同一个素材 |
+| `asset_mapping_reusable` | 素材对应关系落在配置里 | `style_spec.asset_icons` 非空，且 `asset_map.json` 有可复用的键说明 |
+
+## 五、保留项
+
+| 检查 | 查什么 | 判据 |
+|---|---|---|
+| `invariants_preserved` | 从输入图读出的每一项保留项在生成图里仍成立 | 图题/面板号逐字；定量值要求数值与单位**在同一条文字里同时出现**；编号逐字；对象计数逐值；画布方向一致 |
+| `existing_text_preserved` | 参考图里已有的每一段文字都在生成图里 | 逐字比对，不是"意思对" |
+
+保留项的**范围**：案例声明的（`where` 以 `case.json` 开头）算全系列级约束，
+从某张图量出来的绑到那一位。
+
+抽取规则（`series_ingest.extract_invariants`）：
+
+- **图题**：字号最大的那一段文字
+- **面板号**：形如 `(a)` / `A` / `b` 的短标签
+- **编号**：`Fig. 3` / `Figure 2a` / `Table 1` / `Panel B` / `图3` / `表2`
+- **定量值**：数字 + 单位（`°C` `℃` `K` `%` `min` `h` `s` `µL` `mL` `µM` `mM`
+  `nM` `rpm` `×g` `mg/mL` `U/mL` `V` `Hz` `nm` `mm` `Da` `bp` 等）
+- **对象计数 / 形状签名**：按 `class="node node-<type>"` 分组统计
+  （只数**实心对象主体**，图标 `<use>` 展开出的内部图元与连接线不算，
+  否则一个对象会被数成好几遍）
+- **画布方向**：宽高比 > 1.08 记 landscape、< 0.92 记 portrait、否则 square
+
+**只抽能从图上客观读出来的项。** 不抽形容词、不抽观点句、不猜意图。
+
+## 六、可读性与质量
+
+| 检查 | 阈值 | 依据 |
+|---|---|---|
+| `text_inside_canvas` | 文字 bbox 在画布内，容差 5% | 文字 bbox 是**估算**的（±5%），所以给 5% 容差；超出记软伤 |
+| `no_label_overlap` | 两两重叠率 ≤ **30%** | 重叠率 = 交面积 / 较小者面积。30% 是"看起来还分得开"的经验上限；超过就该改布局而不是缩字号 |
+| `min_font_size` | ≥ **6.0** | 投稿图常见下限（正文 6–8 pt）；低于 6 打印后不可读 |
+| `ink_in_figures` | 非背景像素占比 ≥ **0.3%** | 这是"图不是空白"的下限。实测正常图在 5%–20%，空白图 < 0.01%，两个数量级的间隙，阈值放在中间很安全 |
+| `colourblind_distinct` | 三型色觉障碍模拟后两两 **ΔE76 ≥ 8** 且灰度 **\|ΔL*\| ≥ 6** | ΔE76 ≥ 8 是"肉眼可辨"的常用门槛；灰度要求来自"黑白打印也要分得开"。两者同时要求 —— 内置 `verified8` 实测最差 18.24 / 18.09 |
+| `text_sanity` | 无 U+FFFD、无连写标点、无 None/nan 占位串 | 防编码事故与占位符漏出 |
+
+色觉障碍模拟用 Viénot–Brettel–Mollon (1999) 在线性 RGB 上的 LMS 投影，
+三型各一个 3×3 矩阵，实现在 `series_kit.simulate_cvd`。
+
+## 七、诚实性
+
+| 检查 | 查什么 |
+|---|---|
+| `checks_have_measurements` | **每条**检查都必须带 `measured`。空断言的检查等于没检查 |
+| `status_matches_artifacts` | `drawn.json` 里记的产物 sha256 必须等于磁盘上的文件 |
+
+另外：
+
+- **skip ≠ pass**：`checks.record` 与 `checks.skip` 分开记，skip 条目
+  `hard=False` 且带 `skipped=True`，不计入通过数。
+- **零命中不算成功**：要求没被真正执行时状态必须是"未执行/不适用"。
+  例如案例没声明素材数量时，`asset_count_matches_declared` 记 skip，
+  不记 pass。
+- **状态来自检查**：`status = blocked`（有硬伤）/ `partial`（只有软伤）/ `ok`。
+  有硬伤时 rc=2，**但产物照样全部落盘** —— 留一个"看不出崩过"的结果文件更糟。
+
+## 阈值为什么集中在一处
+
+`TH` 字典是唯一真源，`SKILL.md` 里提到的数字由 `tests/check_skill_md.py`
+自动与它对齐 —— 改了阈值忘了改文档会被自检抓出来。
