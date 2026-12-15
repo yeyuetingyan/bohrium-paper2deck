@@ -1,0 +1,224 @@
+{
+ "schema": "deck-plan/v2",
+ "deck": {
+  "max_slides": 7,
+  "short_title": "界面钝化 · 自检样例 2026",
+  "audience": "组会（同行）",
+  "minutes": 4,
+  "language": "zh",
+  "mainline": {
+   "question": "湿热环境下钙钛矿电池效率衰减快，能否不牺牲初始效率提高保持率",
+   "method": "SnO2 界面钝化 + 85 °C / 85% RH / 1000 h 加速老化对照",
+   "results": "初始 PCE 22.4% vs 20.1%；1000 h 保持率 91.2% vs 78.5%",
+   "limitations": "0.09 cm2 小面积、加速条件不等价户外 25 年、钝化层化学稳定性未表征"
+  },
+  "number_exceptions": [
+   {
+    "token": "2026",
+    "reason": "模板页脚年份，不是研究数据"
+   },
+   {
+    "token": "4",
+    "slides": [
+     "s1"
+    ],
+    "reason": "汇报时长（案例约束 minutes=4），不是研究数据"
+   }
+  ],
+  "density_limit": 520
+ },
+ "slides": [
+  {
+   "id": "s1",
+   "role": "cover",
+   "type": "title",
+   "layout": "Title Slide",
+   "title": "界面钝化提升钙钛矿电池湿热稳定性",
+   "subtitle": "自检合成样例 · 组会汇报（4 分钟）",
+   "placeholders": {
+    "0": "界面钝化提升钙钛矿电池湿热稳定性",
+    "1": "自检合成样例 · 组会汇报（4 分钟）"
+   },
+   "notes": "开场一句话：湿热衰减是产业化瓶颈，这页之后用三页给出方法、结果与边界。",
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "section",
+     "label": "Abstract",
+     "quote": "钙钛矿太阳电池的长期稳定性是产业化瓶颈"
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "role": "question",
+   "type": "bullets",
+   "layout": "Title and Content",
+   "title": "研究问题",
+   "claim": "湿热条件下的效率衰减是产业化的首要瓶颈",
+   "bullets": [
+    {
+     "text": "钙钛矿电池长期稳定性不足，湿热环境加速衰减",
+     "level": 0
+    },
+    {
+     "text": "目标：不牺牲初始效率，提高老化后的效率保持率",
+     "level": 0
+    }
+   ],
+   "notes": "先让听众同意「这是个真问题」，再给出判据：初始效率与 1000 h 保持率两条线。",
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "text",
+     "quote": "研究问题：在不牺牲初始效率的前提下，能否把湿热老化后的效率保持率提上去"
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "role": "method",
+   "type": "bullets",
+   "layout": "Title and Content",
+   "title": "方法：界面钝化与加速老化",
+   "claim": "用 SnO2 界面钝化与 85 °C / 85% RH 加速老化做对照",
+   "bullets": [
+    {
+     "text": "旋涂 SnO2 电子传输层，150 °C 退火 30 min",
+     "level": 0
+    },
+    {
+     "text": "器件有效面积 0.09 cm2，对照组不钝化",
+     "level": 0
+    },
+    {
+     "text": "加速老化：85 °C / 85% RH，连续 1000 h",
+     "level": 0
+    }
+   ],
+   "notes": "方法压到三条就够：做什么、多大面积、怎么加速。面积这一条后面会回来找它算账。",
+   "evidence": [
+    {
+     "page": 2,
+     "kind": "text",
+     "quote": "加速老化条件为 85 °C / 85% RH，连续 1000 h"
+    }
+   ]
+  },
+  {
+   "id": "s4",
+   "role": "result",
+   "type": "bullets",
+   "layout": "Title and Content",
+   "title": "初始效率：钝化组 22.4%，对照组 20.1%",
+   "claim": "钝化组初始 PCE 22.4%，高于对照组 20.1%",
+   "bullets": [
+    {
+     "text": "钝化组初始 PCE 22.4%",
+     "level": 0
+    },
+    {
+     "text": "对照组初始 PCE 20.1%",
+     "level": 0
+    }
+   ],
+   "notes": "两个初始值先摆出来，并说明提升幅度是按百分点算的，不是相对提升。",
+   "evidence": [
+    {
+     "page": 3,
+     "kind": "text",
+     "quote": "钝化组（目标组）的初始光电转换效率（PCE）为 22.4%，对照组为 20.1%"
+    }
+   ]
+  },
+  {
+   "id": "s5",
+   "role": "figure",
+   "type": "figure",
+   "layout": "Title and Content",
+   "title": "1000 h 老化后的保持率",
+   "claim": "1000 h 老化后钝化组保持 91.2%，对照组仅 78.5%",
+   "bullets": [
+    {
+     "text": "钝化组：初始值的 91.2%",
+     "level": 0
+    },
+    {
+     "text": "对照组：初始值的 78.5%",
+     "level": 0
+    }
+   ],
+   "figure": {
+    "path": "figures/fig1.png",
+    "label": "Figure 1",
+    "caption": "图 1 两组器件效率随老化时间的演化",
+    "redrawn": false
+   },
+   "notes": "指着图讲：两条曲线的间距在 300 h 之后拉大，说明差异来自衰减速率而不是初始值。",
+   "evidence": [
+    {
+     "page": 3,
+     "kind": "figure",
+     "label": "Figure 1",
+     "quote": "1000 h 老化后，钝化组效率保持初始值的 91.2%，对照组仅保持 78.5%"
+    }
+   ]
+  },
+  {
+   "id": "s6",
+   "role": "limitation",
+   "type": "bullets",
+   "layout": "Title and Content",
+   "title": "局限：小面积与加速条件",
+   "claim": "结论只在 0.09 cm2 小面积与 1000 h 加速条件下成立",
+   "bullets": [
+    {
+     "text": "只在 0.09 cm2 小面积器件上验证，未考察组件尺度均匀性",
+     "level": 0
+    },
+    {
+     "text": "1000 h 加速老化不等价于户外 25 年寿命",
+     "level": 0
+    },
+    {
+     "text": "钝化层长期化学稳定性尚未表征",
+     "level": 0
+    }
+   ],
+   "notes": "局限必须自己先说，而且要具体到数字与条件，不要说「还有待进一步研究」。",
+   "evidence": [
+    {
+     "page": 4,
+     "kind": "text",
+     "quote": "1000 h 的加速老化不能等价于户外 25 年寿命"
+    }
+   ]
+  },
+  {
+   "id": "s7",
+   "role": "closing",
+   "type": "closing",
+   "layout": "Title and Content",
+   "title": "小结",
+   "bullets": [
+    {
+     "text": "SnO2 界面钝化把 1000 h 保持率从 78.5% 提到 91.2%",
+     "level": 0
+    },
+    {
+     "text": "下一步：组件尺度与更长的老化窗口",
+     "level": 0
+    }
+   ],
+   "notes": "收口：一句结论、一句下一步，然后把时间交回给提问。",
+   "evidence": [
+    {
+     "page": 3,
+     "kind": "text",
+     "quote": "钝化组效率保持初始值的 91.2%，对照组仅保持 78.5%"
+    }
+   ]
+  }
+ ],
+ "_note": "示例数据：自检合成样例（非真实论文，也不是任何固定案例的答案）。展示 plan 的字段形态：deck.mainline / slide.role / evidence / figure / numbers 例外。"
+}

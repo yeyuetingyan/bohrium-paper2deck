@@ -1,0 +1,18 @@
+{
+ "case_id": "example-synthetic",
+ "task": "把给定材料组织成 7 页学术汇报，按模板成稿，给出页级证据映射与导出预览",
+ "slide_count": 7,
+ "audience": "组会（同行）",
+ "minutes": 4,
+ "language": "zh",
+ "output_contract": [
+  "case_id",
+  "status",
+  "editable_source",
+  "export_artifact",
+  "content_map",
+  "compliance_checks",
+  "exceptions"
+ ],
+ "_note": "示例数据：case.json 的字段形态（平台真实 case.json 以实际文件为准）。"
+}

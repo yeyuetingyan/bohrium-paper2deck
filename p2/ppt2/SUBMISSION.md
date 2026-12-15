@@ -1,0 +1,235 @@
+# SUBMISSION — 学术 PPT 生成与编辑（`ppt-6ad93034`）
+
+作品：**AcademicDeckEvidenceMapper**（`SKILL.md` + 14 个脚本 + 4 篇 reference + 3 个示例 + 5 个测试/自查）
+题目要求：组织页面，**也保留证据映射**。本包的方向选的是题面第 5 项
+**「模板约束与导出渲染」**，并把第 1 项的"页级主张与讲解顺序"做成可执行判据一起交付。
+
+---
+
+## 好任务
+
+科研人员每隔一段时间就要把同一份材料翻译成幻灯片：组会、开题、中期、答辩、评审。
+这一步的难点不在复制段落，在**取舍与重排**：哪些结果值得单独一页、方法压到几条、
+图 3 和图 4 谁先出现、一页几个要点听众才跟得上。
+
+而现有工具/AI 在这件事上的失败非常集中，且**几乎都是"看不见"的失败**：
+
+- 关键数字从正文抄错或按印象取整（`22.4%` 写成 `约 22%`）——引文那句还是对的，所以整句引文核验照样通过；
+- 图表位放一张占位图或凭空画一条曲线，页面上看不出，图注还写着"图 1"；
+- 改一页时顺手改坏母版/后面所有页，界面上看不出来；
+- 导出 PDF 之后字体被替换、文字溢出边界、图片被裁掉 —— **不重开 PDF 就永远不知道**；
+- 多轮迭代后说不清哪一版是交付版。
+
+这些失败的共同点是：**产物"看起来"是对的**。所以值得做的不是"再生成一版 PPT"，
+而是给每一步配上**能从产物反读、且能真的红**的判据 —— 这正是本包做的事。
+
+---
+
+## 好作品
+
+### 怎么用
+
+`SKILL.md` 里是 8 步可照抄的命令；一句话版本（设 `SKILL` 为本目录）：
+
+```bash
+# 1 抽材料 → 2 起草 → 3 解剖模板 → 4 校验计划 → 5 校验叙事
+python "$SKILL/scripts/extract_paper.py" paper.pdf --out work/paper.json --figdir work/figures
+python "$SKILL/scripts/plan_assist.py"   work/paper.json --case /input/case.json --out work/plan_draft.json
+python "$SKILL/scripts/template_autopsy.py" template.pptx --out work/template_map.json
+python "$SKILL/scripts/validate_plan.py" work/plan.json --template-map work/template_map.json --json work/plan_check.json
+python "$SKILL/scripts/validate_narrative.py" work/plan.json --json work/narrative_check.json
+# 6 落内容（有起始稿件就就地编辑）
+python "$SKILL/scripts/build_deck.py" work/plan.json --out out/presentation.pptx \
+  --starting-deck starting-deck.pptx --template-map work/template_map.json --map-out out/content_map.json
+# 7 六道核验
+python "$SKILL/scripts/check_deck.py"     out/presentation.pptx --plan work/plan.json --json out/check.json
+python "$SKILL/scripts/audit_numbers.py"  work/plan.json --paper work/paper.json --deck out/presentation.pptx --json out/numbers_check.json
+python "$SKILL/scripts/verify_evidence.py" work/plan.json --paper work/paper.json --json out/evidence_check.json
+python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template template.pptx --json out/inherit.json
+python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
+python "$SKILL/scripts/check_render.py"   out/presentation.pptx --render out/render.json --json out/render_check.json
+# 8 组装（任一 hard 没过 → status 自动降 partial）
+python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation.pptx --plan work/plan.json \
+  --check out/check.json --numbers out/numbers_check.json --narrative work/narrative_check.json \
+  --evidence-check out/evidence_check.json --inherit out/inherit.json --render out/render.json \
+  --render-check out/render_check.json --out out/result.json
+```
+
+### 输入 / 输出
+
+| | 内容 |
+|---|---|
+| 输入 | `case.json`（页数/受众/时长/`output_contract`）、论文 PDF 或纯文本材料、目标模板或起始稿件、可选工单 |
+| 中间产物 | `paper.json`、`slot_plan.json`、`template_map.json`、`workorder_report.json` |
+| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源）、六份检查报告、`result.json`（7 个合同字段在根层） |
+
+### 关键流程（每步都能独立跑、都带退出码）
+
+六道核验各自回答一个**别人打不穿的问题**：
+
+| 判据 | 它回答的问题 | 为什么不用更简单的办法 |
+|---|---|---|
+| `validate_plan` | 版式名/占位符 idx 真的在模板里吗 | 抄错名字在 pptx 里可能仍能打开，只有对表才看得出来 |
+| `validate_narrative` | 主线四要素齐吗、顺序对吗、讲稿讲得完吗 | 页序与叙事角色是**判断**，只能靠显式词表 + 不变量 |
+| `audit_numbers` | 页面上每个数字都能回原文找到吗 | 整句引文核验抓不到"引文对、数字改" |
+| `verify_evidence` | 引文真在那页吗、图表标签真存在吗 | 不重开 PDF 就只能信计划的自述 |
+| `check_inheritance` | 母版血缘是真的吗 | 只比版式名会假阳性（内置模板也有同名版式）；只比主题**字节**哈希会被"另存一次"误伤 |
+| `check_render` | 导出物到底是什么样 | 它是**从磁盘重开 PDF** 读字体表/包围盒/图片框，不看"我们打算导成什么" |
+
+### 适用 / 不适用
+
+- 适用：文本型材料（PDF 有文字层）+ 既定模板或起始稿件；10 分钟内能讲完的学术汇报。
+- 不适用：扫描件（需先 OCR）；纯数据可视化算法设计；语言润色；PPT 软件本身开发。
+- 缺件时的口径：没有渲染器 → `no_renderer` + `not_rendered`；没有源材料 → 数字与引文 `not_checked`；
+  模板与内置默认无法区分 → `insufficient_evidence`。**这三种都不是"通过"。**
+
+---
+
+## 好效果
+
+### 端到端实测（一条命令可复跑）
+
+```bash
+python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，16 步
+python tests/selftest.py                    # 60 条成对断言（好产物 pass / 坏产物 fail）
+```
+
+`tests/e2e.py` 实测（2026-12-15 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
+
+| 段 | 指标 | 实测值 |
+|---|---|---|
+| A 从 PDF 出发 | `extract_paper` 抽出章节 / 图 / 页 | 4 / 1 / 4 |
+| | `plan_assist` 骨架页数 / 用图 / 回查过的引文 | 7 / 1 / 5 |
+| B 成稿与核验 | `validate_plan` / `validate_narrative` | pass / pass |
+| | 数字可溯源 | 38 个数字里 **31 个逐字命中 + 1 条声明例外 + 3 个化学式下标（`SnO2`）+ 3 个定位符**；`numbers_unchecked=0`（**每个数字都有归类，没有"不判"的漏网**）；**high=0 / medium=0 / low=0** |
+| | 产物页数 / 与计划一致 | 7 / `pages_match_plan=true`，`surplus_deck_pages=0` |
+| | 工单真执行条数 | 1 条 `executable → done`（带 before/after） |
+| | `check_deck` | pass，**errors=0** |
+| | 引文核验 | pass，7 条证据全部落在所声明的页上 |
+| | 母版血缘 | `lineage_state=verified` |
+| | 渲染 | `wps-com`，7 页 |
+| | 重开 PDF 实测 | 页面 720×540 pt，宽高比 1.3333 == 画布；字体 `SimSun`/`Calibri`/`ArialMT` **全部已内嵌**；**文字出界 0 处、图片被裁 0 张** |
+| | `result.json` | `status=ok`，27 条 `compliance_checks`，hard 失败 **0**，`exceptions` **0** 条（原先那条 `{"item":"none"}` 自证清白条目已删除；唯一的声明式例外记在 numbers 报告里） |
+| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 15,769 B |
+
+> 三个 0 不是"没测出东西"的 0：`tests/selftest.py` 里对应的三条注入
+> （PPT 里放一段未内嵌的 base-14 文字 / 往页面右下角贴一行越界文字 / 放一张超出页面的图）
+> 都让同一个计数器变成 1 并使断言失败。**先证明它会红，才敢报它 0。**
+
+### 与基础 Agent 的对照（同输入同模板）
+
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 60 条成对断言里的代表项：
+左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
+
+| 注入的坏产物 | 判据 / 实测输出 |
+|---|---|
+| 把摘要整段塞进一页（720 字） | `slide_overdense`：可见文字 > 上限 520 |
+| `91.2%` 写成 `91%` | `numeric_rounding`："源材料为 91.2（相对差 0.22%）—— 疑似按印象取整" |
+| `78.5%` 换成 `47.9%` | `numeric_not_found` |
+| `1000 h` 写成 `10000 h` | `numeric_scale` |
+| 片子上塞一个计划里没有的 `99.9%` | `deck_numbers_not_in_plan`：`[{"slide": 2, "token": "99.9"}]` |
+| 图注写"图 2"而 label 是 Figure 1 | `figure_caption_label_mismatch` |
+| 计划说 figure 页但既没图也没说明 | `figure 页既没有真实图片 path，也没有 unavailable_reason` |
+| 标题写 90 字长句 | `no_text_overflow`："第 [1] 页有文本溢出" |
+| 就地编辑多出一页 | `slide_count_matches_plan`："产物实际 8 页 != 计划 7 页" |
+| 起始稿件 9 页 vs 计划 7 页 | `surplus_deck_pages=2`，`pages_match_plan=false`（不静默删页） |
+| 图与正文叠在同一处（文字压在柱状图上） | `no_shape_overlap`："1 处形状重叠（文字压在图上/字压在字上，这一页基本废了）" |
+| 图片横向拉宽 1.6 倍 | `图片 'Picture 3' 被拉伸（原始比例 1.778，实际 2.844）` |
+| 导出 PDF 少一页 / 页面被拉高 | `render_page_count_matches_deck` / `render_page_size_matches_canvas` |
+| 导出后右下角文字越界 | `render_text_within_page`："1 处文字超出页面" |
+| PDF 里塞一段 base-14 未内嵌字体 | `render_fonts_embedded`："1 个字体未内嵌，换台机器打开会被替换" |
+| 图片摆放框超出页面 | `render_images_not_clipped`："有图片摆放框超出页面（被裁掉）" |
+| 把 PDF 里 Calibri 改名 | `render_font_substituted`（soft，写明替代字体） |
+| 引文换成原文没有的句子 | `quote_not_found`（high）；而标签写法不同只判 `warn`，**不升格为 fail**（防假警报） |
+| 拿另一个主题的模板核血缘 | `lineage_state=not_verified`；与内置默认无法区分时 `insufficient_evidence`（**绝不写 verified**） |
+| 带 hard 违约的 check 交给组装 | `result.status=partial`（不是 ok） |
+| 数字判 high 的产物交给组装 | `status=partial` 且点名 `numbers_traceable` |
+| 产物路径不存在 | `status=failed`（不可交付就是 failed） |
+| **产物 0 字节**（路径还在） | `status=failed`，`hard_failed=[artifact_openable, artifact_not_empty, deck_pages_match_evidence]`，`openable=False`（旧版只看路径在不在 → 报 `ok`） |
+| **产物换成垃圾字节** | `status=failed`：`可编辑产物**打不开**` |
+| **产物换成 2 页合法 pptx**（check.json 说 7 页） | `status=partial` + `exceptions`：`产物实际 2 页，与 check.json 记录 7 页 / 计划 7 页 不符 —— 交付的不是被检查过的那个文件` |
+| **`钝化组初始 PCE99.9%`**（前面贴着字母的编造数字） | `numeric_mismatch`：`源材料附近为 91.2（相对差 9.5%）` —— 不再被"化学式豁免"吞掉 |
+| **`PCE42.2%`** | `numeric_not_found` |
+| **正文改成竖直居中、图放进中段带** | `no_shape_overlap` 报 3 处重叠（旧版按顶对齐算高度，看不到中间那段，会判"无重叠"） |
+| **把 `bodyPr@anchor` 改成非法值** | `no_shape_overlap` 报"锚点判不出来，重叠**未核**"（**unknown 不许判 pass**） |
+| **7 页全清空、页数一个不动** | `deck_content_matches_plan` 判 fail 并点名空页；`status=partial` —— 页数对不等于内容在 |
+| **`numbers` 报告保留了 `formula_tokens=3` 却删掉豁免清单** | `numbers_traceable` 判 fail：「豁免的数字不可见，等于拿「是化学式」当免检牌」 |
+| **容器里没有 `PyMuPDF`**（用同名 stub 提前劫持 import） | `check_render` → `status=not_available`、rc=3、`degraded=['pymupdf']`（不崩在 import 行）；接到 `make_result` 后 `status=partial` + `degraded` 进 `uncertainty`/`exceptions` |
+| **容器里没有 `python-pptx`** | `build_deck` / `check_deck` / `template_autopsy` / `check_inheritance` 全部 `status=not_available` + rc=3 + `degraded` 点名，**不产出一个"看起来成功"的空结果** |
+
+### 这一轮里被判据（和眼睛）逼出来的一个真缺陷
+
+第一版产物在「结果页」把两条要点**画在柱状图上面**，而当时六道检查全绿 ——
+没有一条判据看"形状之间有没有重叠"：文字在版心内、图等比、字体已内嵌，逐条都合法。
+是**打开渲染出来的 PNG 看**才发现的（这也是为什么本包坚持"导出后要有 PNG 可看"）。
+随后修了三处：
+
+1. `build_deck.py` 就地编辑：正文非空时**图只放正文下方**，预留高度 = 正文实际高度 + 0.12 in；
+   排不下就不放图并如实报（宁可少一张图，不要一页废纸）；图文并排请改走新建页的 `layout_figure` 分栏。
+2. `check_deck.py` 新增 hard 判据 `no_shape_overlap`：交集面积 / 较小形状面积 > 2% 即失败；
+   比的是**文字实际占用的高度**（与溢出判据同一套度量），否则"图放在占位符下半部"这种
+   合法排版会被误报 —— 这条假警报在实现过程中真出现过一次，已修。
+3. `tests/mutate.py` 加了对应注入（`overlap_textbox`），让这条判据也有"坏产物会红"的证明。
+
+记在这里是因为它正好是本题点名的失败类型：**页面已经废了，而所有自动判据都通过。**
+
+### 独立盲审打穿的三处（都已改，并各自配了负向注入）
+
+交付前有一轮独立盲审，故意用"报告说没问题、产物其实坏了"的三个探针打这个包，打穿了三处：
+
+1. **组装器只看路径存不存在**：产物删掉会 `failed`（✔），但 0 字节 / 垃圾字节 / 换成 2 页的合法 pptx
+   全都照报 `status=ok`、`exceptions` 里还写"未发现缺件"。
+   现在 `make_result.py` 会**打开产物**（pptx 数页、PDF 数页），页数与 `check.json` 记录、计划页数三方比对；
+   打不开 / 0 字节 / 页数不符 → 至少 `partial`，且**删掉了 `{"item":"none","reason":"未发现缺件…"}` 这类自证清白条目**。
+2. **"前面是字母"被当成化学式豁免**：`PCE99.9%` 这种贴着字母的编造数字既不判过也不判错，整链逃逸；
+   而我自己产物里 3 个真测量值（`PCE22.4%`）正是这样被放过的。
+   现在豁免收窄到真下标形态，且每个被豁免的数字都在报告里单独可见；`numbers_unchecked` 必须为 0。
+3. **重叠判据隐含假设"正文顶对齐"** —— 只有两种页会掉进去，但恰好都能掉：
+   母版实测（`prs.slide_masters[0].placeholders` 逐个读 `bodyPr@anchor`）是
+   **标题位 `ctr` / 正文位 `None`（规范默认 `t`，顶对齐）**；`Section Header` 与 `Comparison` 两个版式的正文位是 `b`，
+   `Content with Caption` / `Picture with Caption` 的标题位也是 `b`；而 deck 可以在形状上**显式**写 `ctr`。
+   所以旧判据真错的是两处更窄的口子：**① 正文被显式设成居中 ② 用了 `b` 的版式**（不是"母版正文居中"）。
+   盲验把正文设成居中后（图没动），两条要点被柱状图切穿，而 `check_deck` 与 `check_render` 双双 pass。
+   现在 `text_extent()` 读 `vertical_anchor` 按 `t/ctr/b/just/dist` 算真实占用，读不到锚点记 `unknown`，
+   **unknown 一律不许判 pass**；`build_deck.py` 放图也按文字真实底边算可用高度。
+
+### 第二轮盲审又打穿三处（都已改，并各自配了注入）
+
+1. **页数对、内容全空 → `status=ok`**（盲验说"仍开着的一维"）：`make_result.py` 只核"可打开 + 页数一致"，
+   于是把 7 页文字全清空、图全删的产物照样交出 `content_map` 里 7 条页级主张。
+   现在 `deck_content()` 从磁盘**逐页反读**标题/字数/图片/表格，与计划逐页比：
+   空页、正文近乎为空、计划有图而页面无图 → `deck_content_matches_plan` 判 hard fail 并点名页号。
+2. **豁免不可见**：`numbers_traceable` 的说明以前只有 total/verified，读者看不出被豁免的数字去哪了；
+   现在 `formula_subscripts` 逐条列出（`SnO2(2，化学式下标（Sn+O）)` 这种），
+   而且**计数与清单不符**（`formula_tokens=3` 但清单空）直接判 fail —— 豁免不是免检牌。
+3. **顶层裸 import**：`python-pptx` / `PyMuPDF` / `Pillow` 原来都是模块顶层 `import`，容器里缺任何一个
+   都会让脚本崩在 import 行，连"我做不到"都说不出来。现在统一走 `scripts/_deps.py` 软导入：
+   缺库 → `status=not_available` + rc=3 + `degraded:[{library,reason,impact}]`，
+   `make_result.py` 汇总进 `result.json.degraded` / `uncertainty` / `exceptions`；
+   有 PDF 却读不了（缺 PyMuPDF）时 `render_pdf_reverified` 判 **hard**。
+   顺带修掉两个"import 期求值"的地雷：`add_box(shape=MSO_SHAPE.RECTANGLE)` 与
+   `add_text(align=PP_ALIGN.LEFT)` 的默认参数会在缺库时把 `import build_deck` 直接炸掉
+   （而 `check_deck` 借了它的 `wrap_count`，会被连坐）—— 默认值改到函数体里取。
+
+### 已知短板（如实列，不藏）
+
+1. **`plan_assist.py` 出的是骨架**：它给页序与回查过的证据锚点，但不写 `mainline`/`role`/讲稿，
+   所以骨架**故意**过不了 `validate_narrative.py`（2026-12-15 用 e2e 的骨架复跑：status=fail、10 条 errors、3 条 warnings）。
+   主线与叙事角色是模型要做的判断，
+   本包只负责"没做就报出来"，不替模型编。
+2. **数字审计只比数字本身**：同一页有两个相近的数时，它只能证明"这个数在源材料里出现过"，
+   不能证明"引用它的语境正确"。这类需要人看一眼（报告里 `numeric_mismatch` 就是给这一步留的）。
+3. **化学式下标按形态判，不是按"前面有字母"判**：`SnO2` 的 2 记 `formula_subscript` 并**逐条列出式样与理由**
+   （三条同时成立才算：纯整数、紧邻字母串能切成合法元素块、数字后不是 `. % 数字`）；
+   带小数点的测量值（`PCE22.4%`）一律照常溯源，不再有"前面有字母就放过"的缺口。
+   盲区仍在：形如 `TiO2` 的**真化学式里写错的数字**与合法下标无法区分，只能靠 `formula_subscript` 逐条可见 
+   让人一眼扫过。
+4. **字体替换只到"名字对不对"**：未内嵌判 hard；CJK 回退（主题 Calibri → 实际 SimSun）判 soft 并记明，
+   因为这在中文环境里不可避免 —— 换机器是否变样，只能靠 soft 记录提醒。
+5. **`--paper` 必须是能抽文字的材料**：扫描件不 OCR 就会全判 not_found，那是 OCR 问题不是页面问题，
+   报告里会这么写，但不会替你去 OCR。
+6. **内容核验看的是"有没有"不是"对不对"**：`deck_content_matches_plan` 只能确认每页有标题/正文/图、
+   且计划要图的页真有图；它**不能**判断页面文字是否等于 `claim`（那是叙事语义，属模型判断）。
+7. **缺库时如实降级，但能力确实没了**：容器里没有 `python-pptx` 就没有建稿/体检/血缘，
+   没有 `PyMuPDF` 就没有数字反核与导出件核验 —— 本包只会把它们标成 `not_available` / `degraded`，
+   不会自己实现一个 pptx 读写器。这类案例需要平台镜像里补齐依赖，或接受 `partial`。

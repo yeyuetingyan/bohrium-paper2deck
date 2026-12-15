@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/academic-deck/plan.schema.json",
+  "title": "academic deck plan (v2)",
+  "description": "页计划的机器可读形态。字段说明见 references/plan-schema.md。本文件是描述性的，不是运行时依赖：真正的校验在 scripts/validate_plan.py 与 scripts/validate_narrative.py。",
+  "type": "object",
+  "required": ["deck", "slides"],
+  "properties": {
+    "_note": {"type": "string"},
+    "schema": {"type": "string"},
+    "deck": {
+      "type": "object",
+      "required": ["max_slides", "mainline"],
+      "properties": {
+        "short_title": {"type": "string"},
+        "kicker": {"type": "string"},
+        "max_slides": {"type": "integer", "minimum": 1},
+        "minutes": {"type": "number", "exclusiveMinimum": 0},
+        "audience": {"type": "string"},
+        "language": {"enum": ["zh", "en"]},
+        "density_limit": {"type": "number", "exclusiveMinimum": 0},
+        "template": {"type": ["string", "null"]},
+        "starting_deck": {"type": ["string", "null"]},
+        "mainline": {
+          "type": "object",
+          "required": ["question", "method", "results", "limitations"],
+          "properties": {
+            "question": {"type": "string", "minLength": 4},
+            "method": {"type": "string", "minLength": 4},
+            "results": {"type": "string", "minLength": 4},
+            "limitations": {"type": "string", "minLength": 4}
+          },
+          "additionalProperties": true
+        },
+        "number_exceptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["token", "reason"],
+            "properties": {
+              "token": {"type": "string"},
+              "reason": {"type": "string", "minLength": 4},
+              "slides": {"type": "array", "items": {"type": "string"}}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "title"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "type": {"enum": ["title", "section", "bullets", "figure", "table", "comparison", "closing"]},
+          "role": {
+            "enum": ["cover", "question", "gap", "motivation", "method", "design", "setup",
+                     "result", "figure", "table", "comparison", "evidence",
+                     "limitation", "threat", "outlook", "closing", "thanks"]
+          },
+          "layout": {"type": "string"},
+          "placeholders": {"type": "object", "additionalProperties": {"type": "string"}},
+          "title": {"type": "string", "minLength": 1, "maxLength": 58},
+          "subtitle": {"type": "string"},
+          "claim": {"type": "string", "maxLength": 120},
+          "notes": {"type": "string"},
+          "bullets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "properties": {
+                "text": {"type": "string"},
+                "level": {"type": "integer", "minimum": 0, "maximum": 1}
+              },
+              "additionalProperties": true
+            }
+          },
+          "columns": {"type": "array"},
+          "table": {"type": "object"},
+          "figure": {
+            "type": "object",
+            "properties": {
+              "path": {"type": "string"},
+              "label": {"type": "string"},
+              "caption": {"type": "string"},
+              "redrawn": {"type": "boolean"},
+              "data_source": {"type": "string"},
+              "unavailable_reason": {"type": "string", "minLength": 6},
+              "crop": {"type": "array"}
+            },
+            "additionalProperties": true
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["page", "kind"],
+              "properties": {
+                "page": {"type": "integer", "minimum": 1},
+                "kind": {"enum": ["figure", "table", "section", "text", "equation"]},
+                "label": {"type": "string"},
+                "quote": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

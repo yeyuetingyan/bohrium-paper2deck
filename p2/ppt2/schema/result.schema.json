@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/academic-deck/result.schema.json",
+  "title": "result.json (output_contract 的 7 个根层字段)",
+  "description": "题面 runtime contract 要求的字段。实际键名以案例的 case.json.output_contract 为准；本文件描述的是常见形态。描述性文件，不是运行时依赖（组装与防呆在 scripts/make_result.py）。",
+  "type": "object",
+  "required": ["case_id", "status", "editable_source", "export_artifact",
+               "content_map", "compliance_checks", "exceptions"],
+  "properties": {
+    "case_id": {"type": "string"},
+    "status": {"enum": ["ok", "partial", "failed"]},
+    "editable_source": {
+      "type": ["object", "null"],
+      "required": ["path"],
+      "properties": {
+        "path": {"type": "string"},
+        "bytes": {"type": "integer"},
+        "sha256": {"type": "string"},
+        "role": {"type": "string"},
+        "media_type": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "export_artifact": {
+      "type": ["object", "null"],
+      "properties": {
+        "pdf": {"type": ["object", "null"]},
+        "previews": {"type": "array"},
+        "renderer": {"type": ["string", "null"]},
+        "render_status": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "content_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slide"],
+        "properties": {
+          "slide": {"type": "integer", "minimum": 1},
+          "slide_id": {"type": "string"},
+          "type": {"type": "string"},
+          "role": {"type": "string"},
+          "layout": {"type": "string"},
+          "claim": {"type": "string"},
+          "has_notes": {"type": "boolean"},
+          "figure": {"type": ["string", "null"]},
+          "figure_status": {"type": ["string", "null"]},
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {"type": ["integer", "null"]},
+                "kind": {"type": "string"},
+                "label": {"type": "string"},
+                "quote": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "compliance_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check", "status"],
+        "properties": {
+          "check": {"type": "string"},
+          "status": {"enum": ["pass", "fail", "unknown"]},
+          "detail": {"type": "string"},
+          "severity": {"enum": ["hard", "soft"]}
+        },
+        "additionalProperties": true
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["item"],
+        "properties": {
+          "item": {"type": "string"},
+          "reason": {"type": "string"},
+          "impact": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "uncertainty": {"type": "array"},
+    "change_log": {"type": "object"},
+    "summary": {"type": "object"}
+  },
+  "additionalProperties": true
+}
