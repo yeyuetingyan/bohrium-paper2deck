@@ -1,0 +1,13 @@
+{
+ "case_id": "EX2",
+ "language": "bilingual",
+ "labels": [
+  {
+   "old": "Critical current density Jc",
+   "new_zh": "临界电流密度 Jc",
+   "new_en": "Critical current density Jc",
+   "action": "replace"
+  }
+ ],
+ "expect_two_lines": true
+}

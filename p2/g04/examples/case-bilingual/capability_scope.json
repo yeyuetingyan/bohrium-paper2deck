@@ -1,0 +1,15 @@
+{
+ "allowed": [
+  "replace_given_label_text",
+  "erase_removed_label",
+  "rereflow_label_layout"
+ ],
+ "forbidden": [
+  "redraw_axes",
+  "move_data_points",
+  "translate_terms_not_given",
+  "change_language_version"
+ ],
+ "language": "bilingual",
+ "note": "只处理已给定文本；不自行翻译；不为缩短文字删掉科学限定语。"
+}

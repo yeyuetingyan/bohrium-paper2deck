@@ -1,0 +1,35 @@
+{
+ "case_id": "EX2",
+ "topic_id": "G04",
+ "title": "长标签中英双语",
+ "task_file": "/input/task.md",
+ "input_files": [
+  {
+   "path": "/input/capability_scope.json"
+  },
+  {
+   "path": "/input/font_rules.json"
+  },
+  {
+   "path": "/input/original.png"
+  },
+  {
+   "path": "/input/task.md"
+  }
+ ],
+ "output_contract": {
+  "figure": {
+   "type": "path",
+   "required": true,
+   "value": "figure.png"
+  },
+  "labels_check": {
+   "type": "path",
+   "required": true,
+   "value": "labels_check.json"
+  }
+ },
+ "output_root": "/app/output",
+ "source_type": "synthetic example for selftest",
+ "case_schema": "organizer-local-v1"
+}
