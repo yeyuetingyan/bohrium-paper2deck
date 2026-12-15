@@ -56,9 +56,22 @@ def hsv_at_lightness(h, s, target_l, iters=40):
 
 
 def worst_pair(cols, min_de=DEFAULT_MIN_DE, min_dl=DEFAULT_MIN_DL):
-    """逐对复算，返回最差那一对的实测值。"""
-    worst = {"delta_e": None, "delta_l": None, "pair": None,
-             "detail": [], "ok": True}
+    """逐对复算，返回**两个独立的**最差值。
+
+    注意这两个"最差"是**两条不同的轴**，必须分开报，否则会误导：
+
+    - `min_delta_e`：所有对里**色觉障碍下 ΔE76 最小**的那一对
+    - `min_delta_l`：所有对里**灰度 ΔL* 最小**的那一对
+
+    早先的实现只报"ΔE 最差那一对的 ΔL*"，于是同一组色既可能报出
+    `ΔL* = 18.09`（那是 min-ΔE 对的明度差）又可能报出 `8.91`（全局最小），
+    两者都"对"但指的不是同一件事 —— 文档里的数因此复算不出来。
+    现在两条轴各自报，并各自附带是哪一对。
+    """
+    rows = []
+    worst_de = None
+    worst_dl = None
+    ok_all = True
     for a, b in itertools.combinations(cols, 2):
         ra, rb = K.hex_to_rgb(a), K.hex_to_rgb(b)
         de = {k: round(K.delta_e76(K.simulate_cvd(ra, k),
@@ -67,16 +80,28 @@ def worst_pair(cols, min_de=DEFAULT_MIN_DE, min_dl=DEFAULT_MIN_DL):
         dl = round(abs(K.lightness(ra) - K.lightness(rb)), 3)
         m = min(de.values())
         ok = (m >= min_de) and (dl >= min_dl)
+        ok_all = ok_all and ok
         row = {"a": a, "b": b, "min_delta_e": m, "delta_e": de,
                "delta_l": dl, "ok": ok}
-        worst["detail"].append(row)
-        if worst["delta_e"] is None or m < worst["delta_e"]:
-            worst["delta_e"] = m
-            worst["delta_l"] = dl
-            worst["pair"] = [a, b]
-        if not ok:
-            worst["ok"] = False
-    return worst
+        rows.append(row)
+        if worst_de is None or m < worst_de["min_delta_e"]:
+            worst_de = row
+        if worst_dl is None or dl < worst_dl["delta_l"]:
+            worst_dl = row
+    out = {
+        "ok": ok_all,
+        "min_delta_e": (worst_de or {}).get("min_delta_e"),
+        "min_delta_e_pair": ([worst_de["a"], worst_de["b"]] if worst_de else None),
+        "min_delta_l": (worst_dl or {}).get("delta_l"),
+        "min_delta_l_pair": ([worst_dl["a"], worst_dl["b"]] if worst_dl else None),
+        "n_pairs": len(rows),
+        "detail": rows,
+    }
+    # 兼容早先的键名（老调用点/老报告会读这些），但语义已分开写清
+    out["delta_e"] = out["min_delta_e"]
+    out["delta_l"] = out["min_delta_l"]
+    out["pair"] = out["min_delta_e_pair"]
+    return out
 
 
 def select(n, min_de=DEFAULT_MIN_DE, min_dl=DEFAULT_MIN_DL, sat_cap=0.86):

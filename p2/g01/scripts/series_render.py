@@ -98,11 +98,16 @@ def scene_from_plan(fig, style, issues, plan=None):
         t = o.get("object_type")
         if t not in seen_types:
             seen_types.append(t)
-        # 填充色角色：**先看类型级共识**（从参考图量出来的"同类对象同色"），
-        # 再退回该对象自己实测到的颜色。类型级优先，是因为"系列图里同类对象
-        # 配色统一"正是本题要交付的东西 —— 参考图内部若有分歧，取共识、
-        # 把分歧记进 style_report.divergence，而不是把分歧原样复制一遍。
-        fill_role = (plan.get("type_colors") or {}).get(t) or o.get("fill")
+        # 填充色角色：**只认权威映射**。渲染器不再自己另算一套 ——
+        # 映射来自 `style_spec.object_type_colors`（prep 已把观察到的共识写进去），
+        # 由 svg_writer.resolve_type_colors 统一裁决。于是"交付的样式单能不能
+        # 复现本系列的配色"就是同一件事，不存在两套算法。
+        fill_role = None
+        if plan.get("type_colors"):
+            # 计划里有映射时以它为准（它本来就是 prep 从同一份权威映射抄来的）
+            fill_role = (plan.get("type_colors") or {}).get(t)
+        if fill_role is None:
+            fill_role = (style.get("object_type_colors") or {}).get(t)
         objs.append({
             "node_id": o.get("node_id"),
             "object_type": t,
@@ -116,6 +121,7 @@ def scene_from_plan(fig, style, issues, plan=None):
         if t:
             legends.append({"label": t,
                             "color": (plan.get("type_colors") or {}).get(t)
+                            or (style.get("object_type_colors") or {}).get(t)
                             or W._default_color_ref(style, t)})
     return {
         "figure_id": fig.get("figure_id"),
@@ -232,6 +238,11 @@ def main():
 
     K.dump_json(os.path.join(args.work, "drawn.json"), drawn)
     K.dump_json(os.path.join(args.work, "render.json"), render_rep)
+    # 降级账本落盘：render 阶段发生的降级（如 cairosvg 缺失）要能传到 assemble，
+    # 最终出现在 result.json 的 uncertainty 里。
+    K.dump_json(os.path.join(args.work, "degradations.json"),
+                {"degradations": K.degradations(),
+                 "capabilities": W.probe_renderers()})
 
     out = {
         "ok": True,

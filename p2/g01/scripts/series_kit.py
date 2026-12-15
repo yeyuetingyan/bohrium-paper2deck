@@ -314,6 +314,24 @@ def rgb_to_hex(rgb) -> str:
     return "#%02x%02x%02x" % tuple(int(max(0, min(255, round(c)))) for c in rgb)
 
 
+def mix_with_white(hex_color, t: float) -> str:
+    """按比例 `t`（0..1）把颜色混向白色。用于调色板槽位不够时派生可辨色。"""
+    r, g, b = hex_to_rgb(hex_color)
+    t = max(0.0, min(1.0, float(t)))
+    return rgb_to_hex((r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t))
+
+
+def mix_with_black(hex_color, t: float) -> str:
+    """按比例 `t`（0..1）把颜色混向黑色。**向黑派生时要保住对比**：
+    低于 ~0.55 的变黑在深色底上会糊，所以上限压到 0.62 并保底明度。"""
+    r, g, b = hex_to_rgb(hex_color)
+    t = max(0.0, min(0.62, float(t)))
+    out = (r * (1 - t), g * (1 - t), b * (1 - t))
+    if max(out) < 42:          # 别派生出近黑，否则和描边撞
+        out = tuple(min(255, c + 42) for c in out)
+    return rgb_to_hex(out)
+
+
 def _srgb_lin(c: float) -> float:
     c = c / 255.0
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -403,10 +421,10 @@ def dominant_colors(png_path: str, max_colors: int = 24, min_count: int = 8):
     先合成到白底再量化：Pillow 的 MEDIANCUT 在 RGBA 上会抛 ValueError，
     而"半透明像素叠在白底上是什么颜色"也正是人眼看图时看到的东西。
     """
-    try:
-        from PIL import Image
-    except Exception as exc:  # pragma: no cover
-        return [], "no_pillow:%s" % type(exc).__name__
+    Image = require("PIL.Image", "从 PNG 反抽主色（像素级核对）",
+                    "跳过像素级核对，只用文字层")
+    if Image is None:
+        return [], "no_pillow"
     if not os.path.exists(png_path):
         return [], "not_found"
     try:
@@ -440,8 +458,10 @@ def dominant_colors(png_path: str, max_colors: int = 24, min_count: int = 8):
 
 
 def image_size(png_path: str):
+    Image = require("PIL.Image", "读 PNG 尺寸/dpi", "PNG 分辨率信息不可得")
+    if Image is None:
+        return None, None, "no_pillow"
     try:
-        from PIL import Image
         with Image.open(png_path) as im:
             return im.size, im.info.get("dpi"), im.mode
     except Exception as exc:
@@ -451,6 +471,89 @@ def image_size(png_path: str):
 # --------------------------------------------------------------------------
 # 问题账本
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# 能力探测与降级账本
+# --------------------------------------------------------------------------
+#
+# 平台在容器里跑本包，容器里装了什么第三方库我们**无权假设**。所以规矩是：
+#
+# 1. 任何非标准库的 import 都必须在 try/except ImportError 里
+#    （`tests/audit_imports.py` 用 AST 静态把关，顶层裸 import 会被判失败）；
+# 2. 缺库之后走备用路径，**或**如实说"做不到"；
+# 3. 每一次降级都要进这个账本，最终出现在 `result.json` 的 `uncertainty` 里。
+#
+# 第 3 条是重点：降级本身可接受，"降级了却不说"不可接受。
+
+_DEGRADED = []
+
+#: 探测结果缓存（只探一次，值稳定）。
+_CAPS = {}
+
+
+def probe_capabilities(force=False):
+    """探测可选依赖是否可用。**不 import 失败就抛** —— 全部 try 住。"""
+    if _CAPS and not force:
+        return dict(_CAPS)
+    caps = {}
+    for mod, key in (("PIL", "pillow"), ("cairosvg", "cairosvg"),
+                     ("matplotlib", "matplotlib"), ("numpy", "numpy"),
+                     ("yaml", "yaml"), ("lxml", "lxml")):
+        try:
+            __import__(mod)
+            caps[key] = True
+        except Exception:
+            caps[key] = False
+    import shutil as _sh
+    for exe, key in (("rsvg-convert", "rsvg_convert"), ("inkscape", "inkscape")):
+        caps[key] = bool(_sh.which(exe))
+    _CAPS.clear()
+    _CAPS.update(caps)
+    return dict(caps)
+
+
+def record_degradation(code: str, detail: str, measured=None, once=True):
+    """记一条降级。同一 code 默认只记一次（避免刷屏），但计数保留。"""
+    for row in _DEGRADED:
+        if once and row["code"] == code:
+            row["count"] += 1
+            return row
+    row = {"code": code, "detail": detail, "count": 1,
+           "measured": measured if measured is not None else {"detail": detail}}
+    _DEGRADED.append(row)
+    return row
+
+
+def degradations():
+    """当前累积的降级清单（按首次出现顺序，稳定可复现）。"""
+    return [dict(r) for r in _DEGRADED]
+
+
+def reset_degradations():
+    _DEGRADED[:] = []
+
+
+def require(module_name: str, purpose: str, fallback: str):
+    """尝试拿一个可选库。拿不到就记账并返回 None。
+
+    用法：
+
+        Image = K.require("PIL.Image", "PNG 像素反抽", "跳过像素级检查")
+
+    这不是装饰性的 —— 调用方**必须**处理 None，否则就是又一处"缺库即崩"。
+    """
+    try:
+        mod = __import__(module_name, fromlist=["_"])
+        return mod
+    except Exception as exc:
+        record_degradation(
+            "optional_dependency_missing",
+            "缺少可选依赖 %s（用于%s）：%s。降级为%s。"
+            % (module_name, purpose, type(exc).__name__, fallback),
+            {"module": module_name, "purpose": purpose, "fallback": fallback,
+             "error": "%s: %s" % (type(exc).__name__, str(exc)[:120])})
+        return None
+
 
 # --------------------------------------------------------------------------
 # 文字度量（读取器估算 bbox 与渲染器换行共用同一套 —— 两边算法必须一致，

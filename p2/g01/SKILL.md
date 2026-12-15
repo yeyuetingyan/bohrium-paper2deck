@@ -121,7 +121,7 @@ ls /app/output /app/output/figures
 
 ```bash
 # V2 全部检查通过、无硬伤（status 必须是 ok 或 partial；blocked 不要交）
-python -c "import json;v=json.load(open('/app/output/verification.json'));print(v['status'],v['summary'])"
+python -c "import json;v=json.load(open('/app/output/verification.json',encoding='utf-8'));print(v['status'],v['summary'])"
 ```
 不过怎么办：`status=blocked` 时看 `verification.json` 的 `failed_hard`，
 按 `Failure modes` 表逐条修；**不要**去改检查脚本的阈值。
@@ -142,7 +142,7 @@ PY
 python scripts/series_check.py --work /app/work --out /tmp/mut   # 期望 rc=2
 python - <<'PY'
 import json
-v = json.load(open('/tmp/mut/verification.json'))
+v = json.load(open('/tmp/mut/verification.json', encoding='utf-8'))
 print(v['status'], v['failed_hard'])
 for i in v['issues']:
     if i['code'] == 'type_colour_inconsistent':
@@ -154,7 +154,7 @@ PY
 
 ```bash
 # V4 素材数量：案例声明几个就必须有几个、用几个
-python -c "import json;a=json.load(open('/app/output/asset_map.json'));\
+python -c "import json;a=json.load(open('/app/output/asset_map.json',encoding='utf-8'));\
 print('required',a['required_asset_count'],'available',a['available_asset_files'],'rows',len(a['rows']))"
 ```
 判据：`required_asset_count == len(available_asset_files)`，且
@@ -178,7 +178,7 @@ PY
 python scripts/series_check.py --work /app/work --out /tmp/mut2   # 期望 rc=2
 python - <<'PY'
 import json
-v = json.load(open('/tmp/mut2/verification.json'))
+v = json.load(open('/tmp/mut2/verification.json', encoding='utf-8'))
 print(v['status'], v['failed_hard'])
 for i in v['issues']:
     if i['code'] == 'invariant_violated':
@@ -187,26 +187,76 @@ PY
 ```
 
 ```bash
-# V6 可复用性：把 style_spec.json 直接拿去画一张**新增的**图，风格必须一致
+# V6 可复用性：把 style_spec.json 直接拿去画一张**新增的**图
 python - <<'PY'
-import json, sys
+import json, sys, collections
 sys.path.insert(0, 'scripts')
 import svg_writer as W, svg_reader as R
-spec = json.load(open('/app/output/style_spec.json'))
+spec = json.load(open('/app/output/style_spec.json', encoding='utf-8'))
 st = W.resolve_style(spec)
+
+def type_fills(ir):
+    """从图里反抽每个 object_type 实际用的填充色（只认形状，不认文字）。"""
+    m = {}
+    for e in ir['elements']:
+        if e.get('use_from') or not e.get('fill'):
+            continue
+        if e['kind'] not in ('rect', 'polygon', 'circle', 'ellipse'):
+            continue
+        for g in (e.get('group_path') or []):
+            if isinstance(g, str) and g.startswith('node-'):
+                m.setdefault(g[5:], collections.Counter())[e['fill']] += 1
+                break
+    return {k: c.most_common(1)[0][0] for k, c in m.items()}
+
+# ① 本系列**既有图**实际用的颜色（这是判据的基准，不是样式单自己）
+series = {}
+for name in sorted(__import__('os').listdir('/app/output/figures')):
+    if not name.endswith('.svg'):
+        continue
+    ir, _ = R.read_svg('/app/output/figures/' + name)
+    for t, c in type_fills(ir).items():
+        series.setdefault(t, collections.Counter())[c] += 1
+series = {t: c.most_common(1)[0][0] for t, c in series.items()}
+
+# ② 用交付的样式单画一张新图（对象数、图题都可以不同）
 out = W.render_scene(W.Scene({'figure_id': 'new', 'title': 'Added later',
-    'objects': [{'node_id': 'o1', 'object_type': 'device', 'label': 'D'}]}), st)
+    'objects': [{'node_id': 'o%d' % i, 'object_type': t, 'label': t}
+                for i, t in enumerate(sorted(series))]}), st)
 open('/tmp/new.svg', 'w', encoding='utf-8').write(out['svg'])
 ir, _ = R.read_svg('/tmp/new.svg')
-old, _ = R.read_svg('/app/output/figures/series_a.svg')
-print('font_sizes', ir['font_sizes'], old['font_sizes'])
-print('viewbox', ir['viewbox'], old['viewbox'])
-assert ir['font_sizes'] == old['font_sizes'], 'font sizes differ'
-assert ir['viewbox'] == old['viewbox'], 'canvas differs'
+new = type_fills(ir)
+
+# 判据一：字号必须落在样式单声明的层级里（是子集 —— 新图可以没有图题/图例）
+declared = {float(v) for v in (spec.get('typography') or {}).get('levels', {}).values()}
+extra = [s for s in ir['font_sizes']
+         if not any(abs(s - d) <= max(0.02 * d, 0.05) for d in declared)]
+assert not extra, 'font sizes outside the style spec: %s (declared %s)' % (
+    extra, sorted(declared))
+
+# 判据二：新图里每类对象的颜色必须**等于既有图实际用的颜色**
+bad = [{t: {'series': series[t], 'new_figure': new.get(t)}}
+       for t in sorted(series) if new.get(t) != series[t]]
+assert not bad, 'new figure does not match the series: %s' % bad
+
+print('font_sizes', ir['font_sizes'], 'declared', sorted(declared))
+print('series', series)
+print('new   ', {t: new.get(t) for t in sorted(series)})
 print('REUSE OK')
 PY
 ```
-判据：末行输出 `REUSE OK`（新图的字号集合与画布与既有图完全相同）。
+判据：末行输出 `REUSE OK`（这个块的退出码必须是 0）。
+
+检查的是**两条可复算的性质**：
+
+1. 新图的字号 **⊆** 样式单声明的层级 —— 不用"集合相等"，因为新图本来
+   就可以不带图题/图例，字号集合自然会小一些；
+2. 新图里**每类对象的颜色 = 既有图实际用的颜色**。
+
+第 2 条的关键在于**基准是既有图的实测像素层**，不是样式单自己的声明 ——
+拿样式单去比样式单是恒真的，什么也证明不了。所以这一段能把下面两种坏情况
+都逼红：样式单复现不出本系列配色（改掉 spec 里的颜色），
+以及图被改坏而声明没跟着改（改掉某张图的填充色）。
 
 ```bash
 # V7 包体自查（文件数/单文件/总量/纯文本/无 __pycache__）

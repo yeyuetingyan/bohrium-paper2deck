@@ -14,8 +14,10 @@
 | `input_read` | 输入是否真读到 | `input_report.json` 里每张图有 path+sha256；为空即失败 | 输入目录传错了 |
 | `task_recorded` | task.md 读没读到 | 读到记 path+sha256+字符数；没读到记"找过哪些名字" | 软伤。不假装读过 |
 | `style_spec_present` | 样式单是否成形 | 必须同时有配色表、字号层级、对象尺寸 | 案例没给样式单时走内置默认，并记 `style_spec_absent` |
-| `style_spec_reusable` | 配置能不能被下一张图用 | 必须有 `usage.how_to_reuse` / `how_to_add_one_figure` / `stable_entry_points` | 补 `usage` 段；这是"可继续复用"评分的落点 |
-| `renderers_probed` | 环境有哪些栅格化后端 | 探测 cairosvg / rsvg / inkscape / 内置 | 结果写进 result，决定 PNG 走哪条路 |
+| `style_spec_documented` | 配置**写没写清**怎么复用（只查文书） | 必须有 `usage.how_to_reuse` / `how_to_add_one_figure` / `stable_entry_points` | 补 `usage` 段。**注意：这条不证明配置真的好用** —— 下面那条才证明 |
+| `style_spec_reproduces_palette` | 交付的配置**真的**能复现本系列配色 | 拿落盘的 `style_spec.json` 当唯一样式来源，渲染一张含本系列全部 `object_type` 的**新图**，从新图反抽每个类型实际用的色，逐项与本系列各图实测色比对 | 把观察到的类型色共识写进样式单的 `object_type_colors`（`series_prep.py` 已自动做） |
+| `type_colour_matches_declared_map` | 图上实际色 == 样式单**声明**的映射 | 逐类型比对 `style_spec.object_type_colors` 与图上实测填充色 | 这一条补 `type_colour_consistent` 的盲区：全系列**一起**把两个类型换色时，图间仍自洽，只有这条会红 |
+| `renderers_probed` | 环境有哪些栅格化后端 | 探测 cairosvg / rsvg / inkscape / 内置 | 结果写进 result，决定 PNG 走哪条路，并进 `degradations` |
 
 ## 二、产物存在与可读
 
@@ -94,7 +96,7 @@
 | `no_label_overlap` | 两两重叠率 ≤ **30%** | 重叠率 = 交面积 / 较小者面积。30% 是"看起来还分得开"的经验上限；超过就该改布局而不是缩字号 |
 | `min_font_size` | ≥ **6.0** | 投稿图常见下限（正文 6–8 pt）；低于 6 打印后不可读 |
 | `ink_in_figures` | 非背景像素占比 ≥ **0.3%** | 这是"图不是空白"的下限。实测正常图在 5%–20%，空白图 < 0.01%，两个数量级的间隙，阈值放在中间很安全 |
-| `colourblind_distinct` | 三型色觉障碍模拟后两两 **ΔE76 ≥ 8** 且灰度 **\|ΔL*\| ≥ 6** | ΔE76 ≥ 8 是"肉眼可辨"的常用门槛；灰度要求来自"黑白打印也要分得开"。两者同时要求 —— 内置 `verified8` 实测最差 18.24 / 18.09 |
+| `colourblind_distinct` | 三型色觉障碍模拟后两两 **ΔE76 ≥ 8** 且灰度 **\|ΔL*\| ≥ 6** | ΔE76 ≥ 8 是"肉眼可辨"的常用门槛；灰度要求来自"黑白打印也要分得开"。两者同时要求 —— 内置 `verified8` 实测最差 **ΔE76 = 18.24**、**灰度最小明度差 \|ΔL*\| = 8.91**（复算：`python scripts/palette_select.py --check "#468916,#9e20c8,#41514e,#582e0e,#f954a7,#b8af7d,#22262b,#f1bcbc"`） |
 | `text_sanity` | 无 U+FFFD、无连写标点、无 None/nan 占位串 | 防编码事故与占位符漏出 |
 
 色觉障碍模拟用 Viénot–Brettel–Mollon (1999) 在线性 RGB 上的 LMS 投影，

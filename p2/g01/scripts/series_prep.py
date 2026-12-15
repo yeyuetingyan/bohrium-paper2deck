@@ -92,8 +92,53 @@ def main():
     merged["icons"] = data.get("icons_defs") or {}
     merged["asset_icons"] = data.get("asset_icon_map") or {}
     merged["name"] = data.get("style", {}).get("name") or "series"
-    merged["object_type_colors"] = data.get("style", {}).get(
-        "object_type_colors") or {}
+
+    # ---- 类型 -> 颜色：权威映射（D1 的修复点） --------------------------
+    #
+    # 「同一系列同类对象同色」这条，必须有**唯一一份**权威映射，否则渲染器
+    # 与"交付出去给下一张图用的配置"会各算一套 —— 那就是"交付的样式单复现
+    # 不出本系列的配色"这个缺陷的根。
+    #
+    # 权威来源按优先级：
+    #   1. 案例在样式单里显式声明的 object_type_colors（那是要求，不是观察）
+    #   2. 从参考图里量出来的共识（P.type_color_table）
+    #   3. 兜底哈希槽（resolve_type_colors 里做，且同图避撞）
+    #
+    # 量出来的共识会**写回 merged**，于是它随 style.json / style_spec.json
+    # 一起落盘，下一张图只读配置就能复现同一套配色。
+    plan_types = sorted(P.all_object_types(figures))
+    type_colors, type_color_conflicts = P.type_color_table(figures)
+    if type_color_conflicts:
+        issues.soft("type_color_inconsistent_in_input",
+                    "参考图内部对同一对象类型画了不止一种填充色：%s —— "
+                    "已取先出现的那个，差异记进 style_report.divergence"
+                    % "; ".join("%s=%s" % (k, v) for k, v
+                                in sorted(type_color_conflicts.items())),
+                    {"conflicts": type_color_conflicts})
+
+    declared_type_colors = {k: v for k, v in
+                            (data.get("style", {}).get("object_type_colors")
+                             or {}).items() if v}
+    authoritative = dict(type_colors)           # 观察值打底
+    authoritative.update(declared_type_colors)  # 声明值压过观察值
+    for t in plan_types:                        # 兜底：未覆盖的类型也钉进配置
+        if t not in authoritative:
+            authoritative[t] = W.resolve_type_colors(style, [t]).get(t)
+    # 同图避撞：把全部类型一起过一遍，保证没有两个类型共用同一槽位
+    fixed = W.resolve_type_colors(dict(merged, object_type_colors=authoritative),
+                                  sorted(authoritative.keys()))
+    for t, v in fixed.items():
+        if not str(v).startswith("series:"):
+            authoritative[t] = v  # 具体颜色字面量原样保留
+    merged["object_type_colors"] = authoritative
+    for t in sorted(authoritative):
+        if t in declared_type_colors:
+            srcmap["object_type_colors.%s" % t] = "declared"
+        elif t in type_colors:
+            srcmap["object_type_colors.%s" % t] = "observed"
+        else:
+            srcmap["object_type_colors.%s" % t] = "default"
+
     style = W.resolve_style(merged)
     style["provenance"] = srcmap
 
@@ -111,14 +156,8 @@ def main():
                                   data.get("asset_icon_map") or {}, prose, issues)
     for pl in plans:
         pl["columns"] = None
-    type_colors, type_color_conflicts = P.type_color_table(figures)
-    if type_color_conflicts:
-        issues.soft("type_color_inconsistent_in_input",
-                    "参考图内部对同一对象类型画了不止一种填充色：%s —— "
-                    "已取先出现的那个，差异记进 style_report.divergence"
-                    % "; ".join("%s=%s" % (k, v) for k, v
-                                in sorted(type_color_conflicts.items())),
-                    {"conflicts": type_color_conflicts})
+    # 计划里的类型色**直接引用权威映射**，不再各算一套
+    type_colors = {t: authoritative[t] for t in sorted(authoritative)}
     assets = P.asset_plan(data["case"], data.get("asset_ledger") or [], plans,
                           issues)
     inv = data.get("invariants") or []
@@ -188,6 +227,10 @@ def main():
                 {"invariants": inv, "unchanged_text": unchanged,
                  "requirements": reqs})
     K.dump_json(os.path.join(args.out, "assets.json"), assets)
+    # 降级账本：prep 阶段的可选依赖缺失也要能传到 assemble
+    K.dump_json(os.path.join(args.out, "degradations.json"),
+                {"degradations": K.degradations(),
+                 "capabilities": K.probe_capabilities()})
 
     out = {
         "ok": True,

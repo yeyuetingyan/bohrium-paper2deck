@@ -28,6 +28,7 @@ sys.path.insert(0, HERE)
 import series_kit as K      # noqa: E402
 import svg_reader as R      # noqa: E402
 import series_style as S    # noqa: E402
+import svg_writer as W      # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 阈值（每一项都在 references/checks.md 里写明理由与倒推方式）
@@ -188,10 +189,16 @@ def run_checks(work, out, png_min_px=None):
           "stable_entry_points": usage.get("stable_entry_points"),
           "n_icons": len(style_doc.get("icons") or {}),
           "n_asset_aliases": len(style_doc.get("asset_icons") or {})}
-    checks.record("style_spec_reusable",
+    # 这条**只查文书**：`usage` 段写没写全。它不能证明配置真的好用 ——
+    # 那件事由下面的 `style_spec_reproduces_palette` 真跑一遍来证明。
+    # 名字也就如实叫 `style_spec_documented`，不叫 "reusable"。
+    checks.record("style_spec_documented",
                   a4["has_how_to_reuse"] and a4["has_add_one_figure"]
                   and bool(a4["stable_entry_points"]),
-                  a4, "样式单要能被下一张图直接拿去用（含复用方法与稳定入口）")
+                  a4, "样式单要写清复用方法（`usage` 段的三个字段）")
+
+    # --- A5/A6 已移到 C 段之后（那里 `irs` 与 `style_bg` 都已就绪）------
+
 
     ra = inp.get("renderers_available") or {}
     checks.record("renderers_probed", bool(ra), ra,
@@ -237,14 +244,191 @@ def run_checks(work, out, png_min_px=None):
                       has_png and all(v > 0 for v in png_ok.values()),
                       png_ok, "需要 PNG 预览时每张图都要有真实像素",
                       hard=False)
+        if not (has_png and all(v > 0 for v in png_ok.values())):
+            issues.soft("png_preview_missing",
+                        "有图没有 PNG 预览（%s）—— 位图产物不完整，"
+                        "像素级核对会因此缺失" % png_ok, png_ok)
     else:
         checks.skip("png_preview_present",
                     "案例未要求位图产物、也没有可用栅格化后端",
                     {"requested": plan.get("requested_format")})
 
-    # ================= C. 跨图一致性（核心） ===========================
+    # ================= C0. 交付配置真的能复现本系列（否决级）============
+    #
+    # 这一段要用到 `style_bg` / `style_colors` 这些从样式单解析出来的量，
+    # 所以先把它们算出来（C 段稍后会复用同一批值，不重复计算）。
     style_colors = [K.norm_hex(c) for c in (pal.get("colors") or [])]
     style_bg = K.norm_hex(pal.get("background")) or "#ffffff"
+    #
+    # 这一段是被盲验抓出来的否决级缺陷的修复点。原实现只检查 `usage` 里三个
+    # 文档字段存在，**从不验证配置文件能不能复现配色** —— 典型的"没做却报成功"。
+    #
+    # 现在的做法是真的跑一遍：
+    #   ① 拿**落盘的 style_spec.json**（不是内存里的 style）当唯一样式来源；
+    #   ② 用它渲染一张包含本系列全部 object_type 的新图；
+    #   ③ 从生成图里反抽每个类型实际用了什么色；
+    #   ④ 与各图实测到的类型色逐项比对，不一致就指名道姓。
+    #
+    # 放在这里是因为它要用 `irs`（各图 IR）与 `style_bg`。
+    # 优先验证**交付出去的** out/style_spec.json；它由 assemble 写出，所以
+    # 单独跑本脚本时可能还不存在 —— 那就退到 work/style.json（内容同源），
+    # 并在 measured 里写明用的是哪个文件。两种都不存在才算真失败。
+    spec_candidates = [
+        (os.path.join(out, "style_spec.json"), "delivered:out/style_spec.json"),
+        (os.path.join(work, "style.json"),
+         "fallback:work/style.json（out/style_spec.json 还没生成；"
+         "assemble 一定会重跑本脚本，到那时验证的是交付版本）"),
+    ]
+    spec_path, spec_source = None, None
+    for p, src in spec_candidates:
+        if os.path.exists(p):
+            spec_path, spec_source = p, src
+            break
+    reusable_report = {"spec_source": spec_source,
+                       "spec_path": spec_path,
+                       "exists": bool(spec_path)}
+    type_fill_actual = {}   # type -> {color: [figures]}，来自产物图
+    for fid, ir in sorted(irs.items()):
+        for e in ir["elements"]:
+            if e.get("use_from") or not e.get("fill"):
+                continue
+            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
+                continue
+            for g in (e.get("group_path") or []):
+                if isinstance(g, str) and g.startswith("node-"):
+                    type_fill_actual.setdefault(g[5:], {}).setdefault(
+                        e["fill"], []).append(fid)
+                    break
+    series_type_color = {t: sorted(byc.items(),
+                                   key=lambda kv: -len(kv[1]))[0][0]
+                         for t, byc in sorted(type_fill_actual.items())}
+    reusable_report["series_actual"] = series_type_color
+
+    if not spec_path:
+        checks.record("style_spec_reproduces_palette", False, reusable_report,
+                      "找不到可验证的样式单（out/style_spec.json 与 "
+                      "work/style.json 都不存在）")
+        issues.hard("style_spec_missing_for_reuse",
+                    "既没有 out/style_spec.json 也没有 work/style.json —— "
+                    "无法验证「可继续复用」",
+                    {"tried": [p for p, _s in spec_candidates]})
+    else:
+        spec_doc, serr = K.load_json(spec_path, default=None)
+        if not isinstance(spec_doc, dict):
+            checks.record("style_spec_reproduces_palette", False,
+                          dict(reusable_report, error=serr),
+                          "style_spec.json 读不出或不是对象")
+            issues.hard("style_spec_unreadable",
+                        "out/style_spec.json 读不出（%s）" % serr,
+                        {"path": spec_path, "error": serr})
+        else:
+            reuse_style = W.resolve_style(dict(spec_doc))
+            probe_objs = [{"node_id": "probe_%d" % i, "object_type": t,
+                           "label": t}
+                          for i, t in enumerate(sorted(series_type_color))]
+            probe = W.render_scene(W.Scene({"figure_id": "reuse_probe",
+                                            "objects": probe_objs}),
+                                   reuse_style)
+            tmpp = os.path.join(out, "_reuse_probe.svg")
+            K.dump_text(tmpp, probe["svg"])
+            reuse_actual = {}
+            try:
+                pir, _w = R.read_svg(tmpp)
+                for e in pir["elements"]:
+                    if e.get("use_from") or not e.get("fill"):
+                        continue
+                    if e["kind"] not in ("rect", "polygon", "circle",
+                                         "ellipse"):
+                        continue
+                    for g in (e.get("group_path") or []):
+                        if isinstance(g, str) and g.startswith("node-"):
+                            reuse_actual.setdefault(g[5:], set()).add(e["fill"])
+                            break
+            except K.Fatal as exc:
+                issues.hard("reuse_probe_unreadable",
+                            "为验证复用性渲染的探针图读不回来（%s）" % exc.reason,
+                            {"reason": exc.reason})
+            finally:
+                try:
+                    os.remove(tmpp)
+                except OSError:
+                    pass
+
+            mismatches = []
+            for t, want in sorted(series_type_color.items()):
+                got = sorted(x for x in (reuse_actual.get(t) or set())
+                             if x != style_bg and min(K.hex_to_rgb(x)) <= 240)
+                if not got:
+                    mismatches.append({"object_type": t, "expected": want,
+                                       "found": None,
+                                       "why": "用样式单渲染该类型时没有画出任何"
+                                              "填充色"})
+                elif not any(K.color_close(g, want, TH["colour_tol"])
+                             for g in got):
+                    mismatches.append({"object_type": t, "expected": want,
+                                       "found": got,
+                                       "why": "复现出的颜色与系列实际不同"})
+            reusable_report.update({
+                "reused_from_spec": {k: sorted(v) for k, v in
+                                     sorted(reuse_actual.items())},
+                "object_type_colors_in_spec":
+                    spec_doc.get("object_type_colors"),
+                "mismatches": mismatches,
+            })
+            checks.record("style_spec_reproduces_palette", not mismatches,
+                          reusable_report,
+                          "拿样式单原样渲染本系列全部对象类型，反抽出的颜色必须"
+                          "等于各图实际用的颜色")
+            for d in mismatches:
+                issues.hard(
+                    "style_spec_cannot_reproduce_palette",
+                    "交付的 style_spec.json 复现不出本系列的配色："
+                    "对象类型 %s 在本系列里是 %s，用它渲染新图却得到 %s —— "
+                    "这个配置文件交给下一张图会画出另一种颜色"
+                    % (d["object_type"], d["expected"], d["found"]),
+                    {"object_type": d["object_type"], "expected": d["expected"],
+                     "found": d["found"], "why": d["why"],
+                     "object_type_colors_in_spec":
+                         spec_doc.get("object_type_colors")})
+
+    # --- C0b **同类对象必须等于声明的映射**（含"两张图一起互换"的情形）---
+    #
+    # C2 只比"图与图之间是否一致"，比不出"全系列一起把两个类型换了色"。
+    # 那属于"系列内部自洽，但偏离了已确认的映射"。这里补上"必须等于映射"。
+    declared_map = dict((style_doc.get("object_type_colors") or {}))
+    map_measured = {"declared_map": declared_map,
+                    "series_actual": series_type_color,
+                    "n_types_with_declaration": len(declared_map)}
+    map_bad = []
+    for t, want in sorted(declared_map.items()):
+        w = K.norm_hex(want)
+        if w is None:
+            continue  # 槽位引用，交给 C2 的一致性判据
+        got = series_type_color.get(t)
+        if got is None:
+            map_bad.append({"object_type": t, "declared": w, "actual": None,
+                            "why": "声明的类型在图上根本没出现"})
+            continue
+        if not K.color_close(got, w, TH["colour_tol"]):
+            map_bad.append({"object_type": t, "declared": w, "actual": got})
+    map_measured["mismatches"] = map_bad
+    if not declared_map:
+        checks.skip("type_colour_matches_declared_map",
+                    "样式单没有声明 object_type_colors，本项不适用",
+                    map_measured)
+    else:
+        checks.record("type_colour_matches_declared_map", not map_bad,
+                      map_measured,
+                      "图上同类对象的实际颜色必须等于样式单声明的类型->颜色映射")
+        for d in map_bad:
+            issues.hard(
+                "type_colour_off_map",
+                "对象类型 %s 的实际颜色是 %s，但样式单声明的映射写的是 %s —— "
+                "系列内部可能自洽，但已经偏离了已确认的映射"
+                % (d["object_type"], d["actual"], d["declared"]), d)
+
+    # ================= C. 跨图一致性（核心） ===========================
+    # （`style_colors` / `style_bg` 已在 C0 段算出）
     style_sizes = sorted({round(float(v), 3)
                           for v in (typo.get("levels") or {}).values()
                           if isinstance(v, (int, float))})
@@ -608,7 +792,7 @@ def run_checks(work, out, png_min_px=None):
         for c in style_colors:
             if not any(K.color_close(c, x, TH["colour_tol"]) for x in used_here):
                 unused_palette.append({"figure": fid, "palette_colour": c})
-    if png_pal and not any("error" in v for v in png_pal.values()):
+    if png_pal:
         checks.record("png_palette_matches_spec", not missing_in_png,
                       {"per_figure": png_pal,
                        "missing": missing_in_png,
@@ -631,11 +815,21 @@ def run_checks(work, out, png_min_px=None):
                         % (len(uu), uu),
                         {"unused": uu})
     else:
-        checks.skip("png_palette_matches_spec",
-                    "没有可读的 PNG 预览，无法做像素级反抽（已记进限制）",
+        # 没有像素可反抽 —— 这项**没有被执行**，而且这是一次真实的覆盖损失。
+        # 记为软伤（partial），不记 pass："零命中不算成功"。
+        why = ("没有可读的 PNG 预览（栅格化后端缺失或失败），"
+               "无法做像素级反抽：%s"
+               % {k: v.get("error") for k, v in png_pal.items()
+                  if v.get("error")})
+        checks.skip("png_palette_matches_spec", why,
                     {"figures_with_png": sorted(png_pal.keys()),
                      "errors": {k: v.get("error") for k, v in png_pal.items()
                                 if v.get("error")}})
+        issues.soft("pixel_checks_skipped",
+                    "本次运行拿不到 PNG 像素（%s），"
+                    "像素级的一致性反抽**未执行** —— 一致性只由文字层支持，"
+                    "覆盖度低于完整运行。这一点会写进 uncertainty。"
+                    % why, {"reason": why})
 
     # ================= D. 对象与素材 ===================================
     plan_objs = {}
@@ -940,7 +1134,13 @@ def run_checks(work, out, png_min_px=None):
                         "图 %s 的非背景像素占比 %.4f%% < %.2f%% —— 这张图看起来是空的"
                         % (f, v["share"] * 100, TH["ink_share_min"] * 100), v)
     else:
-        checks.skip("ink_in_figures", "没有可读的 PNG 预览",
+        # 拿不到像素 -> 覆盖损失，记软伤（partial），不记 pass。
+        # "零命中不算成功"：要求没被真正执行时状态必须是未执行/不适用。
+        why = ("没有可读的 PNG 预览（栅格化后端缺失或失败），"
+               "无法在真实像素上核对")
+        checks.skip("ink_in_figures", why, {"report": ink_report})
+        issues.soft("ink_check_skipped",
+                    "%s —— 「绘图区真有墨」这项**未执行**" % why,
                     {"report": ink_report})
 
     # 色觉障碍下可分辨

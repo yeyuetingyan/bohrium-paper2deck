@@ -97,13 +97,14 @@ input/
 | `scripts/series_plan.py` | 每张图画什么：对象、素材、角色（保留/增补/替换）、保留要求 |
 | `scripts/series_prep.py` | **第 1 步**：产出 `style.json`、`plan.json`、`invariants.json`、`assets.json`、`input_report.json` |
 | `scripts/series_render.py` | **第 2 步**：渲染双后端产物，回读落盘字节核对 |
-| `scripts/series_check.py` | **第 3 步**：跨图一致性 + 对象素材 + 保留项 + 像素反抽，共 33 条检查 |
+| `scripts/series_check.py` | **第 3 步**：跨图一致性 + 交付配置可复现性 + 对象素材 + 保留项 + 像素反抽，共 35 条检查 |
 | `scripts/series_assemble.py` | **第 4 步**：`result.json` + `style_spec.json` + `asset_map.json` + `report.md` + `series_code.py` |
 | `scripts/palette_select.py` | 现算一组色觉障碍安全且灰度可分的类别色 |
 | `references/*.md` | 四份规范：样式单、检查与阈值依据、素材复用、保留项 |
 | `examples/make_fixture.py` | 现场合成四个公开案例形状 + 五类坏输入的测试夹具（**只写文本**） |
-| `tests/selftest.py` | 178 条断言的端到端自检（八组） |
+| `tests/selftest.py` | 236 条断言的端到端自检（十二组，含四组负向注入/降级注入） |
 | `tests/check_skill_md.py` | 核对 `SKILL.md` 的断言与本包代码是否真的对得上 |
+| `tests/audit_imports.py` | 静态把关：包内非标准库 import 必须都在 `try/except` 里并配有降级记账 |
 
 ### 主要步骤与判断规则
 
@@ -208,10 +209,32 @@ open("series_d.svg", "w", encoding="utf-8").write(
 坏 SVG（硬性点名文件）、缺素材、没跑 prep 就跑 render/check（rc=2 且理由明确）、
 素材文件本身是坏 XML（点名）。
 
-**六、可复用性做了真实验证。**
-拿 01-03 产出的 `style_spec.json` 渲染一张**新增的** `series_d`，
-核对新图的字号集合、画布尺寸、用到的图标、每类对象的填充色
-与既有图**完全一致**。这是"配置可继续复用"的直接证据。
+另外专门测了**可选依赖缺失**：用 `sitecustomize` 屏蔽 `PIL`/`cairosvg`/
+`matplotlib` 后整条链仍然跑完（rc=0），`result.json` 的 `degradations`
+写明缺了哪个库、降级成什么，`capabilities` 记下探测结果，
+像素级检查转为 `skip` + 软伤，状态如实降为 `partial` 而**不是** `ok`。
+`tests/audit_imports.py` 静态把关：包内任何非标准库 import 都在
+`try/except` 里，顶层裸 import 一律判失败。
+
+**六、可复用性做了真实验证 —— 不是查文档字符串，也不是拿配置比配置。**
+这一步曾经错两次：早期只检查 `usage` 段三个字段写没写就报"可复用"，而交付的
+`style_spec.json` 其实复现不出本系列的配色（渲染器另算一套色槽）；
+改完之后 V6 又写成"用样式单画新图、再拿新图的颜色去比**样式单自己的声明**"——
+那是**恒真**的，改坏配置它也照样绿。
+
+现在的判据基准是**既有图的实测填充色**：用落盘的 `style_spec.json` 当唯一样式
+来源画一张新图，新图里每类对象的颜色必须等于既有图实际用的颜色。
+`tmp/prove_v6_not_vacuous.py` 给出反证（三种情形实测）：
+
+| 情形 | 期望 | 实测 |
+|---|---|---|
+| 不改 | rc=0 | `rc=0  REUSE OK` |
+| 改 `style_spec` 里 device 的颜色 | 必须红 | `rc=1  new figure does not match the series: [{'device': {'series': '#2a9d8f', 'new_figure': '#d1495b'}}]` |
+| 改某张图的 device 填充色 | 必须红 | `rc=1  ... {'series': '#d1495b', 'new_figure': '#2a9d8f'}` |
+
+同一条判据在 `series_check.py` 里是 `style_spec_reproduces_palette`；
+另有 `type_colour_matches_declared_map` 补一个盲区：两张图**一起**互换
+颜色时图间仍自洽，只有它会把"偏离已确认映射"报出来。
 
 **七、包体自查。** 文件数、单文件大小、总量、纯文本类型、无 `__pycache__`、
 必需交付物齐全、`SKILL.md` frontmatter 合法、三个小节存在 —— 全部通过。
@@ -221,25 +244,34 @@ frontmatter、三个小节、提到的脚本都存在、Validation 里的每个�
 都真的被对应脚本接受、Failure modes 里点名的每个 issue code 都能在代码里找到、
 阈值说法与 `series_check.TH` 一致。
 
+而且 `SKILL.md` 里 Validation 的代码块是**真被抽出来跑过**的
+（`tmp/run_skill_validation.py`：把代码块原文取出，只替换容器路径，逐块执行）。
+14 条语句全部通过与声明一致 —— 包括那两处 `# 期望 rc=2` 的负向验证。
+
 ### 自检规模
 
 ```
-python tests/selftest.py    →  199 条断言，rc=0
+python tests/selftest.py    →  236 条断言，rc=0
   A  输入解析与颜色/几何原语真值        30
   B  正常路径端到端（四个案例形状）      73
-  B2 可复用性（拿配置画新图）            5
+  B2 可复用性（拿配置画新图）            7
   C  跨图一致性负向注入                 27
   D  素材数量负向注入                    5
   E  保留项负向注入                      8
   F  降级路径                           20
   G  诚实性                             10
   H  包体自查                           21
+  I  交付配置复现不出配色（否决级注入）   19
+  J  可选依赖缺失时的降级                10
+  K  调色板槽位不够用时的派生色            6
 python tests/check_skill_md.py  →  21 条，rc=0
+python tests/audit_imports.py   →  0 处未加保护的第三方 import，rc=0
 ```
 
-包体实测：**34 个文件 / 430 KB 总计 / 单文件最大 52.5 KB**（`series_check.py`），
-全部是纯文本（15 个 `.py`、9 个 `.md`、1 个 `.txt`，其余为 `examples/demo/`
-下的 svg/json 输入样例），无 `__pycache__`、无任何图片或二进制文件。
+包体实测：**35 个文件 / 约 488 KB 总计（488.2 KiB 快照）/ 单文件最大 62.2 KB**（`series_check.py`），
+全部是纯文本（16 个 `.py`、10 个 `.md`、1 个 `.txt`、3 个 `.json`、5 个 `.svg`
+输入样例，后者全在 `examples/demo/inputs/` 下），无 `__pycache__`、
+无任何图片或二进制文件。上限是 50 文件 / 单文件 500 KB / 总计 2 MB。
 
 ### 仍会失败 / 有限制的情况
 
@@ -265,9 +297,15 @@ python tests/check_skill_md.py  →  21 条，rc=0
    字号、线宽、计数、画布）。这对"按样式单重画"的路线是合适口径；
    如果案例要求的是"在原图上局部修补、非目标像素逐像素不变"，
    本包的口径不够。
-8. **检查数量是 33 条，不是"越多越好"堆出来的。** 有一条
+8. **检查数量是 35 条，不是"越多越好"堆出来的。** 有一条
    `every_asset_used` 是软伤（素材没被用上只降 partial）——
    因为存在"案例给了备用素材但本案例没用"的合理情形。
 
-以上八条都写在 `result.json` 的 `uncertainty.limits` 里，
-由脚本生成，**不是事后补的说明**。
+9. **可选依赖缺失时覆盖度会下降，且状态会明说。** 没有 Pillow 就没有
+   PNG 预览，像素级的三条检查转 `skip` 并记软伤，`status` 降为
+   `partial` 而不是 `ok`。缺 `cairosvg` 时 PNG 由自带降级栅格化器产出
+   （几何保真度低，曲线是折线）。这些都进 `degradations` 与
+   `uncertainty.limits`，不会静默降级。
+
+以上九条都写在 `result.json` 的 `uncertainty.limits` 里（其中第 9 条按实际
+探测结果生成，没有发生降级时不出现），由脚本生成，**不是事后补的说明**。

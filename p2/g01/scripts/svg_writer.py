@@ -433,15 +433,14 @@ def render_scene(scene: Scene, style) -> dict:
     icons = style.get("icons") or {}
     asset_icons = style.get("asset_icons") or {}
 
-    # **跨图一致性在这里被构造出来**：每个 object_type 对应的色槽由类型名做
-    # 稳定哈希得出（也可以被样式单的 object_type_colors 显式钉住）。
+    # **跨图一致性在这里被构造出来**：每个 object_type 对应的色槽由
+    # `resolve_type_colors` 统一裁决 —— 它优先读样式单的
+    # `object_type_colors`（权威映射，prep 会把从参考图量出的共识写进去），
+    # 只有那里没写才回退到哈希槽，且同图内不会撞色。
     # 于是同一个对象在系列里的每一张图上必然同色 —— 不依赖"这次发挥得好不好"。
-    # 分配前先对全系列出现过的类型名排序，让色槽的占用是确定的。
     all_types = sorted({str(o.get("object_type") or o.get("type") or "object")
                         for o in scene.objects})
-    type_color = {}
-    for t in all_types:
-        type_color[t] = _default_color_ref(style, t)
+    type_color = resolve_type_colors(style, all_types)
 
     top = reserve_head(scene, style)
     bottom = reserve_foot(scene, style)
@@ -753,20 +752,116 @@ def render_scene(scene: Scene, style) -> dict:
     return {"svg": svg, "meta": meta}
 
 
+def resolve_type_colors(style, types):
+    """把一组 object_type 映射到具体颜色。**这是"同类对象同色"的唯一裁决处。**
+
+    优先级（高到低）：
+
+    1. `style.object_type_colors` —— **权威映射**。渲染器与检查器都读它，
+       所以"交付的样式单能不能复现本系列的配色"是同一件事。prep 会把从参考图
+       量出来的共识写进这里。
+    2. 该类型在样式单里的 `asset_icons` 别名。
+    3. 兜底：按类型名稳定哈希挑槽位，**但会避让已被占用的槽位**。
+
+    关于第 3 条的坑：早先的实现对每个类型独立取哈希槽，两个不同结构
+    （真实类型名 `sample`、`device`）会撞到同一个槽位，于是"两类对象撞成一个色"。
+    现在改成：先放入权威映射，再对剩下的类型在**未被占用的槽位**里挑。
+
+    **当类型数超过调色板色数时**，光"挑空槽"是不够的（槽会不够用，最后几个
+    会撞车）。这时按确定规则**派生**新色：取一个基调色，向白/黑按固定步长渐变，
+    于是"第 5 类往后的对象"也有各自可辨的颜色，而且**跨图仍然恒定**
+    （同类型名 -> 同一派生色，与调用顺序无关）。
+
+    返回值是 `{type: 颜色字面量}`，可能是 `#rrggbb` 或 `series:<i>`。
+    """
+    declared = dict(style.get("object_type_colors") or {})
+    # 去掉空值：空的声明不该把好值抹掉
+    declared = {k: v for k, v in declared.items() if v}
+    out = {}
+    base_cols = list(style.get("palette", {}).get("colors") or [])
+    n = len(base_cols) or 1
+
+    def slot_of(color_ref):
+        """把 `series:i` 这样的槽位引用折成下标；颜色字面量返回 None。"""
+        s = str(color_ref)
+        if s.startswith("series:"):
+            try:
+                return int(s.split(":", 1)[1]) % n
+            except ValueError:
+                return None
+        return None
+
+    used_slots = set()
+    for t, ref in declared.items():
+        s = slot_of(ref)
+        if s is not None:
+            used_slots.add(s)
+    # 先按声明落位（保持首现顺序稳定）
+    for t in types:
+        if t in declared:
+            out[t] = declared[t]
+
+    for t in types:
+        if t in out:
+            continue
+        # 该类型有没有在样式单里被起过别名
+        ref = _default_icon_ref(style, t)
+        if ref and ref in declared:
+            out[t] = declared[ref]
+            s = slot_of(out[t])
+            if s is not None:
+                used_slots.add(s)
+            continue
+        base = int(K.sha256_text("otype:" + str(t))[:8], 16)
+        start = (base + len(str(t)) * 7) % n
+        chosen = None
+        for off in range(n):
+            cand = (start + off) % n
+            if cand not in used_slots:
+                chosen = cand
+                break
+        if chosen is None:
+            # 槽位用尽：派生一个不撞车的颜色（跨图恒定，与顺序无关）
+            out[t] = _derived_color(style, t, list(out.values()))
+            continue
+        used_slots.add(chosen)
+        out[t] = "series:%d" % chosen
+    return out
+
+
+#: 派生色的渐变档位：向白 / 向黑各走几步，再不行换下一个基调色。
+_DERIVE_STEPS = (0.28, -0.28, 0.46, -0.46, 0.62, -0.62)
+
+
+def _derived_color(style, otype, taken):
+    """给"调色板槽位不够用"的类型派生一个可辨颜色。
+
+    规则是确定的：按类型名的哈希挑基调色与步长，**并避让已经用掉的色**。
+    于是同一个类型在任何一张图上都得到同一个颜色 —— 跨图一致性不被破坏。
+    """
+    cols = [K.norm_hex(c) for c in (style.get("palette", {}).get("colors") or [])]
+    cols = [c for c in cols if c]
+    if not cols:
+        return "#8a8a8a"
+    taken_set = {K.norm_hex(x) for x in taken if x and str(x).startswith("#")}
+    base_i = int(K.sha256_text("derive:" + str(otype))[:8], 16) % len(cols)
+    for k in range(len(cols) * len(_DERIVE_STEPS)):
+        ci = (base_i + k // len(_DERIVE_STEPS)) % len(cols)
+        step = _DERIVE_STEPS[k % len(_DERIVE_STEPS)]
+        cand = K.mix_with_white(cols[ci], step) if step > 0 else \
+            K.mix_with_black(cols[ci], -step)
+        if cand and cand not in taken_set:
+            return cand
+    return cols[base_i]
+
+
 def _default_color_ref(style, otype):
-    """对象类型 -> 默认色槽。用类型名做稳定哈希，所以**同类型必然同色**，
-    跨图也一致。案例若在样式单里给了 `object_type_colors`，以它为准。"""
-    slots = style.get("object_type_colors") or {}
-    if otype in slots:
-        return slots[otype]
-    ref = _default_icon_ref(style, otype)
-    if ref in slots:
-        return slots[ref]
-    n = len(style["palette"]["colors"]) or 1
-    base = int(K.sha256_text("otype:" + str(otype))[:8], 16)
-    # 轻微打散：避免相邻类型名老是撞到同一个槽
-    idx = (base + len(str(otype)) * 7) % n
-    return "series:%d" % idx
+    """单个类型 -> 颜色。**只在不关心同图避撞时用**（比如图例单独取色）。
+
+    需要成组分配时请用 `resolve_type_colors` —— 它能保证同图内不撞色。
+    """
+    return resolve_type_colors(style, [otype]).get(
+        otype, "series:0")
 
 
 def _default_icon_ref(style, otype, node_id=None):
@@ -843,16 +938,25 @@ def render_png(svg_text: str, out_path: str, width=None, scale: float = 2.0,
     预览是给一致性反抽与"图上真有墨"用的，不是交付物；题面也只要求
     "PNG preview where required"。所以降级是可接受的，**但必须说出来**。
     """
-    # 1) cairosvg（python 库，若装了）
-    try:
-        import cairosvg  # type: ignore
-        cairosvg.svg2png(bytestring=svg_text.encode("utf-8"),
-                         write_to=out_path, output_width=width,
-                         scale=None if width else scale)
-        return True, {"renderer": "cairosvg",
-                      "bytes": os.path.getsize(out_path)}
-    except Exception as exc:
-        first = "cairosvg:%s" % type(exc).__name__
+    # 1) cairosvg（python 库，若装了）—— 可选依赖，缺了就往下走
+    cairosvg = K.require("cairosvg", "高保真栅格化 SVG 为 PNG",
+                         "改用本包自带的降级栅格化器")
+    if cairosvg is not None:
+        try:
+            cairosvg.svg2png(bytestring=svg_text.encode("utf-8"),
+                             write_to=out_path, output_width=width,
+                             scale=None if width else scale)
+            return True, {"renderer": "cairosvg",
+                          "bytes": os.path.getsize(out_path)}
+        except Exception as exc:
+            first = "cairosvg:%s" % type(exc).__name__
+            K.record_degradation(
+                "rasteriser_failed",
+                "cairosvg 装上了但栅格化失败（%s），改用自带降级栅格化器"
+                % type(exc).__name__,
+                {"error": str(exc)[:160]})
+    else:
+        first = "cairosvg:ImportError"
     # 2) 自带降级渲染器
     try:
         import png_fallback
@@ -864,26 +968,34 @@ def render_png(svg_text: str, out_path: str, width=None, scale: float = 2.0,
     except SystemExit:
         raise
     except Exception as exc:
+        K.record_degradation(
+            "png_preview_unavailable",
+            "PNG 预览完全没有可用后端（cairosvg 不可用，自带栅格化器也失败：%s）"
+            "—— 像素级核对会被跳过，这一点写进限制" % type(exc).__name__,
+            {"error": str(exc)[:160]})
         return False, {"renderer": "none", "tried": [first],
                        "error": "%s: %s" % (type(exc).__name__, str(exc)[:160])}
 
 
 def probe_renderers():
-    """探一次环境里有哪些可用栅格化后端 —— 结果要写进 result.json。"""
+    """探一次环境里有哪些可用栅格化后端 —— 结果要写进 result.json。
+
+    全部走 `K.require`，缺库只记账不抛 —— 这个函数本身绝不能让案例崩。
+    """
     found = {"cairosvg": False, "rsvg_convert": False, "inkscape": False,
-             "png_fallback": False}
-    try:
-        import cairosvg  # noqa: F401
-        found["cairosvg"] = True
-    except Exception:
-        pass
+             "png_fallback": False, "pillow": False}
+    caps = K.probe_capabilities()
+    found["cairosvg"] = bool(caps.get("cairosvg"))
+    found["rsvg_convert"] = bool(caps.get("rsvg_convert"))
+    found["inkscape"] = bool(caps.get("inkscape"))
+    found["pillow"] = bool(caps.get("pillow"))
     try:
         import png_fallback  # noqa: F401
-        found["png_fallback"] = True
-    except Exception:
-        pass
-    import shutil
-    for name, key in (("rsvg-convert", "rsvg_convert"), ("inkscape", "inkscape")):
-        if shutil.which(name):
-            found[key] = True
+        found["png_fallback"] = bool(png_fallback.Image is not None)
+    except Exception as exc:
+        K.record_degradation(
+            "png_fallback_unavailable",
+            "自带降级栅格化器不可用（%s）" % type(exc).__name__,
+            {"error": str(exc)[:120]})
+        found["png_fallback"] = False
     return found

@@ -98,10 +98,12 @@ class T:
 # 跑一步脚本
 # ---------------------------------------------------------------------------
 
-def run(script, *args, cwd=None):
+def run(script, *args, cwd=None, env_extra=None):
     cmd = [PY, os.path.join(SCRIPTS, script)] + [str(a) for a in args]
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if env_extra:
+        env.update(env_extra)
     p = subprocess.run(cmd, cwd=cwd or PKG, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", env=env)
     out = {}
@@ -114,12 +116,15 @@ def run(script, *args, cwd=None):
     return p.returncode, out, (p.stderr or "")
 
 
-def pipeline(inp, work, out, extra=()):
-    rc1, o1, e1 = run("series_prep.py", "--input", inp, "--out", work)
-    rc2, o2, e2 = run("series_render.py", "--work", work, "--out", out)
-    rc3, o3, e3 = run("series_check.py", "--work", work, "--out", out)
+def pipeline(inp, work, out, extra=(), env_extra=None):
+    rc1, o1, e1 = run("series_prep.py", "--input", inp, "--out", work,
+                      env_extra=env_extra)
+    rc2, o2, e2 = run("series_render.py", "--work", work, "--out", out,
+                      env_extra=env_extra)
+    rc3, o3, e3 = run("series_check.py", "--work", work, "--out", out,
+                      env_extra=env_extra)
     rc4, o4, e4 = run("series_assemble.py", "--work", work, "--out", out,
-                      "--input", inp)
+                      "--input", inp, env_extra=env_extra)
     return {"prep": (rc1, o1, e1), "render": (rc2, o2, e2),
             "check": (rc3, o3, e3), "assemble": (rc4, o4, e4)}
 
@@ -397,29 +402,60 @@ def group_B2_reuse(t, tmp_root):
     K.dump_text(p, res["svg"])
     ir, _w = R.read_svg(p)
     old_a, _w2 = R.read_svg(os.path.join(src_out, "figures", "series_a.svg"))
-    # 字号集合一致
-    t.eq(G, "B2_new_figure_font_sizes_match",
-         sorted(ir["font_sizes"]), sorted(old_a["font_sizes"]))
-    # 画布一致
+    # 新图的字号必须**落在样式单声明的层级里**（子集），不是"与 series_a 相等"——
+    # 新图本来就可以不带图题/图例，字号集合自然会小一些。
+    declared_sizes = {float(v) for v in
+                      (spec.get("typography") or {}).get("levels", {}).values()}
+    off = [s for s in ir["font_sizes"]
+           if not any(abs(s - d) <= max(0.02 * d, 0.05) for d in declared_sizes)]
+    t.check(G, "B2_new_figure_font_sizes_subset_of_spec", not off,
+            "新图字号 %s；样式单声明 %s；越界 %s"
+            % (ir["font_sizes"], sorted(declared_sizes), off))
+    t.check(G, "B2_new_figure_uses_declared_sizes",
+            bool(set(ir["font_sizes"]) & declared_sizes),
+            "新图至少要用到声明过的层级")
+    # 画布：与系列一致（画布是"系列级"属性，新图必须沿用）
     t.eq(G, "B2_new_figure_canvas_match", ir["viewbox"], old_a["viewbox"])
     # 用到同一个素材图标
     icons_new = {e.get("use_from") for e in ir["elements"] if e.get("use_from")}
     t.check(G, "B2_new_figure_uses_same_icons",
             {"icon-sample_tube", "icon-incubator"} <= icons_new,
             "icons=%s" % sorted(icons_new))
-    # 类别色一致
+
     def type_fills(x):
+        """只取**对象主体形状**的填充色。
+
+        不能把该分组里的 `<text>` 也算进来 —— 文字用的是墨色（`#1c1c1c`），
+        而且它在文档顺序上排在盒子后面，会把盒子的颜色覆盖掉，
+        于是"类型色"看起来全变成了墨色。判据要与 series_check 里的
+        `type_colour_consistent` 一致：只认形状元素。
+        """
         m = {}
         for e in x["elements"]:
             if e.get("use_from") or not e.get("fill"):
+                continue
+            if e["kind"] not in ("rect", "polygon", "circle", "ellipse",
+                                 "path"):
                 continue
             for g in (e.get("group_path") or []):
                 if isinstance(g, str) and g.startswith("node-"):
                     m[g[5:]] = e["fill"]
                     break
         return m
-    t.eq(G, "B2_new_figure_type_colours_match",
-         type_fills(ir), type_fills(old_a))
+    # **核心判据**：新图的类型->颜色必须等于**样式单声明的映射**，
+    # 而不是"等于 series_a 实测值"。这两者在正常情况下一致，但判据的
+    # 依据必须是配置文件——否则"配置复现不出配色"这个缺陷就抓不到。
+    declared_map = {k: K.norm_hex(v) for k, v in
+                    (spec.get("object_type_colors") or {}).items() if v}
+    got = type_fills(ir)
+    bad = {t: {"declared": declared_map.get(t), "drawn": got.get(t)}
+           for t in sorted(set(got) & set(declared_map))
+           if not K.color_close(got[t], declared_map[t])}
+    t.check(G, "B2_new_figure_type_colours_match_declared_map", not bad,
+            "声明 %s；新图画出 %s；不符 %s" % (declared_map, got, bad))
+    t.check(G, "B2_new_figure_type_colours_match_series",
+            type_fills(ir) == type_fills(old_a),
+            "新图 %s；series_a %s" % (type_fills(ir), type_fills(old_a)))
     return t
 
 
@@ -878,9 +914,263 @@ def group_G(t, tmp_root):
 
 
 # ===========================================================================
-# H. 包体自查
+# I. 交付配置可复现性负向注入（盲验抓出的否决级缺陷）
 # ===========================================================================
 
+def _mutate_spec(src_out, dst_out, mut):
+    """复制产物目录并改它的 style_spec.json。返回是否真改到了东西。"""
+    shutil.rmtree(dst_out, ignore_errors=True)
+    shutil.copytree(src_out, dst_out)
+    p = os.path.join(dst_out, "style_spec.json")
+    if not os.path.exists(p):
+        return False
+    spec = load(p, {}) or {}
+    before = json.dumps(spec.get("object_type_colors"), sort_keys=True)
+    mut(spec)
+    after = json.dumps(spec.get("object_type_colors"), sort_keys=True)
+    K.dump_json(p, spec)
+    return before != after
+
+
+def group_I(t, tmp_root):
+    """**交付的 style_spec.json 复现不出配色** —— 三种注入都必须红且点名。"""
+    G = "I"
+    work, out = ensure_pipeline(tmp_root, "01-03")
+    rc0, o0, v0 = _check_on(work, out)
+    t.eq(G, "I0_clean_reproduces_scaffold", rc0, 0,
+         "status=%s failed=%s" % (v0.get("status"), v0.get("failed_hard")))
+    spec0 = load(os.path.join(out, "style_spec.json"), {}) or {}
+    t.check(G, "I0_object_type_colors_persisted",
+            bool(spec0.get("object_type_colors")),
+            "交付的样式单必须带类型->颜色映射，实际 %r"
+            % spec0.get("object_type_colors"))
+
+    injections = [
+        ("color_emptied", lambda s: s.__setitem__("object_type_colors", {})),
+        ("one_color_changed",
+         lambda s: s["object_type_colors"].__setitem__("sample", "#d1495b")),
+        ("two_types_swapped", _swap_two_types),
+    ]
+    for name, mut in injections:
+        dst = os.path.join(tmp_root, "I_mut_%s" % name)
+        if not _mutate_spec(out, dst, mut):
+            t.fail(G, "I_%s_injection_applied" % name, "变异没生效")
+            continue
+        rc, o, v = _check_on(work, dst)
+        fails = v.get("failed_hard") or []
+        codes = [i["code"] for i in (v.get("issues") or [])]
+        t.check(G, "I_%s_goes_red" % name,
+                rc == 2 and v.get("status") == "blocked",
+                "rc=%s status=%s hard=%s" % (rc, v.get("status"), fails))
+        t.check(G, "I_%s_names_check" % name,
+                "style_spec_reproduces_palette" in fails,
+                "expect=style_spec_reproduces_palette got=%s" % fails)
+        t.check(G, "I_%s_names_specifics" % name,
+                "style_spec_cannot_reproduce_palette" in codes,
+                "codes=%s" % codes)
+        blob = json.dumps(v.get("issues") or [], ensure_ascii=False)
+        t.check(G, "I_%s_names_type_and_colors" % name,
+                ("sample" in blob or "device" in blob) and "#" in blob,
+                "detail=%s" % blob[:300])
+
+    # 两张图**一起**互换颜色：系列内部仍自洽，C2 会通过，
+    # 但"必须等于声明映射"这条要抓住它。
+    dst = os.path.join(tmp_root, "I_mut_figures_swapped")
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(out, dst)
+    spec = load(os.path.join(out, "style_spec.json"), {}) or {}
+    tc = spec.get("object_type_colors") or {}
+    flipped = False
+    for f in os.listdir(os.path.join(dst, "figures")):
+        if not f.endswith(".svg"):
+            continue
+        p = os.path.join(dst, "figures", f)
+        s = open(p, encoding="utf-8").read()
+        for tname, c in tc.items():
+            others = [x for tt, x in tc.items() if tt != tname]
+            if others and c in s and K.norm_hex(c):
+                s = s.replace(c, others[0])
+                flipped = True
+        open(p, "w", encoding="utf-8").write(s)
+    t.check(G, "I_figures_swapped_injection_applied", flipped, "两图一起换色")
+    rc, o, v = _check_on(work, dst)
+    fails = v.get("failed_hard") or []
+    codes = [i["code"] for i in (v.get("issues") or [])]
+    c2 = [c for c in (v.get("checks") or [])
+          if c["check"] == "type_colour_consistent"]
+    t.check(G, "I_figures_swapped_goes_red", rc == 2,
+            "rc=%s hard=%s" % (rc, fails))
+    t.check(G, "I_figures_swapped_caught_by_map_check",
+            "type_colour_matches_declared_map" in fails
+            or "style_spec_reproduces_palette" in fails,
+            "hard=%s" % fails)
+    t.check(G, "I_figures_swapped_named",
+            "type_colour_off_map" in codes
+            or "style_spec_cannot_reproduce_palette" in codes,
+            "codes=%s" % codes)
+    if c2:
+        t.check(G, "I_figures_swapped_C2_still_passes_as_expected",
+                c2[0]["ok"] is True,
+                "C2 只看图间一致性，两张一起换它本来就不该红 —— 这是新检查"
+                "存在的理由")
+    return t
+
+
+def _swap_two_types(spec):
+    m = spec.get("object_type_colors") or {}
+    ks = sorted(m.keys())
+    if len(ks) >= 2:
+        a, b = ks[0], ks[1]
+        m[a], m[b] = m[b], m[a]
+
+
+# ===========================================================================
+# J. 可选依赖缺失时的降级（平台容器里装了什么我们不知道）
+# ===========================================================================
+
+BLOCKER_SRC = '''import sys
+
+
+class _Block:
+    BLOCKED = {"PIL", "cairosvg", "matplotlib"}
+
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in self.BLOCKED:
+            raise ImportError("simulated missing: " + name)
+        return None
+
+
+sys.meta_path.insert(0, _Block())
+'''
+
+
+def group_J(t, tmp_root):
+    """屏蔽 PIL / cairosvg / matplotlib，整条链必须**不崩**且如实降级。"""
+    G = "J"
+    blocker_dir = os.path.join(tmp_root, "J_blocker")
+    K.ensure_dir(blocker_dir)
+    K.dump_text(os.path.join(blocker_dir, "sitecustomize.py"), BLOCKER_SRC)
+
+    base = os.path.join(tmp_root, "J_nodep")
+    K.ensure_dir(base)
+    FX.build_case(base, "01-03")
+    inp = os.path.join(base, "input")
+    work = os.path.join(base, "work")
+    out = os.path.join(base, "out")
+
+    env_backup = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = blocker_dir
+    try:
+        r = pipeline(inp, work, out)
+    finally:
+        if env_backup is None:
+            os.environ.pop("PYTHONPATH", None)
+        else:
+            os.environ["PYTHONPATH"] = env_backup
+
+    t.check(G, "J1_prep_no_crash", r["prep"][0] == 0,
+            "rc=%s reason=%s" % (r["prep"][0], r["prep"][1].get("reason")))
+    t.check(G, "J2_render_no_crash", r["render"][0] in (0, 2),
+            "rc=%s" % r["render"][0])
+    t.check(G, "J3_assemble_no_crash", r["assemble"][0] in (0, 2),
+            "rc=%s" % r["assemble"][0])
+    t.check(G, "J4_result_written",
+            os.path.exists(os.path.join(out, "result.json")),
+            "缺库时也必须留下 result.json（不许崩到没有产物）")
+
+    res = load(os.path.join(out, "result.json"), {}) or {}
+    v = load(os.path.join(out, "verification.json"), {}) or {}
+    deg = res.get("degradations") or []
+    t.check(G, "J5_degradation_recorded", bool(deg),
+            "degradations=%s" % json.dumps(deg, ensure_ascii=False)[:240])
+    t.check(G, "J6_degradation_names_module",
+            any("PIL" in json.dumps(d, ensure_ascii=False)
+                or "cairosvg" in json.dumps(d, ensure_ascii=False)
+                for d in deg),
+            "degradations=%s" % json.dumps(deg, ensure_ascii=False)[:240])
+    lim = " ".join((res.get("uncertainty") or {}).get("limits") or [])
+    t.check(G, "J7_uncertainty_mentions_degradation",
+            "降级" in lim or "依赖" in lim,
+            "limits=%s" % lim[:300])
+    skipped = [c["check"] for c in (v.get("checks") or []) if c.get("skipped")]
+    t.check(G, "J8_pixel_checks_skipped_not_faked",
+            ("ink_in_figures" in skipped) or ("png_palette_matches_spec" in skipped),
+            "skipped=%s" % skipped)
+    t.check(G, "J9_status_downgraded_not_ok",
+            res.get("status") in ("partial", "blocked"),
+            "status=%r —— 覆盖度下降时不许报 ok" % res.get("status"))
+    t.check(G, "J10_capabilities_recorded",
+            isinstance(res.get("capabilities"), dict)
+            and res["capabilities"].get("pillow") is False,
+            "capabilities=%s" % json.dumps(res.get("capabilities"),
+                                           ensure_ascii=False))
+    return t
+
+
+# ===========================================================================
+# K. 调色板槽位不够用时的派生色（"两类对象撞成一个色"的另一个入口）
+# ===========================================================================
+
+def group_K(t, tmp_root):
+    """类型数 > 调色板色数时，仍不许有两个类型撞成同一色，且跨图恒定。"""
+    G = "K"
+    work, out = ensure_pipeline(tmp_root, "01-03")
+    spec = load(os.path.join(out, "style_spec.json"), {}) or {}
+    spec.pop("object_type_colors", None)   # 故意不给映射，逼它走兜底分配
+    st = W.resolve_style(dict(spec))
+    types = ["sample", "device", "incubator", "plate_reader", "treatment",
+             "control", "reagent", "blank"]
+    n_cols = len((st.get("palette") or {}).get("colors") or [])
+    t.check(G, "K1_types_exceed_palette", len(types) > n_cols,
+            "类型 %d 个，调色板 %d 色 —— 本组只在槽位不够时才有意义"
+            % (len(types), n_cols))
+
+    def drawn(spec_style, order, fid):
+        scene = W.Scene({"figure_id": fid,
+                         "objects": [{"node_id": "n%d" % i, "object_type": x,
+                                      "label": x} for i, x in enumerate(order)]})
+        p = os.path.join(tmp_root, "_K_%s.svg" % fid)
+        K.dump_text(p, W.render_scene(scene, spec_style)["svg"])
+        ir, _w = R.read_svg(p)
+        m = {}
+        for e in ir["elements"]:
+            if e.get("use_from") or not e.get("fill"):
+                continue
+            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
+                continue
+            for g in (e.get("group_path") or []):
+                if isinstance(g, str) and g.startswith("node-"):
+                    m.setdefault(g[5:], set()).add(e["fill"])
+                    break
+        return {k: sorted(v)[0] for k, v in m.items()}
+
+    a = drawn(st, types, "a")
+    t.check(G, "K2_all_types_drawn", len(a) == len(types),
+            "画出 %d 个类型，期望 %d：%s" % (len(a), len(types), sorted(a)))
+    t.check(G, "K3_no_two_types_share_a_colour",
+            len(set(a.values())) == len(a),
+            "每类对象必须有自己的颜色；实际 %s" % a)
+    b = drawn(st, list(reversed(types)), "b")
+    t.check(G, "K4_order_independent", a == b,
+            "声明顺序变了颜色就变了说明分配不稳定：正序 %s / 逆序 %s" % (a, b))
+    # 派生色也必须能穿过"白底可见"的门槛（别派出近白或近黑）。
+    # 判据用 CIELAB 明度 L*，不用 min(rgb) —— 后者会把饱和的橙/黄误判成"浅"
+    # （#e5a100 的蓝通道是 0，但它一点都不淡）。白底可辨的常用下限取 L* >= 35，
+    # 近白（L* > 92）与描边黑（L* < 18）两头都要避开。
+    lstar = {k: round(K.lightness(K.hex_to_rgb(v)), 2) for k, v in a.items()}
+    too_light = {k: (v, lstar[k]) for k, v in a.items() if lstar[k] > 92}
+    t.check(G, "K5_derived_colours_visible_on_white", not too_light,
+            "派生色太浅、在白底上看不见（L* > 92）：%s；全部 L*=%s"
+            % (too_light, lstar))
+    too_dark = {k: (v, lstar[k]) for k, v in a.items() if lstar[k] < 18}
+    t.check(G, "K6_derived_colours_not_near_black", not too_dark,
+            "派生色近黑、会和描边糊在一起（L* < 18）：%s" % too_dark)
+    return t
+
+
+# ===========================================================================
+# H. 包体自查
+# ===========================================================================
 TEXT_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tex",
             ".py", ".sh", ".js", ".svg", ".html", ".css"}
 TEXT_NOEXT = {"LICENSE", "NOTICE", "Makefile", "Dockerfile", "GITHUB_URL"}
@@ -965,7 +1255,8 @@ def group_H(t, pkg=PKG):
 # ===========================================================================
 
 GROUPS = {"A": group_A, "B": group_B, "B2": group_B2_reuse, "C": group_C,
-          "D": group_D, "E": group_E, "F": group_F, "G": group_G}
+          "D": group_D, "E": group_E, "F": group_F, "G": group_G,
+          "I": group_I, "J": group_J, "K": group_K}
 
 
 def default_report_path():
@@ -1007,6 +1298,12 @@ def main():
             group_F(t, tmp_root)
         if only is None or "G" in only:
             group_G(t, tmp_root)
+        if only is None or "I" in only:
+            group_I(t, tmp_root)
+        if only is None or "J" in only:
+            group_J(t, tmp_root)
+        if only is None or "K" in only:
+            group_K(t, tmp_root)
         if only is None or "H" in only:
             group_H(t)
     finally:

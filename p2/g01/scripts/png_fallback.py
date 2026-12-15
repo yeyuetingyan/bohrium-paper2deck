@@ -28,13 +28,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import series_kit as K  # noqa: E402
 
-try:
-    from PIL import Image, ImageDraw, ImageFont
-except Exception:  # pragma: no cover
-    Image = None
+# Pillow 是可选依赖：拿不到就没法出 PNG 预览。**不裸 import** ——
+# 缺库时必须记账并如实说"做不到"，而不是让整个案例崩掉。
+Image = K.require("PIL.Image", "把 SVG 栅格化成 PNG 预览",
+                  "PNG 预览不可用；一致性检查退回到文字层")
+ImageDraw = K.require("PIL.ImageDraw", "绘制 PNG 预览",
+                      "PNG 预览不可用；一致性检查退回到文字层")
+ImageFont = K.require("PIL.ImageFont", "渲染预览里的文字",
+                      "PNG 预览里的文字会缺失")
 
-from svg_reader import (read_svg, parse_path, _parse_points, _arc_points,
-                        _local)
+try:  # svg_reader 与本文件同目录同批分发，必然存在
+    from svg_reader import (read_svg, parse_path, _parse_points, _arc_points,
+                            _local)
+except ImportError as _exc:  # pragma: no cover - 只有在包被拆散时才会发生
+    K.record_degradation(
+        "internal_module_missing",
+        "本包内部模块 svg_reader 无法导入（%s）—— 包被拆散或路径不对，"
+        "PNG 预览不可用" % type(_exc).__name__,
+        {"module": "svg_reader"})
+    read_svg = None
+    parse_path = _parse_points = _arc_points = _local = None
 
 # 曲线展平段数：24 段对预览足够；会带来 <= 弧高的微小偏差，记进 unsupported
 CURVE_SEGMENTS = 24
@@ -48,14 +61,18 @@ def find_font(bold=False):
     if key in _FONT_CACHE:
         return _FONT_CACHE[key]
     cands = []
-    try:
-        import matplotlib
-        d = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts",
-                         "ttf")
-        cands += [os.path.join(d, "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"),
-                  os.path.join(d, "DejaVuSans.ttf")]
-    except Exception:
-        pass
+    # matplotlib 只是用来借它自带的 DejaVu 字体文件，**不是必需依赖**
+    mpl = K.require("matplotlib", "定位一份可用的 TTF 字体做预览",
+                    "改用系统字体目录 / 内置候选路径")
+    if mpl is not None:
+        try:
+            d = os.path.join(os.path.dirname(mpl.__file__), "mpl-data", "fonts",
+                             "ttf")
+            cands += [os.path.join(d, "DejaVuSans-Bold.ttf" if bold
+                                   else "DejaVuSans.ttf"),
+                      os.path.join(d, "DejaVuSans.ttf")]
+        except Exception:
+            pass
     win = os.environ.get("WINDIR", r"C:\Windows")
     cands += [
         os.path.join(win, "Fonts", "arialbd.ttf" if bold else "arial.ttf"),
@@ -214,9 +231,14 @@ def _rounded_rect_pts(x, y, w, h, rx, seg=8):
 
 def render(svg_text, out_path, width=None, scale=3.0, height=None):
     """栅格化。返回 (ok, detail)。detail 里必带真实用的字体/后端/忽视项。"""
-    if Image is None:
+    if Image is None or ImageDraw is None:
         return False, {"renderer": "png_fallback",
-                       "error": "Pillow 不可用，无法出预览"}
+                       "error": "Pillow 不可用，无法出预览",
+                       "degraded": True}
+    if read_svg is None:
+        return False, {"renderer": "png_fallback",
+                       "error": "svg_reader 不可用（包被拆散）",
+                       "degraded": True}
     import tempfile
     tmp = None
     try:

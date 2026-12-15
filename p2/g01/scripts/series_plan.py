@@ -185,6 +185,18 @@ def figure_roles(case, figures, prose=""):
     return roles
 
 
+def all_object_types(figures):
+    """全系列出现过的 object_type 集合（按 `node-<type>` 分组标记）。"""
+    out = set()
+    for f in figures:
+        for e in f["elements"]:
+            for g in (e.get("group_path") or []):
+                if isinstance(g, str) and g.startswith("node-"):
+                    out.add(g[5:])
+                    break
+    return sorted(out)
+
+
 def type_color_table(figures):
     """从参考图里量出「对象类型 -> 填充色」。
 

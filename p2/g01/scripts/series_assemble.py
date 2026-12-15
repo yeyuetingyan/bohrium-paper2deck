@@ -50,9 +50,11 @@ def build_context(work, out, case):
     style_rep, _ = K.load_json(os.path.join(work, "style_report.json"), default={})
     assets, _ = K.load_json(os.path.join(work, "assets.json"), default={})
     inv_doc, _ = K.load_json(os.path.join(work, "invariants.json"), default={})
+    deg_doc, _ = K.load_json(os.path.join(work, "degradations.json"), default={})
     plan = plan if isinstance(plan, dict) else {}
     style_doc = style_doc if isinstance(style_doc, dict) else {}
     drawn = drawn if isinstance(drawn, dict) else {}
+    deg_doc = deg_doc if isinstance(deg_doc, dict) else {}
     fig_dir = os.path.join(out, "figures")
 
     figures = []
@@ -98,6 +100,7 @@ def build_context(work, out, case):
         "case": case or {},
         "render": render,
         "out": out,
+        "degradations_from_work": deg_doc.get("degradations") or [],
     }
     return ctx
 
@@ -291,6 +294,18 @@ def _uncertainty(ctx):
         "本包**不生成任何新的科学内容**：对象、标签、数值一律来自输入，"
         "不推断、不补充、不改写单位。",
     ]
+    # 可选依赖缺失/降级：逐条如实列出。降级本身可接受，"降级了却不说"不可接受。
+    deg = ctx.get("degradations") or []
+    if deg:
+        lim.append("本次运行发生了 %d 类依赖降级（详见 degradations 字段）：%s"
+                   % (len(deg),
+                      "；".join(d["detail"] for d in deg[:4])))
+    caps = ctx.get("capabilities") or {}
+    if caps:
+        missing = sorted(k for k, v in caps.items() if v is False)
+        if missing:
+            lim.append("环境里不可用的可选能力：%s —— 相关路径已降级，"
+                       "见 degradations。" % missing)
     png_renderers = sorted({(f["png"] or {}).get("renderer")
                             for f in ctx["figures"] if f["png"]})
     if png_renderers and png_renderers != ["cairosvg"]:
@@ -318,7 +333,9 @@ def _uncertainty(ctx):
                    % (len(unrec), unrec))
     return {"limits": lim, "renderers": ctx["input_report"].get(
         "renderers_available"), "style_divergence": div,
-        "unsupported_in_input": uns}
+        "unsupported_in_input": uns,
+        "degradations": deg,
+        "capabilities": caps}
 
 
 # ---------------------------------------------------------------------------
@@ -362,6 +379,16 @@ def main():
             "work": args.work})
 
     ctx = build_context(args.work, args.out, case)
+    # 降级账本与能力探测：**贯穿整条链**（prep/render 记的写在 work 里，
+    # 这里汇总；本次进程内发生的合并进来）。这两个值必须进 result.json ——
+    # 降级了却不说，等于没说。
+    merged_deg = list(ctx.get("degradations_from_work") or [])
+    seen_codes = {d.get("code") for d in merged_deg}
+    for d in K.degradations():
+        if d.get("code") not in seen_codes:
+            merged_deg.append(d)
+    ctx["degradations"] = merged_deg
+    ctx["capabilities"] = K.probe_capabilities()
     K.ensure_dir(args.out)
 
     # 1) 可复用配置先落盘（合同字段可能引用它们）
@@ -380,16 +407,17 @@ def main():
     code_path = _write_series_code(args.out)
     ctx["code_path"] = code_path
 
-    # 2) 核验（若还没有就现跑一遍）
+    # 2) 核验。**总是重跑**：`style_spec.json` 是上一步刚写出来的，
+    #    而"交付的配置能不能复现本系列配色"必须针对**交付的那一份**验证。
+    #    若沿用别处产生的 verification.json，这条检查就落空了。
     vpath = os.path.join(args.out, "verification.json")
-    if not os.path.exists(vpath):
-        issues, checks, summary = C.run_checks(args.work, args.out)
-        K.dump_json(vpath, {
-            "status": issues.status(), "generated_by": "series_check.py",
-            "thresholds": C.TH, "summary": summary, "checks": checks.as_list(),
-            "issues": issues.as_list(),
-            "failed_hard": summary["failed_hard"],
-            "failed_soft": summary["failed_soft"]})
+    issues, checks, summary = C.run_checks(args.work, args.out)
+    K.dump_json(vpath, {
+        "status": issues.status(), "generated_by": "series_check.py",
+        "thresholds": C.TH, "summary": summary, "checks": checks.as_list(),
+        "issues": issues.as_list(),
+        "failed_hard": summary["failed_hard"],
+        "failed_soft": summary["failed_soft"]})
     vdoc, _e = K.load_json(vpath, default={}) or {}
     status = vdoc.get("status") or "unknown"
 
@@ -448,6 +476,8 @@ def main():
     for k, v in canonical.items():
         result.setdefault(k, v)
     result["uncertainty"] = _uncertainty(ctx)
+    result["degradations"] = ctx["degradations"]
+    result["capabilities"] = ctx["capabilities"]
     result["contract_unresolved"] = unresolved
     # 合同字段声明了却**没有对应产物**时，如实降为 partial，而不是假装配齐。
     # （历史教训：把"不认识的字段"升成硬伤、或把"字段在但值空"当通过，都是反的。）
