@@ -25,9 +25,16 @@ import viz_check as C  # noqa: E402
 CHECK_RE = re.compile(r"^[a-z][a-z0-9_]{5,}$")
 
 
-def soft_names():
+def code_check_names():
+    """代码里**真的发出**的检查名（v.check / v.skip 的第一参数）。
+
+    不靠 `hard=False` 字样来认软检查：绝大多数 advisory 检查是**默认软**
+    （只有出现在 HARD 里的才是硬），所以这里直接从调用点抓名字。
+    """
     src = open(os.path.join(ROOT, "scripts", "viz_check.py"), encoding="utf-8").read()
-    return set(re.findall(r'"([a-z_]+)"[^)]*hard=False', src))
+    names = set(re.findall(r'v\.(?:check|skip)\(\s*"([a-z][a-z0-9_]+)"', src))
+    names |= set(re.findall(r'v\.(?:check|skip)\(\s*\n\s*f?"([a-z][a-z0-9_]+)"', src))
+    return names
 
 
 def main():
@@ -59,7 +66,8 @@ def main():
             f"hits={[t for t in triggers if t in desc.group(1)]}")
 
     hard = set(C.HARD)
-    soft = soft_names()
+    all_code = code_check_names()
+    soft = all_code - hard
     known = hard | soft
 
     # 候选一：**"检查"列**里的名字（只有表头带「检查」两字的表才是判据表；
@@ -120,8 +128,15 @@ def main():
     add("SKILL.md 写明三个状态与退出码",
         md.count("blocked") >= 2 and ("rc 2" in md or "退出码 2" in md)
         and "partial" in md and "status = ok" in md, "status section")
-    add("SKILL.md 有明确的边界（不支持清单）",
-        "不做" in md and "双纵轴" in md, "boundary section")
+    add("SKILL.md 有明确的边界（不支持清单 + 不交白卷的退路）",
+        "不做" in md and ("双纵轴" in md or "双轴" in md) and "退到" in md,
+        "boundary section")
+    # ★ 本版核心口径必须在文档里被明说，否则读的人会以为"有瑕疵就该删图"
+    add("SKILL.md 明写「案例点名要的图型一律画出来，不交白卷」",
+        "白卷" in md and "warnings" in md, "policy section")
+    add("SKILL.md 的硬伤清单与代码 HARD 条数一致（防两边各说一套）",
+        hard and len(hard) == len(table_checks & hard),
+        f"hard={len(hard)} in_table={len(table_checks & hard)}")
 
     rep = {"schema": "viz-skill-md-check/v1",
            "checks_passed": sum(1 for c in checks if c["status"] == "pass"),

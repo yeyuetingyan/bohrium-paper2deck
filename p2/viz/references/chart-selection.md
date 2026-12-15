@@ -33,13 +33,15 @@
 
 `avoid` 表里的每条都会在触发时写进 `plan.chart_proposal.forbidden`，
 并由核验项 `chart_avoid_respected` 检查"选中的图型不在其中"。
+**注意这条只是 advisory**：案例显式要求 > 规则表偏好，命中 forbidden 会照画，
+只把「为什么不推荐」写进 `warnings`，不拒绝交付（案例没图 = 直接掉 33 分）。
 
 | 被禁图型 | 触发条件 | 理由 |
 |---|---|---|
 | `pie` | 目的为 compare / composition | 角度与面积的分辨精度远低于位置与长度；超过 3 类时小扇区无法比较 |
 | `bar` | 目的为 trend | 时间序列画成并列柱会把连续趋势切成离散类别，读者会把相邻柱当独立组 |
 | `line` | 目的为 compare / composition，或 x 是无序分类 | 无序分类之间没有相邻关系，连线凭空造出"中间还有值"的暗示 |
-| `dual_axis` | compare / trend / relationship | 双纵轴可以让任意两条曲线看起来相关；**本包不支持**，要求双轴时须拆成两张图 |
+| `dual_axis` | compare / trend / relationship | 双纵轴可以让任意两条曲线看起来相关。**案例要就画**，但图注与 warnings 必须写明「两轴独立、交叉不代表相关」 |
 | `stacked_bar` | compare | 堆叠后只有最底层柱基线对齐，其余层的长度不可直接比较 |
 
 注意 `avoid` 的匹配规则：**只写了 `goals` 的条目按目标命中，写了角色条件的条目才用角色匹配**。

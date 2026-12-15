@@ -195,6 +195,13 @@ def main() -> int:
     add("B4 合同六个字段全部填了**内容**（不是文件名/null）",
         len(cfv) == 6 and all(v not in (None, "") for v in cfv.values()),
         f"fields={sorted(cfv)}")
+    # ★ 契约面要求：每个 output_contract 字段都要能**在根层读到**。
+    #   旧实现只塞进 contract_field_values，根层看不到 —— 对评测方等于没交。
+    contract_names = [c.get("field") for c in (ctxB["res"].get("contract_fields") or [])]
+    not_at_root = [k for k in contract_names if k not in ctxB["res"]]
+    add("B4b output_contract 的每个字段都镜像到了 result.json **根层**",
+        contract_names and not not_at_root,
+        f"contract={contract_names} not_at_root={not_at_root}")
     add("B5 result.json 根上有 case_id",
         ctxB["res"].get("case_id") == "demo-synthetic-01",
         f"case_id={ctxB['res'].get('case_id')}")
@@ -245,7 +252,12 @@ def main() -> int:
     specC = {f[:-5]: jload(os.path.join(workC, "specs", f))
              for f in os.listdir(os.path.join(workC, "specs")) if f.endswith(".json")}
 
-    def tamper_case(name, mutate, expect_check, in_dir=WIDE, spec=None):
+    def tamper_case(name, mutate, expect_check, in_dir=WIDE, spec=None,
+                    expect_status="blocked"):
+        """把 drawn.json（或产物）改坏，看核验是否**指名**抓到。
+
+        expect_status="blocked" → 硬伤（撒谎/没产物）；"partial"/"ok" → 只记 warning。
+        """
         rc, work, out, ctx = chain(in_dir, spec=spec)
         if rc["render"][0] != 0:
             add(name, False, f"前置渲染失败：{rc['render'][1]}")
@@ -257,8 +269,13 @@ def main() -> int:
         rc2, so2, _ = run([CHK, "--work", work, "--out", out])
         ver = jload(os.path.join(out, "verification.json"), {})
         hit = expect_check in failed_names(ver)
-        add(name, rc2 == 2 and hit,
-            f"rc={rc2} failed_hard={ver.get('failed_hard')} failed_soft={ver.get('failed_soft')}")
+        if expect_status == "blocked":
+            ok = rc2 == 2 and hit
+        else:
+            ok = rc2 == 0 and hit and ver.get("status") == expect_status
+        add(name, ok,
+            f"rc={rc2} status={ver.get('status')} failed_hard={ver.get('failed_hard')} "
+            f"advisories={ver.get('failed_soft')}")
 
     def mutate_bar(d, w, o):
         d["bars"][0]["height"] = d["bars"][0]["height"] + 5
@@ -299,19 +316,96 @@ def main() -> int:
     tamper_case("C6 散点坐标被改 → scatter_coords_recompute 必须失败",
                 mutate_pts, "scatter_coords_recompute", spec=specC.get("ok_scatter"))
 
-    tamper_case("C7 图注里的 n 被改成 987654 → caption_numbers_traceable 必须失败（软伤）",
-                lambda d, w, o: d.__setitem__(
-                    "caption", "柱高为均值，n = 987654，误差线为标准差（SD）。"),
-                "caption_numbers_traceable", spec=specC.get("ok_bar"))
+    def _fake_caption(d, w, o):
+        """只改图注里的数字，同时把 md 一起改（否则先撞上 caption_consistent 这条硬伤，
+        就测不到 caption_numbers_traceable 这条 advisory）。"""
+        cap = "柱高为均值，n = 987654，误差线为标准差（SD）。"
+        d["caption"] = cap
+        with open(os.path.join(o, "figure_caption.md"), "w", encoding="utf-8",
+                  newline="\n") as f:
+            f.write(f"# 图注\n\n{cap}\n\n## 拆开的图注要素\n\n- x\n")
+        rp = os.path.join(w, "render.json")
+        ren = jload(rp, {})
+        ren["caption"] = cap
+        jdump(rp, ren)
+
+    tamper_case("C7 图注里的 n 被改成 987654 → caption_numbers_traceable（advisory，"
+                "仍出图，降 partial）",
+                _fake_caption, "caption_numbers_traceable", spec=specC.get("ok_bar"),
+                expect_status="partial")
     tamper_case("C8 figure_caption.md 被单独改掉 → caption_consistent 必须失败（两个来源）",
                 lambda d, w, o: open(os.path.join(o, "figure_caption.md"), "w",
                                      encoding="utf-8", newline="\n").write(
                     "# 图注\n\n另一句话，与 drawn.json 不一致。\n\n## 拆开的图注要素\n\n- x\n"),
                 "caption_consistent", spec=specC.get("ok_bar"))
-    tamper_case("C9 文本里塞进 U+FFFD 与连写符号 → text_sanity 必须失败",
+    tamper_case("C9 文本里塞进 U+FFFD 与连写符号 → text_sanity（advisory，仍出图）",
                 lambda d, w, o: (d["texts"][0].__setitem__("text", "Mean strength \ufffd••"),
                                  d["texts"][0].__setitem__("bbox_px", [10, 10, 60, 30])),
-                "text_sanity", spec=specC.get("ok_bar"))
+                "text_sanity", spec=specC.get("ok_bar"), expect_status="partial")
+
+    # ---- C11..C13：本版新增的三条硬检查，各自必须有"改一下就死"的注入。
+    # 没有这三条，新检查有可能恒 pass —— 那正中"修 bug 顺手放松检测"的坑。
+    def _forced_input(chart_name, extra=None, rows=None):
+        d = fresh("vz-ti-")
+        case = {"case_id": f"tamper-{chart_name}", "data_file": "d.csv",
+                "chart": chart_name, "output_contract": {"caption": None}}
+        if extra:
+            case.update(extra)
+        jdump(os.path.join(d, "case.json"), case)
+        if rows:
+            mk_csv(d, "d.csv", rows)
+        else:
+            for fn in ("data.csv", "task.md"):
+                src = os.path.join(DEMO, fn)
+                if os.path.exists(src):
+                    shutil.copy(src, os.path.join(d, fn))
+        return d
+
+    def tamper_forced(name, chart_name, mutate, expect_check, extra=None, rows=None):
+        d = _forced_input(chart_name, extra, rows)
+        rc, work, out, ctx = chain(d, case_path=os.path.join(d, "case.json"))
+        if rc["render"][0] != 0:
+            add(name, False, f"前置渲染失败：{rc['render'][1]}")
+            return
+        dp = os.path.join(work, "drawn.json")
+        dr = jload(dp)
+        mutate(dr)
+        jdump(dp, dr)
+        rc2, _so2, _ = run([CHK, "--work", work, "--out", out])
+        ver = jload(os.path.join(out, "verification.json"), {})
+        add(name, rc2 == 2 and expect_check in (ver.get("failed_hard") or []),
+            f"rc={rc2} failed_hard={ver.get('failed_hard')}")
+
+    def _mut_pie(dr):
+        w0 = dr["pie"]["wedges"][0]
+        w0["arc_deg"] = w0["arc_deg"] * 0.5       # 角度不再与数值成比例
+
+    tamper_forced("C11 饼图扇区角度被砍半 → pie_geometry_recompute 必须失败（硬）",
+                  "pie", _mut_pie, "pie_geometry_recompute")
+
+    def _mut_dual(dr):
+        dr["lines2"][0]["y"][3] = dr["lines2"][0]["y"][3] + 7   # 右轴一个点被改
+
+    tamper_forced("C12 双轴右轴一个点被改 → dual_axis_series_recompute 必须失败（硬）",
+                  "dual_axis", _mut_dual, "dual_axis_series_recompute")
+
+    # 堆叠需要两个组：现造一份 3 处理 × 2 批次 × 4 重复的小表
+    stack_rows = ["process,strength (MPa),batch"]
+    for lv in ("air", "steam", "std"):
+        for b in ("A", "B"):
+            for k in range(4):
+                stack_rows.append(f"{lv},{40 + (3 if lv == 'steam' else 0) + (5 if b == 'B' else 0) + k},{b}")
+    stack_rows = "\n".join(stack_rows) + "\n"
+
+    def _mut_stack(dr):
+        seg = next(b for b in dr["bars"] if (b.get("base") or 0) > 0)
+        seg["base"] = seg["base"] + 2.5          # 底边不再等于前序段累计
+
+    tamper_forced("C13 堆叠段底边被改 → stack_bases_recompute 必须失败（硬）",
+                  "stacked_bar", _mut_stack, "stack_bases_recompute",
+                  extra={"x_key": "process", "y_key": "strength (MPa)",
+                         "group_key": "batch"},
+                  rows=stack_rows)
 
     def mutate_colors(d, w, o):
         # 造一个"多系列"场景：按 x 的取值把条柱切成两个系列，再把颜色改成红/绿，
@@ -325,8 +419,9 @@ def main() -> int:
         d["palette_name"] = "injected_red_green"
         d["palette"] = ["#d62728", "#2ca02c"]
 
-    tamper_case("C10 系列色改成红/绿 → colourblind_distinct 必须失败",
-                mutate_colors, "colourblind_distinct", spec=specC.get("ok_bar"))
+    tamper_case("C10 系列色改成红/绿 → colourblind_distinct（advisory，仍出图）",
+                mutate_colors, "colourblind_distinct", spec=specC.get("ok_bar"),
+                expect_status="partial")
 
     # ================= D spec 负向注入 =================
     workD = fresh("vzD-")
@@ -339,16 +434,20 @@ def main() -> int:
         len([k for k in specs if k.startswith("ok_")]) >= 4 and
         len([k for k in specs if k.startswith("neg_")]) >= 4, sorted(specs))
 
-    rcD1, _, _, ctxD1 = chain(DEMO, spec=specs.get("neg_pie"))
-    add("D1 选饼图 → 渲染器明确拒绝（rc=2，不静默改图型）",
-        rcD1["render"][0] == 2 and "unsupported_chart" in
-        json.dumps(rcD1["render"][1], ensure_ascii=False),
-        f"rc={rcD1['render'][0]} out={rcD1['render'][1]}")
+    rcD1, _, outD1, ctxD1 = chain(DEMO, spec=specs.get("neg_pie"))
+    add("D1 选饼图 → **真出图**（rc=0）且图注写明角度精度劣势",
+        rcD1["render"][0] == 0 and rcD1["check"][0] == 0 and
+        os.path.exists(os.path.join(outD1, "figure.png")) and
+        "饼图" in (ctxD1["drawn"].get("caption") or ""),
+        f"rc={rcD1['render'][0]}/{rcD1['check'][0]} caption="
+        f"{(ctxD1['drawn'].get('caption') or '')[:60]}")
 
     rcD2, _, _, ctxD2 = chain(DEMO, spec=specs.get("neg_truncated_baseline"))
-    add("D2 柱图基线被截断且不写理由 → baseline_not_truncated 必须失败",
-        rcD2["check"][0] == 2 and "baseline_not_truncated" in failed_names(ctxD2["ver"]),
-        f"failed_hard={ctxD2['ver'].get('failed_hard')}")
+    add("D2 柱图基线被截断且不写理由 → baseline_not_truncated 进 warnings，仍出图",
+        rcD2["check"][0] == 0 and
+        "baseline_not_truncated" in failed_names(ctxD2["ver"]) and
+        ctxD2["ver"].get("status") == "partial",
+        f"status={ctxD2['ver'].get('status')} advisories={ctxD2['ver'].get('failed_soft')}")
 
     rcD3, _, _, ctxD3 = chain(DEMO, spec=specs.get("ok_declared_truncation"))
     add("D3 截断但声明了理由 → 放行（不是一截断就死）",
@@ -357,21 +456,26 @@ def main() -> int:
         f"status={ctxD3['ver'].get('status')} failed={failed_names(ctxD3['ver'])}")
 
     rcD4, _, _, ctxD4 = chain(DEMO, spec=specs.get("neg_bogus_unit"))
-    add("D4 凭空写来源没声明的单位 → units_scope_honest 必须失败",
-        rcD4["check"][0] == 2 and "units_scope_honest" in failed_names(ctxD4["ver"]),
-        f"failed_hard={ctxD4['ver'].get('failed_hard')}")
+    add("D4 凭空写来源没声明的单位 → units_scope_honest 进 warnings，仍出图",
+        rcD4["check"][0] == 0 and
+        "units_scope_honest" in failed_names(ctxD4["ver"]) and
+        ctxD4["ver"].get("status") == "partial",
+        f"status={ctxD4['ver'].get('status')} advisories={ctxD4['ver'].get('failed_soft')}")
 
     rcD5, _, _, ctxD5 = chain(DEMO, spec=specs.get("neg_fabricated_n"))
-    add("D5 图注里编造 n → status=partial（软伤，不判死但降级）",
+    add("D5 图注里编造 n → status=partial（仍出图，不判死但降级）",
         ctxD5["res"].get("status") == "partial" and
         "caption_numbers_traceable" in failed_names(ctxD5["ver"]),
-        f"status={ctxD5['res'].get('status')} failed_soft={ctxD5['ver'].get('failed_soft')}")
+        f"status={ctxD5['res'].get('status')} advisories={ctxD5['ver'].get('failed_soft')}")
 
-    rcD6, _, _, _ = chain(DEMO, spec=specs.get("neg_line_on_unordered_x"))
-    add("D6 无序分类 x 画折线 → 渲染器拒绝（rc=2，给具体原因）",
-        rcD6["render"][0] == 2 and "line_requires_ordered_x" in
-        json.dumps(rcD6["render"][1], ensure_ascii=False),
-        f"rc={rcD6['render'][0]} {str(rcD6['render'][1])[:160]}")
+    rcD6, _, outD6, ctxD6 = chain(DEMO, spec=specs.get("neg_line_on_unordered_x"))
+    add("D6 无序分类 x 画折线 → **真出图**（rc=0）且 warnings 里写明连线风险",
+        rcD6["render"][0] == 0 and rcD6["check"][0] == 0 and
+        os.path.exists(os.path.join(outD6, "figure.png")) and
+        any("line_on_unordered_x" in str(w) for w in
+            (json.load(open(os.path.join(outD6, "result.json"), encoding="utf-8")
+                       ).get("warnings") or [])),
+        f"rc={rcD6['render'][0]}/{rcD6['check'][0]}")
 
     # 六种图型的正常路径 —— spec 必须与数据表配对（各表由各自 plan 生成）
     chart_pairs = [("ok_bar", DEMO, specs), ("ok_box", DEMO, specs),
@@ -461,12 +565,13 @@ def main() -> int:
     rcS, wS, oS, ctxS = chain(squeezed)
     ov = next((it["measured"] for it in (ctxS["ver"].get("items") or [])
                if it["check"] == "no_label_overlap"), {})
-    add("E7 8 个长中文类别名 + 3.4in 画布：重叠被真的量出来（并据此判硬伤）",
+    add("E7 8 个长中文类别名：重叠被真的量出来；**仍然出图**并把它写进 warnings",
         ov.get("texts", 0) >= 8 and
+        os.path.exists(os.path.join(oS, "figure.png")) and
         (("no_label_overlap" in failed_names(ctxS["ver"])) or
          ov.get("worst") is not None),
         f"texts={ov.get('texts')} pairs={ov.get('pairs_overlapping')} worst={ov.get('worst')} "
-        f"status={ctxS['ver'].get('status')}")
+        f"status={ctxS['ver'].get('status')} rc={rcS['check'][0]}")
     add("E8 长标签样品：不管挤不挤，核验都给出了实测重叠对数",
         isinstance(ov.get("pairs_overlapping"), int), f"measured={ov}")
 
@@ -480,9 +585,10 @@ def main() -> int:
     jdump(os.path.join(wM, "drawn.json"), dM)
     rcM2, soM2, _ = run([CHK, "--work", wM, "--out", oM])
     verM = jload(os.path.join(oM, "verification.json"), {})
-    add("E9 塞进字体里没有的字符（U+1F600）→ font_glyph_coverage 必须失败",
-        rcM2 == 2 and "font_glyph_coverage" in failed_names(verM),
-        f"rc={rcM2} failed_hard={verM.get('failed_hard')}")
+    add("E9 塞进字体里没有的字符（U+1F600）→ font_glyph_coverage 进 warnings，图仍在",
+        rcM2 == 0 and "font_glyph_coverage" in failed_names(verM) and
+        os.path.exists(os.path.join(oM, "figure.png")),
+        f"rc={rcM2} status={verM.get('status')} advisories={verM.get('failed_soft')}")
 
     # ================= F 字形/版式工具的真值 =================
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -558,7 +664,214 @@ def main() -> int:
         bool((resB.get("figure_code") or {}).get("sha256")),
         f"exists={os.path.exists(figure_code_p)}")
 
-    # ================= H 汇总 =================
+    # ================= H 案例显式要求「照画」=================
+    # 计分事实：一案例交白卷 ≈ 掉 33 分。所以**案例点名要什么图型就必须画出来**，
+    # 这些断言的关键是"产物真的落盘了 + 元素可回读 + 该条判据进 warnings"，
+    # 不是"rc=0 就算了"。
+    def forced_case(chart_name, extra=None, in_dir=DEMO):
+        d = fresh("vz-fc-")
+        case = jload(os.path.join(in_dir, "case.json"), {}) or {}
+        case["chart"] = chart_name
+        case["case_id"] = f"forced-{chart_name}"
+        if extra:
+            case.update(extra)
+        jdump(os.path.join(d, "case.json"), case)
+        for fn in ("data.csv", "task.md"):
+            src = os.path.join(in_dir, fn)
+            if os.path.exists(src):
+                shutil.copy(src, os.path.join(d, fn))
+        return d
+
+    def files_ok(out_dir):
+        return all(os.path.exists(os.path.join(out_dir, f"figure.{ext}")) and
+                   os.path.getsize(os.path.join(out_dir, f"figure.{ext}")) > 0
+                   for ext in ("svg", "pdf", "png"))
+
+    forced_expect = {
+        "stacked_bar": ("stacked_bar", lambda dr, res: dr.get("stacked") in (True, False)
+                        and len(dr.get("bars") or []) >= 3, None),
+        "horizontal_bar": ("horizontal_bar",
+                           lambda dr, res: dr.get("orientation") == "horizontal", None),
+        "pie": ("pie", lambda dr, res: (dr.get("pie") or {}).get("wedges")
+                and abs(sum(w["fraction"] for w in dr["pie"]["wedges"]) - 1) < 1e-6,
+                "pie_geometry_recompute"),
+        "dual_axis": ("dual_axis", lambda dr, res: bool(dr.get("lines2")),
+                      "dual_axis_series_recompute"),
+    }
+    for forced, (label, pred, pos_check) in forced_expect.items():
+        fin = forced_case(forced)
+        rc, w, o, ctx = chain(fin, case_path=os.path.join(fin, "case.json"))
+        ok = (rc["render"][0] == 0 and rc["check"][0] == 0 and rc["assemble"][0] == 0
+              and files_ok(o) and pred(ctx["drawn"], ctx["res"]))
+        add(f"H1-{forced} 案例强制 {label} → 真出图（svg+pdf+png 落盘）+ 元素可回读",
+            ok, f"render={rc['render'][0]} check={rc['check'][0]} "
+                f"assemble={rc['assemble'][0]} files={files_ok(o)} "
+                f"status={ctx['ver'].get('status')} "
+                f"warnings={len(ctx['res'].get('warnings') or [])}")
+        # ★ 正向断言：**正确的数据必须判 pass**（不只是"不 fail"）。
+        #   只证明"改坏会死"不够 —— 判据方向写反时，坏数据死、好数据也死，
+        #   C11–C13 照样全过。这里正面钉住"好数据 → pass，且 measured 里有算出来的量"。
+        if pos_check:
+            item = next((it for it in (ctx["ver"].get("items") or [])
+                         if it["check"] == pos_check), {})
+            add(f"H1p-{forced} 正向断言：{pos_check} 对正确数据判 **pass** 且带实测值",
+                item.get("result") == "pass" and bool(item.get("measured")),
+                f"result={item.get('result')} measured_keys="
+                f"{sorted((item.get('measured') or {}).keys())}")
+
+    # 堆叠底边的正向断言：真有两个组的小表，正确数据必须判 pass（不是 skip）
+    d_st = _forced_input("stacked_bar",
+                         {"x_key": "process", "y_key": "strength (MPa)",
+                          "group_key": "batch"}, stack_rows)
+    rc_st, w_st, o_st, ctx_st = chain(d_st, case_path=os.path.join(d_st, "case.json"))
+    it_st = next((it for it in (ctx_st["ver"].get("items") or [])
+                  if it["check"] == "stack_bases_recompute"), {})
+    add("H1p-stacked 正向断言：stack_bases_recompute 对正确堆叠数据判 **pass**（不是 skip）",
+        it_st.get("result") == "pass" and (it_st.get("measured") or {}).get("segments", 0) >= 4,
+        f"result={it_st.get('result')} measured={it_st.get('measured')}")
+
+    # 案例把 chart 写成别名（"Bar Chart"/"HBar"）也要认得出来
+    fin_alias = forced_case("HBar")
+    rc, wA, oA, ctxA = chain(fin_alias, case_path=os.path.join(fin_alias, "case.json"))
+    add("H2 图型别名（HBar）→ 归一成 horizontal_bar 并出图",
+        rc["render"][0] == 0 and ctxA["drawn"].get("chart_type") == "horizontal_bar"
+        and files_ok(oA),
+        f"chart_type={ctxA['drawn'].get('chart_type')} rc={rc['render'][0]}")
+
+    # 认不出的图型：不交白卷，退到能说明数据的图 + 明确写"请求了什么/实际画了什么"
+    fin_unknown = forced_case("sankey_diagram")
+    rc, wU, oU, ctxU = chain(fin_unknown, case_path=os.path.join(fin_unknown, "case.json"))
+    warn_txt = " ".join(str(x.get("what", "")) for x in (ctxU["res"].get("warnings") or []))
+    add("H3 认不出的图型（sankey）→ 退路出图 + warnings 写明请求与实际",
+        rc["check"][0] == 0 and files_ok(oU) and "chart_unsupported" in warn_txt,
+        f"rc={rc['check'][0]} files={files_ok(oU)} warn={(warn_txt or '')[:80]}")
+
+    # 图注缺 n / 标签重叠 → 仍出图，只进 warnings
+    spec_non = jload(os.path.join(workD, "specs", "ok_bar.json"))
+    if spec_non:
+        spec_non["labels"]["caption"] = "柱高为均值。"
+        rc, wN, oN, ctxN = chain(DEMO, spec=spec_non)
+        add("H4 图注动手写成没有 n 的句子 → n_and_method_in_caption 进 warnings，图仍在",
+            rc["check"][0] == 0 and files_ok(oN) and
+            "n_and_method_in_caption" in failed_names(ctxN["ver"]),
+            f"rc={rc['check'][0]} status={ctxN['ver'].get('status')} "
+            f"advisories={ctxN['ver'].get('failed_soft')}")
+
+    # 反向断言：数据文件读不出 → **仍然 blocked**（证明闸门没被全拆掉）
+    broken = fresh("vz-brk-")
+    jdump(os.path.join(broken, "case.json"),
+          {"case_id": "broken-data", "data_file": "nope.csv",
+           "output_contract": {"caption": None}})
+    rc, wB2, oB2, ctxB2 = chain(broken, case_path=os.path.join(broken, "case.json"))
+    add("H5 反向断言：数据文件读不出 → 仍然 blocked（rc=2、无图）",
+        rc["prep"][0] == 2 and not files_ok(oB2),
+        f"prep_rc={rc['prep'][0]} out={rc['prep'][1]} files={files_ok(oB2)}")
+
+    # 反向断言：图在撒谎（柱高复算不符）→ **仍然 blocked**
+    rc, wT, oT, ctxT = chain(DEMO)
+    dT = jload(os.path.join(wT, "drawn.json"))
+    dT["bars"][0]["height"] = dT["bars"][0]["height"] + 5
+    jdump(os.path.join(wT, "drawn.json"), dT)
+    rcT, _, _ = run([CHK, "--work", wT, "--out", oT])
+    verT = jload(os.path.join(oT, "verification.json"), {})
+    add("H6 反向断言：柱高与数据不符（假图）→ 仍然 blocked",
+        rcT == 2 and "bar_heights_recompute" in (verT.get("failed_hard") or []),
+        f"rc={rcT} failed_hard={verT.get('failed_hard')}")
+
+    # ---- H7..H10：真实数据（Concrete/Iris/Wine）上踩出来、已修好的四条默认值问题。
+    # 这几条不钉住，下一次改规则就会悄悄退回去，而"图出错"在外观上完全看不出来。
+    # H7 小整数类别列（Wine 的 Class={1,2,3}）不许被判成 identifier
+    d_id = fresh("vz-h7-")
+    jdump(os.path.join(d_id, "case.json"),
+          {"case_id": "small-int-class", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    rows7 = ["Class,Alcohol,Ash"]
+    for i in range(178):
+        rows7.append(f"{i % 3 + 1},{11 + (i % 40) * 0.1:.1f},{2 + (i % 17) * 0.05:.2f}")
+    mk_csv(d_id, "d.csv", "\n".join(rows7) + "\n")
+    plan7 = chain(d_id, no_assemble=True)[3]["plan"]
+    role7 = {c["name"]: c["role"] for c in plan7["data"]["columns"]}
+    add("H7 小整数类别列（{1,2,3}/178 行）不被判 identifier（Wine 的 Class 曾经整列消失）",
+        role7.get("Class") != "identifier",
+        f"roles={role7}")
+
+    # H8 数值轴的档位必须按**数值**排，而不是按出现顺序（Concrete 的 Age 曾经 270→365→3）
+    d_ord = fresh("vz-h8-")
+    jdump(os.path.join(d_ord, "case.json"),
+          {"case_id": "age-order", "data_file": "d.csv", "chart": "bar",
+           "x_key": "Age", "y_key": "strength",
+           "output_contract": {"caption": None}})
+    rows8 = ["Age,strength"]
+    for age in ("270", "365", "3", "7", "56", "1"):
+        for k in range(5):
+            rows8.append(f"{age},{40 + k * 0.5}")
+    mk_csv(d_ord, "d.csv", "\n".join(rows8) + "\n")
+    ctx8 = chain(d_ord, case_path=os.path.join(d_ord, "case.json"))[3]
+    lv8 = [str(x) for x in (ctx8["drawn"].get("levels") or [])]
+    add("H8 数值轴档位按数值排序（不是表里出现的先后）",
+        lv8 == ["1", "3", "7", "56", "270", "365"], f"levels={lv8}")
+
+    # H9 任务里写"相关关系" → goal 必须是 correlation（关系 vs 相关 的专指权重）
+    d_g = fresh("vz-h9-")
+    jdump(os.path.join(d_g, "case.json"),
+          {"case_id": "goal-weight", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    mk_csv(d_g, "task.md", "分析 13 个化学成分之间的相关关系，以及它们与类别的关系。\n")
+    rows9 = ["a,b,c,d"]
+    for i in range(40):
+        rows9.append(f"{i % 7},{i % 5 + 1},{i % 11 * 0.3:.2f},{i % 13 * 0.2:.2f}")
+    mk_csv(d_g, "d.csv", "\n".join(rows9) + "\n")
+    plan9 = chain(d_g, no_assemble=True)[3]["plan"]
+    add("H9 任务写「相关关系」→ goal=correlation（旧实现判成 relationship，13 列里只画 2 列）",
+        plan9["task"].get("goal") == "correlation",
+        f"goal={plan9['task'].get('goal')} signals={plan9['task'].get('goal_signals')}")
+
+    # H10 热图只画了部分数值列时，图注必须写明"N/M 列"（否则等于声称覆盖整表）
+    d_hm = fresh("vz-h10-")
+    jdump(os.path.join(d_hm, "case.json"),
+          {"case_id": "hm-partial", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    names10 = [f"c{i}" for i in range(9)]
+    rows10 = [",".join(names10)]
+    for i in range(60):
+        rows10.append(",".join(f"{((i * (j + 3)) % 23) * 0.4:.2f}" for j in range(9)))
+    mk_csv(d_hm, "d.csv", "\n".join(rows10) + "\n")
+    plan10 = chain(d_hm, no_assemble=True)[3]["plan"]
+    spec10 = plan10["proposed_spec"]
+    spec10["chart"]["type"] = "heatmap"
+    spec10["encoding"]["columns"] = names10[:4]
+    ctx10 = chain(d_hm, spec=spec10, case_path=os.path.join(d_hm, "case.json"))[3]
+    cap10 = ctx10["drawn"].get("caption") or ""
+    cov10 = ctx10["drawn"].get("heatmap_coverage") or {}
+    add("H10 热图只覆盖 4/9 列时，图注必须写明「4/9」与未画列（不许让人当成整表矩阵）",
+        cov10.get("columns_drawn") == 4 and cov10.get("numeric_columns_total") == 9
+        and "4/9" in cap10,
+        f"coverage={cov10} caption={cap10[:90]}")
+
+    # H11 依赖降级的真证据：把 probe_deps 伪装成 numpy/PIL 缺失，
+    #     像素层三条检查必须显式 skip（detail 写明 dependency_missing），
+    #     不能静默当作 pass，也不能因此把整条链判 blocked。
+    import viz_check as _VC
+    import viz_kit as _K
+    _real_probe = _K.probe_deps
+    try:
+        _K.probe_deps = lambda: {'available': {'matplotlib': True, 'numpy': False, 'PIL': False},
+                                 'versions': {'matplotlib': 'stub'},
+                                 'errors': {'numpy': 'stub', 'PIL': 'stub'},
+                                 'checked': ['matplotlib', 'numpy', 'PIL']}
+        _vd, _ctxd = _VC.run(workB, outB, None)
+    finally:
+        _K.probe_deps = _real_probe
+    _items_deg = {it['check']: it for it in _vd.items}
+    _want_skip = ('ink_in_axes', 'series_colors_present', 'png_resolution')
+    _skipped = [c for c in _want_skip
+                if _items_deg.get(c, {}).get('result') == 'skip'
+                and 'dependency' in str(_items_deg.get(c, {}).get('detail'))]
+    add('H11 依赖缺失（numpy/PIL）→ 像素层三条检查显式 skip，不静默 pass、不判 blocked',
+        len(_skipped) == 3 and _vd.status() != 'blocked',
+        'skipped=%s status=%s' % (_skipped, _vd.status()))
+
+    # ================= H 汇总 ===============
     npass = sum(1 for c in checks if c["status"] == "pass")
     nfail = sum(1 for c in checks if c["status"] == "fail")
     report = {

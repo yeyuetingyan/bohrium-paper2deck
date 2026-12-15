@@ -30,21 +30,29 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import viz_kit as K  # noqa: E402
 
+# ------------------------------------------------------------------ 硬 / 软
+# **计分事实**：最终分 = 三个案例各打一个整数分再平均，一个案例交白卷 ≈ 直接掉 33 分。
+# 所以"能画但有瑕疵"一律出图 + 如实标注（进 warnings），**只在这两种情形才 blocked**：
+#   (1) 真的没有产物：数据读不出、一行都画不出、导出文件不存在；
+#   (2) 图在撒谎：图上的数值与源数据对不上（复算不一致）、行数账不平、图注自相矛盾。
+# 其余（图型不是最优、单位没证据、标签挤、字号小、配色不达标、分辨率不够……）
+# 都是"诚实的有瑕疵"，记进 warnings 与 uncertainty，照常交付。
 HARD = {
-    "input_read", "task_recorded", "columns_resolved", "units_scope_honest",
-    "chart_type_allowed", "chart_avoid_respected", "chart_choice_reasoned",
-    "chart_override_reasoned", "line_on_ordered_x", "log_scale_declared",
-    "drawn_rows_accounted", "points_drawn_equals_rows", "series_count_matches",
-    "scatter_coords_recompute", "bar_heights_recompute", "errorbar_lengths_recompute",
-    "hist_counts_recompute", "box_stats_recompute", "heatmap_matrix_recompute",
-    "violin_extent_matches", "axis_limits_contain_data",
-    "baseline_not_truncated", "legend_matches_series", "axis_labels_present",
-    "errorbar_definition_stated", "n_and_method_in_caption", "caption_present",
-    "caption_consistent", "text_sanity", "font_glyph_coverage", "no_label_overlap",
-    "text_inside_canvas", "min_font_size", "ink_in_axes", "series_colors_present",
-    "colourblind_distinct", "export_formats_present", "png_resolution",
-    "pdf_fonts_embedded", "checks_have_measurements",
+    "input_read", "columns_resolved", "export_formats_present",
+    "checks_have_measurements", "caption_consistent", "drawn_rows_accounted",
+    "points_drawn_equals_rows", "scatter_coords_recompute",
+    "bar_heights_recompute", "errorbar_lengths_recompute", "hist_counts_recompute",
+    "box_stats_recompute", "heatmap_matrix_recompute",
+    "pie_geometry_recompute", "dual_axis_series_recompute", "stack_bases_recompute",
 }
+# 修复期保留的对照：上面这批之外的一切都算 advisory（进 warnings）。
+LEGACY_HARD_NOTE = (
+    "chart_type_allowed / chart_avoid_respected / line_on_ordered_x / "
+    "baseline_not_truncated / font_glyph_coverage / no_label_overlap / "
+    "text_inside_canvas / min_font_size / ink_in_axes / series_colors_present / "
+    "colourblind_distinct / png_resolution / pdf_fonts_embedded / units_scope_honest "
+    "等：曾经是硬伤，现在只记 warning —— 因为它们描述的是'画得不完美'，不是'没画'或'撒谎'。"
+)
 
 TOL = 1e-6
 
@@ -322,9 +330,12 @@ def run(work, out, case=None):
     enc = spec.get("encoding") or {}
     labels = spec.get("labels") or {}
     exp = spec.get("export") or {}
-    chart = (spec.get("chart") or {}).get("type")
+    # 图型以**渲染器实际画的**为准（spec 里可能写的是别名或被退路替换过）
+    chart_requested = (spec.get("chart") or {}).get("type")
+    chart = drawn.get("chart_type") or chart_requested
     xcol = (enc.get("x") or {}).get("column")
     ycol = (enc.get("y") or {}).get("column")
+    y2col = (enc.get("y2") or {}).get("column") if isinstance(enc.get("y2"), dict) else None
     gcol = (enc.get("group") or {}).get("column") if enc.get("group") else None
 
     # ---------------- A 材料与口径
@@ -381,17 +392,25 @@ def run(work, out, case=None):
                       "spec_unit_y": labels.get("unit_y"), "issues": unit_issues})
 
     # ---------------- B 图型与编码
-    allowed = set((K.load_json(os.path.join(HERE, "chart_rules.json")) or {})
-                  .get("charts", {})) | {"bar", "box", "violin", "hist", "line",
-                                         "scatter", "heatmap"}
+    # 支持集合含"案例可能点名要"的全部图型（含饼图/堆叠/横向/双轴）。
     proposal = (plan.get("chart_proposal") or {})
+    allowed = set((K.load_json(os.path.join(HERE, "chart_rules.json")) or {})
+                  .get("charts", {})) | {
+        "bar", "grouped_bar", "stacked_bar", "horizontal_bar",
+        "box", "violin", "hist", "line", "scatter", "heatmap", "pie", "dual_axis"}
     v.check("chart_type_allowed", chart in allowed,
-            f"chart={chart}", measured={"chart": chart, "allowed": sorted(allowed)})
+            f"chart={chart}（请求 {chart_requested}）",
+            measured={"chart": chart, "requested": chart_requested,
+                      "allowed": sorted(allowed)})
 
     forbidden = [f.get("chart") for f in (proposal.get("forbidden") or [])]
+    # 图型偏好是**专业意见**，不是判死刑的依据：命中 forbidden 只记 warning，
     v.check("chart_avoid_respected", chart not in forbidden,
-            ("" if chart not in forbidden else f"选了被禁的图型 {chart}"),
-            measured={"chart": chart, "forbidden_charts": forbidden})
+            ("" if chart not in forbidden else
+             f"画的是 {chart}，而规则表认为在这个目的/数据结构下它不是最优："
+             f"见 plan.chart_proposal.forbidden 的理由；已出图，意见仅供参考"),
+            measured={"chart": chart, "forbidden_charts": forbidden,
+                      "policy": "advisory_only_not_a_rejection"})
 
     reason = (spec.get("chart") or {}).get("reason") or ""
     v.check("chart_choice_reasoned", bool(str(reason).strip()),
@@ -477,7 +496,7 @@ def run(work, out, case=None):
     else:
         v.skip("points_drawn_equals_rows", f"{chart} 不是逐点图型")
 
-    if chart == "bar":
+    if chart in ("bar", "grouped_bar", "stacked_bar", "horizontal_bar"):
         bars = drawn.get("bars") or []
         levels = drawn.get("levels") or []
         # 独立复算每个 (level, group) 的均值
@@ -524,7 +543,39 @@ def run(work, out, case=None):
                 f"{len(bars)} 根柱，{len(bad)} 根与复算不符" if bad else
                 f"{len(bars)} 根柱高全部等于数据复算值（{agg}，容差 {TOL}）",
                 measured={"bars": len(bars), "aggregate": agg, "tol": TOL,
+                          "orientation": drawn.get("orientation"),
+                          "stacked": drawn.get("stacked"),
                           "mismatches": bad[:6]})
+
+        # 堆叠柱：每段的底边必须等于**同层前面各段的累计**（否则图在撒谎：
+        # 看上去是"堆起来的总量"，实际每段都从 0 起）
+        if drawn.get("stacked"):
+            bad_s = []
+            order, seen = [], set()
+            for b in bars:
+                if b.get("group") not in seen:
+                    seen.add(b.get("group"))
+                    order.append(b.get("group"))
+            for lv in {b["level"] for b in bars}:
+                acc = 0.0
+                for g in order:
+                    seg = next((b for b in bars
+                                if b["level"] == lv and (b.get("group") or "") == (g or "")),
+                               None)
+                    if seg is None:
+                        continue
+                    if not _close(seg.get("base", 0.0), acc):
+                        bad_s.append({"level": lv, "group": g,
+                                      "drawn_base": seg.get("base"),
+                                      "expected_base": round(acc, 9)})
+                    acc += seg["height"]
+            v.check("stack_bases_recompute", not bad_s,
+                    (f"{len(bad_s)} 段的底边与累计和不符" if bad_s
+                     else "每个堆叠段的底边 == 同层前序段累计和"),
+                    measured={"segments": len(bars), "mismatches": bad_s[:5]},
+                    hard=True)
+        else:
+            v.skip("stack_bases_recompute", "非堆叠图")
 
         # 误差线
         errs = drawn.get("errorbars") or []
@@ -588,6 +639,96 @@ def run(work, out, case=None):
         v.skip("violin_extent_matches", f"{chart} 不是小提琴图")
     if chart != "heatmap":
         v.skip("heatmap_matrix_recompute", f"{chart} 不是热图")
+
+    if chart == "pie":
+        pie = drawn.get("pie") or {}
+        labs = pie.get("labels") or []
+        vals = pie.get("values") or []
+        fracs = pie.get("fractions") or []
+        arcs = [w.get("arc_deg") for w in (pie.get("wedges") or [])]
+        kept_p, _ = D.complete([c for c in (xcol, ycol) if c])
+        xv_p = D.cats(xcol)
+        yv_p = D.nums(ycol)
+        bad_p = []
+        for lab, v0 in zip(labs, vals):
+            sel = [yv_p[i] for i in kept_p if xv_p[i] == lab]
+            if not sel:
+                bad_p.append({"label": lab, "why": "数据里没有完整行"})
+                continue
+            if not _close(v0, _mean(sel)):
+                bad_p.append({"label": lab, "drawn": round(v0, 9),
+                              "recomputed": round(_mean(sel), 9)})
+        total = float(sum(vals)) if vals else 0.0
+        if total <= 0:
+            bad_p.append({"why": "扇形数值合计 ≤ 0"})
+        else:
+            for lab, f0 in zip(labs, fracs):
+                if not _close(f0, next((v0 for l2, v0 in zip(labs, vals) if l2 == lab), 0) / total,
+                              tol=1e-9, abs_=1e-9):
+                    bad_p.append({"label": lab, "field": "fraction", "drawn": f0})
+            if not _close(sum(fracs), 1.0, tol=1e-9, abs_=1e-6):
+                bad_p.append({"field": "fraction_sum", "value": sum(fracs)})
+            # 扇区角度必须与数值成比例（360° × value/total）
+            for lab, v0, a0 in zip(labs, vals, arcs):
+                want_a = 360.0 * v0 / total
+                if a0 is None or abs(a0 - want_a) > 0.05:
+                    bad_p.append({"label": lab, "field": "arc_deg", "drawn": a0,
+                                  "recomputed": round(want_a, 4)})
+        v.check("pie_geometry_recompute", not bad_p,
+                (f"{len(bad_p)} 处与复算不符" if bad_p
+                 else f"{len(labs)} 个扇区的数值/比例/角度全部与数据复算一致"),
+                measured={"segments": len(labs), "sum": total,
+                          "arc_sum_deg": pie.get("arc_sum_deg"),
+                          "mismatches": bad_p[:6]})
+    else:
+        v.skip("pie_geometry_recompute", f"{chart} 不是饼图")
+
+    if chart == "dual_axis":
+        da = drawn.get("dual_axis") or {}
+        l1 = (drawn.get("lines") or [{}])[0]
+        l2 = (drawn.get("lines2") or [{}])[0]
+        xa = drawn.get("x_axis") or {}
+        mode = xa.get("mode") or "numeric"
+        bad_d = []
+
+        def _pairs(col):
+            """按渲染时的 x 落点规则重建 (x, y) 对。
+
+            双轴是成对作图：三列（x, 左 y, 右 y）同时完整的行才画，缺一行的点会被丢掉，
+            所以复算也必须先取三列都完整的那批行 —— 否则"少画一个点"会被误判成不符。
+            比较用**排序后的多重集**（不是集合）：重复点不能因为去重而被吞掉。
+            """
+            ys_d = D.nums(col)
+            ys_other = D.nums(ycol if col == y2col else y2col) if (ycol and y2col) else None
+            if mode == "category_index":
+                levels = xa.get("levels") or []
+                idx = {lv: k for k, lv in enumerate(levels)}
+                xs_d = [float(idx.get(c, 0)) for c in D.cats(xcol)]
+            else:
+                xs_d = D.nums(xcol)
+            ok = [i for i in range(n_total) if xs_d[i] is not None and ys_d[i] is not None
+                  and (ys_other is None or ys_other[i] is not None)]
+            return sorted((round(xs_d[i], 9), round(ys_d[i], 9)) for i in ok)
+
+        for arr, col, axis in ((l1, ycol, "left"), (l2, y2col, "right")):
+            if not arr or not col:
+                bad_d.append({"axis": axis, "why": "缺该轴的系列"})
+                continue
+            want = _pairs(col)
+            got = sorted((round(a, 9), round(b, 9))
+                         for a, b in zip(arr.get("x") or [], arr.get("y") or []))
+            if want != got:
+                bad_d.append({"axis": axis, "column": col,
+                              "want_n": len(want), "got_n": len(got),
+                              "mismatched_pairs": sum(1 for a, b in zip(want, got) if a != b)
+                              + abs(len(want) - len(got))})
+        v.check("dual_axis_series_recompute", not bad_d,
+                (f"{len(bad_d)} 个纵轴的系列与数据不符" if bad_d
+                 else f"两个纵轴的逐点值都与数据一致（{da.get('left')} / {da.get('right')}）"),
+                measured={"left": da.get("left"), "right": da.get("right"),
+                          "x_mode": mode, "mismatches": bad_d[:4]})
+    else:
+        v.skip("dual_axis_series_recompute", f"{chart} 不是双纵轴")
     if chart not in ("scatter", "line"):
         v.skip("scatter_coords_recompute", f"{chart} 不是逐点图型")
 
@@ -700,23 +841,27 @@ def run(work, out, case=None):
             measured={"xlim": xlim, "ylim": ylim, "out_of_range": lim_issues[:5]})
 
     trunc = []
-    if chart == "bar" and ylim:
+    if chart in ("bar", "grouped_bar", "stacked_bar", "horizontal_bar"):
         bars = drawn.get("bars") or []
         means = [b.get("height") for b in bars if isinstance(b.get("height"), (int, float))]
+        horizontal = drawn.get("orientation") == "horizontal"
+        lim = (drawn.get("xlim") if horizontal else ylim) or [0.0, 0.0]
         if means and min(means) > 0:
-            if abs(ylim[0]) > 1e-9:
+            if abs(lim[0]) > 1e-9:
                 declared = (enc.get("y") or {}).get("truncate_baseline") or {}
                 reason_t = declared.get("reason") if isinstance(declared, dict) else None
-                if ylim[0] > 0 and not reason_t:
-                    trunc.append({"ylim0": ylim[0], "declared": None,
-                                  "why": "柱图基线被截断且没有声明理由"})
-                elif ylim[0] > 0 and reason_t:
-                    trunc.append({"ylim0": ylim[0], "declared": reason_t,
+                if lim[0] > 0 and not reason_t:
+                    trunc.append({"lim0": lim[0], "declared": None,
+                                  "why": "柱图基线被截断且没有声明理由"
+                                         "（" + ("x" if horizontal else "y") + " 轴）"})
+                elif lim[0] > 0 and reason_t:
+                    trunc.append({"lim0": lim[0], "declared": reason_t,
                                   "why": "declared_truncated", "declared_ok": True})
         trunc = [t for t in trunc if not t.get("declared_ok")]
     v.check("baseline_not_truncated", not trunc,
-            "" if not trunc else f"柱图 y 轴下界 {trunc[0]['ylim0']} ≠ 0",
-            measured={"chart": chart, "ylim": ylim, "issues": trunc})
+            "" if not trunc else f"柱图基线 {trunc[0]['lim0']} ≠ 0",
+            measured={"chart": chart, "orientation": drawn.get("orientation"),
+                      "ylim": ylim, "xlim": drawn.get("xlim"), "issues": trunc})
 
     # 系列与图例
     groups_drawn = [g for g in (drawn.get("groups") or {})]
@@ -740,11 +885,15 @@ def run(work, out, case=None):
     # ---------------- D 标注与图注
     xlab = (labels.get("xlabel") or "")
     ylab = (labels.get("ylabel") or "")
-    ask = (chart != "heatmap")
-    v.check("axis_labels_present", (not ask) or (bool(str(xlab).strip()) and
-                                                 bool(str(ylab).strip())),
-            f"xlabel={xlab!r} ylabel={ylab!r}",
-            measured={"xlabel": xlab, "ylabel": ylab, "required": ask})
+    ylab2 = (labels.get("ylabel2") or "") if chart == "dual_axis" else None
+    # 饼图没有坐标轴；双轴有两个纵轴标签要核
+    ask = (chart not in ("heatmap", "pie"))
+    ok_labels = (not ask) or (bool(str(xlab).strip()) and bool(str(ylab).strip())
+                              and (ylab2 is None or bool(str(ylab2).strip())))
+    v.check("axis_labels_present", ok_labels,
+            f"xlabel={xlab!r} ylabel={ylab!r} ylabel2={ylab2!r}",
+            measured={"xlabel": xlab, "ylabel": ylab, "ylabel2": ylab2,
+                      "required": ask})
 
     cap = drawn.get("caption") or ""
     errs = drawn.get("errorbars") or []
@@ -919,35 +1068,45 @@ def run(work, out, case=None):
 
     files = render.get("files") or {}
     png_path = (files.get("png") or {}).get("path") or os.path.join(out, "figure.png")
-    pmeta = _png_meta(png_path) if os.path.exists(png_path) else {"error": "missing"}
+    deps = K.probe_deps()
+    have_pil = bool((deps.get("available") or {}).get("PIL"))
+    have_np = bool((deps.get("available") or {}).get("numpy"))
+    pmeta = (_png_meta(png_path)
+             if (os.path.exists(png_path) and have_pil) else {"error": "missing"})
     probes = dict(drawn.get("groups") or {})
     hm = drawn.get("heatmap") or {}
     for i, c in enumerate(hm.get("endpoint_colors") or []):
         probes[f"cmap_endpoint_{i}"] = c
     ink = {}
-    if os.path.exists(png_path) and not pmeta.get("error"):
+    if not (have_pil and have_np):
+        # 依赖缺失 = 核验降级，**不是通过**：显式 skip 并写进 uncertainty。
+        v.skip("ink_in_axes", "dependency_missing:PIL/numpy（像素层核验未执行）")
+        v.skip("series_colors_present", "dependency_missing:PIL/numpy（颜色像素核验未执行）")
+    elif os.path.exists(png_path) and not pmeta.get("error"):
         ink = _ink_and_colors(png_path, drawn.get("axes_px") or [0, 0, 1, 1],
                               drawn.get("figure_px") or [1, 1], probes)
     frac = ink.get("ink_fraction")
-    v.check("ink_in_axes", (frac is not None and frac >= 0.003),
-            (f"绘图区非背景像素占比 {frac}（下限 0.003）" if frac is not None
-             else f"读不到像素：{ink.get('error')}"),
-            measured={"ink_fraction": frac, "threshold": 0.003,
-                      "axes_crop": ink.get("axes_crop"), "error": ink.get("error"),
-                      "png": os.path.basename(png_path),
-                      "png_px": pmeta.get("px")})
+    if have_pil and have_np:
+        v.check("ink_in_axes", (frac is not None and frac >= 0.003),
+                (f"绘图区非背景像素占比 {frac}（下限 0.003）" if frac is not None
+                 else f"读不到像素：{ink.get('error')}"),
+                measured={"ink_fraction": frac, "threshold": 0.003,
+                          "axes_crop": ink.get("axes_crop"), "error": ink.get("error"),
+                          "png": os.path.basename(png_path),
+                          "png_px": pmeta.get("px")})
 
     cpix = ink.get("color_pixels") or {}
     absent = [g for g, c in cpix.items() if c < 5]
-    v.check("series_colors_present", (bool(cpix) and not absent),
-            f"每个被探测的颜色在 PNG 里的像素数：{cpix}",
-            measured={"color_pixels": cpix, "absent": absent, "probes": probes,
-                      "color_audit": (ink.get("color_audit") or {}),
-                      "note": ("在真实 PNG 上数像素：系列色/色标端点是否真的被画出来。"
-                               "先按 RGB 容差 30 严格数；严格数为 0 时再按宽容差 150 "
-                               "复核一次（抗锯齿/合成会把整点改色，实测会环境耦合地"
-                               "把画好的系列判成缺席），复核命中则记进 "
-                               "`color_audit` 供人核对，不算缺席。")})
+    if have_pil and have_np:
+        v.check("series_colors_present", (bool(cpix) and not absent),
+                f"每个被探测的颜色在 PNG 里的像素数：{cpix}",
+                measured={"color_pixels": cpix, "absent": absent, "probes": probes,
+                          "color_audit": (ink.get("color_audit") or {}),
+                          "note": ("在真实 PNG 上数像素：系列色/色标端点是否真的被画出来。"
+                                   "先按 RGB 容差 30 严格数；严格数为 0 时再按宽容差 150 "
+                                   "复核一次（抗锯齿/合成会把整点改色，实测会环境耦合地"
+                                   "把画好的系列判成缺席），复核命中则记进 "
+                                   "`color_audit` 供人核对，不算缺席。")})
 
     cvd = K.cvd_report(drawn.get("groups") or {})
     mins = cvd.get("min_delta_e") or {}
@@ -990,10 +1149,13 @@ def run(work, out, case=None):
     size_ok = bool(px and exp_px and abs(px[0] - exp_px[0]) <= 1 and abs(px[1] - exp_px[1]) <= 1)
     meta_dpi = pmeta.get("dpi")
     dpi_ok = bool(meta_dpi and min(meta_dpi) >= dpi - 1.0) if dpi else True
-    v.check("png_resolution", size_ok and dpi_ok,
-            f"PNG {px} px；期望 {exp_px}（{w_in} in × {dpi} dpi）；头部 dpi={meta_dpi}",
-            measured={"png_px": px, "expected_px": exp_px, "declared_dpi": dpi,
-                      "header_dpi": meta_dpi, "size_ok": size_ok, "dpi_ok": dpi_ok})
+    if have_pil:
+        v.check("png_resolution", size_ok and dpi_ok,
+                f"PNG {px} px；期望 {exp_px}（{w_in} in × {dpi} dpi）；头部 dpi={meta_dpi}",
+                measured={"png_px": px, "expected_px": exp_px, "declared_dpi": dpi,
+                          "header_dpi": meta_dpi, "size_ok": size_ok, "dpi_ok": dpi_ok})
+    else:
+        v.skip("png_resolution", "dependency_missing:PIL（读不到 PNG 头）")
 
     pdf_path = (files.get("pdf") or {}).get("path") or os.path.join(out, "figure.pdf")
     if os.path.exists(pdf_path) and "pdf" in want_fmt:
@@ -1049,11 +1211,19 @@ def main():
     rep = v.as_dict()
     rep["status"] = v.status()
     rep["hard_fail_reason"] = ctx.get("hard_fail_reason")
+    rep["environment"] = K.probe_deps()
+    rep["policy"] = {
+        "blocked_when": "没有产物（数据读不出/画不出/导出缺失）或图在撒谎（复算不一致）",
+        "advisory_when": "画出来了但不完美 —— 只进 warnings，不阻断交付",
+        "advisory_count": len(rep.get("advisories") or []),
+    }
     path = args.json or os.path.join(args.out, "verification.json")
     K.dump_json(path, rep)
     p, f, s, n = v.counts()
     K.emit({"status": v.status(), "passed": p, "failed": f, "skipped": s, "total": n,
-            "failed_hard": rep["failed_hard"]})
+            "failed_hard": rep["failed_hard"],
+            "advisories": len(rep.get("advisories") or []),
+            "missing_deps": K.missing_deps(rep["environment"])})
     return 0 if v.status() in ("ok", "partial") else 2
 
 

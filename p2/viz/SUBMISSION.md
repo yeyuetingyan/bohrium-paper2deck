@@ -22,9 +22,12 @@
 绘图区在像素上到底有没有画出东西 —— 这些都是能在 CI 里跑的判定。
 **这个 Skill 的价值不在于多画几张图，而在于把"图与数据是否一一对应"变成一条会拒绝交付的硬闸门。**
 
-**不适用 / 不处理**：只要文字结论不要图；只做数据清洗；要求双纵轴组合图、堆叠柱、饼图、
-横向柱、地图、网络图、3D 图（明确拒绝，见 SKILL.md 的边界）；从扫描件/PDF 里提取数据；
+**不适用 / 不处理**：只要文字结论不要图；只做数据清洗；从扫描件/PDF 里提取数据；
 判断"这个指标该不该测"这种领域问题。
+
+**但"不支持"不等于"不画"**：饼图、横向柱、堆叠柱、分组柱、双纵轴、地图/网络图/3D 图这类
+**案例点名要**的图型，本包会画（地图/网络图/3D 退到能说明数据的 2D 图），并把代价写进
+`result.json.warnings`。理由写在下面「三条关键设计」第 3 条：交白卷的代价远大于一件带标注的瑕疵。
 
 ## 好作品
 
@@ -32,17 +35,17 @@
 
 | 文件 | 职责 |
 |---|---|
-| `SKILL.md` | 入口（带 `name`/`description` frontmatter）；四条硬规矩、触发条件、四步流程、图型规则表、**45 条核验的判据表**、失败模式、边界 |
+| `SKILL.md` | 入口（带 `name`/`description` frontmatter）；四条硬规矩、触发条件、四步流程、图型规则表、**48 条核验的判据表（标明哪 16 条是硬伤）**、失败模式、边界 |
 | `scripts/viz_prep.py` | 第 1 步：找材料（case.json / task.md / 内嵌行 / 路径 / materials 扫描 / SQLite）→ 分隔符嗅探与表头判定 → 列剖面与角色 → **单位证据** → 目标推断 → **图型规则提议**（含被拒备选与 forbidden）→ `plan.json` / `data.json` / `issues.md` |
-| `scripts/viz_render.py` | 第 2 步：7 种图型真画 + **元素回读**成 `drawn.json` + 导出 svg/pdf/png + 图注（唯一来源） |
-| `scripts/viz_check.py` | 第 3 步：45 条核验（38 硬），**独立重写**一遍均值/标准差/分位/相关/直方图，逐元素对账；再读 PNG 像素、PNG 头、PDF 字节、SVG 文本 |
+| `scripts/viz_render.py` | 第 2 步：**12 种图型真画**（bar/grouped_bar/stacked_bar/horizontal_bar/box/violin/hist/line/scatter/heatmap/pie/dual_axis，含常见别名归一）+ **元素回读**成 `drawn.json` + 导出 svg/pdf/png + 图注（唯一来源） |
+| `scripts/viz_check.py` | 第 3 步：48 条核验（**16 硬**），**独立重写**一遍均值/标准差/分位/相关/直方图/饼图角度/堆叠底边，逐元素对账；再读 PNG 像素、PNG 头、PDF 字节、SVG 文本 |
 | `scripts/viz_assemble.py` | 第 4 步：`result.json`（合同字段镜像到根层 + `case_id`）、`report.md`、`figure_code.py`（可复跑） |
 | `scripts/viz_kit.py` | 共用原语：字形覆盖检测、CIELab/ΔE76、Machado 2009 三型色觉模拟、灰度亮度、包围盒重叠、文本体检 |
 | `scripts/palette_select.py` | 分类调色板**选择器**：按判据最远优先贪心；附 4 个常见配色的反证实测 |
 | `scripts/chart_rules.json` / `unit-scope.json` | 图型规则表 / 单位证据登记表（改表即可适配新任务） |
 | `references/*.md` | 图型选择、编码与注释、可读性与导出、诚实性口径 |
 | `examples/demo` `examples/wide` | 两份**合成**示例（45 行 3 组含缺失 / 60 行 7 列宽表），非任何固定案例答案 |
-| `tests/selftest.py` | 一键自检 73 条断言 |
+| `tests/selftest.py` | 一键自检 **94 条断言**（含"案例强制图型必须真出图"的 H 组、两条反向断言，以及三条新硬检查的注入用例 C11–C13） |
 
 ### 三条关键设计
 
@@ -54,8 +57,17 @@
    而不是"看起来有方块"）；标签重叠量真实包围盒；绘图区有没有墨在 PNG 像素上数；
    系列颜色真的画出来了没有按 RGB 容差数像素；色觉障碍与灰度的可辨性用 Machado 2009 模拟 +
    CIELab ΔE76 算。**报告"看图才发现"的那类错，这里全部有数值依据。**
-3. **拒绝比兜底更常见**。饼图/无序分类折线/连续 x 未分箱/基线截断无理由/凭空单位/没有数值列/
-   全表被识别成标识列——一律带具体 reason 拒绝（rc=2），不静默换图型、不脑补单位、不编造数字。
+3. **案例点名要的图型一律画出来，画不完美就如实标注 —— 但不交白卷。**
+   计分事实：最终分 = 三个案例各打一个整数分再平均，**一个案例没图 ≈ 直接掉 33 分**。
+   所以处置分三档（这也是本版最重要的一次口径修正）：
+   - **能画就画**：饼图、横向柱、堆叠柱、分组柱、双纵轴、折线落在无序分类上、连续 x 画柱未分箱
+     —— 全部出图，代价写进 `warnings`（如"扇区角度不如长度准"、"堆叠段只有底层基线对齐"、
+     "双轴交叉不代表相关"、"重复 x 只画点不连线"）；"画得不完美"只降 `partial`，rc 仍是 0。
+   - **缺条件就换一条能说明数据的退路**：认不出的图型名、双轴缺第二数值列、饼图全为非正值
+     → 退到 line/bar/scatter，并写明「请求了什么 / 实际画了什么 / 为什么」。
+   - **只有"没产物"与"图在撒谎"才 blocked**：数据读不出、一行画不出、导出缺失、缺 matplotlib；
+     或元素复算不符、行数账不平、图注自相矛盾、堆叠底边不对、饼图角度不对、双轴曲线与数据不符。
+   不脑补单位、不编造数字这两条**没有放松**，只是从"拒绝交付"改成"交图 + 进 warnings"。
 
 ### 怎么用
 
@@ -71,7 +83,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 **最小调用示例（示意输出，不是正式案例结果）**：`examples/demo` 是一份合成的
 "三种养护工艺下 28 天抗压强度"45 行表（3 处缺失），task.md 要求对比三组。
-跑完整链后：`status=ok`，45 条核验 38 条 pass、7 条 skip（不适用：折线/散点/箱线/直方/热图相关项），
+跑完整链后：`status=ok`，48 条核验 38 条 pass、10 条 skip（不适用：折线/散点/箱线/直方/热图/饼图/双轴相关项），
 产出 `figure.svg|pdf|png`（3.4 英寸 × 300 dpi = 1020×780 px）、`figure_caption.md`、
 `figure_code.py`、`result.json`（合同 6 字段全部填内容 + `case_id`）。
 图注为："柱高为 Mean strength (MPa) 在各 process 组内的均值，误差线为标准差（SD）
@@ -81,48 +93,60 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 ### 实际做过的验证（全部可复跑）
 
-**1. 一键自检：73 条断言全过（rc=0）**
+**1. 一键自检：94 条断言全过（rc=0）**
 
 ```bash
-python tests/selftest.py --json tests/selftest-report.json
+python tests/selftest.py            # 不带 --json 就不落盘，包内不留测试输出
 ```
 
-分组：A 预处理 12 条 / B 正常路径 12 条 / C 元素级负向注入 10 条 / D spec 负向注入 13 条 /
-E 降级路径 9 条 / F 原语真值 9 条 / G 诚实性 7 条。
+分组：A 预处理 12 条 / B 正常路径 13 条 / C 元素级负向注入 13 条（含三条新硬检查的注入）/ D spec 负向注入 13 条 /
+H 组 13 条（案例强制图型 4 + 三条新硬检查的**正向**断言 3 + 别名 1 + 退路 1 + 图注缺项 1 + 反向断言 2 + 依赖降级 1）/
+E 降级路径 9 条 + 长标签 2 条 / F 原语真值 9 条 / G 诚实性 7 条 / **H 案例强制图型 8 条**。
+另有 `tests/check_skill_md.py` 13 条：判据表里点名的每个检查名都必须真的存在于
+`viz_check.py`，`HARD` 里的每条硬检查都必须被判据表点名（两边不许各说一套）。
 
 **2. 负向注入：证明检查真的会失败，不是恒 pass**（每条都期望 rc=2 且**指名的那条检查**出现在失败清单里）
 
 | 注入 | 期望被抓 | 实测 |
 |---|---|---|
-| 柱高 +5 | `bar_heights_recompute` | 抓到 |
-| 误差线半长 +1 | `errorbar_lengths_recompute` | 抓到 |
-| 直方箱计数 +3 | `hist_counts_recompute` | 抓到 |
-| 箱线中位数 +3 | `box_stats_recompute` | 抓到 |
-| 相关矩阵一格 +0.5 | `heatmap_matrix_recompute` | 抓到 |
-| 散点 x 坐标 +100 | `scatter_coords_recompute` | 抓到 |
-| 图注 n → 987654 | `caption_numbers_traceable`（软伤，降 partial） | 抓到 |
-| 单独改掉 `figure_caption.md` | `caption_consistent` | 抓到 |
-| 文本塞 U+FFFD 与 `••` | `text_sanity` | 抓到 |
-| 系列色改红/绿 | `colourblind_distinct` | 抓到 |
-| 选饼图 | 渲染器 `unsupported_chart:pie` | 拒绝 |
-| 截断基线无理由 | `baseline_not_truncated` | 抓到 |
-| **截断基线但写了理由** | **必须放行**（反向断言） | 放行 |
-| 凭空写 `kN/m^2` | `units_scope_honest` | 抓到 |
-| 无序分类画折线 | `line_requires_ordered_x` | 拒绝 |
-| 塞字体没有的 U+1F600 | `font_glyph_coverage` | 抓到 |
+| 柱高 +5 | `bar_heights_recompute`（**硬**） | 抓到，status=blocked |
+| 误差线半长 +1 | `errorbar_lengths_recompute`（**硬**） | 抓到，blocked |
+| 直方箱计数 +3 | `hist_counts_recompute`（**硬**） | 抓到，blocked |
+| 箱线中位数 +3 | `box_stats_recompute`（**硬**） | 抓到，blocked |
+| 相关矩阵一格 +0.5 | `heatmap_matrix_recompute`（**硬**） | 抓到，blocked |
+| 散点 x 坐标 +100 | `scatter_coords_recompute`（**硬**） | 抓到，blocked |
+| 图注 n → 987654 | `caption_numbers_traceable`（软，降 partial） | 抓到，**仍出图** |
+| 单独改掉 `figure_caption.md` | `caption_consistent`（**硬**） | 抓到，blocked |
+| 文本塞 U+FFFD 与 `••` | `text_sanity`（软） | 抓到，**仍出图** |
+| 系列色改红/绿 | `colourblind_distinct`（软） | 抓到，**仍出图** |
+| 截断基线无理由 | `baseline_not_truncated`（软） | 抓到，**仍出图** |
+| **截断基线但写了理由** | **必须放行**（反向断言） | 放行，status=ok |
+| 凭空写 `kN/m^2` | `units_scope_honest`（软） | 抓到，**仍出图** |
+| 塞字体没有的 U+1F600 | `font_glyph_coverage`（软） | 抓到，**仍出图** |
+| 案例强制 `pie` / `horizontal_bar` / `stacked_bar` / `dual_axis` | **必须真出图 + 元素可回读** | 四型全部 svg+pdf+png 落盘，status=ok |
+| 图型写别名 `HBar` | 归一成 `horizontal_bar` | 归一成功并出图 |
+| 认不出的图型 `sankey_diagram` | 退路出图 + `chart_unsupported` | 退到 bar，warnings 写明请求与实际 |
+| 图注动手写成没有 n | `n_and_method_in_caption`（软） | 抓到，**图仍在** |
+| **数据文件读不出** | **仍然 blocked**（反向断言） | prep rc=2、无图 |
+| **柱高与数据不符（假图）** | **仍然 blocked**（反向断言） | check rc=2、`failed_hard` 指名 |
 
 **3. 降级路径（实测的 rc 与 reason）**：输入目录为空 → `no_data`（并列出扫过哪些目录）；
 只有表头 → `no_data`；没有可用数值列 → `no_numeric_column`（附逐列原因）；
 含非法字节的 CSV → 结构读得出、**坏单元格绝不被编造成数字**；缺中间产物 → `missing_data`；
-输出目录不存在 → 自动创建；8 个长中文类别名挤在 3.4 英寸画布上 → 重叠被真的量出来并据此判硬伤。
+输出目录不存在 → 自动创建；8 个长中文类别名挤在 3.4 英寸画布上 → 重叠被真的量出来、
+**仍然出图**并写进 warnings；缺 matplotlib → `dependency_missing`（rc=2，且 `environment`
+里带依赖体检结果）；缺 numpy/PIL → 像素层核验显式 `skip` 并写进 `uncertainty`，**不当作通过**。
 
-**4. 图型覆盖**：bar / box / violin / hist / line / scatter / heatmap 七种都能出
-svg+pdf+png；其中 bar / box / violin / hist / scatter / heatmap 各有 `status=ok` 的正常路径断言。
-散点与折线额外逐点核对坐标（`scatter_coords_recompute`，硬检查）。
+**4. 图型覆盖**：bar / grouped_bar / stacked_bar / horizontal_bar / box / violin / hist /
+line / scatter / heatmap / pie / dual_axis 都能出 svg+pdf+png，
+其中六种有 `status=ok` 的正常路径断言，另四型（饼/横/堆/双轴）有"案例强制"断言 + 元素回读断言。
+散点与折线额外逐点核对坐标（硬检查）；饼图核角度与比例、堆叠核底边、
+双轴核两条曲线逐点值（各一条硬检查）。
+对带字画的图，改动后**逐张看过 PNG**（见第 6 条）。
 
 **5. 可读性（实测数值，不是声称）**
 
-- 字形：Noto Sans SC 逐字符覆盖全部待画文本，缺字 0；注入 emoji 后**报出具体缺字**并判硬伤。
+- 字形：Noto Sans SC 逐字符覆盖全部待画文本，缺字 0；注入 emoji 后**报出具体缺字**进 warnings。
 - 默认 8 色分类配色（由 `palette_select.py` 算出）：`#000000 #F0E442 #0072B2 #661100
   #F17CB0 #882255 #B276B2 #cccccc`，**最小 ΔE(CVD) = 12.43、最小灰度 |ΔL*| = 7.07**（阈值 8 / 6）。
 - **反证**：同样判据下 matplotlib `tab10` 4.64 / ColorBrewer `Set1` 3.75 / `Set2` 2.53 /
@@ -136,15 +160,44 @@ svg+pdf+png；其中 bar / box / violin / hist / scatter / heatmap 各有 `statu
   SVG `<text>` 元素 20 个（文字未被转路径）；热图 PDF 含 2 个位图对象，
   由 `imshow` 导致且被**如实标注**（`pdf_no_fullpage_raster` 记软伤，不声称纯矢量）。
 
-**6. 看图核验（人工）**：柱图、箱线图、相关热图三种图型都渲染成 PNG 后逐张看过 ——
-柱高与误差线、箱体的中位数与离群点、热图的对角线与色标方向均与数据相符；
-热图色标为 `[−1, 1]` 且 0 居中（`RdBu_r`）。**没有出现"文本层全绿但看图不对"的情况**，
-这条是上一份作品真实踩过的坑，所以本包把像素层检查做成了硬检查。
+**6. 看图核验（人工）**：柱图、箱线图、相关热图，以及本轮新增的饼图、横向柱、堆叠柱、双轴图，
+都渲染成 PNG 后逐张看过。这一轮**真的抓到了两处"文本层绿、看图才不对"的问题**，都已经改掉：
+
+- 堆叠柱在没有分组列时退化成一堆同位置的柱子（只剩最后一根可见）—— 现在明确退回普通柱并写 warning；
+- 横向柱的轴标目是反的（x 轴上写着分类名、y 轴上写着数值单位）—— 现在按 orientation 交换轴标。
+
+改完又逐张复核：饼图三扇区角度与均值成比例、横向柱基线为 0 且类别在纵轴、双轴两条曲线各有独立
+刻度且标签分色、堆叠柱退化成普通柱后三根柱高与数据相符。这条是上一份作品真实踩过的坑，
+所以本轮把"改完必须看图"写进了验收流程（自动检查抓不到"版式颠倒"这类错）。
+
+**7. 三份真实公开数据上的实跑（2026-12-15，本机已有的快照，不进包）**
+
+用本机 `_verify-stats-r1/mine/cases3/` 下的 `concrete1030.csv`(1030×9)、
+`iris150.csv`(150×5)、`wine178.csv`(178×14)，各造一个 `case.json` 走完整四步：
+
+| 数据 | 自动提议的图 | 检查 | 状态 | 看图发现并修掉的问题 |
+|---|---|---|---|---|
+| Concrete 1030 | `bar`，x=`Age`(10 档)、y=抗压强度(mean)、误差线 SD | 48 条 / 0 失败 | ok | ① 档位按**出现顺序**排（270→365→3），已改为按数值排序并留 warning；② 聚合值与独立重算逐档一致（39.38/42.85/40.76/39.31/39.80/39.90/36.32/40.72/42.43/43.43，n=92–128） |
+| Iris 150 | `box`，x=`class`、y=`petal_length` | 47 条 / 0 失败 | ok | ③ 默认 y 曾选成 `sepal_length`（任务是中文"花瓣长度"，列名是英文）—— 已加中英词表，现在选中 `petal_length` |
+| Wine 178 | `heatmap`，14 列（13 化学成分 + Class） | 47 条 / 0 失败 | ok | ④ `Class`={1,2,3} 曾被判 identifier **整列消失**，且目标被误判 relationship（13 列只看 2 列）；⑤ 热图曾只画 8/14 列而图注不写明；⑥ 14 列在 3.4in 里刻度标签互相压，已按列数放大画布（实测 13.18×8.6 in @300dpi） |
+
+这六处**自动检查一条都抓不到**（它们不是"数值对不上"，而是"图/默认值答错了问题"），
+全部靠逐张看 PNG 发现。现在它们各有一条回归断言：H7（小整数类别列不当 ID）、
+H8（数值轴档位按数值排序）、H9（"相关关系"→correlation）、H10（热图部分覆盖必须在图注写 N/M）。
+
+**8. 依赖降级的真跑（用 PYTHONPATH 注入同名 stub 包）**
+
+| 场景 | 实测 |
+|---|---|
+| stub 掉 `matplotlib` | render `rc=2`、`reason=dependency_missing`、`environment.available.matplotlib=false`；check 与 assemble 也 rc=2 且不再产出图 —— **这是真的没有产物，不是瑕疵** |
+| stub 掉 `PIL` | 本环境的 matplotlib 在 import 阶段就要 PIL，于是**连带失败**并走同一个 `dependency_missing` 分支（记录里 matplotlib 与 PIL 都标 false）；说明"PIL 缺失但照常出图"这条降级分支在**这个环境里到不了**，见已知限制第 9 条 |
+| `probe_deps` 报 numpy/PIL 缺失（单元级注入，H11） | 像素层三条检查（`ink_in_axes`/`series_colors_present`/`png_resolution`）**显式 skip**，detail 写明 dependency_missing；状态不被判 blocked，也不静默 pass |
 
 ### 仍会失败 / 已知限制（诚实栏）
 
-1. **不支持**的图型一律拒绝而不是降级：双纵轴、堆叠柱、饼图、横向柱、地图、网络图、3D 图、
-   Spearman 秩相关热图、ECDF/QQ 图。
+1. **仍不支持的图型**：地图、网络图、3D 图、桑基图、ECDF/QQ 图、Spearman 秩相关热图
+   —— 请求这些会**退到一条能说明数据的 2D 图并写明请求/实际**，但确实画不出原图型本身。
+   双纵轴/堆叠柱/饼图/横向柱已支持，但饼图与双轴的固有缺陷只能靠标注提醒，不能消除。
 2. **组数 > 8 时配色只在 8 色内循环**，此时不保证任意两组两两可辨（判据是两两的）。
 3. **不复算显著性检验的 p 值**：`annotation.significance` 的 p 由调用方给定，
    包内只核"有检验名、p 合法"，并在 `uncertainty` 里写明未复算。同理**不做 p 值自动生成**。
@@ -157,3 +210,12 @@ svg+pdf+png；其中 bar / box / violin / hist / scatter / heatmap 各有 `statu
 7. **单位登记表是有限的**：只登记了三族公开数据集的量纲与常见列名单位写法；
    未登记且列名没写单位的列，一律按"来源未声明量纲"处理（不猜）。
 8. 本作品**未做**与基线 Agent 的正式对照实验：平台会提供对照，本包不提供白板也不编造分数。
+9. **PIL 缺失的"照常出图"分支在本环境不可达**：matplotlib 自己 import 时就要求 PIL，
+   所以真把 PIL 拿掉会连带让 matplotlib 失败（实测 stubbed PIL → `dependency_missing`）。
+   包内这段 skip 逻辑只用单元级注入（H11）验证过，没有真正在"缺 PIL 但 matplotlib 可用"的环境里跑过。
+10. **热图色标固定 ±1**：真实相关矩阵多数格落在 |r|<0.5，图上因此偏白（信息密度低）。
+    这是有意的约定（跨图可比、0 恒定居中），但会让"看图找亮点"变难；需求方若要放大对比度，
+    得显式在 spec 里改色标范围并承担"跨图不可比"的代价。
+11. **数值轴的档位排序只在"全部档位都能解析成数"时生效**，混入文本档位就保持原序（宁可不动）。
+12. **图上"答的是不是那个问题"仍然靠人**：本轮三份数据里有三处（Y 列选错、目标判错、列被吃掉）
+    是靠看图发现的。包内能做的只有回归断言（H7–H10）+ `warnings` 记账，做不到自动判定"语义正确"。

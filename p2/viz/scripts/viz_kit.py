@@ -89,6 +89,29 @@ def now_iso():
     return _dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+# ------------------------------------------------------------------ 依赖体检
+DEPENDENCIES = ("matplotlib", "numpy", "PIL")
+
+
+def probe_deps():
+    """探测第三方依赖，**不抛异常**：缺了就让上层如实降级并写进 uncertainty。"""
+    avail, versions, errors = {}, {}, {}
+    for mod in DEPENDENCIES:
+        try:
+            m = __import__(mod)
+            avail[mod] = True
+            versions[mod] = getattr(m, "__version__", None)
+        except Exception as e:  # noqa: BLE001
+            avail[mod] = False
+            errors[mod] = f"{type(e).__name__}: {e}"[:160]
+    return {"available": avail, "versions": versions, "errors": errors,
+            "checked": list(DEPENDENCIES)}
+
+
+def missing_deps(deps):
+    return [k for k, ok in (deps.get("available") or {}).items() if not ok]
+
+
 # ------------------------------------------------------------------ 合同
 QUESTION_RE = re.compile(
     r"(caption|figure_note|note|explain|why\b|reason|rationale|summary|conclusion"
@@ -173,6 +196,11 @@ class Verifier:
         return [it for it in self.items
                 if it["result"] == "fail" and (it["hard"] or not only_hard)]
 
+    def advisories(self):
+        """未通过但不阻断交付的检查（"画得不完美"），会被写进 warnings。"""
+        return [it for it in self.items
+                if it["result"] == "fail" and not it["hard"]]
+
     def counts(self):
         p = sum(1 for it in self.items if it["result"] == "pass")
         f = sum(1 for it in self.items if it["result"] == "fail")
@@ -180,6 +208,12 @@ class Verifier:
         return p, f, s, len(self.items)
 
     def status(self):
+        """blocked 只留给两类：真没产物 / 图在撒谎（见 viz_check.HARD 的注释）。
+
+        - 有硬伤 → blocked
+        - 只有 advisory（画得不完美）→ partial，照常交付并逐条写进 warnings
+        - 都没有 → ok
+        """
         if self.failed(only_hard=True):
             return "blocked"
         if self.failed(only_hard=False):
@@ -188,6 +222,7 @@ class Verifier:
 
     def as_dict(self):
         p, f, s, n = self.counts()
+        adv = self.advisories()
         return {
             "schema": "viz-verification/v1",
             "version": self.version,
@@ -196,8 +231,9 @@ class Verifier:
             "checks_skipped": s,
             "checks_total": n,
             "failed_hard": [it["check"] for it in self.failed(only_hard=True)],
-            "failed_soft": [it["check"] for it in self.failed(only_hard=False)
-                            if not it["hard"]],
+            "failed_soft": [it["check"] for it in adv],
+            "advisories": [{"check": it["check"], "detail": it["detail"],
+                            "measured": it.get("measured")} for it in adv],
             "items": self.items,
         }
 

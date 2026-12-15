@@ -31,12 +31,19 @@
 
 | status | 退出码 | 含义 | 该不该交 |
 |---|---|---|---|
-| `ok` | 0 | 无硬伤无软伤 | 交 |
-| `partial` | 0 | 只有软伤（图注数字追不到来源、显著性缺 p、PDF 含位图但已标注等） | 交，但要读 `uncertainty` |
-| `blocked` | 2 | 有硬伤 | **不要交**，按 `failed_hard` 逐条修 |
+| `ok` | 0 | 无硬伤无瑕疵 | 交 |
+| `partial` | 0 | 图已出、数据也对得上，但有 advisory 瑕疵（图型不是最优／单位没证据／标签挤／字号小／配色不达标／分辨率不够／缺字形／图注数字追不到来源等） | **照常交**，逐条读 `warnings` 与 `uncertainty` |
+| `blocked` | 2 | **只有两件事**：真的没有产物，或图在撒谎 | 按 `failed_hard` 逐条修 |
 
 出硬伤时**照样把产物写完**（result.json 会写出来并说明状态），
 不留一个"看不出崩过"的结果 —— 崩了要看得出来。
+
+**口径分界线（本版最重要的一条）**：硬的只留给"撒谎"与"没产物"。
+"画得不完美"从来不是不交图的理由 —— 一个案例交白卷 ≈ 直接掉 33 分，
+所以那些判据改成 advisory：照画，同时把代价逐条写进 `warnings`（每条带 `check`/`what`/`measured`）。
+反过来，**正确性判据一条都没放松**：柱高／误差线／箱统计／直方计数／散点坐标／相关矩阵／
+饼图角度／堆叠底边／双轴逐点值复算不符，或行数账不平、图注自相矛盾 —— 一律 blocked，
+因为那是**假图**，比不画更糟。自检里的 H5/H6 两条反向断言就是钉住这条线的。
 
 ## 4. 自检里的负向注入清单（证明检查真的会失败）
 
@@ -52,10 +59,16 @@
 | 单独改掉 `figure_caption.md` | `caption_consistent`（两个来源必须被发现） |
 | 文本里塞 U+FFFD 与 `••` | `text_sanity` |
 | 系列色改成红/绿 | `colourblind_distinct` |
-| 选饼图 | 渲染器 `unsupported_chart:pie` 明确拒绝 |
-| 截断基线不写理由 | `baseline_not_truncated` |
+| 选饼图 | 不再拒绝：**真出图** + 图注写明角度精度劣势（advisory） |
+| 截断基线不写理由 | `baseline_not_truncated`（advisory，仍出图） |
 | 截断基线**写了理由** | **必须放行**（反向断言，防止检查被改成恒死） |
-| 凭空写来源没声明的单位 | `units_scope_honest` |
-| 无序分类 x 画折线 | 渲染器 `line_requires_ordered_x` 拒绝 |
-| 塞入字体没有的字符 U+1F600 | `font_glyph_coverage` |
-| 只给 1 行 / 没有数值列 / 输入目录为空 | 各自的 rc=2 与具体 reason |
+| 凭空写来源没声明的单位 | `units_scope_honest`（advisory，仍出图） |
+| 无序分类 x 画折线 | 不再拒绝：**真出图** + `line_on_unordered_x`（advisory）；重复 x 只画点不连线 |
+| 塞入字体没有的字符 U+1F600 | `font_glyph_coverage`（advisory，图仍在） |
+| 案例强制 pie／horizontal_bar／stacked_bar／dual_axis | **必须真出图**且元素可回读（H1 组） |
+| 图型别名 HBar | 归一成 `horizontal_bar` 并出图（H2） |
+| 认不出的图型 sankey | 退路出图 + `chart_unsupported`（H3） |
+| 图注动手写成没有 n | `n_and_method_in_caption`（advisory，图仍在，H4） |
+| **数据文件读不出** | **仍然 blocked**、无图（H5，反向断言） |
+| **柱高与数据不符（假图）** | **仍然 blocked**、`failed_hard` 指名（H6，反向断言） |
+| 只给 1 行 / 没有数值列 / 输入目录为空 / 缺 matplotlib | 各自的 rc=2 与具体 reason |

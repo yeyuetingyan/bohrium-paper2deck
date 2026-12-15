@@ -132,6 +132,7 @@ def main():
         K.dump_json(vpath, rep)
     ver = K.load_json(vpath, {})
     status = ver.get("status") or "blocked"
+    chart_requested_from_spec = (spec.get("chart") or {}).get("type")
 
     labels = spec.get("labels") or {}
     enc = spec.get("encoding") or {}
@@ -202,8 +203,28 @@ def main():
     ctx["code_path"] = os.path.relpath(code_path, args.out)
     ctx["code_sha"] = K.sha256_file(code_path)
 
-    # 镜像合同字段（先备好 uncertainty，合同里常有 uncertainties 字段）
+    # ---- warnings：所有"画出来了但不完美"的地方，逐条带实测值。
+    # 这是本版的核心口径：**先出图，再把瑕疵说清楚**，不因为瑕疵而不交。
+    warnings = []
+    for adv in (ver.get("advisories") or []):
+        warnings.append({"check": adv.get("check"),
+                         "what": adv.get("detail"),
+                         "measured": adv.get("measured"),
+                         "severity": "advisory"})
+    for w in (drawn.get("warnings") or []):
+        warnings.append({"check": "render", "what": str(w)[:400],
+                         "severity": "advisory"})
+    if chart_requested_from_spec and drawn.get("chart_type") and \
+            chart_requested_from_spec != drawn.get("chart_type"):
+        warnings.append({"check": "chart_fallback",
+                         "what": f"请求 {chart_requested_from_spec}，实际画 "
+                                 f"{drawn.get('chart_type')}（原因见 render.warnings）",
+                         "severity": "advisory"})
+
     uncertainty = list(plan.get("forbidden_claims") or [])
+    for w in warnings:
+        if w["check"] == "render":
+            uncertainty.append(f"渲染期声明：{w['what'][:160]}")
     if (drawn.get("significance") or []):
         uncertainty.append("显著性标记里的 p 值来自 spec，本包**没有复算该检验**，"
                            "只核对了「有检验名与 p 值」")
@@ -215,7 +236,14 @@ def main():
                            "来源信息按实际观测记录")
     if (plan.get("units") or {}).get("family_note"):
         uncertainty.append((plan.get("units") or {}).get("family_note"))
+    # 依赖降级必须进 uncertainty（不许静默）
+    deps = (ver.get("environment") or K.probe_deps())
+    for mod in K.missing_deps(deps):
+        err = (deps.get("errors") or {}).get(mod)
+        uncertainty.append(f"dependency_missing:{mod} —— 依赖它的那部分能力已降级为 skip"
+                           f"（不是通过）；{('原因：' + err) if err else ''}")
     ctx["uncertainty"] = uncertainty
+    ctx["environment"] = deps
 
     contract = K.contract_items(case)
     mirrored, unresolved = {}, []
@@ -229,7 +257,8 @@ def main():
     # 同名根键保护：合同键与规范根键同名时不覆盖
     root_keys = {"schema", "version", "status", "case_id", "primary_result", "verification",
                  "evidence", "uncertainty", "sources", "changes", "contract_fields",
-                 "provenance", "figure_paths", "caption"}
+                 "contract_field_values", "warnings", "provenance", "figure_paths",
+                 "caption"}
     conflicts = [k for k in mirrored if k in root_keys]
     conflict_values = {k: mirrored[k] for k in conflicts}
     for k in conflicts:
@@ -275,9 +304,23 @@ def main():
             {"kind": "checks", "value": "out/verification.json（每条带 measured 实测值）"},
         ],
         "uncertainty": uncertainty,
+        "warnings": warnings,
+        "environment": {"dependencies": (ctx.get("environment") or {}).get("available"),
+                        "versions": (ctx.get("environment") or {}).get("versions"),
+                        "missing": K.missing_deps(ctx.get("environment") or {})},
+        "status_policy": {
+            "blocked": "没有产物（数据读不出/画不出/导出缺失）或图在撒谎（复算不一致）",
+            "partial": "已出图，但有 N 条 advisory 瑕疵，逐条见 warnings",
+            "ok": "无硬伤、无瑕疵",
+        },
         "contract_fields": [],
         "contract_field_values": mirrored,
-        "missing_information": [u for u in unresolved if u.get("required")],
+        # ★ 同名冲突**不是缺信息**：值已经在 contract_field_values.{k} 里给足了，
+        #   只是根键被本包规范字段占着。旧实现把它们算进 missing_information，
+        #   于是账面上像是"没交付 figure_paths/caption"，而这恰恰是交付清单的头部字段。
+        "missing_information": [u for u in unresolved
+                                if u.get("required") and not u.get("value_at")],
+        "renamed_contract_fields": [u for u in unresolved if u.get("value_at")],
         "changes": [
             {"what": "prep → render → check → assemble", "who": "确定性脚本",
              "note": "每步产物与退出码见 report.md"},
@@ -289,6 +332,14 @@ def main():
     if conflicts:
         for k in conflicts:
             result["contract_field_values"][k] = conflict_values[k]
+    # ★ 合同要求：**每个 output_contract 字段都要在 result.json 根层出现**。
+    #   非冲突字段直接镜像到根层（同名根键已在上面的 conflicts 里排除）。
+    #   旧实现只把它们塞进 contract_field_values，根层看不到 → 契约面上等于没交。
+    for k, v in mirrored.items():
+        if k not in result:
+            result[k] = v
+    if not conflicts:
+        result["contract_field_values"] = mirrored
     for key, required, _default in contract:
         result["contract_fields"].append({
             "field": key, "required": bool(required),
@@ -299,12 +350,17 @@ def main():
     K.dump_json(os.path.join(args.out, "result.json"), result)
 
     md = ["# 运行报告", "",
-          f"- 状态：**{status}**（ok=无伤 / partial=只有软伤 / blocked=有硬伤）",
-          f"- 图型：{drawn.get('chart_type')} —— {(spec.get('chart') or {}).get('reason')}",
+          f"- 状态：**{status}**（ok=无伤 / partial=画出来了但有 n 条瑕疵，逐条见 warnings / "
+          f"blocked=没有产物或图在撒谎）",
+          f"- 图型：{drawn.get('chart_type')}"
+          + (f"（请求 {chart_requested_from_spec}）"
+             if chart_requested_from_spec and chart_requested_from_spec != drawn.get("chart_type")
+             else "")
+          + f" —— {(spec.get('chart') or {}).get('reason')}",
           f"- spec 来源：{drawn.get('spec_source')}",
           f"- 核验：{ver.get('checks_passed')}/{ver.get('checks_total')} 通过，"
           f"跳过 {ver.get('checks_skipped')}；硬伤 {ver.get('failed_hard')}；"
-          f"软伤 {ver.get('failed_soft')}",
+          f"瑕疵（advisory）{len(ver.get('failed_soft') or [])} 条",
           "", "## 产物", ""]
     for fmt, meta in figure_paths.items():
         md.append(f"- `{meta['path']}` {meta['bytes']} B sha256={meta['sha256'][:16]}…")
@@ -322,7 +378,10 @@ def main():
     K.emit({"status": status, "checks_passed": p, "checks_failed": f,
             "checks_skipped": s, "checks_total": n, "case_id": result["case_id"],
             "failed_hard": ver.get("failed_hard"),
-            "contract_unresolved": [u["field"] for u in unresolved]})
+            "advisories": len(warnings),
+            # 这三项区分"没给"与"给了但根键被占"：同名冲突不算缺
+            "contract_missing": [u["field"] for u in unresolved if not u.get("value_at")],
+            "contract_renamed": [u["field"] for u in unresolved if u.get("value_at")]})
     if status == "blocked":
         return 2
     return 0

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """examples/make_specs.py —— 生成"改图型/改口径"的示例 spec（本地演练用）。
 
 用法：python examples/make_specs.py --plan <work>/plan.json --out <dir>

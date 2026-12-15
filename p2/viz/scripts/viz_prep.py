@@ -337,14 +337,22 @@ def profile(columns, rows):
         # 只有当**名字像 ID** 或**取值是不重复的紧凑整数序列**时才判 identifier。
         # 文本列即使全不重复也只是"高基数列"（照样能当分类轴），不能因为
         # "每行都不同"就把它当 ID 扔掉 —— 本包踩过：8 组各 1 行的演示表被整表判成 ID。
-        if re.search(r"\b(id|index|idx|编号|序号)\b|^id$|_id$", low):
+        # 名字像编号（含 batch/批次：整数批次号是分组编号，不是测量量）→ identifier。
+        # 反过来，名字不像编号的小整数列（如 Wine 的 `Class`={1,2,3}）走下面的
+        # "逐行唯一"判据，取不到就留在 ordinal —— 否则类别变量会整列消失。
+        if re.search(r"\b(id|index|idx|编号|序号|批次|batch|样本号)\b|^id$|_id$", low):
             role = "identifier"
         # 整数并且取值是**从 0/1 开始的稠密连续序列** → 行号/批次号。
         # 注意不能只看"整数且范围不宽"：40–63 这种窄区间整数测量量会被误杀（本包踩过）。
+        # ★ 还必须**几乎逐行唯一**：真实数据上踩过 —— Wine 的 `Class` 只有 {1,2,3} 三个值、
+        #   刚好满足"1 起、稠密、3 个取值"，于是整列被判成 identifier 从此不出现在任何图里，
+        #   而它恰恰是那道题要解释的类别变量。判 ID 的条件是"每行一个不同编号"，
+        #   不是"取值是几个小整数"。
         if is_num and nums:
             ints = all(abs(x - round(x)) < 1e-9 for x in nums)
             lo, hi = min(nums), max(nums)
-            if ints and lo <= 1 and (hi - lo + 1) == d["n_unique"]:
+            row_unique = d["n_unique"] >= max(3, int(0.9 * max(1, n)))
+            if ints and lo <= 1 and (hi - lo + 1) == d["n_unique"] and row_unique:
                 role = "identifier"
         if re.search(r"date|time|year|month|day|日期|时间|年份|月份|天", low) and is_num:
             role = "time"
@@ -357,8 +365,44 @@ def profile(columns, rows):
     return cols
 
 
-def rank_numeric(cols, task_lower):
-    """给 y 候选排个序：连续测量量优先，名字出现在任务文本里的再优先。"""
+# 中英对照词表：任务文本常是中文，列名常是英文（Iris 的 `petal_length` 对上"花瓣长度"）。
+# 只用这份**有限**词表做匹配加分，不做翻译、不猜同义词 —— 匹配不到就不加分。
+NAME_ALIASES = {
+    "花瓣": ("petal",), "萼片": ("sepal",), "花萼": ("sepal",),
+    "长度": ("length", "len"), "宽度": ("width", "wid"),
+    "抗压": ("compress", "strength"), "强度": ("strength", "stress"),
+    "龄期": ("age",), "年龄": ("age",), "天数": ("day",),
+    "温度": ("temp", "temperature"), "湿度": ("humid",),
+    "酒精": ("alcohol",), "苹果酸": ("malic",), "灰分": ("ash",),
+    "镁": ("magnesium",), "黄酮": ("flavonoid",), "脯氨酸": ("proline",),
+    "酚": ("phenol",), "色": ("color", "colour"), "色调": ("hue",),
+    "类别": ("class", "category", "label", "species"), "种类": ("class", "species"),
+    "产量": ("yield", "output"), "浓度": ("conc", "concentration"),
+    "剂量": ("dose",), "时间": ("time",), "压力": ("pressure",),
+}
+
+
+def task_alias_tokens(task_lower):
+    """把任务文本里出现的中文指标词翻成列名里常见的英文片段（有限表，不猜）。"""
+    out = []
+    if not task_lower:
+        return out
+    for cn, ens in NAME_ALIASES.items():
+        if cn in task_lower:
+            out.extend(ens)
+    return out
+
+
+def rank_numeric(cols, task_lower, aliases=None):
+    """给 y 候选排个序：连续测量量优先，名字出现在任务文本里的再优先。
+
+    ★ 真实数据踩过：任务是中文"花瓣长度的分布"，列名是英文 `petal_length`，
+      纯字面匹配一律打 0 分，于是默认选了第一个数值列 `sepal_length` ——
+      **图本身没错，但回答的是另一个问题**，自动检查看不出来。这里加一层
+      中英对照词表，让"任务里点名的那个量"能被优先选到。
+    """
+    aliases = aliases if aliases is not None else task_alias_tokens(task_lower)
+
     def score(c):
         s = c.get("_y_score", 0)
         nm = str(c["name"]).lower()
@@ -368,6 +412,8 @@ def rank_numeric(cols, task_lower):
             else:
                 words = [w for w in re.split(r"[^a-z0-9\u4e00-\u9fff]+", nm) if len(w) >= 3]
                 s += 1.5 * sum(1 for w in words if w in task_lower)
+                if aliases:
+                    s += 2.0 * sum(1 for w in words if any(a in w for a in aliases))
         return -s
     return sorted(cols, key=score)
 
@@ -412,6 +458,17 @@ def detect_family(columns, units):
 
 
 # ------------------------------------------------------------------ 目标推断
+# 每个目标命中的**专指权重**：同一条文本里"相关"比"关系"更专指，
+# "趋势/随…变化"比"比较"更专指。权重只影响并列时的取舍，不做同义词扩展。
+GOAL_WEIGHT = {
+    "trend": 1.6,
+    "correlation": 2.0,
+    "composition": 1.4,
+    "distribution": 1.4,
+    "compare": 1.2,
+    "relationship": 1.0,
+}
+
 GOAL_PATTERNS = [
     ("trend", r"趋势|随.{0,6}变化|时间序列|trend|over time|versus time"),
     ("correlation", r"相关|关联|热图|热力图|correlat|heatmap"),
@@ -456,13 +513,16 @@ def infer_goal(task_text, case):
     for goal, pat in GOAL_PATTERNS:
         for m in re.finditer(pat, low):
             hits.append({"goal": goal, "match": m.group(0)})
-    # 取命中最多者；并列时按 GOAL_PATTERNS 顺序（更专指的目标在前）
+    # 按**专指程度加权**再比较命中数：真实数据踩过 —— 任务是「分析 13 个化学成分之间的
+    # 相关关系，以及它们与类别的**关系**」，"关系"命中 2 次、"相关"命中 1 次，
+    # 纯计数把目标判成 relationship，于是输出了两列散点、13 个列里 2 个上场；
+    # 而"相关关系"本来就是一个词。"相关/关联"比"关系"更专指，加权后就对了。
     if hits:
-        counts = {}
+        score = {}
         for h in hits:
-            counts[h["goal"]] = counts.get(h["goal"], 0) + 1
+            score[h["goal"]] = score.get(h["goal"], 0.0) + GOAL_WEIGHT.get(h["goal"], 1.0)
         order = [g for g, _ in GOAL_PATTERNS]
-        goal = max(counts, key=lambda g: (counts[g], -order.index(g)))
+        goal = max(score, key=lambda g: (score[g], -order.index(g)))
         return goal, "task.md", hits[:12]
     return "unspecified", "none", []
 
@@ -609,8 +669,13 @@ def build_spec(goal, roles, role_map, cols, units_info, proposal, task_text, fam
         spec["encoding"]["errorbar"] = {"kind": "none"}
     if chart == "heatmap":
         spec["encoding"]["method"] = "pearson"
-        spec["encoding"]["columns"] = [c["name"] for c in cols
-                                       if c["dtype"] == "numeric" and c["role"] != "identifier"][:8]
+        # 列数上限提到 14：真实数据（Wine 13 个数值列）上，旧的 8 列上限会**静默丢掉 5 列**，
+        # 而图注还写着"色块为两两相关系数"，读者会当成整表矩阵。上限本身可以有，
+        # 但被丢掉的列现在会进 `heatmap_coverage` 与图注（render 侧负责说清楚）。
+        _hm = [c["name"] for c in cols
+               if c["dtype"] == "numeric" and c["role"] != "identifier"]
+        spec["encoding"]["columns"] = _hm[:14]
+        spec["encoding"]["columns_total"] = len(_hm)
         spec["encoding"]["x"] = None
         spec["encoding"]["y"] = None
         spec["encoding"]["errorbar"] = {"kind": "none"}
@@ -791,6 +856,13 @@ def main():
             continue
         cc = by_name.get(v) or {}
         role_map[k] = "time" if cc.get("usable_as_axis") else cc.get("role")
+        # ★ 只有 2–3 个取值的小整数列是**编码**，不是连续量：Wine 的 `Class` = {1,2,3}
+        #   被判成 ordinal 后，规则库据此提议了"折线"（line 的 x_role 含 ordinal），
+        #   于是 3 个葡萄酒类别被连成一条"趋势线" —— 那是不存在的相邻关系。
+        #   取值太少的有序列，在**选图型**时按 categorical 对待（声明不动）。
+        if k == "x" and role_map[k] == "ordinal" and \
+                (cc.get("n_unique") or 0) < 4:
+            role_map[k] = "categorical"
     n_cat = None
     if roles["x"] and by_name[roles["x"]]["role"] in ("categorical", "ordinal"):
         n_cat = by_name[roles["x"]]["n_unique"]
@@ -844,6 +916,7 @@ def main():
     plan = {
         "schema": "viz-plan/v1",
         "generated_at": K.now_iso(),
+        "environment": K.probe_deps(),
         "case_id": case.get("case_id") if isinstance(case, dict) else None,
         "case_path": case_path, "case_located_by": case_how,
         "task": {

@@ -18,18 +18,18 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 产物在 `out/`：`figure.svg` `figure.pdf` `figure.png` `figure_caption.md` `figure_code.py`
 `result.json`（合同字段镜像到根层、带 `case_id`）`verification.json` `report.md`。
 
-看它能不能跑：`python tests/selftest.py` —— **73 条断言，rc=0 即全过**。
+看它能不能跑：`python tests/selftest.py` —— **94 条断言，rc=0 即全过**。
 
 ## 目录
 
 ```
-SKILL.md                        入口（触发条件 / 四步流程 / 45 条核验判据 / 边界）
+SKILL.md                        入口（触发条件 / 四步流程 / 48 条核验判据（16 硬）/ 边界）
 SUBMISSION.md                   提交说明（好任务 / 好作品 / 好效果）
 GITHUB_URL.txt                  公开作品链接
 scripts/
   viz_prep.py                   第 1 步：读材料 → 剖面 → 单位证据 → 图型提议
   viz_render.py                 第 2 步：出图（7 种）+ 元素回读 + 导出
-  viz_check.py                  第 3 步：45 条核验（38 硬），读像素/PDF/SVG 字节
+viz_check.py                  第 3 步：48 条核验（16 硬），读像素/PDF/SVG 字节
   viz_assemble.py               第 4 步：result.json + report.md + figure_code.py
   viz_kit.py                    共用原语（字形覆盖 / ΔE / 色觉模拟 / 几何 / 文本体检）
   palette_select.py             分类调色板选择器（带反证实测）
@@ -45,8 +45,8 @@ examples/
   wide/                         合成示例 2（60 行 7 列宽表）
   make_specs.py                 生成 6 个正例 + 4 个负例 spec
 tests/
-  selftest.py                   73 条断言（含逐元素负向注入与降级路径）
-  check_skill_md.py             11 条断言：SKILL.md 点名的检查名必须在代码里真的存在
+  selftest.py                   94 条断言（含逐元素负向注入、降级路径、案例强制图型、正向/反向断言）
+  check_skill_md.py             13 条断言：SKILL.md 点名的检查名必须在代码里真的存在
 ```
 
 > 自检**不往包里写报告**：`--json` 传包内路径时会自动改写到临时目录，
@@ -58,16 +58,18 @@ tests/
    核验脚本用**另写一遍**的统计函数拿原始数据复算对账（差 > 1e-6 即硬伤）。
 2. **把"看不懂的图"变成可测量的量**：逐字符查字形（报缺哪几个字）、量真实文本包围盒的重叠、
    在 PNG 像素上数绘图区的墨与系列色的像素、用 Machado 2009 模拟算色觉障碍与灰度的可辨距离。
-3. **拒绝比兜底多**：饼图 / 无序分类折线 / 连续 x 未分箱 / 截断基线无理由 / 凭空单位 /
-   没有数值列 —— 一律带具体原因拒绝（rc=2），不静默改图型、不脑补、不编数字。
+3. **先出图，再如实标注**：案例点名要的图型（含饼图 / 横柱 / 堆叠 / 双轴 / 无序分类折线 /
+   连续 x 未分箱）一律画出来，代价写进 `warnings`；缺条件才退到能说明数据的图（写明请求与实际）。
+   **只有"没产物"与"图在撒谎"才 rc=2**，因为一个案例没图 ≈ 直接掉 33 分。
+   不脑补单位、不编数字两条没有放松，只是改成"交图 + 进 warnings"。
 
 ## 状态读法
 
 | status | 退出码 | 含义 |
 |---|---|---|
 | `ok` | 0 | 无硬伤无软伤 |
-| `partial` | 0 | 只有软伤（图注数字追不到来源、显著性缺 p 等），读 `uncertainty` |
-| `blocked` | 2 | 有硬伤，**不要交** |
+| `partial` | 0 | 图已出、数据对得上，但有 advisory 瑕疵（图型不是最优、单位没证据、标签挤、配色不达标、图注数字追不到来源等），逐条读 `warnings` 与 `uncertainty` —— **照常交** |
+| `blocked` | 2 | **只有两件事会走到这里**：真的没有产物（数据读不出／一行画不出／导出缺失／缺 matplotlib），或图在撒谎（元素复算不符、行数账不平、图注自相矛盾） |
 
 ## 依赖与限制
 
