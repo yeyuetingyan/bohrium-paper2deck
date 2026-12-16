@@ -1,2 +1,2 @@
-﻿https://github.com/yeyuetingyan/bohrium-paper2deck
+https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p2/s06
 p2/s06/
