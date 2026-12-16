@@ -37,6 +37,16 @@ SEVERITY = {
     "constant_input": "informational",
     "contract_absent": "informational",
     "row_conservation_violation": "degrading",
+    # 任何未预期异常都必须降级（不能以 informational 记完就当成功）
+    "unexpected_error": "degrading",
+    "chart_failed": "degrading",
+    "report_placeholder_unresolved": "degrading",
+    "self_check_failed": "degrading",
+    "serialization_error": "blocking",
+    "duplicate_column_name": "degrading",
+    "preamble_skipped": "informational",
+    "encoding_fallback": "informational",
+    "derived_group": "informational",
 }
 
 HANDLING = {
@@ -51,6 +61,12 @@ HANDLING = {
     "unsupported_format": "登记为 blocking，给出可执行的转换建议（另存 CSV）",
     "parse_error": "登记错误原文与出错位置，跳过该文件",
     "missing_input": "登记缺失路径，其余数据源继续",
+    "unexpected_error": "登记异常类型/消息/阶段并把状态降级为 partial（不得假装成功）；不撤销已落盘产物",
+    "chart_failed": "记录失败图表与错误原文并降级；其余图表照常交付",
+    "self_check_failed": "状态降级为 partial，并把失败项写进 summary、报告第 8 节与 result.json.checks",
+    "duplicate_column_name": "重复列名按唯一化规则改名（不改写数据），并登记到 anomalies",
+    "preamble_skipped": "跳过前导说明/注释行后定位表头；跳过行数与实际表头行号记入 anomalies 与 datasets.json，原文件不改",
+    "report_placeholder_unresolved": "报告存在未解析占位符，降级为 partial 并点名编号",
 }
 
 
@@ -153,22 +169,45 @@ def detect_missing_columns(table, required: Sequence[str],
 
 
 def detect_type_issues(table, guard: Guard, tolerance: float = 0.15) -> List[dict]:
-    """类型不符检测。读入层已经统计了 n_coerce_fail / coerce_fail_rate。"""
+    """类型不符检测。
+
+    读入层已经统计了 n_coerce_fail / coerce_fail_rate。两类都要登记：
+      * kind=numeric 且失败率 <= 容差：未超阈值的坏单元格按缺失处理，informational；
+      * kind=numeric 且失败率 > 容差、或 kind=text 但本列曾解析出数字（>0 个 ok）：
+        整列已降级为文本，属 degrading，必须进 anomalies。
+    纯分类文本列（ok=0）不登记 type_mismatch，避免把正常分类列当成脏数据。
+    """
     issues = []
     for c in table.columns:
-        if c.kind == "numeric" and c.n_coerce_fail:
+        if not c.n_coerce_fail:
+            continue
+        rate = c.coerce_fail_rate
+        if c.kind == "numeric":
             issues.append({"column": c.name, "n_fail": c.n_coerce_fail,
-                           "rate": round(c.coerce_fail_rate, 4)})
+                           "rate": round(rate, 4)})
             guard.record(
                 "type_mismatch",
                 f"列 {c.name} 中 {c.n_coerce_fail} 个非空值无法解析为数字"
-                f"（占非空值 {c.coerce_fail_rate:.1%}），已按缺失处理",
+                f"（占非空值 {rate:.1%}），已按缺失处理",
                 column=c.name,
                 detail={"n_fail": c.n_coerce_fail,
-                        "rate": round(c.coerce_fail_rate, 4),
+                        "rate": round(rate, 4),
                         "tolerance": tolerance},
-                severity=("informational" if c.coerce_fail_rate <= tolerance
+                severity=("informational" if rate <= tolerance
                           else "degrading"))
+        elif c.kind == "text" and getattr(c, "n_numeric_ok", 0) > 0:
+            issues.append({"column": c.name, "n_fail": c.n_coerce_fail,
+                           "rate": round(rate, 4), "downgraded_to": "text"})
+            guard.record(
+                "type_mismatch",
+                f"列 {c.name} 中 {c.n_coerce_fail} 个非空值无法解析为数字"
+                f"（占非空值 {rate:.1%}，超过容差 {tolerance:.0%}），"
+                f"整列降级为文本列（该列另有 {c.n_numeric_ok} 个值曾解析为数字）",
+                column=c.name,
+                detail={"n_fail": c.n_coerce_fail, "rate": round(rate, 4),
+                        "tolerance": tolerance, "downgraded_to": "text",
+                        "n_numeric_ok": c.n_numeric_ok},
+                severity="degrading")
     return issues
 
 

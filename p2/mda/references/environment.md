@@ -52,7 +52,7 @@ python -m pip install matplotlib     # 仅此一项可选依赖
 /app/work/checkpoints/   每阶段一份 JSON 检查点（S1…S7）
 ```
 
-检查点用于失败回退：某阶段异常 → 记录 `failed` 事件 → 回退到上一个成功检查点 → 继续以降级模式产出。
+检查点用于定位失败：某阶段异常 → 记录 `failed` 事件（含最后成功检查点，`rollback_performed=false`，不撤销已落盘产物）→ 异常按 degrading 登记 → 继续以降级模式产出。
 `result.json.evidence.checkpoints` 里有完整事件序列。
 
 ## 5. 可复现性

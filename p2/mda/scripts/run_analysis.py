@@ -4,7 +4,7 @@
 用法：
     python scripts/run_analysis.py --input /input --output /app/output --work /app/work
 
-阶段（每一步都有检查点，失败可回退并降级）：
+阶段（每一步都有检查点，失败登记后以降级模式继续并如实降级）：
     S1 装载案例      case.json + task.md + 材料发现
     S2 读入          CSV/JSON/SQLite，编码/分隔符/类型推断/哈希
     S3 字段对齐      规范化、同义词映射、单位、目标/分组推断、跨表对齐
@@ -173,7 +173,21 @@ def run(input_dir: str, output_dir: str, work_dir: str,
                              stage="S2",
                              detail={"file": os.path.basename(p),
                                      "encoding_used": tbl.encoding})
+            if getattr(tbl, "skipped_preamble", 0):
+                guard.record(
+                    "preamble_skipped",
+                    f"{os.path.basename(p)} 跳过 {tbl.skipped_preamble} 行前导说明/注释后"
+                    f"定位表头（第 {tbl.header_line_no} 行）；跳过行数与行号已登记，原文件未改动",
+                    stage="S2",
+                    detail={"file": os.path.basename(p),
+                            "skipped_lines": tbl.skipped_preamble,
+                            "header_line_no": tbl.header_line_no})
             mda_guard.detect_type_issues(tbl, guard)
+            for iss in (tbl.evidence or {}).get("read_issues", []):
+                if iss.get("type") == "duplicate_column_name":
+                    guard.record("duplicate_column_name", iss.get("message", ""),
+                                 column=iss.get("renamed_to"), stage="S2",
+                                 detail=iss)
         except mda_io.SourceError as exc:
             guard.from_error(exc, stage="S2")
             dataset_records.append({
@@ -283,16 +297,23 @@ def run(input_dir: str, output_dir: str, work_dir: str,
     cfg = {}
     if isinstance(case["constraints"], dict):
         for k in ("duplicate_policy", "missing_target", "missing_group",
-                  "max_missing_column_rate", "numeric_impute", "outlier_action"):
+                  "max_missing_column_rate", "numeric_impute", "outlier_action",
+                  "outlier_iqr_k", "outlier_mad_z"):
             if k in case["constraints"]:
                 cfg[k] = case["constraints"][k]
         if "domain_rules" in case["constraints"]:
             domain = case["constraints"]["domain_rules"]
     cfg["domain_rules"] = domain
+    key_cols = []
+    if isinstance(case["constraints"], dict):
+        kc = case["constraints"].get("key_columns")
+        if isinstance(kc, list):
+            key_cols = [x for x in kc if isinstance(x, str)]
+    ctx["outlier_action"] = cfg.get("outlier_action", "flag")
     try:
         cleaner = mda_clean.Cleaner(cfg, target=ctx["plan"].get("target"),
                                     groups=ctx["plan"].get("groups"),
-                                    key_columns=[])
+                                    key_columns=key_cols)
         cleaned = cleaner.run(main, ledger)
         for an in cleaned.get("anomalies", []):
             guard.record(an.get("type", "cleaning_issue"), an.get("message", ""),
@@ -422,7 +443,10 @@ def run(input_dir: str, output_dir: str, work_dir: str,
         stats["cleaning"] = {"final_rows": len(rows), "final_cols": len(col_names),
                              "dropped_rows": ledger.total_dropped(),
                              "imputed": cleaned.get("impute", {}),
-                             "outliers": cleaned.get("outliers", {})}
+                             "outliers": cleaned.get("outliers", {}),
+                             "outliers_flagged_iqr_total": sum(
+                                 v.get("n_iqr", 0)
+                                 for v in (cleaned.get("outliers") or {}).values())}
         log(f"S5 统计完成：描述统计 {len(stats['descriptive'])} 列，"
             f"分组比较 {len(stats['comparisons'])} 项，"
             f"相关 {stats['correlation'].get('n_pairs', 0)} 对", logs)
@@ -437,14 +461,16 @@ def run(input_dir: str, output_dir: str, work_dir: str,
     charts: List[dict] = []
     if rows:
         try:
-            clean_table_like = main
-            specs = mda_viz.select_charts(main, ctx["plan"],
-                                          [c for c in ctx["plan"].get("numeric_columns", [])
-                                           if not _is_identifier(c)],
-                                          ctx["plan"].get("groups", []))
-            # 用清洗后的行构造一个轻量视图（保持 Column 元数据）
+            # 先构造清洗后视图（列=清洗后的 columns，行=清洗后的 rows），选图与渲染都基于它，
+            # 避免把已被 P5/P6 丢弃的列仍选进图表。
             view = _TableView(main.name, main.path, columns, rows,
                               main.source_kind, main.evidence)
+            cleaned_numeric = [c.name for c in columns
+                               if c.kind == "numeric" and not _is_identifier(c.name)]
+            cleaned_groups = [g for g in (ctx["plan"].get("groups") or [])
+                              if g in col_names]
+            specs = mda_viz.select_charts(view, ctx["plan"], cleaned_numeric,
+                                          cleaned_groups)
             for spec in specs[:8]:
                 rec = mda_viz.render(spec, view, figures_dir)
                 if rec["status"] != "ok":
@@ -464,34 +490,17 @@ def run(input_dir: str, output_dir: str, work_dir: str,
 
     # ------------------- S7 报告 ------------------- #
     ts = time.time()
-    reg: mda_report.NumberRegistry = ctx["numbers"]
     ctx["status"] = guard.status("ok")
-    ctx["limitations"] = _limitations(ctx, case, guard)
-    ctx["contract_status"] = ("契约字段 " + str(len(case["contract"]["required_fields"]))
-                              + ("，将在 result.json 中逐项回填"
-                                 if case["contract"]["required_fields"]
-                                 else "（case 未提供契约字段清单）"))
     ctx["manifest"] = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
                        "rules_version": mda_manifest.RULES_VERSION,
                        "code_version": mda_manifest.CODE_VERSION,
                        "python": sys.version.split()[0],
                        "libraries": {"matplotlib": _lib_version("matplotlib")}}
     try:
-        body = mda_report.build_report(ctx)
-        body += "\n" + mda_report.build_number_index(reg)
-        renderer = mda_report.Renderer(reg)
-        report_text = renderer.render(body)
-        unresolved = renderer.unresolved(body)
-        if unresolved:
-            guard.record("report_placeholder_unresolved",
-                         f"报告存在未解析数字占位符: {unresolved}", stage="S7")
-        mda_guard.write_text(os.path.join(output_dir, "report.md"), report_text, guard)
-        mda_guard.write_json(os.path.join(results_dir, "numbers.json"),
-                             reg.to_dict("results/numbers.json"), guard)
-        mda_guard.write_json(os.path.join(results_dir, "ledger.json"),
-                             ledger.to_dict(), guard)
-        mda_guard.write_json(os.path.join(results_dir, "statistics.json"),
-                             stats, guard)
+        report_text, _ = _emit_report(ctx, case, guard, output_dir, results_dir,
+                                      ledger, stats, status_override=ctx["status"])
+        ctx["report_written"] = True
+        reg = ctx["numbers"]
         log(f"S7 报告已写出：{len(report_text)} 字符，"
             f"{len(reg.items)} 个回填数字", logs)
         ckpt.save("S7_report", {"chars": len(report_text), "numbers": len(reg.items)})
@@ -502,6 +511,7 @@ def run(input_dir: str, output_dir: str, work_dir: str,
         mda_guard.write_text(os.path.join(output_dir, "report.md"),
                              f"# 报告生成失败\n\n{type(exc).__name__}: {exc}\n\n"
                              f"其余产物仍已落盘，请查看 evidence/ 目录。\n", guard)
+        ctx["report_written"] = False
     stage_times["S7_report"] = time.time() - ts
 
     return finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir,
@@ -556,7 +566,8 @@ def _g(v: float) -> str:
     return f"{v:.6g}"
 
 
-_ID_PAT = ("id", "sample_id", "key", "index", "no", "code", "序号", "编号")
+_ID_PAT = ("id", "sample_id", "key", "index", "no", "code", "序号", "编号",
+           "样本", "样本号", "实验号", "记录号")
 
 
 def _is_identifier(name: str) -> bool:
@@ -641,12 +652,12 @@ def _unused_lib_version(mod: str) -> Optional[str]:
         return None
 
 
-def _limitations(ctx: dict, case: dict, guard) -> List[str]:
+def _limitations(ctx: dict, case: dict, guard, verification: Optional[dict] = None) -> List[str]:
     lim = []
     plan = ctx.get("plan") or {}
     if plan.get("target_method") == "fallback_last_numeric":
         lim.append("未识别到明确的目标列，退回最后一个数值列；该选择不确定性较高，需人工确认")
-    if plan.get("target_confidence", 0) < 1:
+    if plan.get("target") and plan.get("target_confidence", 0) < 1:
         lim.append(f"分析目标为自动推断（置信度 {plan.get('target_confidence')}），"
                    "若与题目意图不符，请在 case.json 的 datasets[].target 中显式声明后重跑")
     if not case["task_md_present"]:
@@ -654,16 +665,103 @@ def _limitations(ctx: dict, case: dict, guard) -> List[str]:
     if not case["contract"]["required_fields"]:
         lim.append("case 未提供 output_contract，已输出完整超集；若平台契约另有字段，"
                    "会在 contract.unresolved 中登记而不是编造")
+    for f in ctx.get("contract_unresolved") or []:
+        lim.append(f"输出契约字段 `{f}` 未能从产物解析，result.json.contract 中按 null 登记为 "
+                   "unresolved（未编造填充）")
     lim.append("正态性用偏度/峰度启发式判断（无 scipy），小样本或重尾分布可能误判；"
                "已同时给出秩检验结果作为稳健对照")
     ourliers = ctx.get("stats", {}).get("cleaning", {}).get("outliers") or {}
     flagged = sum(v.get("n_iqr", 0) for v in ourliers.values())
     if flagged:
-        lim.append(f"检出 {flagged} 个 IQR 围栏外的观测，默认只标记不删除，"
-                   "因此极端值会保留在均值与图上")
+        action = ctx.get("outlier_action") or "flag"
+        if action == "drop":
+            lim.append(f"检出 {flagged} 个 IQR 围栏外的观测；outlier_action=drop："
+                       "IQR 与 MAD 双命中的强异常行已按规则删除（逐笔记入行数守恒账本）")
+        elif action == "winsorize":
+            lim.append(f"检出 {flagged} 个 IQR 围栏外的观测；outlier_action=winsorize："
+                       "强异常值已缩尾到围栏边界（未删行）")
+        else:
+            lim.append(f"检出 {flagged} 个 IQR 围栏外的观测，默认只标记不删除，"
+                       "因此极端值会保留在均值与图上")
     if guard.blocking:
         lim.append("存在 blocking 级异常，部分阶段未执行；结果不完整，见 anomalies")
+    elif guard.degrading:
+        kinds = sorted({a["type"] for a in guard.degrading})
+        lim.append("存在降级级异常（" + "、".join(kinds) + "），相关阶段按降级模式完成；"
+                   "详见 anomalies 与报告第 8 节")
+    if verification is not None and verification.get("ok") is False:
+        failed = [c.get("check") for c in verification.get("checks", [])
+                  if c.get("status") == "fail"]
+        detail = "；".join(str(x) for x in failed) if failed else str(verification.get("error") or "未知")
+        lim.append("回算自检未全部通过：" + detail +
+                   "。status 已按最终状态降级（或保持 blocked），本报告与 summary 已重写")
     return lim
+
+
+def _emit_report(ctx: dict, case: dict, guard, output_dir: str, results_dir: str,
+                 ledger, stats: dict, status_override: Optional[str] = None,
+                 verification: Optional[dict] = None):
+    """（重新）生成 report.md 与 results/numbers.json、ledger.json、statistics.json。
+
+    每次调用都从零重建 NumberRegistry（确定性顺序相同、编号不变），因此 S8 自检
+    结论出来后可以把最终 status / anomalies / limitations 原样写回报告，不会重复编号。
+    """
+    reg = ctx["numbers"]
+    reg.items = []
+    reg._idx = 0
+    if status_override is not None:
+        ctx["status"] = status_override
+    else:
+        ctx["status"] = guard.status("ok")
+    ctx["anomalies"] = guard.to_list()
+    ctx["limitations"] = _limitations(ctx, case, guard, verification)
+    if not ctx.get("manifest"):
+        ctx["manifest"] = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                           "rules_version": mda_manifest.RULES_VERSION,
+                           "code_version": mda_manifest.CODE_VERSION,
+                           "python": sys.version.split()[0],
+                           "libraries": {"matplotlib": _lib_version("matplotlib")}}
+    ctx["contract_status"] = ctx.get("contract_status") or (
+        "契约字段 " + str(len(case["contract"]["required_fields"]))
+        + ("，见 result.json.contract（未解析字段会置 null 并登记）"
+           if case["contract"]["required_fields"]
+           else "（case 未提供契约字段清单）"))
+    body = mda_report.build_report(ctx)
+    body += "\n" + mda_report.build_number_index(reg)
+    renderer = mda_report.Renderer(reg)
+    report_text = renderer.render(body)
+    unresolved = renderer.unresolved(body)
+    if unresolved:
+        guard.record("report_placeholder_unresolved",
+                     f"报告存在未解析数字占位符: {unresolved}", stage="S7")
+    ok = mda_guard.write_text(os.path.join(output_dir, "report.md"), report_text, guard)
+    mda_guard.write_json(os.path.join(results_dir, "numbers.json"),
+                         reg.to_dict("results/numbers.json"), guard)
+    mda_guard.write_json(os.path.join(results_dir, "ledger.json"),
+                         ledger.to_dict(), guard)
+    mda_guard.write_json(os.path.join(results_dir, "statistics.json"),
+                         stats, guard)
+    return report_text, ok
+
+
+def _change_records(ctx: dict, guard) -> List[dict]:
+    """变更记录（题面要求：honest status / sources / uncertainty / change records）。"""
+    recs: List[dict] = []
+    for r in ctx.get("rules") or []:
+        recs.append({"kind": "cleaning_rule", "rule_id": r.get("rule_id"),
+                     "priority": r.get("priority"), "column": r.get("column"),
+                     "action": r.get("action"), "rows_affected": r.get("rows_affected"),
+                     "params": r.get("params"), "evidence": r.get("evidence")})
+    for st in (ctx.get("ledger") or {}).get("stages", []):
+        if st.get("dropped_total"):
+            recs.append({"kind": "rows_dropped", "stage": st.get("stage"),
+                         "n": st.get("dropped_total"), "dropped": st.get("dropped")})
+    for a in guard.to_list():
+        if a.get("severity") in ("degrading", "blocking"):
+            recs.append({"kind": "anomaly", "type": a.get("type"),
+                         "severity": a.get("severity"), "stage": a.get("stage"),
+                         "column": a.get("column"), "message": a.get("message")})
+    return recs
 
 
 # --------------------------------------------------------------------------- #
@@ -707,7 +805,23 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
                      stage="audit",
                      detail={"violations": ledger.violations})
 
-    # 自检会在 result.json 落盘之后跑（V1/V6 需要它存在），因此先写一份临时 result.json
+    # 早退路径（无可用数据 / 空表）也必须产出 report.md 与 results 文件；
+    # 正常路径 S7 已生成报告，不重复。
+    if not ctx.get("report_written"):
+        try:
+            _emit_report(ctx, case, guard, output_dir, results_dir, ledger,
+                         ctx.get("stats") or {}, status_override=status)
+            ctx["report_written"] = True
+        except Exception as exc:
+            guard.record("unexpected_error", f"最小报告生成失败: {exc}", stage="S7")
+            if not os.path.exists(os.path.join(output_dir, "report.md")):
+                mda_guard.write_text(
+                    os.path.join(output_dir, "report.md"),
+                    f"# 分析报告：{ctx.get('case_id')}\n\n- 运行状态：**{status}**\n\n"
+                    f"数据不可用或为空，未能生成报告正文"
+                    f"（{type(exc).__name__}: {exc}）。\n", guard)
+
+    # 自检会在 result.json 落盘之后跑（V1/V6 需要它存在），因此先写一份初始 result.json
     verification: Dict[str, Any] = {"ok": None, "checks": [],
                                     "note": "自检将在 result.json 落盘后执行并回填"}
     summary = _summary(ctx, status)
@@ -730,6 +844,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "datasets": dataset_records,
             "warnings": case["warnings"],
         },
+        "datasets": dataset_records,
         "cleaned_table": {
             "path": ctx.get("cleaned_rel"),
             "rows": ctx.get("n_final_rows"),
@@ -771,6 +886,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         },
         "field_dictionary": ctx.get("field_dictionary") or [],
         "alignment": ctx.get("alignment"),
+        "change_records": _change_records(ctx, guard),
         "versions": {
             "code": mda_manifest.CODE_VERSION,
             "rules": mda_manifest.RULES_VERSION,
@@ -799,8 +915,21 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         if v is not None and k not in result:
             result[k] = v
 
+    # 契约未解析字段：写进报告与 limitations（不隐藏）
+    ctx["contract_unresolved"] = list(resolved["unresolved"])
+    n_req = len(case["contract"]["required_fields"])
+    if n_req:
+        unres = resolved["unresolved"]
+        ctx["contract_status"] = (
+            f"契约字段 {n_req} 个，已解析 {len(resolved['resolved'])} 个；"
+            f"未解析 {len(unres)} 个"
+            + (f"（{', '.join(unres)}）—— 已置 null 并登记在 result.json.contract.unresolved"
+               if unres else "（全部解析）"))
+    else:
+        ctx["contract_status"] = "契约字段 0（case 未提供契约字段清单）"
+
     result_path = os.path.join(output_dir, "result.json")
-    ok = mda_guard.write_json(result_path, result, guard)  # 临时版（自检需要它存在）
+    ok = mda_guard.write_json(result_path, result, guard)  # 初始版（自检需要它存在）
 
     # manifest：先于自检写（V8 要读它），自指的两个文件不做哈希
     manifest = mda_manifest.build_manifest(
@@ -811,7 +940,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
     mda_guard.write_json(os.path.join(evidence_dir, "manifest.json"), manifest, guard)
     result["versions"]["libraries"] = manifest.get("libraries")
 
-    # S8 自检：结果进 result.json，失败则状态降级为 partial（不隐藏）
+    # S8 自检：失败则状态降级，并把失败项写进 summary / 报告 / result.json.checks（不隐藏）
     try:
         verification = mda_verify.verify(output_dir)
     except Exception as exc:
@@ -825,17 +954,43 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "回算自检未全部通过：" + "；".join(c["check"] for c in failed) +
             (f"（{verification.get('error')}）" if verification.get("error") else ""),
             stage="S8", detail={"checks": failed[:5]},
-            handling="状态降级为 partial，并在 result.json.checks 中列出失败项；不隐藏")
+            handling="状态降级为 partial（若原为 blocked 则保持），并在 result.json.checks、"
+                     "summary 与报告第 8 节列出失败项；不隐藏")
+
+    # 用最终 status / anomalies / limitations / contract 状态重写报告（编号不变、无重复）
+    ctx["status"] = status
+    try:
+        _emit_report(ctx, case, guard, output_dir, results_dir, ledger,
+                     ctx.get("stats") or {}, status_override=status,
+                     verification=verification)
+    except Exception as exc:
+        guard.record("unexpected_error", f"最终报告重渲染失败: {exc}", stage="S8")
+
     result["status"] = status
+    result["summary"] = _summary(ctx, status)
     result["checks"] = verification.get("checks", [])
     result["evidence"]["verification"] = verification
     result["anomalies"] = guard.to_list()
+    result["uncertainty"]["limitations"] = ctx.get("limitations") or []
+    result["change_records"] = _change_records(ctx, guard)
+    result["report"]["n_numbers"] = len(
+        (ctx.get("numbers") or mda_report.NumberRegistry()).items)
+
+    # manifest 在最终报告重写之后重建，保证 outputs 里 report.md 的哈希是最新版本
+    manifest = mda_manifest.build_manifest(
+        input_paths, output_dir, HERE, t0, stage_times,
+        extra={"case_id": ctx.get("case_id"),
+               "n_dataset_records": len(dataset_records),
+               "checkpoints": ckpt.summary()})
+    mda_guard.write_json(os.path.join(evidence_dir, "manifest.json"), manifest, guard)
+    result["versions"]["libraries"] = manifest.get("libraries")
+
     ok = mda_guard.write_json(result_path, result, guard)
     print(f"[done] status={status} rows={ctx.get('n_final_rows')} "
           f"verify_ok={verification.get('ok')} result.json={'ok' if ok else 'FAILED'}")
     ctx["status"] = status
     return {"status": status, "result": result, "verification": verification,
-            "output_dir": output_dir}
+            "output_dir": output_dir, "result_written": bool(ok)}
 
 
 def _summary(ctx: dict, status: str) -> str:
@@ -860,7 +1015,7 @@ def _script_role(fn: str) -> str:
         "mda_io.py": "输入读取（CSV/JSON/SQLite）",
         "mda_schema.py": "字段对齐与字段字典",
         "mda_clean.py": "清洗规则引擎",
-        "mda_audit.py": "行数守恒账本 + 检查点回退",
+        "mda_audit.py": "行数守恒账本 + 检查点（失败事件登记，不撤销产物）",
         "mda_stats.py": "描述/推断统计",
         "mda_viz.py": "图表选型与渲染",
         "mda_report.py": "报告与数字回填",
@@ -885,6 +1040,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     except Exception as exc:
         print(f"[fatal] {type(exc).__name__}: {exc}", file=sys.stderr)
         traceback.print_exc()
+        return 1
+    if out.get("result_written") is False:
+        print("[fatal] result.json 未能写盘（权限/磁盘错误），退出码 1", file=sys.stderr)
         return 1
     if args.strict and out.get("status") != "ok":
         return 2

@@ -48,7 +48,7 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
    ```bash
    python scripts/run_analysis.py --input /input --output /app/output --work /app/work
    ```
-   它按 S1 装载 → S2 读入 → S3 字段对齐 → S4 清洗 → S5 统计 → S6 图表 → S7 报告 → S8 自检 → S9 落盘 执行，每阶段成功都会写检查点，失败会回退并把状态降级为 `partial`/`blocked`。
+   它按 S1 装载 → S2 读入 → S3 字段对齐 → S4 清洗 → S5 统计 → S6 图表 → S7 报告 → S8 自检 → S9 落盘 执行，每阶段成功都会写检查点，失败会登记 failed 事件并按 degrading 异常把状态降级为 `partial`/`blocked`（不撤销已落盘产物，也不假装成功）。
 3. **看状态**：`result.json` 的 `status` 必须是 `ok`；若是 `partial`/`blocked`，**先读 `anomalies`**，那里逐条写了类型、严重级、处置动作。不许把 `partial` 当 `ok` 交付。
 4. **核契约**：检查 `contract.unresolved` 是否为空、`contract.fields` 是否每一项都有值。若有未解析字段，在报告"限制"里如实说明，**不要编造值填字段**。
 5. **回算**：
@@ -93,10 +93,10 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
    查：`result.json.anomalies` 里每条的 `type/severity/handling` 都有值；`status` 与严重级一致（有 blocking 就必须是 `blocked`）。
    不过：若注入了空表/坏库/无权限却发现 `anomalies` 为空，说明识别点被绕过，属硬伤。
 
-自检脚本（覆盖 23 项，含 7 类异常注入与 2 类篡改注入）：
+自检脚本（覆盖 48 项，含 11 类异常注入、2 类篡改注入与 25 项修复回归）：
 
 ```bash
-python tests/selftest.py            # 期望输出：共 23 项：通过 23，失败 0；退出码 0
+python tests/selftest.py            # 期望输出：共 48 项：通过 48，失败 0；退出码 0
 ```
 
 ## Failure modes
@@ -123,6 +123,6 @@ SUBMISSION.md               任务、方案、实测效果
 references/                 字段字典、清洗规则、异常处置、环境依赖、契约解析、创新点
 scripts/                    run_analysis + 10 个模块（只用标准库）
 examples/                   最小示例、示意输出、数据生成器
-tests/selftest.py           23 项自检（端到端 + 负向注入 + 包体）
+tests/selftest.py           48 项自检（端到端 + 负向注入 + 修复回归 + 包体）
 evidence/baseline_vs_skill/ 公平对照实验（可复跑）
 ```

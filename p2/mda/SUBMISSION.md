@@ -29,7 +29,7 @@ python scripts/run_analysis.py --input /input --output /app/output --work /app/w
 python scripts/mda_verify.py --output /app/output      # 八项回算自检
 ```
 
-九个阶段，每阶段成功即写检查点，失败即回退并把状态降级（`partial`/`blocked`），不假装成功：
+九个阶段，每阶段成功即写检查点，失败会登记 `failed` 事件并按 degrading 异常降级（`partial`/`blocked`），不假装成功；已落盘产物不做回滚也不删除：
 
 | 阶段 | 做什么 | 留下的证据 |
 |---|---|---|
@@ -39,18 +39,18 @@ python scripts/mda_verify.py --output /app/output      # 八项回算自检
 | S4 清洗 | 11 条优先级规则（P0–P10），丢行必须过账本 | 规则表（含依据与影响行数）、行数守恒账本、分布快照 |
 | S5 统计 | 描述统计 + 前提校验（偏度/峰度启发式 + Brown-Forsythe）+ 检验选择 + 效应量 + Holm 校正 | 每个比较的 `decision`（为什么选这个检验） |
 | S6 可视化 | 按数据形态选图型（直方图/分组箱线/散点+趋势/相关热力/条形），每张图带选型理由 | SVG（+可选 PNG），坐标范围与底层数据同源 |
-| S7 报告 | 数字先登记再回填，正文不写死任何数字 | `numbers.json`（每个数字的 `recompute` 规格） |
-| S8 自检 | 八项：产物齐全 / 占位符解析 / 数字回算 / 正文一致 / 行数守恒 / 契约字段 / 图表落盘 / 证据清单 | `result.json.checks` |
+| S7 报告 | 数字先登记再回填；S8 之后用最终状态重写报告（最终 status / 异常 / 限制写回） | `numbers.json`（每个登记数字的 `recompute` 规格） |
+| S8 自检 | 八项：产物齐全 / 占位符解析 / 数字回算 / 正文一致（含反向数值审计） / 行数守恒 / 契约字段 / 图表落盘 / 证据清单；失败则降级为 `partial` 并把失败项写回 summary、报告第 8 节与 `result.json.checks` | `result.json.checks` |
 | S9 落盘 | manifest（输入与产物哈希、代码哈希、版本）+ `result.json`（契约字段逐项回填） | 可交给别人复跑的证据链 |
 
 **四个关键设计（也是相对"直接让 Agent 写个脚本"的差别）**：
 
 1. **行数守恒账本**：`rows_in == rows_out + 显式丢弃(带原因)`，逐阶段校验。丢行只能走 `ledger.drop()`，绕过账本改行列表会被审计抓出并降级状态。这条是"静默丢数据"的机器化防线。
-2. **数字绑定与回算**：报告里的每个数字都有编号 `Nxxx` 与 `recompute` 规格（如 `{"op":"mean","column":"petal_length"}`）；`mda_verify.py` 从**产物**重算并逐字比对，篡改任何一个数字都会红。
-3. **检查点与失败回退**：每阶段落检查点；阶段异常 → 记录 `failed` 事件 + 回退到上一个成功检查点 + 继续以降级模式产出，`status` 如实变成 `partial`/`blocked`。
+2. **数字绑定与回算**：报告正文的统计数字经登记簿回填（编号 `Nxxx` + `recompute` 规格，如 `{"op":"mean","column":"petal_length"}`）；`mda_verify.py` 从**产物**重算并比对，同时反向审计正文与表格里的每个数值 token（必须能回溯到登记簿或结果产物，日期/版本/章节号/阈值常数在白名单）；描述表、相关表、账本表里的数字由产物直接生成。篡改报告正文/表格里的数据数值或登记簿里的重算值，都会触发自检失败。
+3. **阶段检查点与失败登记**：每阶段落检查点；阶段异常 → 记录 `failed` 事件（异常类型、消息、traceback 尾行、最后成功检查点）+ 按 `unexpected_error`（degrading）登记进 anomalies → 继续以降级模式产出（不撤销已落盘产物、不假装回滚），`status` 如实变成 `partial`/`blocked`，并在 summary、报告第 8 节与 `result.json` 三处保持一致。
 4. **任务边界对齐**：从 `task.md` 里挖出被点名的变量当分析目标（"比较 alcohol 与 flavanoids" → 目标列 alcohol，比较项 flavanoids），比"猜最后一列"稳；猜的时候也给置信度与候选理由。
 
-**复用到新案例**：把数据文件放进 `input/`，写 `case.json`（可不写契约，会输出完整超集）、`task.md`（写清要比较什么），然后跑同一条命令。要改口径就在 `constraints` 里写：`duplicate_policy`、`numeric_impute`、`outlier_action`、`domain_rules`、`required_columns`。字段说明见 `references/field_dictionary.md`，规则见 `references/rules.md`。
+**复用到新案例**：把数据文件放进 `input/`，写 `case.json`（可不写契约，会输出完整超集）、`task.md`（写清要比较什么），然后跑同一条命令。要改口径就在 `constraints` 里写：`duplicate_policy`、`numeric_impute`、`outlier_action`、`outlier_iqr_k`、`outlier_mad_z`、`key_columns`、`domain_rules`、`required_columns`。字段说明见 `references/field_dictionary.md`，规则见 `references/rules.md`。
 
 ## 好效果
 
@@ -106,15 +106,16 @@ python evidence/baseline_vs_skill/run_experiment.py --out /tmp/mda_exp
 
 **效率要说实话**：单次机时本 Skill 更慢（+1~4 秒，多做哈希、账本、回算）。效率增益体现在**减少返工**——基线在 7 个注入场景里 7 次需要人回去收拾（2 次崩溃、5 次静默给了错结论），本 Skill 是 0 次。
 
-### 3. 自检覆盖（23 项，全绿）
+### 3. 自检覆盖（48 项，全绿）
 
 ```bash
-python tests/selftest.py    # 共 23 项：通过 23，失败 0，跳过 0；rc=0
+python tests/selftest.py    # 共 48 项：通过 48，失败 0，跳过 0；rc=0
 ```
 
 - A 端到端 4 项（iris/wine/concrete 同结构 + 脏数据演示，各 8 张图、8/8 自检）
 - B 可核验 4 项（图表落盘 / 数字回算 / **同输入两次运行产物一致** / 契约字段齐全）
 - C 负向注入 11 项：**行数守恒被破坏能被抓**、**报告数字被改能被抓**、**登记册被改能被抓**、空表、0 字节、列缺失（可救援+不可救援）、类型不符、除零、GBK 编码与编码链失败、数据库连接/查询失败、权限不足
+- E 修复回归 25 项：SVG 合法 XML、报告第 8 节列异常、未预期异常降级并进报告、自检失败时状态三处一致、Mann-Whitney 统计量/效应量、效应量 0.0 不丢、浮点边界不误报、丢弃列不选图、超阈值类型不符降级、前导说明行跳过、重复列名唯一化、空表也出报告、空产物契约不谎报 resolved、反向审计抓正文/表格凭空数字、JSONL 与 inf、离群配置透传、datasets/change_records 契约、中文两字列名、Holm 结论、result.json 写失败退出码、检查点字段诚实、异常默认严重级别、describe 过滤 inf/nan、自检不写 `__pycache__`
 - D 包体 4 项（≤50 文件、单文件 ≤500KB、总计 ≤2MB、纯文本且无 `__pycache__`）
 
 ### 4. 仍会失败的地方（不粉饰）

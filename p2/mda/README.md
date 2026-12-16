@@ -6,7 +6,7 @@
 - 入口：`SKILL.md`
 - 设计说明与实测效果：`SUBMISSION.md`
 - 规则 / 字段字典 / 异常处置 / 环境：`references/`
-- 自检：`tests/selftest.py`（23 项，含 7 类异常注入与 2 类篡改注入）
+- 自检：`tests/selftest.py`（48 项，含 11 类异常注入、2 类篡改注入与 25 项修复回归）
 - 对照实验：`evidence/baseline_vs_skill/`
 
 ## 环境
@@ -102,7 +102,7 @@ scripts/
   mda_io.py         读入（CSV/JSON/SQLite，编码链、类型推断、哈希）
   mda_schema.py     字段对齐、同义词、单位、目标/分组推断、字段字典
   mda_clean.py      11 条优先级清洗规则
-  mda_audit.py      行数守恒账本 + 检查点/回退
+  mda_audit.py      行数守恒账本 + 检查点（失败事件登记，不撤销产物）
   mda_stats.py      描述与推断统计（纯标准库）
   mda_viz.py        图表选型 + SVG/PNG 渲染
   mda_report.py     数字登记簿与报告回填
@@ -111,7 +111,7 @@ scripts/
   mda_guard.py      七类异常识别与降级登记
 references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点
 examples/           最小案例、示意输出、数据生成器
-tests/selftest.py   23 项自检
+tests/selftest.py   48 项自检
 evidence/baseline_vs_skill/  公平对照实验（脚本 + 结果表）
 ```
 

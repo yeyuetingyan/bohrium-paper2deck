@@ -140,6 +140,21 @@ def _sig_word(p: Optional[float], alpha: float) -> str:
     return f"差异显著（p<{alpha}）" if p < alpha else f"差异不显著（p≥{alpha}）"
 
 
+def _conclusion(c: dict) -> str:
+    """结论措辞以 Holm 校正后的 p 为准（有校正 p 时不再拿原始 p 下"显著"结论）。"""
+    alpha = c.get("alpha", 0.05)
+    ph = c.get("p_holm")
+    p = c.get("p")
+    if ph is None:
+        return _sig_word(p, alpha)
+    if p is not None and p < alpha and ph >= alpha:
+        return (f"原始 p<{alpha} 但 Holm 校正后 p≥{alpha}，"
+                f"按校正结果判为差异不显著")
+    if ph < alpha:
+        return f"差异显著（校正后 p<{alpha}）"
+    return f"差异不显著（校正后 p≥{alpha}）"
+
+
 def _fmt_p(p: Optional[float]) -> str:
     """p 值统一格式：小于 0.001 写作 <0.001，其余保留 4 位。"""
     if p is None:
@@ -194,7 +209,7 @@ def build_report(ctx: dict) -> str:
                                  "json_path": "$.comparisons.0.effect_size"})
         a(f"在 {n_tot} 条可分析记录上，对 `{prim['value']}` 按 `{prim['group']}` "
           f"（{len(prim['levels'])} 组）做比较：采用 **{prim['test']}**，"
-          f"p = {pv}，效应量 = {eff}，结论为 {_sig_word(prim['p'], prim.get('alpha', 0.05))}。")
+          f"p = {pv}，效应量 = {eff}，结论为 {_conclusion(prim)}。")
         a("")
         a(f"选此检验的依据：{prim['decision']}。前提校验结果见第 5 节。")
     else:
@@ -292,7 +307,7 @@ def build_report(ctx: dict) -> str:
     a("")
     comps = ctx["stats"].get("comparisons", [])
     if not comps:
-        a("本案例未形成可比较的分组（无 2–12 水平的类别列），本节不适用。")
+        a("本案例未形成可比较的分组（不存在可用的类别列），本节不适用。")
         a("")
     for i, c in enumerate(comps):
         a(f"### 5.{i + 1} `{c['value']}` × `{c['group']}`")
@@ -323,7 +338,7 @@ def build_report(ctx: dict) -> str:
           f"{c['assumptions'].get('caveat', '')}")
         if c.get("effect_size") is not None:
             a(f"- 效应量（{c.get('effect_kind')}）= {reg.add(c['effect_size'], 'effect', 'results/statistics.json', '', recompute={'op': 'json_value', 'json_path': f'$.comparisons.{i}.effect_size'})}")
-        a(f"- 结论：**{_sig_word(c['p'], c.get('alpha', 0.05))}**"
+        a(f"- 结论：**{_conclusion(c)}**"
           + (f"；校正后 p（Holm）= {_fmt_p(c['p_holm'])}"
              if c.get("p_holm") is not None else ""))
         if c.get("note"):

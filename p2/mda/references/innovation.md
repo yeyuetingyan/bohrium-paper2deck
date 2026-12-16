@@ -18,8 +18,10 @@
 
 ## 2. 数字绑定 + 回算（对治"报告数字无法追")
 
-**做法**：正文不写死数字。每个数字先注册拿到编号 `Nxxx` 与 `recompute` 规格，渲染时回填；
-`numbers.json` 是唯一真值来源。`mda_verify.py` 从**产物**重算并逐字比对。
+**做法**：正文叙述里的统计数字先注册拿到编号 `Nxxx` 与 `recompute` 规格，渲染时回填；
+描述表/相关表/账本表的数值由产物直接生成。`mda_verify.py` 既从**产物**重算登记值（V3），
+也反向审计正文与表格里的每个数值 token（V4：必须能回溯到登记簿或结果产物，
+日期/版本/章节号/阈值常数在白名单）。
 
 **为什么基础 Agent 难做到**：它把 `f"{mean:.2f}"` 直接拼进文档，之后无法区分"算出来的数"与"手打的数"。
 更关键的是——**没人会去写一个校验器**，因为没有任何机制要求它自证。
@@ -27,18 +29,20 @@
 **证据**：
 - `tests/selftest.py` C2：把报告里某个数字改一位 → `mda_verify` 报 V4 失败。
 - C3：改 `numbers.json` 的登记值 → V3 失败（重算与登记不符）。
+- E14 / E24：往报告正文凭空注入 `123.456`、改动描述统计表里的一个原始数字 → 反向审计均报 V4 失败。
 - 三个真实案例分别回填 21 / 33 / 33 个数字，`V3` 全部 PASS。
 
-## 3. 检查点 + 失败回退（对治"失败只能从头再来"）
+## 3. 检查点 + 失败登记（对治"出错了也装作成功"）
 
-**做法**：S1–S7 每阶段成功即落 JSON 检查点（含阶段产物摘要）。某阶段异常 → 记录 `failed`（异常类型、消息、traceback 尾行、回退目标）
-→ 回退到上一个成功检查点 → 继续以降级模式产出，最终 `status=partial/blocked`，`result.json` 里能看到"哪一步断了"。
+**做法**：S1–S7 每阶段成功即落 JSON 检查点（含阶段产物摘要）。某阶段异常 → 记录 `failed`（异常类型、消息、traceback 尾行、最后成功检查点；`rollback_performed=false`，不声称回滚）
+→ 异常按 `unexpected_error`（degrading）登记进 anomalies → 继续以降级模式产出（已落盘产物不撤销），最终 `status=partial/blocked`，并将最终状态写回 summary、报告第 8 节与 `result.json`，三处一致。
 
 **为什么基础 Agent 难做到**：一次性脚本要么全成功要么全崩，且崩溃后没有"已经做完哪几步"的记录；
 重跑时也无法判断"上次的产物还能不能用"。
 
 **证据**：
 - `result.json.evidence.checkpoints`：`n_checkpoints` 与 `n_failures` 分开计数，事件序列完整。
+- 自检 E3/E4：清洗阶段抛异常 → `status=partial` 且报告第 8 节列出 `unexpected_error`；注入自检失败 → 报告头、摘要、`result.json` 同步降为 `partial`。
 - 对照实验 `7_permission`：基线在"产物目录不可写"时直接抛 `FileNotFoundError` 崩溃；
   本包在预检就登记 `permission_denied`，`status=blocked`，并明说"result.json 未能落盘"。
 

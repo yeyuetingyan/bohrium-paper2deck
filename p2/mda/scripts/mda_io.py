@@ -99,7 +99,10 @@ def parse_number(text: Any) -> Tuple[Optional[float], str]:
     if text is None:
         return None, "na"
     if isinstance(text, (int, float)) and not isinstance(text, bool):
-        return float(text), "ok"
+        fv = float(text)
+        if fv != fv or fv in (float("inf"), float("-inf")):
+            return None, "bad"
+        return fv, "ok"
     s = str(text).strip()
     if s.lower() in NA_TOKENS:
         return None, "na"
@@ -114,7 +117,10 @@ def parse_number(text: Any) -> Tuple[Optional[float], str]:
     try:
         if _INT_RE.match(s3):
             return float(int(s3)), "ok"
-        return float(s3), "ok"
+        val = float(s3)
+        if val != val or val in (float("inf"), float("-inf")):
+            return None, "bad"
+        return val, "ok"
     except ValueError:
         return None, "bad"
 
@@ -139,6 +145,7 @@ class Column:
     n_total: int = 0
     n_missing: int = 0
     n_coerce_fail: int = 0
+    n_numeric_ok: int = 0
     n_distinct: int = 0
     examples: List[str] = field(default_factory=list)
     declared_type: Optional[str] = None
@@ -158,6 +165,7 @@ class Column:
             "n_missing": self.n_missing,
             "missing_rate": round(self.n_missing / self.n_total, 6) if self.n_total else 0.0,
             "n_coerce_fail": self.n_coerce_fail,
+            "n_numeric_ok": self.n_numeric_ok,
             "n_distinct": self.n_distinct,
             "examples": self.examples[:5],
         }
@@ -282,18 +290,55 @@ _HEADER_HINT = re.compile(r"[A-Za-z_\u4e00-\u9fff]")
 
 
 def find_header_line(lines: Sequence[str]) -> int:
-    """跳过前导注释/空行，返回 0-based 表头行号。
+    """跳过前导空行/注释/说明行，返回 0-based 表头行号。
 
-    规则：第一行"含字母或汉字且含分隔符"的行视为表头；最多向下找 20 行。
+    判据：候选行按分隔符切出的字段数 >= 2，且与随后若干数据行的常见字段数一致，
+    并且至少一半字段不是纯数字。这样 "Iris dataset (bezdek variant), UCI archive"
+    这类前导说明行（2 列）不会被当成 5 列表格的表头。最多向下找 20 个非空行；
     找不到就返回 0（把第一行当表头，并在 notes 里说明）。
     """
-    for idx, line in enumerate(lines[:20]):
-        if not line.strip():
+    cands = [(idx, line) for idx, line in enumerate(lines[:20])
+             if line.strip() and not line.lstrip().startswith("#")]
+    if not cands:
+        return 0
+    for pos, (idx, line) in enumerate(cands):
+        window = [ln for _, ln in cands[pos:pos + 6]]
+        try:
+            delim, _ = sniff_delimiter(window)
+        except Exception:
+            delim = ","
+        if not delim:
+            delim = ","
+        try:
+            hdr = next(csv.reader([line], delimiter=delim))
+        except Exception:
             continue
-        if line.lstrip().startswith("#"):
+        if len(hdr) < 2:
             continue
-        if _HEADER_HINT.search(line):
-            return idx
+        widths: List[int] = []
+        for ln in window[1:]:
+            try:
+                widths.append(len(next(csv.reader([ln], delimiter=delim))))
+            except Exception:
+                pass
+        if widths:
+            counts: Dict[int, int] = {}
+            for w in widths:
+                counts[w] = counts.get(w, 0) + 1
+            modal = max(counts, key=lambda k: (counts[k], -abs(k - len(hdr))))
+            if len(hdr) != modal:
+                continue
+        non_numeric = 0
+        for cell in hdr:
+            c = (cell or "").strip()
+            if not c:
+                continue
+            val, status = parse_number(c)
+            if status != "ok":
+                non_numeric += 1
+        if non_numeric < max(1, len(hdr) // 2):
+            continue
+        return idx
     return 0
 
 
@@ -346,17 +391,25 @@ def build_columns(raw_header: Sequence[str], raw_rows: Sequence[Sequence[str]],
     seen: Dict[str, int] = {}
     for pos, raw in enumerate(raw_header):
         name, unit = canon(raw)
+        base_name = name
         if name in seen:
-            seen[name] += 1
-            new_name = f"{name}_{seen[name]}"
+            k = seen.get(name, 1)
+            while name in seen:
+                k += 1
+                name = f"{base_name}_{k}"
+            seen[base_name] = k
+            seen[name] = 1
             issues.append({"type": "duplicate_column_name", "raw_name": raw,
-                           "renamed_to": new_name,
-                           "message": f"字段名重复，第 {seen[name]} 次出现被重命名为 {new_name}"})
-            name = new_name
+                           "renamed_to": name,
+                           "message": f"字段名重复（{base_name}），已唯一化重命名为 {name}"})
         else:
             seen[name] = 1
         col = Column(raw_name=raw, name=name, unit=unit, n_total=len(raw_rows))
         columns.append(col)
+
+    if len({c.name for c in columns}) != len(columns):
+        raise SourceError("parse_error", "列名唯一化后仍有重复，已停止以避免静默覆盖",
+                          {"header": list(raw_header)})
 
     # 逐列推断类型
     for idx, col in enumerate(columns):
@@ -365,6 +418,7 @@ def build_columns(raw_header: Sequence[str], raw_rows: Sequence[Sequence[str]],
         col.kind = kind
         col.n_missing = stats["na"]
         col.n_coerce_fail = stats.get("bad", 0)
+        col.n_numeric_ok = stats.get("ok", 0)
         distinct = set()
         examples = []
         for v in vals:
@@ -377,13 +431,14 @@ def build_columns(raw_header: Sequence[str], raw_rows: Sequence[Sequence[str]],
                 examples.append(s[:60])
         col.n_distinct = len(distinct)
         col.examples = examples
-        if stats.get("bad", 0):
+        # 只有"既有数字又有坏值"的混合列才算类型不符；纯分类文本列（ok=0）不报噪音
+        if stats.get("bad", 0) and stats.get("ok", 0) > 0:
             issues.append({
                 "type": "type_mismatch",
                 "column": col.name,
                 "raw_name": col.raw_name,
-                "message": f"列 {col.raw_name} 有 {stats['bad']} 个非空值无法解析为数字，"
-                           f"按缺失处理（占比 {stats['bad'] / max(1, col.n_total - col.n_missing):.1%}）",
+                "message": f"列 {col.raw_name} 有 {stats['bad']} 个非空值无法解析为数字"
+                           f"（占比 {stats['bad'] / max(1, col.n_total - col.n_missing):.1%}）",
                 "bad_examples": stats.get("bad_examples", []),
                 "n_fail": stats["bad"],
             })
@@ -504,19 +559,40 @@ def read_json_rows(path: str, name: Optional[str] = None, canon=None) -> Table:
     if not raw.strip():
         raise SourceError("empty_table", f"JSON 文件为空: {os.path.basename(path)}",
                           {"path": path})
-    try:
-        obj = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise SourceError("parse_error", f"JSON 解析失败: {exc}",
-                          {"path": path, "error": str(exc)[:200]})
-    records = obj
-    if isinstance(obj, dict):
-        for key in ("rows", "data", "records", "items", "table"):
-            if isinstance(obj.get(key), list):
-                records = obj[key]
-                break
-        else:
-            records = [obj]
+    ext = os.path.splitext(path)[1].lower()
+    text = raw.decode("utf-8-sig")
+    records = None
+    if ext == ".jsonl":
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        try:
+            records = [json.loads(ln) for ln in lines]
+        except json.JSONDecodeError as exc:
+            raise SourceError("parse_error", f"JSONL 解析失败: {exc}",
+                              {"path": path, "error": str(exc)[:200]})
+    else:
+        try:
+            obj = json.loads(text)
+        except json.JSONDecodeError as exc:
+            # 扩展名不是 .jsonl 但内容逐行是 JSON（每行一个对象）时按 JSONL 读
+            lines = [ln for ln in text.splitlines() if ln.strip()]
+            if len(lines) > 1:
+                try:
+                    records = [json.loads(ln) for ln in lines]
+                except json.JSONDecodeError:
+                    raise SourceError("parse_error", f"JSON 解析失败: {exc}",
+                                      {"path": path, "error": str(exc)[:200]})
+            else:
+                raise SourceError("parse_error", f"JSON 解析失败: {exc}",
+                                  {"path": path, "error": str(exc)[:200]})
+        if records is None:
+            records = obj
+            if isinstance(obj, dict):
+                for key in ("rows", "data", "records", "items", "table"):
+                    if isinstance(obj.get(key), list):
+                        records = obj[key]
+                        break
+                else:
+                    records = [obj]
     if not isinstance(records, list) or not records:
         raise SourceError("empty_table", "JSON 中没有记录数组", {"path": path})
     header: List[str] = []

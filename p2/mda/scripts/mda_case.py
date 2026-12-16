@@ -296,7 +296,22 @@ _CONTRACT_ALIASES: Dict[str, Tuple[str, ...]] = {
     "datasets": ("dataset", "input", "source", "数据源", "输入"),
     "contract": ("contract", "schema", "output", "契约"),
     "checks": ("check", "validation", "audit", "quality", "检查", "校验"),
+    "change_records": ("changerecord", "changelog", "changes", "revision", "变更记录",
+                       "变更", "修改记录"),
 }
+
+
+def _is_empty_value(v: Any) -> bool:
+    """空 dict / 空串 / None 不算"已解析"（避免空表早退时契约字段谎报 resolved）。
+
+    空 list 视为合法值（例如"无异常"时 anomalies=[]、空表时 figures=[] 都是
+    如实回答，而不是没解析出来）。
+    """
+    if v is None:
+        return True
+    if isinstance(v, (dict, str)) and len(v) == 0:
+        return True
+    return False
 
 
 def _norm_field(name: str) -> str:
@@ -328,7 +343,7 @@ def resolve_contract(bundle: Dict[str, Any], required: Sequence[str]) -> dict:
                     score = max(score, 0.6)
             if score > best_score:
                 best, best_score = target, score
-        if best is not None and best_score >= 0.6:
+        if best is not None and best_score >= 0.6 and not _is_empty_value(bundle[best]):
             fields[req] = bundle[best]
             resolved.append(req)
             resolution.append({"field": req, "target": best,
@@ -336,8 +351,9 @@ def resolve_contract(bundle: Dict[str, Any], required: Sequence[str]) -> dict:
         else:
             fields[req] = None
             unresolved.append(req)
-            resolution.append({"field": req, "target": None,
-                               "method": "unresolved", "score": 0})
+            resolution.append({"field": req, "target": best if best else None,
+                               "method": ("unresolved_empty" if best else "unresolved"),
+                               "score": round(best_score, 2) if best else 0})
     return {"fields": fields, "resolved": resolved, "unresolved": unresolved,
             "resolution": resolution,
             "note": ("契约字段全部解析" if not unresolved else

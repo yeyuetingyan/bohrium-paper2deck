@@ -8,9 +8,15 @@
 检查分组：
   A 端到端（4）：iris 同结构 / wine 同结构(SQLite) / concrete 同结构 / 脏数据演示
   B 可核验（4）：图表落盘、报告数字回算、结果确定性、契约字段齐全
-  C 负向注入（10）：行数守恒被破坏能被抓 / 报告数字被改能被抓 /
-                   空表 / 空文件 / 列缺失(可救援+不可救援) / 类型不符 / 除零 /
-                   GBK 编码与编码链失败 / 数据库连接失败与查询失败 / 权限不足
+  C 负向注入（11）：行数守恒被破坏能被抓 / 报告数字被改能被抓 /
+                    空表 / 空文件 / 列缺失(可救援+不可救援) / 类型不符 / 除零 /
+                    GBK 编码与编码链失败 / 数据库连接失败与查询失败 / 权限不足
+  E 修复回归（P0，>=20）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
+                    自检失败状态一致 / Mann-Whitney 统计量 / 效应量 0.0 /
+                    浮点边界 / 丢弃列不选图 / 超阈值类型不符降级 / 前导说明行 /
+                    重复列名 / 空表报告与契约 / 反向数值审计 / JSONL+inf /
+                    离群配置 / datasets 与 change_records 契约 / 中文两字列名 /
+                    Holm 结论 / result.json 写失败退出码 / 检查点字段诚实
   D 包体（4）：文件数、单文件体积、总体积、纯文本 + 无 __pycache__
 
 说明：本包**不含数据文件**，默认用 examples/make_demo_data.py 合成同结构数据；
@@ -29,6 +35,9 @@ import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional
+
+# 自检本身绝不能往包目录里写 __pycache__（D4 会失败、平台预检也会整单失败）
+sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.dirname(HERE)
@@ -412,6 +421,364 @@ def group_c(root: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# E. 修复回归（P0）
+# --------------------------------------------------------------------------- #
+def group_e(root: str) -> None:
+    print("\n[E] 修复回归（P0）")
+    import xml.etree.ElementTree as ET
+    inj = os.path.join(root, "_e")
+    demo_out = os.path.join(root, "_out", "demo")
+
+    def mk(name: str, case: dict, files: Dict[str, str]):
+        d = os.path.join(inj, name)
+        for fn, text in files.items():
+            write_text(os.path.join(d, "input", fn), text)
+        write_text(os.path.join(d, "input", "case.json"),
+                   json.dumps(case, ensure_ascii=False))
+        res = run_case(os.path.join(d, "input"), os.path.join(d, "out"),
+                       os.path.join(d, "work"))
+        return d, res
+
+    def read_report(d: str) -> str:
+        p = os.path.join(d, "out", "report.md")
+        return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+
+    # E1 SVG 必须是合法 XML（font-family 引号等拼接错误会被抓）
+    fdir = os.path.join(demo_out, "figures")
+    svgs = sorted(f for f in os.listdir(fdir) if f.endswith(".svg")) if os.path.isdir(fdir) else []
+    bad_xml = []
+    for f in svgs:
+        try:
+            ET.parse(os.path.join(fdir, f))
+        except Exception as exc:  # noqa: BLE001
+            bad_xml.append(f"{f}:{exc}")
+    check("E1 SVG 合法 XML", bool(svgs) and not bad_xml,
+          f"{len(svgs)} 个 SVG 全部可被 XML 解析；失败={bad_xml[:2]}")
+
+    # E2 报告第 8 节必须列出实际异常（不能永远写"未检出异常"）
+    demo_rep = open(os.path.join(demo_out, "report.md"), encoding="utf-8").read()
+    sec8 = demo_rep.split("## 8.")[-1].split("## 9.")[0] if "## 8." in demo_rep else ""
+    ok2 = ("type_mismatch" in sec8) and ("未检出异常" not in sec8)
+    check("E2 报告第 8 节列出异常", ok2,
+          f"第 8 节含 type_mismatch={'type_mismatch' in sec8}；"
+          f"未出现未检出异常={'未检出异常' not in sec8}")
+
+    # E3 未预期异常必须 degrading + 进 anomalies + 进报告
+    rows = "\n".join(f"{i},{i * 2}" for i in range(1, 31))
+    d, res = mk("bad_domain",
+                {"case_id": "bad-domain", "datasets": [{"path": "t.csv"}],
+                 "constraints": {"domain_rules": {"a": {"min": "zero"}}}},
+                {"t.csv": "a,b\n" + rows + "\n"})
+    rj = res["result"]
+    rep = read_report(d)
+    anoms = [(a["type"], a.get("severity")) for a in rj["anomalies"]]
+    ok3 = (rj["status"] == "partial" and ("unexpected_error", "degrading") in anoms
+           and "unexpected_error" in rep)
+    check("E3 未预期异常降级并写进报告", ok3,
+          f"status={rj['status']}；anomalies={anoms[:4]}；报告含 unexpected_error="
+          f"{'unexpected_error' in rep}")
+
+    # E4 自检失败时：result.json / summary / 报告头部三处状态一致（partial）
+    orig_verify = run_analysis.mda_verify.verify
+
+    def fake_verify(_out):
+        return {"ok": False, "n_pass": 7, "n_fail": 1, "error": None,
+                "checks": [{"check": "V3 数字与产物一致", "status": "fail",
+                            "detail": "注入失败"}]}
+
+    run_analysis.mda_verify.verify = fake_verify
+    try:
+        d, res = mk("selfcheck_fail",
+                    {"case_id": "sc-fail", "datasets": [{"path": "t.csv", "target": "a"}]},
+                    {"t.csv": "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(1, 21)) + "\n"})
+    finally:
+        run_analysis.mda_verify.verify = orig_verify
+    rj = res["result"]
+    rep = read_report(d)
+    has_sc = any(a["type"] == "self_check_failed" for a in rj["anomalies"])
+    ok4 = (rj["status"] == "partial" and "partial" in rj["summary"]
+           and "运行状态：**partial**" in rep and has_sc
+           and "self_check_failed" in rep)
+    check("E4 自检失败时状态三处一致", ok4,
+          f"status={rj['status']}；summary含partial={'partial' in rj['summary']}；"
+          f"报告头partial={'运行状态：**partial**' in rep}；anomaly={has_sc}")
+
+    # E5 Mann-Whitney：小样本必须走到秩检验，statistic / effect_size 不能缺
+    g1, g2 = [1, 2, 3, 4, 5], [6, 7, 8, 9, 10]
+    csv = ("v,g\n" + "\n".join(f"{x},A" for x in g1) + "\n"
+           + "\n".join(f"{x},B" for x in g2) + "\n")
+    d, res = mk("mann_whitney",
+                {"case_id": "mw", "datasets": [{"path": "t.csv", "target": "v"}]},
+                {"t.csv": csv})
+    rj = res["result"]
+    cmp = rj["statistics"]["comparisons"][0]
+    ok5 = (rj["status"] == "ok" and res["verification"].get("ok") is True
+           and "Mann-Whitney" in str(cmp.get("test"))
+           and cmp.get("statistic") is not None and cmp.get("effect_size") is not None)
+    check("E5 Mann-Whitney 统计量/效应量齐全", ok5,
+          f"test={cmp.get('test')} statistic={cmp.get('statistic')} "
+          f"effect={cmp.get('effect_size')} status={rj['status']} "
+          f"verify={res['verification'].get('ok')}")
+
+    # E6 效应量 0.0 是合法值，不能被 `or` 链吞成 None
+    vals = list(range(1, 9))
+    csv = ("v,g\n" + "\n".join(f"{x},A" for x in vals) + "\n"
+           + "\n".join(f"{x},B" for x in vals) + "\n")
+    d, res = mk("zero_effect",
+                {"case_id": "ze", "datasets": [{"path": "t.csv", "target": "v"}]},
+                {"t.csv": csv})
+    cmp = res["result"]["statistics"]["comparisons"][0]
+    ok6 = (cmp.get("effect_size") == 0.0 and cmp.get("effect_kind") is not None
+           and res["verification"].get("ok") is True)
+    check("E6 效应量 0.0 不丢失", ok6,
+          f"effect_size={cmp.get('effect_size')!r} kind={cmp.get('effect_kind')} "
+          f"verify={res['verification'].get('ok')}")
+
+    # E7 浮点边界：均值 14.2975 的 6 位/3 位格式化不能误报 V3
+    csv = ("v,g\n14.2974,A\n14.2976,A\n14.2975,A\n14.2975,A\n"
+           "10,B\n11,B\n12,B\n13,B\n")
+    d, res = mk("float_boundary",
+                {"case_id": "bd", "datasets": [{"path": "t.csv", "target": "v"}]},
+                {"t.csv": csv})
+    ok7 = (res["result"]["status"] == "ok" and res["verification"].get("ok") is True)
+    failed7 = [c["check"] for c in res["result"]["checks"] if c["status"] == "fail"]
+    check("E7 浮点边界不误报", ok7,
+          f"status={res['result']['status']} verify={res['verification'].get('ok')} failed={failed7}")
+
+    # E8 高缺失被丢弃的列不能进入选图/渲染
+    lines = ["v,g,sparse"]
+    for i in range(40):
+        sp = "" if i % 5 else str(i)
+        g = "A" if i % 2 else "B"
+        lines.append(f"{i + (i % 3) * 0.5},{g},{sp}")
+    d, res = mk("drop_col",
+                {"case_id": "dc", "datasets": [{"path": "t.csv", "target": "v"}]},
+                {"t.csv": "\n".join(lines) + "\n"})
+    rj = res["result"]
+    dropped = [c["column"] for c in (rj["cleaned_table"]["dropped_columns"] or [])]
+    blob = " ".join((f["chart_id"] + " " + f["title"] + " " +
+                     " ".join((f.get("files") or {}).values())) for f in rj["figures"])
+    ok8 = ("sparse" in dropped and "sparse" not in blob
+           and not any(a["type"] == "chart_failed" for a in rj["anomalies"])
+           and rj["status"] == "ok")
+    check("E8 丢弃列不参与选图", ok8,
+          f"dropped={dropped}；图表引用 sparse={'sparse' in blob}；"
+          f"chart_failed={any(a['type'] == 'chart_failed' for a in rj['anomalies'])}")
+
+    # E9 超过 15% 的类型不符：整列降级为文本，并作为 degrading 异常登记
+    vals9 = [f"{i * 0.5:.1f}" for i in range(1, 21)]
+    for i in range(6):
+        vals9[i] = "oops"
+    csv = "v,grp\n" + "\n".join(
+        f"{v},{'A' if i % 2 else 'B'}" for i, v in enumerate(vals9)) + "\n"
+    d, res = mk("coerce_high", {"case_id": "ch", "datasets": [{"path": "t.csv"}]},
+                {"t.csv": csv})
+    rj = res["result"]
+    fields9 = {f["field"]: f for f in rj["field_dictionary"]}
+    rep = read_report(d)
+    anoms9 = [(a["type"], a.get("severity"), a.get("column")) for a in rj["anomalies"]]
+    ok9 = (fields9.get("v", {}).get("kind") == "text"
+           and ("type_mismatch", "degrading", "v") in anoms9
+           and rj["status"] == "partial" and res["verification"].get("ok") is True
+           and "type_mismatch" in rep)
+    check("E9 超阈值类型不符降级并登记", ok9,
+          f"kind={fields9.get('v', {}).get('kind')} status={rj['status']} "
+          f"anomalies={[a for a in anoms9 if a[0] == 'type_mismatch']} "
+          f"verify={res['verification'].get('ok')}")
+
+    # E10/E11 前导说明行跳过 + 重复列名唯一化且不覆盖数据
+    csv11 = ("Growth trial at station 3\n"
+             "Collected on 2026-01-02 by lab\n"
+             "x,x,c\n"
+             "1,10,A\n2,20,B\n3,30,A\n4,40,B\n5,50,A\n6,60,B\n")
+    d, res = mk("preamble_dup",
+                {"case_id": "pd", "datasets": [{"path": "t.csv", "target": "x"}]},
+                {"t.csv": csv11})
+    rj = res["result"]
+    cl = open(os.path.join(d, "out", "results", "cleaned.csv"),
+              encoding="utf-8").read().splitlines()
+    ok10 = (cl[0] == "x,x_2,c" and len(cl) - 1 == 6
+            and rj["row_counts"]["input_rows"] == 6 and cl[1].startswith("1.0,10.0"))
+    check("E10 前导说明行被跳过", ok10,
+          f"清洗表头={cl[0]}；数据行={len(cl) - 1}；input_rows={rj['row_counts']['input_rows']}")
+    ok11 = (any(a["type"] == "duplicate_column_name" and a.get("severity") == "degrading"
+                for a in rj["anomalies"]) and rj["status"] == "partial")
+    check("E11 重复列名唯一化并登记", ok11,
+          f"status={rj['status']}；anomalies="
+          f"{[(a['type'], a.get('severity')) for a in rj['anomalies']]}")
+
+    # E12/E13 空表：必须有 report.md；空产物对应的契约字段必须 unresolved
+    d, res = mk("empty_contract",
+                {"case_id": "empty-c", "datasets": [{"path": "t.csv"}],
+                 "output_contract": ["summary", "statistics", "figures", "cleaned_table"]},
+                {"t.csv": "a,b,c\n"})
+    rj = res["result"]
+    rep = read_report(d)
+    ok12 = (os.path.exists(os.path.join(d, "out", "report.md")) and len(rep) > 200
+            and "运行状态：**blocked**" in rep and rj["status"] == "blocked")
+    check("E12 空表也写出报告", ok12,
+          f"report.md 存在={os.path.exists(os.path.join(d, 'out', 'report.md'))} "
+          f"长度={len(rep)} status={rj['status']}")
+    cont = rj["contract"]
+    ok13 = ("statistics" in cont["unresolved"]
+            and cont["fields"].get("statistics") is None
+            and cont["fields"].get("figures") == []
+            and "未能从产物解析" in rep)
+    check("E13 空产物契约字段不谎报 resolved", ok13,
+          f"unresolved={cont['unresolved']}；fields.statistics={cont['fields'].get('statistics')!r}；"
+          f"fields.figures={cont['fields'].get('figures')!r}；"
+          f"报告含未解析说明={'未能从产物解析' in rep}")
+
+    # E14 反向数值审计：正文凭空写的数字必须被抓
+    tam = os.path.join(inj, "_tamper_bare")
+    shutil.rmtree(tam, ignore_errors=True)
+    shutil.copytree(demo_out, tam)
+    rp = os.path.join(tam, "report.md")
+    txt = open(rp, encoding="utf-8").read()
+    txt = txt.replace("## 1. 结论摘要",
+                      "## 1. 结论摘要\n\n额外补充：该批次纯度达到 123.456%。", 1)
+    write_text(rp, txt)
+    v = mda_verify.verify(tam)
+    failed14 = [c["check"] for c in v["checks"] if c["status"] == "fail"]
+    ok14 = v["ok"] is False and any(f.startswith("V4") for f in failed14)
+    check("E14 反向审计抓正文凭空数字", ok14, f"注入 123.456 后失败项={failed14}")
+    shutil.rmtree(tam, ignore_errors=True)
+
+    # E15 JSONL 读取 + inf 被拒绝为坏值
+    jl = "\n".join(json.dumps({"a": i, "b": (i * 2 if i != 3 else "inf")})
+                   for i in range(1, 21)) + "\n"
+    d, res = mk("jsonl",
+                {"case_id": "jl", "datasets": [{"path": "t.jsonl", "target": "a"}]},
+                {"t.jsonl": jl})
+    rj = res["result"]
+    fd15 = {f["field"]: f for f in rj["field_dictionary"]}
+    ok15 = (rj["input"]["datasets"][0].get("rows") == 20
+            and fd15.get("b", {}).get("coerce_fail") == 1
+            and rj["status"] == "ok" and res["verification"].get("ok") is True)
+    check("E15 JSONL 与 inf 处理", ok15,
+          f"rows={rj['input']['datasets'][0].get('rows')} "
+          f"b_coerce_fail={fd15.get('b', {}).get('coerce_fail')} "
+          f"status={rj['status']} verify={res['verification'].get('ok')}")
+
+    # E16 离群参数透传：outlier_iqr_k 生效 + outlier_action=drop 的措辞一致
+    vals16 = [10 + i * 0.1 for i in range(1, 31)] + [500.0]
+    csv = "v,g\n" + "\n".join(
+        f"{x:.1f},{'A' if i % 2 else 'B'}" for i, x in enumerate(vals16)) + "\n"
+    d, res = mk("outlier_cfg",
+                {"case_id": "od", "datasets": [{"path": "t.csv", "target": "v"}],
+                 "constraints": {"outlier_action": "drop", "outlier_iqr_k": 1.0}},
+                {"t.csv": csv})
+    rj = res["result"]
+    rules16 = [r for r in rj["rules"] if "outlier" in r["rule_id"]]
+    lim = " ".join(rj["uncertainty"]["limitations"])
+    ok16 = (bool(rules16) and rules16[0]["params"].get("iqr_k") == 1.0
+            and rules16[0]["action"] == "drop"
+            and rj["cleaned_table"]["rows"] == 30 and "outlier_action=drop" in lim)
+    check("E16 离群配置透传", ok16,
+          f"rules={[(r['rule_id'], r['action'], r['params']) for r in rules16]} "
+          f"rows={rj['cleaned_table']['rows']} lim含drop={'outlier_action=drop' in lim}")
+
+    # E17 契约别名：datasets / change_records 可在顶层解析
+    d, res = mk("contract_alias",
+                {"case_id": "ca", "datasets": [{"path": "t.csv"}],
+                 "output_contract": ["datasets", "change_records", "status", "summary"]},
+                {"t.csv": "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(10)) + "\n"})
+    cont = res["result"]["contract"]
+    ok17 = (isinstance(cont["fields"].get("datasets"), list)
+            and bool(cont["fields"].get("datasets"))
+            and isinstance(cont["fields"].get("change_records"), list)
+            and bool(cont["fields"].get("change_records"))
+            and not cont["unresolved"])
+    check("E17 datasets/change_records 契约解析", ok17,
+          f"resolved={cont['resolved']} unresolved={cont['unresolved']}")
+
+    # E18 中文两字列名可命中 + 样本识别为标识符
+    cols18 = [mda_io.Column(raw_name=nm, name=nm) for nm in ("样本", "长度", "分组")]
+    tbl18 = mda_io.Table(name="cn", path=None, source_kind="csv",
+                         columns=cols18, rows=[])
+    focus18 = mda_schema.focus_columns("比较分组间长度的差异，样本仅作标识", tbl18)
+    ok18 = ("分组" in focus18 and "长度" in focus18
+            and run_analysis._is_identifier("样本"))
+    check("E18 中文两字列名与样本身份", ok18,
+          f"focus={focus18}；样本是标识符={run_analysis._is_identifier('样本')}")
+
+    # E19 Holm 校正结论：原始显著但校正后不显著，不能说成显著
+    s1 = mda_report._conclusion({"p": 0.041, "p_holm": 0.41, "alpha": 0.05})
+    s2 = mda_report._conclusion({"p": 0.001, "p_holm": 0.002, "alpha": 0.05})
+    ok19 = ("差异不显著" in s1 and "差异显著" not in s1
+            and "差异显著" in s2 and "不显著" not in s2 and "校正后" in s1)
+    check("E19 Holm 后结论不误判", ok19, f"s1={s1}；s2={s2}")
+
+    # E20 result.json 写失败 → main 返回 1
+    orig_wj = run_analysis.mda_guard.write_json
+
+    def fake_wj(path, obj, guard=None):
+        if str(path).replace("\\", "/").endswith("result.json"):
+            return False
+        return orig_wj(path, obj, guard)
+
+    d = os.path.join(inj, "write_fail")
+    write_text(os.path.join(d, "input", "t.csv"),
+               "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(1, 11)) + "\n")
+    write_text(os.path.join(d, "input", "case.json"),
+               json.dumps({"case_id": "wf", "datasets": [{"path": "t.csv"}]}))
+    run_analysis.mda_guard.write_json = fake_wj
+    try:
+        rc = run_analysis.main(["--input", os.path.join(d, "input"),
+                                "--output", os.path.join(d, "out"),
+                                "--work", os.path.join(d, "work")])
+    finally:
+        run_analysis.mda_guard.write_json = orig_wj
+    check("E20 result.json 写失败返回 1", rc == 1, f"main() 返回 {rc}")
+
+    # E21 检查点失败字段诚实：记录最后成功点、不声称回滚
+    cm = mda_audit.CheckpointManager(os.path.join(inj, "ckpt"))
+    cm.save("S1_case", {"ok": True})
+    ev = cm.fail("S2_read", ValueError("boom"))
+    ok21 = (ev.get("last_ok_checkpoint") == "S1_case"
+            and ev.get("rollback_performed") is False and "rolled_back_to" not in ev
+            and ev.get("status") == "failed")
+    check("E21 检查点失败字段诚实", ok21, f"event={ {k: ev.get(k) for k in ('stage','status','last_ok_checkpoint','rollback_performed')} }")
+
+    # E22 未预期异常类事件的默认严重级别必须是 degrading
+    need = ("unexpected_error", "chart_failed", "self_check_failed",
+            "report_placeholder_unresolved", "duplicate_column_name")
+    sev = {k: mda_guard.SEVERITY.get(k) for k in need}
+    check("E22 异常默认严重级别", all(v == "degrading" for v in sev.values()),
+          f"SEVERITY={sev}")
+
+    # E23 describe 过滤非有限值
+    desc23 = mda_stats.describe([1.0, 2.0, float("inf"), float("nan")])
+    check("E23 describe 过滤 inf/nan", desc23["n"] == 2 and desc23["mean"] == 1.5,
+          f"n={desc23['n']} mean={desc23['mean']}")
+
+    # E24 反向审计覆盖表格：改动描述统计表里的原始数字也要红
+    tam2 = os.path.join(inj, "_tamper_table")
+    shutil.rmtree(tam2, ignore_errors=True)
+    shutil.copytree(demo_out, tam2)
+    stats24 = load_json(os.path.join(tam2, "results/statistics.json"))
+    desc24 = stats24.get("descriptive") or {}
+    col24 = next(iter(desc24))
+    cand = str(desc24[col24].get("mean"))
+    rp2 = os.path.join(tam2, "report.md")
+    txt2 = open(rp2, encoding="utf-8").read()
+    if cand in txt2:
+        write_text(rp2, txt2.replace(cand, cand + "9", 1))
+        v24 = mda_verify.verify(tam2)
+        failed24 = [c["check"] for c in v24["checks"] if c["status"] == "fail"]
+        ok24 = v24["ok"] is False and any(f.startswith("V4") for f in failed24)
+        check("E24 反向审计覆盖表格数字", ok24,
+              f"把描述统计表 {cand} 改为 {cand}9 后失败项={failed24}")
+    else:
+        skip("E24 反向审计覆盖表格数字", f"报告里找不到 {cand}")
+    shutil.rmtree(tam2, ignore_errors=True)
+
+    # E25 自检进程禁止写字节码（否则 D4/平台预检会失败）
+    check("E25 自检不写 __pycache__", bool(sys.dont_write_bytecode),
+          f"sys.dont_write_bytecode={sys.dont_write_bytecode}")
+
+
+# --------------------------------------------------------------------------- #
 # D. 包体
 # --------------------------------------------------------------------------- #
 TEXT_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tex", ".py",
@@ -455,7 +822,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true", help="保留临时产物")
     ap.add_argument("--workdir", default="")
-    ap.add_argument("--data-dir", default="", help="真实 UCI 案例目录（可选）")
+    ap.add_argument("--data-dir", default="",
+                    help="真实 UCI 案例目录（可选；当前自检不自动消费该目录，仅供人工对照，见 README）")
     ap.add_argument("--report", default="")
     args = ap.parse_args()
     root = args.workdir or tempfile.mkdtemp(prefix="mda_selftest_")
@@ -468,6 +836,7 @@ def main() -> int:
     group_a(root)
     group_b(root)
     group_c(root)
+    group_e(root)
     group_d()
     n_pass = sum(1 for c in CHECKS if c["status"] == "pass")
     n_fail = sum(1 for c in CHECKS if c["status"] == "fail")

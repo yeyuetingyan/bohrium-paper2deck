@@ -7,7 +7,12 @@
   V1 产物齐全        report.md / results/cleaned.csv / numbers.json / result.json 都在且非空
   V2 占位符全部解析  报告里每个 <<Nxxx>> 都能在 numbers.json 找到
   V3 数字与产物一致  每个带 recompute 规格的数字，从**原始产物**重算后与 numbers.json 相等
-  V4 正文与登记一致  重算值按同样位数格式化后，必须逐字出现在报告正文
+  V4 正文与登记一致  ① 重算值按同样位数格式化后，必须逐字出现在报告正文；
+                     ② 反向审计：正文（表格+叙述，数字索引表除外）里出现的每个数值 token，
+                        必须能回溯到已登记 formatted，或回溯到结果产物
+                        （result.json / statistics.json / ledger.json）里的某个数值
+                        （按显示位数四舍五入后相等）；日期/版本/章节号/阈值常数在白名单。
+                        正文里凭空手写的数字会判 fail。
   V5 行数守恒        results/ledger.json 的 conserved 必须为 true
   V6 契约字段        result.json 含 case_id；契约字段不为 null（除非登记为 unresolved）
   V7 图表落盘        每个图表记录里的 svg/png 路径都真实存在且非空
@@ -21,12 +26,17 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 PLACEHOLDER = re.compile(r"<<(N\d{3,5})>>")
+# 报告正文的数值 token（前后不能紧跟字母/数字/下划线，避免命中 sha256 / N001 / V3 / P0）
+NUM_TOKEN = re.compile(r"(?<![A-Za-z0-9_])[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![A-Za-z0-9_])")
+_VER_LIKE = re.compile(r"^\d+\.\d+\.\d+$")
+_WHITELIST_TOKENS = {"0.05", "0.001", "95"}   # alpha 阈值 / p 显示阈值 / "95%CI" 字样
 
 
 # --------------------------------------------------------------------------- #
@@ -125,8 +135,9 @@ def _format_like(value: float, decimals: int) -> str:
 # --------------------------------------------------------------------------- #
 # 重算
 # --------------------------------------------------------------------------- #
-def recompute(spec: dict, output_dir: str) -> Tuple[Optional[float], str]:
-    """按 recompute 规格从产物重算。返回 (值, 说明)。"""
+def recompute(spec: dict, output_dir: str,
+              cache: Optional[dict] = None) -> Tuple[Optional[float], str]:
+    """按 recompute 规格从产物重算。返回 (值, 说明)。cache 用于缓存已读的 CSV 列。"""
     op = spec.get("op")
     if not op:
         return None, "无重算规格"
@@ -148,7 +159,13 @@ def recompute(spec: dict, output_dir: str) -> Tuple[Optional[float], str]:
         if op == "count_rows":
             return float(_csv_rows(path)), "行数"
         column = spec.get("column")
-        vals = _csv_column(path, column)
+        ck = (path, column) if cache is not None else None
+        if ck is not None and ck in cache:
+            vals = cache[ck]
+        else:
+            vals = _csv_column(path, column)
+            if ck is not None:
+                cache[ck] = vals
         if op == "count_nonnull":
             return float(sum(1 for v in vals if v is not None)), "非空计数"
         if not any(v is not None for v in vals):
@@ -168,6 +185,78 @@ def recompute(spec: dict, output_dir: str) -> Tuple[Optional[float], str]:
         if op == "q3":
             return _quantile(vals, 0.75), "Q3"
     return None, f"未知 op {op}"
+
+
+# --------------------------------------------------------------------------- #
+# V4 反向数值审计的辅助函数
+# --------------------------------------------------------------------------- #
+def _collect_numbers(obj: Any, out: List[float]) -> None:
+    if isinstance(obj, bool):
+        return
+    if isinstance(obj, (int, float)):
+        try:
+            fv = float(obj)
+        except (TypeError, ValueError):
+            return
+        if math.isfinite(fv):
+            out.append(fv)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _collect_numbers(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _collect_numbers(v, out)
+
+
+def _strip_for_audit(report_text: str) -> str:
+    """去掉不应参与反向审计的结构性数字：数字索引表、行内代码（文件名/ID）、
+    日期时间、'第 N 节'、章节编号与表格分隔线。"""
+    text = report_text.split("## 10. 数字索引", 1)[0]
+    text = re.sub(r"`[^`\n]*`", " ", text)
+    text = re.sub(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2})?", " ", text)
+    # 版本号（Python 3.14.6 / matplotlib 3.11.2 / cleaning-rules@1.0.0）不参与数值审计
+    text = re.sub(r"(?<![0-9A-Za-z_])\d+\.\d+\.\d+(?:\.\d+)?(?![0-9A-Za-z_])", " ", text)
+    # "sha256（前 16）" 的摘要前缀长度是固定结构说明，不是数据数字
+    text = re.sub(r"(sha256（前\s*)\d+", r"\1N", text)
+    # 编码名（utf-8-sig / gb18030 / cp1252 / latin-1 / big5）不是数据数字
+    text = re.sub(r"(?<![A-Za-z0-9_])(?:utf|UTF)-\d+(?:-(?:sig|le|be))?(?![A-Za-z0-9_])", " ", text)
+    text = re.sub(r"(?<![A-Za-z0-9_])(?:gb\d+|cp\d+|latin-\d+|big5)(?![A-Za-z0-9_])", " ", text)
+    text = re.sub(r"第\s*\d+(?:\.\d+)*\s*[节条项]", " ", text)
+    text = re.sub(r"§\s*\d+(?:\.\d+)*", " ", text)
+    lines = []
+    for line in text.splitlines():
+        if re.match(r"^\s*#", line):
+            line = re.sub(r"^(#{1,6}\s+)\d+(?:\.\d+)*\s*", r"\1", line)
+        if re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", line):
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _token_matches_artifact(tok: str, artifact_nums: List[float],
+                            pct: bool = False) -> bool:
+    """token 能否回溯到某个产物数值（按 token 的显示位数四舍五入后相等）。
+
+    pct=True 时 token 是百分数（如 "1.1%"），按 artifact 数值 ×100 后比较。
+    """
+    try:
+        tv = float(tok)
+    except ValueError:
+        return False
+    if pct:
+        tv = tv / 100.0
+        return any(abs(n * 100.0 - tv * 100.0) <= 0.5 * 10 ** (-len(tok.split(".")[1]) if "." in tok else 0) + 1e-9
+                   for n in artifact_nums)
+    if "e" in tok.lower():
+        return any(abs(n - tv) <= max(1e-12, 1e-9 * abs(tv)) or
+                   (tv != 0 and abs(n - tv) / abs(tv) <= 1e-6) for n in artifact_nums)
+    d = len(tok.split(".")[1]) if "." in tok else 0
+    for n in artifact_nums:
+        if abs(round(n, d) - tv) <= 1e-9:
+            return True
+        if d == 0 and abs(n - tv) <= 1e-9:
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- #
@@ -215,11 +304,12 @@ def verify(output_dir: str) -> dict:
 
     # V3 数字与产物一致（重算）
     mismatches, recomputed = [], 0
+    cache: Dict[Any, Any] = {}
     for it in numbers.get("numbers", []):
         spec = it.get("recompute") or {}
         if not spec:
             continue
-        val, how = recompute(spec, output_dir)
+        val, how = recompute(spec, output_dir, cache)
         if val is None:
             mismatches.append({"id": it["id"], "label": it["label"],
                                "error": f"无法重算（{how}）"})
@@ -227,9 +317,19 @@ def verify(output_dir: str) -> dict:
         recomputed += 1
         decimals = it.get("decimals", 3)
         if it.get("fmt") == "p":
-            ok = abs(float(val) - float(it["value"])) < 1e-9
+            try:
+                ok = abs(float(val) - float(it["value"])) < 1e-9
+            except (TypeError, ValueError):
+                ok = False
         else:
-            ok = _format_like(val, decimals) == _format_like(it["value"], decimals)
+            try:
+                rv, iv = float(val), float(it["value"])
+                # 3 位字符串格式化 + 数值容差：容差覆盖 statistics.json 的 6 位舍入
+                # 与二进制浮点边界（如 14.2975 vs 14.297500000000001），不掩盖真差异
+                ok = (_format_like(rv, decimals) == _format_like(iv, decimals)
+                      or math.isclose(rv, iv, rel_tol=1e-9, abs_tol=1e-6))
+            except (TypeError, ValueError):
+                ok = str(val) == str(it.get("value"))
         if not ok:
             mismatches.append({
                 "id": it["id"], "label": it["label"],
@@ -242,16 +342,49 @@ def verify(output_dir: str) -> dict:
              "; ".join(f"{m['id']}({m['label']}) 登记={m.get('registered')} 重算={m.get('recomputed')}"
                        for m in mismatches[:5]))
 
-    # V4 正文与登记一致
+    # V4 正文与登记一致（正向：登记值在正文；反向：正文数值可回溯）
     not_in_text = []
     for it in numbers.get("numbers", []):
         if it["id"] not in used:
             continue
         if it["formatted"] not in report:
             not_in_text.append({"id": it["id"], "formatted": it["formatted"]})
-    add("V4 正文与登记一致", not not_in_text,
-        f"正文中的 {len(set(used))} 个数字与登记值逐字一致" if not not_in_text
-        else f"正文与登记值不一致: {not_in_text[:5]}")
+    audit_text = _strip_for_audit(report)
+    artifact_nums: List[float] = []
+    for obj in (result, stats, ledger):
+        _collect_numbers(obj, artifact_nums)
+    reg_tokens = set()
+    for it in numbers.get("numbers", []):
+        for t in NUM_TOKEN.findall(str(it.get("formatted", ""))):
+            reg_tokens.add(t)
+    flagged: List[dict] = []
+    seen_tok = set()
+    for m in NUM_TOKEN.finditer(audit_text):
+        tok = m.group(0)
+        if tok in seen_tok:
+            continue
+        seen_tok.add(tok)
+        if tok in _WHITELIST_TOKENS or _VER_LIKE.match(tok):
+            continue
+        if tok in reg_tokens:
+            continue
+        is_pct = audit_text[m.end():m.end() + 1] == "%"
+        if _token_matches_artifact(tok, artifact_nums, pct=is_pct):
+            continue
+        snippet = audit_text[max(0, m.start() - 24): m.end() + 24].replace("\n", " ")
+        flagged.append({"token": tok, "context": snippet.strip()})
+    ok4 = (not not_in_text) and (not flagged)
+    if ok4:
+        detail4 = (f"正文中的 {len(set(used))} 个登记数字逐字一致；"
+                   f"反向审计 {len(seen_tok)} 个数值 token 全部可回溯到登记簿或产物")
+    else:
+        parts4 = []
+        if not_in_text:
+            parts4.append(f"正文与登记值不一致: {not_in_text[:3]}")
+        if flagged:
+            parts4.append(f"正文出现无法回溯的数值: {flagged[:5]}")
+        detail4 = "；".join(parts4)
+    add("V4 正文与登记一致", ok4, detail4)
 
     # V5 行数守恒
     cons = bool(ledger.get("conserved"))

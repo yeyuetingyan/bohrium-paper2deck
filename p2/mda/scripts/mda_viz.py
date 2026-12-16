@@ -183,8 +183,7 @@ class Svg:
     def text(self, x, y, s, size=11, anchor="start", fill="#222", weight="normal",
              rotate=None):
         tr = f' transform="rotate({rotate} {x:.1f} {y:.1f})"' if rotate is not None else ""
-        self.add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="Helvetica,Arial,'
-                 f'"Microsoft YaHei",sans-serif" font-size="{size}" '
+        self.add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="Helvetica,Arial,\'Microsoft YaHei\',sans-serif" font-size="{size}" '
                  f'text-anchor="{anchor}" fill="{fill}" font-weight="{weight}"{tr}>'
                  f'{_esc(s)}</text>')
 

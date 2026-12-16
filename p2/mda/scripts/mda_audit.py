@@ -1,4 +1,4 @@
-"""mda_audit -- 行数守恒审计 + 检查点/回退。
+"""mda_audit -- 行数守恒审计 + 检查点。
 
 两件事：
 
@@ -9,11 +9,12 @@ A. 行数守恒账本（Ledger）
    "静默丢数据"的机器化防线：清洗函数只能通过 ledger.drop() 丢行，丢行必须带
    原因和计数；直接改写行列表而不记账会在 check() 时报红。
 
-B. 检查点与失败回退（Checkpoint）
+B. 阶段检查点（Checkpoint）
    每个阶段成功后落一份 JSON 检查点（含阶段产物的关键摘要与哈希）。某阶段抛异常时：
-   1) 记录 failed 事件（含异常类型与消息）；2) 回退到上一个成功检查点；
-   3) 上层继续跑后续阶段（降级模式），最终 result.json 的 status 必须是
-      partial / failed，并列出未完成阶段 —— 绝不假装成功。
+   1) 记录 failed 事件（含异常类型、消息、traceback 尾行与最后成功检查点名）；
+   2) 上层以降级模式继续跑后续阶段（已落盘的产物不回滚、不删除）；
+   3) 该异常按 `unexpected_error` 以 degrading 级别登记进 anomalies，最终
+      status 必须是 partial / blocked，并在报告与 summary 里写明 —— 绝不假装成功。
 """
 
 from __future__ import annotations
@@ -131,7 +132,7 @@ class RowLedger:
 
 
 class CheckpointManager:
-    """阶段检查点 + 失败回退。"""
+    """阶段检查点 + 失败事件登记（不撤销已落盘产物）。"""
 
     def __init__(self, ckpt_dir: str):
         self.dir = ckpt_dir
@@ -165,7 +166,12 @@ class CheckpointManager:
             return json.load(fh)
 
     def fail(self, stage: str, exc: BaseException, note: str = "") -> dict:
-        """记录阶段失败并回退到上一个成功检查点。返回事件（进 result.json.anomalies）。"""
+        """记录阶段失败，并锚定最后一个成功检查点（不撤销已落盘产物）。
+
+        返回事件（进 result.json.anomalies）。字段 `last_ok_checkpoint` 只表示
+        "失败前最后成功落盘的阶段"，`rollback_performed` 恒为 False —— 本包不
+        做状态回滚，也不假装回滚过。
+        """
         last = self.latest()
         ev = {
             "stage": stage,
@@ -173,7 +179,8 @@ class CheckpointManager:
             "error_type": type(exc).__name__,
             "message": str(exc)[:500],
             "note": note,
-            "rolled_back_to": (last or {}).get("stage"),
+            "last_ok_checkpoint": (last or {}).get("stage"),
+            "rollback_performed": False,
             "traceback_tail": traceback.format_exc().strip().splitlines()[-3:],
             "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }

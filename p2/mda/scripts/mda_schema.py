@@ -187,13 +187,25 @@ def focus_columns(task_text: str, table) -> List[str]:
     hits = []
     for c in table.columns:
         for cand in (c.name, (c.raw_name or "").lower()):
-            if len(cand) < 3:
+            cand_l = (cand or "").lower().strip()
+            if not cand_l:
                 continue
-            pat = r"(?<![a-z0-9_])" + re.escape(cand.lower()) + r"(?![a-z0-9_])"
-            m = re.search(pat, low)
-            if m:
-                hits.append((m.start(), c.name))
-                break
+            if re.search(r"[\u4e00-\u9fff]", cand_l):
+                # 中文列名常用 2 字（长度/分组/质量）；直接子串命中即可
+                if len(cand_l) < 2:
+                    continue
+                pos = low.find(cand_l)
+                if pos >= 0:
+                    hits.append((pos, c.name))
+                    break
+            else:
+                if len(cand_l) < 3:
+                    continue
+                pat = r"(?<![a-z0-9_])" + re.escape(cand_l) + r"(?![a-z0-9_])"
+                m = re.search(pat, low)
+                if m:
+                    hits.append((m.start(), c.name))
+                    break
     hits.sort()
     return [n for _, n in hits]
 

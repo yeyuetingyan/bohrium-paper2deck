@@ -255,6 +255,11 @@ class Cleaner:
         dropped_names = {d["column"] for d in columns_dropped}
         columns = keep_cols
         numeric_cols = [c.name for c in columns if c.kind == "numeric"]
+        if dropped_names:
+            # 同步从行字典移除已丢弃列的键：否则后续选图/渲染还能读到残留值，与清洗表口径不一致
+            for r in rows:
+                for nm in dropped_names:
+                    r.pop(nm, None)
 
         # ---- P7 缺失填补 ---------------------------------------------- #
         impute_stats = {}

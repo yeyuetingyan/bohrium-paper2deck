@@ -193,7 +193,8 @@ def quantile(values: Sequence[float], q: float) -> float:
 
 
 def describe(values: Sequence[Optional[float]], decimals: int = 6) -> dict:
-    v = [float(x) for x in values if isinstance(x, (int, float))]
+    v = [float(x) for x in values
+         if isinstance(x, (int, float)) and math.isfinite(float(x))]
     n = len(v)
     n_missing = len(values) - n
     if n == 0:
@@ -375,6 +376,7 @@ def mann_whitney(a: Sequence[float], b: Sequence[float]) -> dict:
     rbc = 1.0 - 2.0 * u / (n1 * n2)
     return {
         "test": "Mann-Whitney U (normal approximation, tie-corrected)",
+        "statistic": round(u, 6), "statistic_kind": "U",
         "u": round(u, 6), "u1": round(u1, 6), "z": round(z, 6),
         "p": round(p, 8), "effect_rbc": round(rbc, 6),
         "rank_mean_a": round(r1 / n1, 6),
@@ -475,7 +477,8 @@ def compare_groups(rows: List[dict], value_col: str, group_col: str,
     ns = [len(g) for g in groups]
     base = {
         "value": value_col, "group": group_col,
-        "levels": levels, "group_n": ns, "group_means": {
+        "levels": levels, "n_levels": len(levels),
+        "group_n": ns, "group_means": {
             g: round(_mean(v), 6) for g, v in zip(levels, groups) if v},
         "alpha": alpha,
     }
@@ -494,6 +497,10 @@ def compare_groups(rows: List[dict], value_col: str, group_col: str,
         "variance": lev,
         "all_normal_like": all_normal,
         "min_group_n": min_n,
+        "normality_summary": {
+            "n_normal_like": sum(1 for v in norms.values() if v.get("is_normal_like")),
+            "n_levels": len(norms),
+        },
         "caveat": "正态性为偏度/峰度启发式判断，非正式检验；小样本结论需谨慎",
     }
     if len(groups) == 2:
@@ -515,6 +522,13 @@ def compare_groups(rows: List[dict], value_col: str, group_col: str,
             res = kruskal_wallis(groups)
             why = "多组且正态/方差前提不满足 → Kruskal-Wallis（秩检验）"
     p = res.get("p")
+    # 效应量：显式按 is not None 取第一个可用项（0.0 是合法值，不能用 `or` 链吞掉）
+    eff_val, eff_kind = None, None
+    for key, kind in (("cohens_d", "cohens_d"), ("eta_squared", "eta_squared"),
+                      ("effect_rbc", "rank_biserial"), ("epsilon_squared", "epsilon_squared")):
+        if res.get(key) is not None:
+            eff_val, eff_kind = res.get(key), kind
+            break
     base.update({
         "status": "ok" if p is not None else "undefined",
         "test": res.get("test"),
@@ -522,12 +536,8 @@ def compare_groups(rows: List[dict], value_col: str, group_col: str,
         "p": p,
         "p_raw": p,
         "significant_raw": (p is not None and p < alpha),
-        "effect_size": (res.get("cohens_d") or res.get("eta_squared")
-                        or res.get("effect_rbc") or res.get("epsilon_squared")),
-        "effect_kind": ("cohens_d" if "cohens_d" in res else
-                        "eta_squared" if "eta_squared" in res else
-                        "rank_biserial" if "effect_rbc" in res else
-                        "epsilon_squared" if "epsilon_squared" in res else None),
+        "effect_size": eff_val,
+        "effect_kind": eff_kind,
         "assumptions": assumptions,
         "decision": why,
         "detail": {k: v for k, v in res.items() if k not in ("inputs",)},
