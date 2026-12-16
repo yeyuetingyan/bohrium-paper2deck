@@ -170,10 +170,13 @@ line / scatter / heatmap / pie / dual_axis 都能出 svg+pdf+png，
 刻度且标签分色、堆叠柱退化成普通柱后三根柱高与数据相符。这条是上一份作品真实踩过的坑，
 所以本轮把"改完必须看图"写进了验收流程（自动检查抓不到"版式颠倒"这类错）。
 
-**7. 三份真实公开数据上的实跑（2026-12-15，本机已有的快照，不进包）**
+**7. 三份公开数据集同结构数据上的实跑（2026-12-15，数据不进包）**
 
-用本机 `_verify-stats-r1/mine/cases3/` 下的 `concrete1030.csv`(1030×9)、
-`iris150.csv`(150×5)、`wine178.csv`(178×14)，各造一个 `case.json` 走完整四步：
+用本机 `_verify-stats-r1/mine/cases3/` 下三个文件各造一个 `case.json` 走完整四步：`iris150.csv`(150×5)
+取自真实 UCI Iris（bezdek 变体，源文件 `_verify-stats-r1/mine/uci/bezdekIris.data`）；
+`concrete1030.csv`(1030×9) 与 `wine178.csv`(178×14) 是按 UCI Concrete / Wine 的**列结构与行数**
+用 `build_cases3.py`（`random.Random(7)` 固定种子）合成的同结构数据，**不是原始 UCI 观测记录**。
+这两份只用于验证"列名/行数/量纲登记表 + 自动选图 + 看图修问题"的流程，数值本身不具有真实数据含义：
 
 | 数据 | 自动提议的图 | 检查 | 状态 | 看图发现并修掉的问题 |
 |---|---|---|---|---|
