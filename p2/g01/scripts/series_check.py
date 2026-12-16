@@ -29,6 +29,7 @@ import series_kit as K      # noqa: E402
 import svg_reader as R      # noqa: E402
 import series_style as S    # noqa: E402
 import svg_writer as W      # noqa: E402
+import svg_objects as O     # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 阈值（每一项都在 references/checks.md 里写明理由与倒推方式）
@@ -289,16 +290,10 @@ def run_checks(work, out, png_min_px=None):
                        "exists": bool(spec_path)}
     type_fill_actual = {}   # type -> {color: [figures]}，来自产物图
     for fid, ir in sorted(irs.items()):
-        for e in ir["elements"]:
-            if e.get("use_from") or not e.get("fill"):
-                continue
-            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
-                continue
-            for g in (e.get("group_path") or []):
-                if isinstance(g, str) and g.startswith("node-"):
-                    type_fill_actual.setdefault(g[5:], {}).setdefault(
-                        e["fill"], []).append(fid)
-                    break
+        _fills, by_type = O.figure_type_fills(ir, style_bg)
+        for t, byc in by_type.items():
+            for c in byc:
+                type_fill_actual.setdefault(t, {}).setdefault(c, []).append(fid)
     series_type_color = {t: sorted(byc.items(),
                                    key=lambda kv: -len(kv[1]))[0][0]
                          for t, byc in sorted(type_fill_actual.items())}
@@ -334,16 +329,12 @@ def run_checks(work, out, png_min_px=None):
             reuse_actual = {}
             try:
                 pir, _w = R.read_svg(tmpp)
-                for e in pir["elements"]:
-                    if e.get("use_from") or not e.get("fill"):
-                        continue
-                    if e["kind"] not in ("rect", "polygon", "circle",
-                                         "ellipse"):
-                        continue
-                    for g in (e.get("group_path") or []):
-                        if isinstance(g, str) and g.startswith("node-"):
-                            reuse_actual.setdefault(g[5:], set()).add(e["fill"])
-                            break
+                # 用**同一个**“对象主体”判法反抽探针图 —— 探针图是本包渲染器
+                # 画的，主体就是那个填类别色的盒子。若改用"第一个 rect"，
+                # 抽到的会是图例色块或图标白块，判定就假了。
+                probe_fills, _pb = O.figure_type_fills(pir, style_bg)
+                for t, c in probe_fills.items():
+                    reuse_actual.setdefault(t, set()).add(c)
             except K.Fatal as exc:
                 issues.hard("reuse_probe_unreadable",
                             "为验证复用性渲染的探针图读不回来（%s）" % exc.reason,
@@ -488,21 +479,14 @@ def run_checks(work, out, png_min_px=None):
     type_colour = {}
     type_colour_figs = {}
     for fid, ir in sorted(irs.items()):
-        for e in ir["elements"]:
-            if e.get("use_from") or not e.get("fill"):
-                continue
-            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
-                continue
-            t = None
-            for g in (e.get("group_path") or []):
-                if isinstance(g, str) and g.startswith("node-"):
-                    t = g[5:]
-                    break
-            if t is None:
-                continue
-            key = (t, e["fill"])
-            type_colour_figs.setdefault(key, set()).add(fid)
-            type_colour.setdefault(t, {}).setdefault(e["fill"], set()).add(fid)
+        # 只比**对象主体**的颜色。早先按形状类型白名单抽，会连图标里的白色
+        # 小图元一起抽进来；于是"两类对象都画成白色"也能算一致 —— 错得一致。
+        _fills, by_type = O.figure_type_fills(ir, style_bg)
+        for t, byc in by_type.items():
+            for c in byc:
+                key = (t, c)
+                type_colour_figs.setdefault(key, set()).add(fid)
+                type_colour.setdefault(t, {}).setdefault(c, set()).add(fid)
     c2_details = []
     for t, bycol in sorted(type_colour.items()):
         if len(bycol) > 1:
@@ -625,24 +609,21 @@ def run_checks(work, out, png_min_px=None):
                     {"per_figure": cv_by_fig})
 
     # --- C7 同类对象画法（形状签名 + 线宽 + 线色）
+    #
+    # 只比**对象主体**那块形状。早先连图标里的图元一起收进签名集合，
+    # 于是同一个类型在一张图上多出一个图标形状就算"画法不一致" —— 误报。
     obj_style = {}
     for fid, ir in sorted(irs.items()):
-        for e in ir["elements"]:
-            if e.get("use_from"):
-                continue
-            if e["kind"] not in ("rect", "polygon", "circle", "ellipse", "path"):
-                continue
-            t = None
-            for g in (e.get("group_path") or []):
-                if isinstance(g, str) and g.startswith("node-"):
-                    t = g[5:]
-                    break
-            if t is None:
+        cf = O.canvas_fill_of(ir)
+        for _nid, t, shapes in O.shapes_by_object(ir):
+            body = O.pick_body_shape(shapes, cf)
+            if body is None:
                 continue
             key = t
             obj_style.setdefault(key, {}).setdefault(
-                (e.get("shape_sig"), e.get("stroke"), e.get("stroke_width"),
-                 tuple(e.get("classes") or [])), []).append(fid)
+                (body.get("shape_sig"), body.get("stroke"),
+                 body.get("stroke_width"),
+                 tuple(body.get("classes") or [])), []).append(fid)
     c7_details = []
     for t, variants in sorted(obj_style.items()):
         variants = {k: sorted(set(v)) for k, v in variants.items()
@@ -748,17 +729,10 @@ def run_checks(work, out, png_min_px=None):
     #     这里要拦的是另一种情况：SVG 里写了某个色，PNG 上却查无此色（没真画出来）。
     type_fill_in_fig = {}
     for fid, ir in sorted(irs.items()):
-        m = {}
-        for e in ir["elements"]:
-            if e.get("use_from") or not e.get("fill"):
-                continue
-            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
-                continue
-            for g in (e.get("group_path") or []):
-                if isinstance(g, str) and g.startswith("node-"):
-                    m.setdefault(g[5:], set()).add(e["fill"])
-                    break
-        type_fill_in_fig[fid] = {t: sorted(v) for t, v in sorted(m.items())}
+        # 只看**对象主体**画了什么色。白图标不是类别色，收进来会让
+        # "这个色在像素里出现了"靠图标的白像素蒙混过去。
+        _fills, by_type = O.figure_type_fills(ir, style_bg)
+        type_fill_in_fig[fid] = {t: sorted(byc) for t, byc in sorted(by_type.items())}
 
     png_pal = {}
     missing_in_png = []

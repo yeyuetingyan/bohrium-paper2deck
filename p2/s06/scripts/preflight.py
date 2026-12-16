@@ -184,7 +184,7 @@ def build_preflight(req, m, export_info=None):
     # ---------- 透明度 ----------
     if values.get("transparency") is not None:
         req_t = values["transparency"]
-        status, measured, note = _transparency_check(fmt, m, req_t)
+        status, measured, note = _transparency_check(fmt, m, req_t, uncertainties)
         if status in ("fail", "not_applicable", "not_verified") and req_t:
             exceptions.append({"check": "transparency", "why": note, "measured": measured})
         checks.append(_c(
@@ -223,6 +223,10 @@ def build_preflight(req, m, export_info=None):
         checks.append(_c("min_font_pt", "完整性", {"min_font_pt": req_fs}, measured,
                          "PDF 逐 span 读字号；位图与其他格式读不出字号",
                          status=status))
+
+    # ---------- 字形完整性（缺字/豆腐块）----------
+    gc = _coverage_checks(fmt, m, export_info, exceptions, uncertainties)
+    checks.extend(gc)
 
     # ---------- 文件大小 ----------
     if values.get("max_file_size_bytes"):
@@ -610,7 +614,7 @@ def _fontfamily_check(fmt, m, want):
               note="位图格式核验不了字族（如实记为不适用）")
 
 
-def _transparency_check(fmt, m, req_t):
+def _transparency_check(fmt, m, req_t, uncertainties=None):
     if fmt == "tiff":
         d = m.get("tiff") or {}
         has = bool(d.get("has_alpha"))
@@ -622,15 +626,60 @@ def _transparency_check(fmt, m, req_t):
     if fmt == "pdf":
         d = m.get("pdf") or {}
         marks = d.get("raw_markers") or {}
-        extg = marks.get("/ExtGState", 0)
-        smask = marks.get("/SMask", 0)
-        has = bool(extg or smask)
+        eg = d.get("extgstate") or {}
+        # 判据：内容流**引用过**的 ExtGState 里，fill(/ca) 或 stroke(/CA) 的 alpha 真小于 1。
+        # 不再用「/ExtGState 这个键出现过几次」—— matplotlib 给每张图都写一份
+        # `/A1 << /CA 0 /ca 1 >>`（关描边用），只看键在不在会把干净图判成有透明。
+        non_opaque = eg.get("non_opaque_used") or []
+        defined = eg.get("defined") or {}
+        defined_non_opaque = sorted(
+            n for n, st in defined.items()
+            if any((st.get(k) is not None
+                    and MA.ALPHA_TOL < st.get(k) < 1.0 - MA.ALPHA_TOL)
+                   for k in ("ca", "CA")))
+        smask_marker = marks.get("/SMask", 0)
+        # 两路证据，任一路成立即"画面上存在非不透明的绘图状态"：
+        #   1) 内容流引用过的 ExtGState 里有 0<alpha<1 的（半透明填充/描边）
+        #   2) 有 /SMask（半透明的位图对象）
+        # 就这样为止：再往下（例如拿"页面有没有满版白底"当背景透明性）会踩两个坑 ——
+        # 整页位图也盖满页面，于是 C11「透明被抹平」注入反而会被判成"有透明"而漏掉；
+        # 而 matplotlib 的 savefig(transparent=True) 在 PDF 上并不写 alpha<1 的绘图状态，
+        # 所以"要求透明"到底算不算满足，本包读不出可比对的证据 —— 见 uncertainty。
+        has = bool(non_opaque) or bool(smask_marker)
+        measured = {
+            "extgstate_used": eg.get("used"),
+            "extgstate_non_opaque_used": non_opaque,
+            "extgstate_defined_non_opaque": defined_non_opaque,
+            "extgstate_zero_alpha_sentinel": eg.get("zero_alpha_sentinel_used"),
+            "extgstate_definitions": defined,
+            "alpha_values": {n: defined.get(n) for n in (eg.get("used") or [])},
+            "extgstate_marker_count": marks.get("/ExtGState", 0),
+            "smask_marker_count": smask_marker,
+            "transparency_evidence": [k for k, ok in
+                                      (("half_transparent_drawing", bool(non_opaque)),
+                                       ("smask", bool(smask_marker)))
+                                      if ok],
+            "rule": eg.get("rule"),
+        }
+        if req_t and uncertainties is not None:
+            uncertainties.append(
+                "要求「有透明度」时，PDF 侧的判定只认「内容流引用过 0<alpha<1 的绘图状态」或"
+                "「有 /SMask」。matplotlib 的 `savefig(transparent=True)` 在 PDF 上只是"
+                "**不画那层满版白底**，不写 alpha<1 的绘图状态，所以「要求透明」是否真被满足，"
+                "本包读不出可比对的证据 —— 只如实报实测到的绘图状态，不替它下结论。")
+        if smask_marker:
+            measured["smask_note"] = ("产物里有 /SMask（软遮罩）：半透明的位图对象走这条路径，"
+                                      "它同样表示画面上存在非不透明的绘制")
+        if "read_error" in eg:
+            return ("not_verified", {**measured, "read_error": eg["read_error"]},
+                    "ExtGState 对象树读不出来，无法判定透明度（不拿原始字节计数当证据）")
         return (("pass" if has else "fail") if req_t else ("pass" if not has else "fail"),
-                {"ExtGState": extg, "SMask": smask,
-                 "marker_basis": "PDF 原始字节里的 /ExtGState、/SMask 计数"},
+                measured,
                 None if has == req_t else
                 (f"要求{'有' if req_t else '无'}透明度，实测"
-                 f"{'有' if has else '无'}/ExtGState 或 /SMask"))
+                 f"{'有' if has else '无'}真正非不透明的绘图状态"
+                 f"（引用过的 ExtGState：{eg.get('used')}；"
+                 f"其中 0<alpha<1 的：{non_opaque or '无'}；/SMask {smask_marker} 处）"))
     d = m.get("eps") or {}
     if req_t:
         return ("fail",
@@ -821,6 +870,109 @@ def _fontsize_check(fmt, m, req_fs):
         return (("pass" if got + 0.01 >= req_fs else "fail"),
                 {"text_min_fontsize_pt": got, "tolerance_pt": 0.01}, None)
     return ("not_verified", {"format": fmt}, f"{fmt.upper()} 里读不到字号")
+
+
+def _coverage_checks(fmt, m, export_info, exceptions, uncertainties):
+    """字形/文字完整性：产物里的字**真的画出来了吗**、要求的字**一个没少吗**。
+
+    题面把「特殊符号缺失 / 文字缺失」列进一等评分维度，而"格式/尺寸/色彩/字体嵌没嵌"
+    这些文件属性检查**全都看不见这件事**：一张满图豆腐块的 PDF，dpi 对、色彩对、
+    字体也真的嵌进去了（嵌的是回退字体），照样全绿。这里补两条：
+
+      `text_glyph_coverage`（PDF，纯实测）：产物里有没有**用回退字体渲染**的字符。
+      `text_content_match`（仅正常导出路径）：图稿里的字符有没有在产物文字层里缺席
+        —— 后者要拿"图稿原本有什么字"来比，那个值来自导出侧（图对象），
+        所以只出现在 `required` / `applied`（标注来源），`measured` 仍然只来自产物文件。
+    """
+    out: list = []
+    info = export_info or {}
+
+    if fmt == "pdf":
+        d = m.get("pdf") or {}
+        fallback_chars = d.get("fallback_chars") or []
+        fallback_fonts = d.get("fallback_fonts") or []
+        ok = not fallback_chars
+        note = None
+        if not ok:
+            note = ("产物里有 %d 个字符是用**回退字体 %s** 渲染的（%s）—— "
+                    "这些字形在要求的字族里不存在，画面上显示为豆腐块/空心方框"
+                    % (len(fallback_chars), ", ".join(fallback_fonts),
+                       "".join(fallback_chars[:40])))
+        measured = {
+            "fallback_chars": fallback_chars,
+            "fallback_char_count": len(fallback_chars),
+            "fallback_fonts": fallback_fonts,
+            "fallback_span_count": d.get("fallback_span_count"),
+            "fallback_spans_sample": (d.get("fallback_spans") or [])[:6],
+            "text_chars": d.get("text_chars"),
+            "method_basis": ("PyMuPDF 逐 span 读它用的字体名；字体名命中回退字体"
+                             "（LastResort/.notdef 之类）的 span，就是缺字形的证据"),
+        }
+        if not ok:
+            exceptions.append({"check": "text_glyph_coverage", "why": note,
+                               "measured": measured})
+        out.append(_c(
+            "text_glyph_coverage", "完整性",
+            {"所有字形都在目标字族里（无回退字体渲染）": True},
+            measured,
+            "重新打开产物 PDF：逐 span 读它用的字体名，找「只有缺字形时后端才会用」的回退字体",
+            status="pass" if ok else "fail", note=note))
+    elif fmt == "tiff":
+        out.append(_c(
+            "text_glyph_coverage", "完整性",
+            {"字形可见": None},
+            {"format": "tiff", "note": "位图里字形已栅格化为像素，没有字体/字形信息可读"},
+            "TIFF 是位图：缺字会变成豆腐块**像素**，文件里读不出它原本该是什么字",
+            status="not_applicable",
+            note="位图格式核不了字形完整性；导出时后端若报缺字，会写进本报告的 uncertainty"))
+    else:  # eps
+        out.append(_c(
+            "text_glyph_coverage", "完整性",
+            {"字形可见": None},
+            {"format": "eps", "text_show_ops": (m.get("eps") or {}).get("text_show_ops"),
+             "note": "PostScript 的字符是以自定义编码写进字体的，本工具不解释 PS，"
+                     "读不出「哪个字符用了回退字形」"},
+            "EPS 里字体是自带编码的 PostScript 资源，没有解释器就核不了单个字形",
+            status="not_applicable",
+            note="EPS 核不了字形完整性；导出时后端若报缺字，会写进本报告的 uncertainty"))
+
+    # 导出侧如实记录：后端在保存时报了几条缺字告警（这是"我施加时看到的"，不是文件实测）
+    backend_missing = info.get("missing_glyph_warnings") or []
+    if backend_missing:
+        uncertainties.append(
+            "导出时绘图后端报了 %d 条「Glyph ... missing from font(s)」缺字告警（首条：%s）；"
+            "这些字符在图上会显示为豆腐块。%s"
+            % (len(backend_missing), str(backend_missing[0])[:120],
+               "本格式读不出字形信息，故不据此判 pass/fail，只如实记在这里（导出侧证据）。"
+               if fmt != "pdf" else
+               "PDF 上另有 text_glyph_coverage 的实测判定，以它为准。"))
+
+    # 图稿文字 vs 产物文字层（需要导出侧提供图稿文字；--judge-only 时没有 → 不发射该条）
+    fig_chars = info.get("figure_text_chars")
+    if fig_chars is not None and fmt == "pdf":
+        d = m.get("pdf") or {}
+        art_chars = set(d.get("font_embedded_chars") or []) | set(d.get("fallback_chars") or [])
+        missing_now = sorted(set(fig_chars) - art_chars)
+        ok2 = not missing_now
+        out.append(_c(
+            "text_content_match", "完整性",
+            {"图稿里的字符都出现在产物文字层里": True},
+            {"artifact_text_chars": len(art_chars), "missing_chars": missing_now,
+             "missing_count": len(missing_now)},
+            "把导出时从图对象上收集到的文字与产物 PDF 文字层逐字符比对"
+            "（文字被裁掉/被转成路径/整段丢失时，这里会缺字符）",
+            status="pass" if ok2 else "fail",
+            note=None if ok2 else
+            ("图稿里有 %d 个字符没出现在产物文字层：%s"
+             % (len(missing_now), "".join(missing_now[:40]))),
+            applied={"figure_text_chars_source": "导出时从 Figure 的文字对象上收集"
+                                                 "（绘图侧值，仅用于比对，不作为实测）"}))
+    elif fig_chars is not None:
+        uncertainties.append(
+            "%s 里没有可核对的文字层（位图的字形已栅格化、EPS 的文字是自带编码的"
+            "PostScript 资源），因此**没有**把图稿文字与产物逐字比对；"
+            "本格式的文字完整性只能靠人工看图。" % fmt.upper())
+    return out
 
 
 # ---------------------------------------------------------------- 复核（防造假）

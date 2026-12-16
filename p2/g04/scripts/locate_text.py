@@ -98,8 +98,18 @@ def main():
         print("locate: cannot read image: %s" % exc)
         return 3
 
-    cands, info = imagekit.group_text(arr, min_h=args.min_height,
-                                      max_h_frac=args.max_height_frac)
+    try:
+        cands, info = imagekit.group_text(arr, min_h=args.min_height,
+                                          max_h_frac=args.max_height_frac)
+    except Exception as exc:            # pragma: no cover - defensive
+        # Detection is the one step that touches every pixel rectangle in the
+        # figure, so it is also the one step where a geometry bug can raise.
+        # A run that produces "no candidates, and here is exactly why" is worth
+        # far more than a run that leaves nothing behind at all: the later steps
+        # can still emit a copy of the original figure and an honest report.
+        cands, info = [], {"canvas": [arr.shape[1], arr.shape[0]], "edge_threshold": None,
+                           "blocks": 0, "error": "%s: %s" % (type(exc).__name__, exc)}
+        print("locate: detection failed (%s); continuing with no candidates" % type(exc).__name__)
     note = None
     if len(cands) > args.max_candidates:
         note = "truncated from %d to %d candidates (raise --max-candidates)" % (

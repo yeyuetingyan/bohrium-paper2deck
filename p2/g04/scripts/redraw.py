@@ -182,8 +182,7 @@ def _native_size(font_path, probe, target_ink_h):
 
 
 def ImageFontSize(path, size):
-    from PIL import ImageFont
-    return ImageFont.truetype(path, int(size), index=0)
+    return textkit.load_font(path, size)
 
 
 def _label_texts(label, language):
@@ -249,6 +248,10 @@ def main():
     language = plan.get("language") or inputs.get("language") or "zh"
     reviewed = plan.get("reviewed") is True
     labels = plan.get("labels") or []
+    # Non-fatal problems collected while drawing.  They never abort the run: a
+    # figure with one skipped label is worth far more than no figure, and every
+    # entry here is surfaced in redraw.json and in result.json's uncertainty.
+    degradations = []
     if not labels:
         imagekit.save_rgb(arr, os.path.join(args.out, "figure.png"))
         rec = {"status": "no_labels", "language": language,
@@ -283,7 +286,25 @@ def main():
             box = None
             src = "none"
         if box is None:
-            resolved.append((lb, None, "no_locatable_box"))
+            resolved.append((lb, None, "no_locatable_box", None, False, {}))
+            continue
+        # A box whose corners disagree (x1 < x0, y1 < y0) or that collapses to
+        # zero area must never reach a numpy slice: the slice raises
+        # "negative dimensions are not allowed", which used to abort the whole
+        # chain and leave the run with no artefacts at all.  Normalise it into a
+        # real rectangle; if it is still empty, record the fact and skip only
+        # this label -- the other labels are still worth producing.
+        raw = [int(v) for v in box]
+        if raw[2] < raw[0] or raw[3] < raw[1]:
+            degradations.append({"where": "redraw", "kind": "negative_box",
+                                 "label_id": lb.get("id"), "box": raw,
+                                 "action": "normalised to a real rectangle"})
+            box = imagekit.norm_box(raw)
+        if imagekit.safe_box(box, W, H) is None:
+            degradations.append({"where": "redraw", "kind": "empty_box",
+                                 "label_id": lb.get("id"), "box": [int(v) for v in box],
+                                 "action": "label skipped; canvas size kept"})
+            resolved.append((lb, None, "degenerate_box", None, False, {}))
             continue
         x0, y0, x1, y1 = imagekit.clip_box(box, W, H)
         pad = int(lb.get("erase_pad", 2))
@@ -294,6 +315,14 @@ def main():
         wide = imagekit.clip_box([x0 - pad, y0 - pad, x1 + pad, y1 + pad], W, H) if box else eb
         shaped, shape_facts = _label_shaped(arr, eb)
         resolved.append((lb, eb, src, wide, shaped, shape_facts))
+
+    # Every entry in `resolved` is the SAME shape -- (label, erase_box, source,
+    # allowed_box, looks_like_label, shape_facts).  The two bail-out paths above
+    # used to append a 3-tuple instead, and the six-way unpacking below then died
+    # with "not enough values to unpack (expected 6, got 3)": the very refusal to
+    # crash on a bad box became a crash of its own.  Keep this list homogeneous;
+    # `tests/mutation_check.py` reverts the bail-outs to 3-tuples and asserts
+    # that the degradation tests go red.
 
     # `eb` is the tight ink box actually erased; `wide` is the whole detected
     # block (it may include a gridline running behind the text).  Changes are
@@ -343,8 +372,20 @@ def main():
             "warnings": [],
         }
         if not eb:
-            rec["status"] = "unlocated"
-            rec["warnings"].append("no_locatable_box: nothing was changed for this label")
+            # Two different failures, two different words.  "unlocated" means the
+            # caller gave us nothing to aim at -- verify.py treats that as a hard
+            # stop, because a plan with no box is a plan that was never finished.
+            # "degenerate" means the box was given and simply has no area inside
+            # the canvas; the honest answer there is to skip THIS label, keep the
+            # figure, and report it, which is what verify.py turns into `partial`.
+            if src == "degenerate_box":
+                rec["status"] = "degenerate"
+                rec["warnings"].append(
+                    "degenerate_box: the planned box is empty inside the canvas; "
+                    "this label was skipped and the canvas size was kept")
+            else:
+                rec["status"] = "unlocated"
+                rec["warnings"].append("no_locatable_box: nothing was changed for this label")
             records.append(rec)
             continue
         rec["fill"] = fills[k]
@@ -360,7 +401,22 @@ def main():
             records.append(rec)
             continue
 
+        # the size to reproduce is the OLD LABEL'S INK height, not the height of
+        # the erase box: the box is padded by a pixel or two on every side (and a
+        # detection candidate may hug a coloured bar), so using it would render
+        # the replacement visibly LARGER than the text it replaces -- the one
+        # thing a "fix the wording, change nothing else" task must not do.
         ih = max(1, eb[3] - eb[1])
+        _bg_for_ink = None
+        if fills[k] and fills[k].get("bg_color"):
+            _bg_for_ink = imagekit.parse_hex(fills[k]["bg_color"])
+        try:
+            _n, _inkbox = imagekit.dark_ink_pixels(arr, eb, _bg_for_ink) if _bg_for_ink else (0, None)
+        except Exception:
+            _inkbox = None
+        if _inkbox and _inkbox[3] > _inkbox[1]:
+            ih = max(1, int(_inkbox[3]) - int(_inkbox[1]))
+            rec["measured_old_ink_box"] = list(_inkbox)
         probe = paras[0]
         # font choice honours font_rules.json, then falls back honestly
         fams = (inputs.get("font_rules") or {}).get("required_families") or []
@@ -535,6 +591,7 @@ def main():
         "dpi": dpi,
         "figure": out_fig,
         "labels": records,
+        "degradations": degradations,
         "compare_boxes": [[int(v) for v in b] for b in allow_boxes],
         "tight_erase_boxes": [[int(v) for v in b] for b in tight_boxes],
         "note": "diff outside (erase_box U draw_box) must be exactly zero; see verify.py",
@@ -546,6 +603,8 @@ def main():
     print("redraw: %d/%d labels clean, %d warnings, figure=%s" % (ok, len(records), len(warn), out_fig))
     for w in warn[:10]:
         print("  warning:", w)
+    for dg in degradations:
+        print("  degradation:", dg.get("kind"), dg.get("label_id"), dg.get("box"))
     return 0
 
 

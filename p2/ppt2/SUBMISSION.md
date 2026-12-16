@@ -52,8 +52,12 @@ python "$SKILL/scripts/check_render.py"   out/presentation.pptx --render out/ren
 python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation.pptx --plan work/plan.json \
   --check out/check.json --numbers out/numbers_check.json --narrative work/narrative_check.json \
   --evidence-check out/evidence_check.json --inherit out/inherit.json --render out/render.json \
-  --render-check out/render_check.json --out out/result.json
+  --render-check out/render_check.json --workorder-report work/workorder_report.json \
+  --out out/result.json
 ```
+
+> `--workorder-report` 不给也不会漏：`make_result.py` 会按「当前目录 → 计划文件所在目录」找
+> `workorder_report.json` 并标 `report_source=auto-discovered`（评测台的 recipe 就不传这个参数）。
 
 ### 输入 / 输出
 
@@ -91,7 +95,7 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation
 
 ```bash
 python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，16 步
-python tests/selftest.py                    # 60 条成对断言（好产物 pass / 坏产物 fail）
+python tests/selftest.py                    # 63 条成对断言（好产物 pass / 坏产物 fail）
 ```
 
 `tests/e2e.py` 实测（2026-12-15 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
@@ -103,14 +107,18 @@ python tests/selftest.py                    # 60 条成对断言（好产物 pas
 | B 成稿与核验 | `validate_plan` / `validate_narrative` | pass / pass |
 | | 数字可溯源 | 38 个数字里 **31 个逐字命中 + 1 条声明例外 + 3 个化学式下标（`SnO2`）+ 3 个定位符**；`numbers_unchecked=0`（**每个数字都有归类，没有"不判"的漏网**）；**high=0 / medium=0 / low=0** |
 | | 产物页数 / 与计划一致 | 7 / `pages_match_plan=true`，`surplus_deck_pages=0` |
-| | 工单真执行条数 | 1 条 `executable → done`（带 before/after） |
+| | 工单账本 | 5 条：**1 条 `done`**（带 before/after）、2 条 `not_applicable`（无页脚占位符 / 指向第 99 页）、1 条 `refused_by_policy`（压字号违规要求）、1 条 `unreadable` —— **4 条未落地全部进 `exceptions`** |
 | | `check_deck` | pass，**errors=0** |
 | | 引文核验 | pass，7 条证据全部落在所声明的页上 |
 | | 母版血缘 | `lineage_state=verified` |
 | | 渲染 | `wps-com`，7 页 |
 | | 重开 PDF 实测 | 页面 720×540 pt，宽高比 1.3333 == 画布；字体 `SimSun`/`Calibri`/`ArialMT` **全部已内嵌**；**文字出界 0 处、图片被裁 0 张** |
-| | `result.json` | `status=ok`，27 条 `compliance_checks`，hard 失败 **0**，`exceptions` **0** 条（原先那条 `{"item":"none"}` 自证清白条目已删除；唯一的声明式例外记在 numbers 报告里） |
-| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 15,769 B |
+| | `result.json` | **`status=partial`**，29 条 `compliance_checks`，hard 失败 **1**（`workorder_items_resolved`），`exceptions` **4** 条 —— **全部是工单条目，条目数 == 工单未落地数** |
+| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 19,726 B |
+
+> 为什么端到端是 `partial` 而不是 `ok`：这份自检工单里**故意**放了 1 条违规要求（把字号压到 9pt 以下）
+> 与 1 条读不懂的要求，本就是"不该执行"的条目 —— 如实拒绝/未执行，`status` 就该是 `partial`。
+> `ok` 的语义是"**所有能做的都做了、能核的都核了**"，不是"我没发现问题"。
 
 > 三个 0 不是"没测出东西"的 0：`tests/selftest.py` 里对应的三条注入
 > （PPT 里放一段未内嵌的 base-14 文字 / 往页面右下角贴一行越界文字 / 放一张超出页面的图）
@@ -118,7 +126,7 @@ python tests/selftest.py                    # 60 条成对断言（好产物 pas
 
 ### 与基础 Agent 的对照（同输入同模板）
 
-本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 60 条成对断言里的代表项：
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 63 条成对断言里的代表项：
 左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
 
 | 注入的坏产物 | 判据 / 实测输出 |
@@ -156,6 +164,9 @@ python tests/selftest.py                    # 60 条成对断言（好产物 pas
 | **`numbers` 报告保留了 `formula_tokens=3` 却删掉豁免清单** | `numbers_traceable` 判 fail：「豁免的数字不可见，等于拿「是化学式」当免检牌」 |
 | **容器里没有 `PyMuPDF`**（用同名 stub 提前劫持 import） | `check_render` → `status=not_available`、rc=3、`degraded=['pymupdf']`（不崩在 import 行）；接到 `make_result` 后 `status=partial` + `degraded` 进 `uncertainty`/`exceptions` |
 | **容器里没有 `python-pptx`** | `build_deck` / `check_deck` / `template_autopsy` / `check_inheritance` 全部 `status=not_available` + rc=3 + `degraded` 点名，**不产出一个"看起来成功"的空结果** |
+| **工单里有 `refused_by_policy` / `unreadable` / `not_applicable`** | `result.json` 的 `exceptions` 逐条出现 `workorder:W01/W03/W04/W05`，**条目数 == 未落地数**；`status=partial`（被拒/读不懂） |
+| **所有未落地条目都是 `not_applicable`** | 如实记 5 条 exception，但 `status` 仍是 `ok` —— 正当不适用不许被当成缺陷降级 |
+| **调用方没传 `--workorder-report`** | 自动就地找到 `work/workorder_report.json`（`report_source=auto-discovered`），未落地条目照样进 `exceptions` |
 
 ### 这一轮里被判据（和眼睛）逼出来的一个真缺陷
 
@@ -210,6 +221,25 @@ python tests/selftest.py                    # 60 条成对断言（好产物 pas
    顺带修掉两个"import 期求值"的地雷：`add_box(shape=MSO_SHAPE.RECTANGLE)` 与
    `add_text(align=PP_ALIGN.LEFT)` 的默认参数会在缺库时把 `import build_deck` 直接炸掉
    （而 `check_deck` 借了它的 `wrap_count`，会被连坐）—— 默认值改到函数体里取。
+
+### 第三处（评测台点的）：工单未执行的条目只活在中间产物里
+
+评测台原话：工单里 3 条没执行/被拒的条目（`unreadable` 1、`refused_by_policy` 1、页脚 `not_applicable` 1）
+**只活在 `work/workorder_report.json`**，而 `result.json` 里 `exceptions=[]`、关键词 0 命中 ——
+**`status=ok` 读起来像"工单全做了"**。
+
+这与上面三条是同一个病根：真实情况在中间产物里，而对外交付的那份报告读起来"全好"。修法：
+
+1. `make_result.py` 新增 `--workorder-report`，并且**没给就自己找**
+   （当前目录 → 计划文件目录的 `workorder_report.json`，标 `report_source=auto-discovered`）；
+2. 每条 `state != done` 的条目都落一条 exception：`{"item":"workorder:W04","reason":"refused_by_policy: …","detail":"<原要求原文>","action":"未执行（按策略拒绝）…"}`；
+3. 新增判据 `workorder_items_resolved`（hard）与 `workorder_items_not_applicable`（info）；
+   `result.json` 多一个 `workorder` 账本（条目总数 / 未落地数 / blocking / not_applicable / by_state）；
+4. **口径收窄**：只有 `refused_by_policy` / `unreadable` 让 status 降 `partial`；
+   `not_applicable` 如实记但**不降级**（过度降级和漏报一样是报告不实）；
+5. 顺手把"未核即 ok"的洞一并堵上：`numbers_traceable` 的 `not_checked` 与"审计未运行"、
+   `narrative_chain_valid` 的"叙事校验未运行"都从 soft 改成 **hard** ——
+   `ok` 的语义是"所有能做的都做了、能核的都核了"，不是"我没发现问题"。
 
 ### 已知短板（如实列，不藏）
 

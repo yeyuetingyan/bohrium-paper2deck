@@ -13,7 +13,7 @@
 ## 60 秒上手
 
 ```bash
-python tests/selftest.py        # rc=0：正向链路全绿 + 60 条成对断言（每条都会在坏产物上失败）
+python tests/selftest.py        # rc=0：正向链路全绿 + 63 条成对断言（每条都会在坏产物上失败）
 python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.json，打印全部实测数值
 ```
 
@@ -64,7 +64,7 @@ python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.j
 | `check_inheritance.py` | 母版血缘（主题语义哈希 + 模板 ⊆ 产物） | `inherit.json` |
 | `render_preview.py` | WPS COM / LibreOffice 导出 PDF + 逐页 PNG | `render.json` + `preview/` |
 | `check_render.py` | **重开 PDF**：页数/尺寸/字体内嵌/文字包围盒/图片裁切 | `render_check.json` |
-| `make_result.py` | 组装 `result.json`（7 个合同字段在根层 + 防呆 + 自动降级） | `result.json` |
+| `make_result.py` | 组装 `result.json`（7 个合同字段在根层 + 防呆 + 自动降级 + 工单未落地条目进 exceptions） | `result.json` |
 
 ## 为什么这些检查值得存在
 

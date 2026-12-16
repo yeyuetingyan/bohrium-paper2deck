@@ -45,6 +45,7 @@ sys.path.insert(0, EXAMPLES)
 import series_kit as K          # noqa: E402
 import svg_reader as R          # noqa: E402
 import svg_writer as W          # noqa: E402
+import svg_objects as O         # noqa: E402
 import series_style as S        # noqa: E402
 import series_check as C        # noqa: E402
 import palette_select as PS     # noqa: E402
@@ -1266,6 +1267,142 @@ def default_report_path():
     return os.path.join(d, "selftest-report.json")
 
 
+# ===========================================================================
+# L. **真实导出风格**的夹具（不是本包渲染器画的图）
+# ===========================================================================
+#
+# 这一组是"实考 68.5 分"那次教训的直接产物。
+#
+# 本包原来所有夹具都是 `make_fixture.py` 用**自己的渲染器**画的：干净 `<rect rx>`
+# + 文字，没有图标、没有 `<use>`、没有嵌套 transform。于是自检 236/236 全绿，
+# 真实案例上却是否决级缺陷 —— 自检证明的只是"本包能读本包"。
+#
+# 这一组用 `make_real_fixture.py`：按 Inkscape / matplotlib / 多行 tspan 三种
+# **真实导出写法**造图稿，其中最关键的一条是"彩色圆角块（`<path>` 画的）+ 盒子里
+# 一个白色图形符号"。它守的是三类"自动检查抓不到"的缺陷：
+#
+#   1. 类别色被图标里的白色盖掉 —— 图全白，而"跨图同类同色"照样通过（错得一致）；
+#   2. 对象数按形状数而不是按对象数 —— 一个对象被数成好几个，对账恒红；
+#   3. 图稿内部的图标符号名被当成案例给的素材 —— 素材数虚高，恒红。
+#
+# 三条都**必须**在自检里守住，而且判据要落在"渲染出来的图/像素"上，
+# 不能只落在"函数返回值"上（返回值对了、画出来错了，正是上次的坑）。
+
+def group_L(t, tmp_root):
+    G = "L"
+    import make_real_fixture as RF
+
+    base = os.path.join(tmp_root, "L_real")
+    K.ensure_dir(base)
+    RF.build_case(base, "01-03")
+    inp = os.path.join(base, "input")
+    work = os.path.join(base, "work")
+    out = os.path.join(base, "out")
+    r = pipeline(inp, work, out)
+
+    # L1 整条链不许因为"真实写法"而失败
+    t.check(G, "L1_real_fixture_pipeline_runs",
+            r["check"][0] in (0,) and os.path.exists(
+                os.path.join(out, "result.json")),
+            "rc=%s status=%s" % (r["check"][0], r["check"][1].get("status")))
+
+    # L2 **类别色不能丢**：输入图里量到什么色，画出来就必须是什么色
+    plan = load(os.path.join(work, "plan.json"), {}) or {}
+    got_type_colors = {k: K.norm_hex(v) for k, v in
+                       (plan.get("type_colors") or {}).items()}
+    want = RF.EXPECTED_TYPE_COLORS
+    bad = {k: {"want": v, "got": got_type_colors.get(k)} for k, v in want.items()
+           if got_type_colors.get(k) != v}
+    t.check(G, "L2_type_colours_not_lost", not bad,
+            "期望 %s；实测 %s；不符 %s" % (want, got_type_colors, bad))
+
+    # L3 落到**渲染出来的 SVG** 上再核一遍（不只是 plan 里写对了）
+    drawn = {}
+    for fid in sorted(os.listdir(os.path.join(out, "figures"))):
+        if not fid.endswith(".svg"):
+            continue
+        ir, _w = R.read_svg(os.path.join(out, "figures", fid))
+        fills, _by = O.figure_type_fills(ir)
+        for k, v in fills.items():
+            drawn.setdefault(k, set()).add(K.norm_hex(v))
+    drawn_bad = {}
+    for k, v in want.items():
+        if drawn.get(k) != {v}:
+            drawn_bad[k] = {"want": v, "drawn": sorted(drawn.get(k) or [])}
+    t.check(G, "L3_drawn_type_colours_match", not drawn_bad,
+            "图上实际画出 %s；不符 %s" % (drawn, drawn_bad))
+
+    # L4 **像素层**：类别色必须真的出现在 PNG 里
+    #    （"错得一致"只有这一层抓得到 —— SVG 里写对了不代表画出来了）
+    png_checked, png_missing = 0, []
+    for fid in sorted(os.listdir(os.path.join(out, "figures"))):
+        if not fid.endswith(".png"):
+            continue
+        cols, err = K.dominant_colors(os.path.join(out, "figures", fid),
+                                      max_colors=48, min_count=2)
+        if err:
+            continue
+        png_checked += 1
+        present = {K.norm_hex(c) for c, _n, _s in cols}
+        for k, v in want.items():
+            if not any(K.color_close(c, v, 0.10) for c in present if c):
+                png_missing.append({"figure": fid, "object_type": k,
+                                    "want": v})
+    t.check(G, "L4_type_colours_in_pixels",
+            png_checked > 0 and not png_missing,
+            "看了 %d 张 PNG；缺失 %s" % (png_checked, png_missing))
+
+    # L5 对象数按**对象**数，不按形状数
+    inv = (load(os.path.join(work, "invariants.json"), {}) or {}).get(
+        "invariants") or []
+    counts = {i.get("object_type"): i.get("value") for i in inv
+              if i.get("kind") == "object_count"
+              and i.get("figure") == "series_a"}
+    # series_a 有 1 个 sample + 2 个 device；按形状数会得到
+    # sample=2 / device=4（每个对象都画了主体 + 图标 + 文字好几块）
+    t.check(G, "L5_object_count_by_object_not_shape",
+            counts.get("sample") == 1 and counts.get("device") == 2,
+            "counts=%s（series_a 应为 sample=1, device=2；"
+            "按形状数会是 sample=2, device=4）" % counts)
+
+    # L6 类型色不许是白色/背景色（这是"整图变白"的直接症状）
+    whitey = {k: v for k, v in got_type_colors.items()
+              if v is None or min(K.hex_to_rgb(v)) >= 240}
+    t.check(G, "L6_type_colours_not_white", not whitey,
+            "白/背景的类别色：%s（全系列会因此丢色）" % whitey)
+
+    # L7 图稿内部的图标符号名不许算成素材
+    amap = load(os.path.join(work, "assets.json"), {}) or {}
+    used = amap.get("used") or []
+    stray = [u for u in used if "-icon-" in str(u)]
+    t.check(G, "L7_icon_refs_not_counted_as_assets", not stray,
+            "used=%s；误算进来的图标引用=%s" % (used, stray))
+
+    # L8 素材数必须对得上案例声明
+    t.eq(G, "L8_asset_count_matches", amap.get("n_used"), 3,
+         "used=%s" % used)
+
+    # L9 图题/图注要落进**槽位**（页眉/页脚），不能同时再当注释画一遍
+    n_dup = 0
+    for fig in (plan.get("figures") or []):
+        slot_texts = {v for v in (fig.get("title"), fig.get("panel"),
+                                  fig.get("caption")) if v}
+        for a in (fig.get("annotations") or []):
+            if (a.get("text") if isinstance(a, dict) else a) in slot_texts:
+                n_dup += 1
+    t.eq(G, "L9_no_text_drawn_twice", n_dup, 0,
+         "同时进槽位又当注释的文字数=%d" % n_dup)
+
+    # L10 用交付的 style_spec 复现同一套配色（真实写法下也要成立）
+    spec = load(os.path.join(out, "style_spec.json"), {}) or {}
+    spec_map = {k: K.norm_hex(v) for k, v in
+                (spec.get("object_type_colors") or {}).items()}
+    t.check(G, "L10_style_spec_reproduces",
+            all(spec_map.get(k) == v for k, v in want.items()),
+            "spec=%s；期望 %s" % (spec_map, want))
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", default=None)
@@ -1304,6 +1441,8 @@ def main():
             group_J(t, tmp_root)
         if only is None or "K" in only:
             group_K(t, tmp_root)
+        if only is None or "L" in only:
+            group_L(t, tmp_root)
         if only is None or "H" in only:
             group_H(t)
     finally:

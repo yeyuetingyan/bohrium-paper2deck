@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import series_kit as K  # noqa: E402
 import svg_reader as R  # noqa: E402
+import svg_objects as O  # noqa: E402
 
 # 从坐标/编号里认"顺序"，用于给继承来的对象排 stable id
 _ORD_RE = re.compile(r"([A-Za-z]+)\s*[-_ ]?\s*(\d+)")
@@ -62,12 +63,22 @@ def node_index_in(gp):
     return None, None
 
 
-def extract_objects_from_figure(ir):
-    """从一张**已渲染**的图稿里还原对象清单。
+def extract_objects_from_figure(ir, known_types=None, issues=None):
+    """从一张图稿里还原对象清单。
 
-    只从 `class="node node-<type>"` 分组里取 —— 这是渲染器的稳定契约，
-    不靠"看形状猜对象"。取不到就返回空表并说明（由调用方决定降级为
-    "按对象名重建"还是"拒绝"）。
+    **两条路，按可靠度取**：
+
+    1. 图里有 `class="node node-<type>"` 分组 —— 这是本包渲染器的稳定契约，
+       直接读，最准；
+    2. 没有标记（**真实导出的图稿都属于这一类**）—— 交给
+       `svg_objects.infer_objects` 按几何聚类 + 就近文字推断。
+
+    早先只有第 1 条路，于是案例给的真实图稿读出 **0 个对象**、生成的图是空白。
+    第 2 条路不是"猜语义"，只是"把图里本来就画着的盒子与旁边那行字配起来"，
+    并且推断依据会写进每个对象的 `inference` 字段。
+
+    返回 `(objects, report)`：report 里带"没被对象领走的文字"（图题、面板标号、
+    轴标题、外部注释）与推断依据 —— 那些文字必须原样保留。
     """
     by_node = {}
     order = []
@@ -105,12 +116,24 @@ def extract_objects_from_figure(ir):
         if e.get("use_from"):
             rec["icon"] = e.get("use_from")
             rec["use_from"] = e.get("use_from")
-        if rec["bbox"] is None and e["kind"] in ("rect", "polygon", "circle",
-                                                 "path", "ellipse"):
-            rec["bbox"] = e.get("local_bbox")
-            rec["kind"] = e["kind"]
-            rec["fill"] = e.get("fill")
-            rec["stroke_width"] = e.get("stroke_width")
+        if e["kind"] in ("rect", "polygon", "circle", "path", "ellipse"):
+            rec.setdefault("shapes", []).append(e)
+    if not order:
+        # 没有标记 -> 几何推断（真实导出的图稿都走这条）
+        return O.infer_objects(ir, known_types=known_types, issue_sink=issues)
+    # 每个对象的"主体"要在**全系列同一套判法**下挑：先排除背景/白，再取面积最大。
+    # 早先直接取"第一个形状"，并且用的是 `local_bbox`（对象自己坐标系里的框）——
+    # 两个都会出错：前者可能挑中图标里的白色图元（整图变白），后者让下游算出的
+    # "对象顶边"恒为 0，于是图题被误判成普通注释、按原比例压回图上盖住内容。
+    canvas_fill = O.canvas_fill_of(ir)
+    for nid in order:
+        rec = by_node[nid]
+        body = O.pick_body_shape(rec.pop("shapes", []), canvas_fill)
+        if body is not None:
+            rec["bbox"] = body.get("bbox")          # 绝对坐标，不是 local
+            rec["kind"] = body.get("kind")
+            rec["fill"] = body.get("fill")
+            rec["stroke_width"] = body.get("stroke_width")
     out = []
     for nid in order:
         rec = by_node[nid]
@@ -122,7 +145,20 @@ def extract_objects_from_figure(ir):
             rec["label"] = " ".join(t for t in rec["texts"] if t).strip()
         rec.pop("texts", None)
         out.append(rec)
-    return out
+    # 走标记这条路时，容器外的文字也要收进 "loose"，一样不许丢
+    taken = {t for t, _e in ((x, None) for nid in order
+                             for x in _node_texts_flat(ir, nid))}
+    loose = [e for e in ir["elements"]
+             if e["kind"] == "text" and (e.get("text") or "").strip()
+             and (e.get("text") or "").strip() not in taken]
+    canvas = O.canvas_of(ir)
+    report = {"method": "node-markers", "n_objects": len(out),
+              "loose_texts": O.classify_loose_texts(loose, out, canvas)}
+    return out, report
+
+
+def _node_texts_flat(ir, nid):
+    return [t for t, _e in _texts_by_node(ir, nid)]
 
 
 def _texts_by_node(ir, node_id):
@@ -203,27 +239,34 @@ def type_color_table(figures):
     这是"同一系列里同类对象画法、配色一致"的**判据**，不是我们新定的规矩：
     量的是输入图里实际画成什么色，先到先得，后来的不同色算分歧（由
     series_style 的 divergence 报出来）。量不到就不给，交给渲染器按类型哈希定。
+
+    量法必须和"人在图上看到的类别色"一致：**只认对象主体那块形状**。
+
+    早先的实现按"形状类型白名单（rect/polygon/circle/ellipse）+ 第一个有填充的"
+    来抽，遇到真实图稿里**最普通**的画法（彩色圆角块 + 里面一个白色图形符号）时，
+    抽中的是那个 `fill="#ffffff"` 的小图标 —— 于是整张图丢掉类别色、全系列变白。
+    更糟的是"跨图同类对象同色"这条判据**照样通过**（错得一致），自动检查抓不到。
+
+    现在改成把形状**按对象归组**后挑主体（先排除背景/白，再取面积最大）。
+    主体挑得对，"量出来的色"就等于"图上看到的色"。
     """
+    cf = None
+    for ir in figures:
+        c = O.canvas_fill_of(ir)
+        if c:
+            cf = c
+            break
     table = {}
     conflicts = {}
     for ir in figures:
-        for e in ir["elements"]:
-            if e["kind"] not in ("rect", "polygon", "circle", "ellipse"):
-                continue
-            if e.get("use_from"):
-                continue
-            gp = e.get("group_path") or []
-            t = None
-            for g in gp:
-                if isinstance(g, str) and g.startswith("node-"):
-                    t = g[5:]
-                    break
-            if t is None or not e.get("fill"):
+        for _nid, t, fill in O.object_body_fill(ir, cf):
+            c = K.norm_hex(fill)
+            if not t or not c:
                 continue
             if t not in table:
-                table[t] = e["fill"]
-            elif table[t] != e["fill"]:
-                conflicts.setdefault(t, set()).update({table[t], e["fill"]})
+                table[t] = c
+            elif K.norm_hex(table[t]) != c:
+                conflicts.setdefault(t, set()).update({table[t], c})
     return table, {k: sorted(v) for k, v in conflicts.items()}
 
 
@@ -232,10 +275,17 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
     roles = figure_roles(case, figures, prose)
     alias = style.get("asset_icons") or {}
     icons = set((style.get("icons") or {}).keys())
+    # 已知类型名：样式单声明 + 素材映射 + 术语表。推断对象类型时用它做匹配，
+    # 于是 `Plate reader` 会被认成样式单里声明的 `plate_reader`，
+    # 而不是"又一个新类型"。
+    known = O.known_type_names(style, asset_map,
+                              (case or {}).get("terms") or [])
     plans = []
     for ir in figures:
         fid = ir["id"]
-        objs = extract_objects_from_figure(ir)
+        objs, obj_report = extract_objects_from_figure(
+            ir, known_types=known, issues=issues)
+        loose = obj_report.get("loose_texts") or []
         plan_objs = []
         for i, o in enumerate(objs):
             data = o.get("data") or {}
@@ -258,6 +308,10 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
                 "stroke_width": o.get("stroke_width"),
                 "shape": {"rect": "vessel", "polygon": "hexagon",
                           "circle": "circle"}.get(o.get("kind") or "", None),
+                # 对象盒子里的其余行（`25 °C` / `n = 3`）原样带下去，
+                # 渲染器会把它们画在对象名下面 —— 这些是"要保留的科学内容"
+                "extra_labels": o.get("extra_labels") or [],
+                "inference": o.get("inference"),
             })
         # 连接线：渲染器画在 `<g class="links">` 下，端点从几何邻接推
         links = []
@@ -286,6 +340,34 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
                 title = t.get("text")
             if "figure-caption" in cls and caption is None:
                 caption = t.get("text")
+        # 真实导出的图稿没有 `head`/`foot` 这些容器名，也没有 class ——
+        # 上面两轮什么也找不到。这时用**几何推断出来的角色**兜底：
+        # 图题、面板标号、图注、轴标题、外部注释各自归位，**一条都不丢**。
+        #
+        # 关键：这些角色是"槽位"（渲染器在页眉/页脚各画一次），不是普通注释。
+        # 所以认出来的文字要么**落进槽位**、要么**原样保留为注释**，绝不能两边都放 ——
+        # 早先 panel/title 已经被 `head` 容器认出来时，这里又把它当注释加进
+        # `annotations`，于是同一段文字被画了两遍（黑色粗体 + 灰色细体错位叠着）。
+        annotations = []
+        for lt in loose:
+            role = lt.get("role")
+            slot = {"figure_title": "title", "panel_label": "panel",
+                    "figure_caption": "caption"}.get(role)
+            if slot:
+                cur = {"title": title, "panel": panel, "caption": caption}[slot]
+                if not cur:
+                    if slot == "title":
+                        title = lt["text"]
+                    elif slot == "panel":
+                        panel = lt["text"]
+                    else:
+                        caption = lt["text"]
+                    continue
+                if cur == lt["text"]:
+                    # 这个槽位已经装着同一段文字（来自 `head`/`foot` 容器）：
+                    # 它由渲染器在页眉/页脚画一次就够了，不再作为注释重画。
+                    continue
+            annotations.append(lt)
         plans.append({
             "figure_id": fid,
             "role": roles.get(fid, "preserve"),
@@ -296,18 +378,30 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
             "columns": (ir.get("_columns") or 0) or None,
             "objects": plan_objs,
             "links": links,
+            # 图题/面板标之外的零散文字（轴标题、外部测量值注释）：
+            # 位置按原图归一化比例带下来，文字原样
+            "annotations": annotations,
             "canvas": {"width": ir["viewbox"][2], "height": ir["viewbox"][3]},
             "source": {"path": ir.get("path"), "sha256": ir.get("sha256"),
-                       "n_objects": len(plan_objs)},
+                       "n_objects": len(plan_objs),
+                       "object_method": obj_report.get("method") or
+                       ("node-markers" if obj_report.get("method") else
+                        "geometry+text"),
+                       "n_loose_texts": len(loose)},
         })
     return plans, roles
 
 
-def asset_plan(case, assets_ledger, plan_figs, issues=None):
+def asset_plan(case, assets_ledger, plan_figs, issues=None,
+               style_asset_keys=None):
     """素材账：案例要求几个、实际给几个、计划里用了几个。
 
     三者不一致要**点名**，不许就近凑合。这是"指定对象和素材是否用对"
     这条评分里最容易被忽略、也最容易被检查到的地方。
+
+    `style_asset_keys` 是样式单里登记过的素材键（`asset_icons`）。用它来判断
+    "对象身上那个图标名到底是不是案例给的素材" —— 图稿内部的符号名（形如
+    `series_b-icon-0`）不是素材，混进来会让"用了几个素材"虚高、恒红。
     """
     k, req = None, None
     for key in ("asset_count", "n_assets", "num_assets", "assets_count",
@@ -318,13 +412,32 @@ def asset_plan(case, assets_ledger, plan_figs, issues=None):
     probe = {"declared_count": req, "declared_key": k}
     available = [a for a in assets_ledger]
     usable = [a for a in available if a.get("usable")]
+    # 素材映射的键值两种拼法都算"这份素材"：`sample_tube` 与 `sample_tube.svg`。
+    known = set()
+    for a in available:
+        f = str(a.get("file") or "")
+        if f:
+            known.add(f)
+            known.add(os.path.splitext(f)[0])
+    for key in (style_asset_keys or ()):
+        known.add(str(key))
+        known.add(os.path.splitext(os.path.basename(str(key)))[0])
     used = set()
+    unknown_icons = set()
     for fig in plan_figs:
         for o in fig.get("objects") or []:
             if o.get("asset"):
                 used.add(o["asset"])
-            if o.get("icon"):
-                used.add(o["icon"])
+            icon = o.get("icon")
+            # **图标引用不等于素材。** 真实图稿里 `<use href="#series_b-icon-0">`
+            # 这种内部符号名不是案例给的素材编号；把它当素材计入，会凭空多出
+            # 两份"素材"，于是"要求 3 个、实际用了 5 个"这种误报恒红。
+            # 只有能对上案例素材表的图标名才算。
+            if icon and str(icon) in known:
+                used.add(icon)
+            elif icon:
+                unknown_icons.add(str(icon))
+    probe["ignored_icon_refs"] = sorted(unknown_icons)
     probe["available_files"] = [a["file"] for a in available]
     probe["usable_files"] = [a["file"] for a in usable]
     probe["used"] = sorted(used)

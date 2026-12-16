@@ -128,7 +128,7 @@ _UNIT_VOCAB = sorted(
         "mA", "mA/cm2", "mg/mL", "mg", "mL", "g", "W", "J", "K", "°C", "℃",
         "秒", "分钟", "小时", "纳秒", "毫秒", "纳米", "微米", "摄氏度", "毫伏",
         "伏特", "电子伏特", "毫克", "毫升", "毫克每毫升", "摄氏度", "开尔文",
-    ]), key=len, reverse=True)
+    ] + list(C.CJK_UNITS)), key=len, reverse=True)
 
 
 def leading_unit(tail):

@@ -170,7 +170,8 @@ def _split_pair(line):
 
 
 def _location_hint(line):
-    m = re.search(r"(左上角|左下角|右上角|右下角|顶部|底部|左侧|右侧|中央|居中|"
+    m = re.search(r"(左上角|左下角|右上角|右下角|正上方|正下方|上方|下方|顶部|底部|中间偏|"
+                  r"左侧|右侧|左边|右边|中央|居中|"
                   r"子图\s*[（(]?[a-zA-Z0-9][)）]?|子图\s*[a-zA-Z]|"
                   r"[（(]\s*x\s*[=:]\s*\d+[^)]*[)）])", line)
     if m:
@@ -205,10 +206,14 @@ def mine_removals(md):
     The verb can be followed by a description ("删除图下方的阈值注释：`T > 300 K`"),
     so the label itself is taken from the quoted span when there is one, and the
     descriptive prefix is stripped only when there is not.
+
+    The description is then scanned for a PLACE WORD (图下方 / 右上角 / …), which
+    is the only thing that lets the matcher tell two similar-shaped annotations
+    apart.  A pixel rectangle anywhere in the sentence wins over the place word.
     """
     out = []
-    for raw in (md or "").splitlines():
-        line = raw.strip()
+    lines = [ln.strip() for ln in (md or "").splitlines()]
+    for i, line in enumerate(lines):
         if not line or not _REMOVE_VERB.search(line):
             continue
         hit = None
@@ -223,11 +228,21 @@ def mine_removals(md):
         if not hit:
             continue
         hit = hit.strip(" `'\"　:：,，。;；")
-        # the pixel rectangle, when the task gives one, is the strongest hint
+        # the pixel rectangle, when the task gives one, is the strongest hint;
+        # otherwise a place word from this line, or from the line that follows
+        # (a task often says "删除 X。" and then "它大致位于像素矩形 [..] 内。")
         boxes = _location_boxes(line)
+        hint = _location_hint(line)
+        if i + 1 < len(lines):
+            nxt = lines[i + 1]
+            if nxt and not _REMOVE_VERB.search(nxt):
+                if not boxes:
+                    boxes = _location_boxes(nxt)
+                if not hint:
+                    hint = _location_hint(nxt)
         if 0 < len(hit) <= 120:
             out.append({"old": hit, "new": "", "action": "remove",
-                        "location_hint": _location_hint(line) or ("pixel box" if boxes else ""),
+                        "location_hint": hint or ("pixel box" if boxes else ""),
                         "location_hint_boxes": boxes,
                         "source_line": line})
     return out
@@ -374,6 +389,29 @@ def normalise_contract(case):
     return fields, "none_found"
 
 
+def declared_inputs(case):
+    """Basenames the case itself declares in `input_files`.
+
+    The difference matters for honesty.  `terms.json` is documented as OPTIONAL
+    and only one of the four real cases ships one, so its absence is normal and
+    must not be reported as if something were wrong -- while a file the case
+    explicitly declares and which is then absent IS a real gap.  Without a
+    declaration there is no way to tell the two apart, so the caller falls back
+    to treating every absent file as missing.
+    """
+    if not isinstance(case, dict):
+        return set()
+    out = set()
+    for entry in (case.get("input_files") or []):
+        if isinstance(entry, dict):
+            p = entry.get("path") or entry.get("name") or ""
+        else:
+            p = entry
+        if isinstance(p, str) and p.strip():
+            out.add(os.path.basename(p.strip().replace("\\", "/")))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="/input")
@@ -384,7 +422,8 @@ def main():
     work = args.work
     os.makedirs(work, exist_ok=True)
 
-    report = {"input_dir": os.path.abspath(inp), "files": {}, "missing": [], "problem": []}
+    report = {"input_dir": os.path.abspath(inp), "files": {}, "missing": [],
+              "absent_optional": [], "problem": []}
     case, case_note = load_json(os.path.join(inp, "case.json"))
     task_md, task_enc = read_text(os.path.join(inp, "task.md"))
     scope, scope_note = load_json(os.path.join(inp, "capability_scope.json"))
@@ -392,6 +431,13 @@ def main():
     terms, terms_note = load_json(os.path.join(inp, "terms.json"))
     img_path = os.path.join(inp, "original.png")
 
+    # `input_files` is the case's own declaration of what this run needs.  When
+    # it is present, only a declared-and-absent file is "missing"; a file that is
+    # simply not part of this case (terms.json in three of the four real cases)
+    # is recorded as absent-optional and kept out of the uncertainty list.  When
+    # there is no declaration to go on, every absent file stays "missing", which
+    # is the conservative reading.
+    declared = declared_inputs(case)
     for name, note in (("case.json", case_note), ("task.md", {"encoding": task_enc, "path": os.path.join(inp, "task.md")}),
                        ("capability_scope.json", scope_note), ("font_rules.json", frules_note),
                        ("terms.json", terms_note)):
@@ -401,6 +447,8 @@ def main():
             rec["bytes"] = os.path.getsize(p)
             rec["sha256"] = sha256(p)
             report["files"][name] = rec
+        elif declared and name not in declared:
+            report["absent_optional"].append(name)
         else:
             report["missing"].append(name)
 

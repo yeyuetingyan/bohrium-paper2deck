@@ -153,6 +153,9 @@ def main(argv=None):
            "--evidence-check", "../output/evidence_check.json",
            "--inherit", "../output/inherit.json", "--render", "../output/render.json",
            "--render-check", "../output/render_check.json",
+           # ★ 工单报告必须传：未执行/被拒的条目要进 result.json 的 exceptions，
+           #   否则 result 读起来像"工单全做了"（评测台点名的那处盲区）。
+           "--workorder-report", "workorder_report.json",
            "--template", "template.pptx", "--out", "../output/result.json"])
 
     R = {s["stage"]: s["report"] for s in stages}

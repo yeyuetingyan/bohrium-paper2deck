@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """selftest.py -- proves the pipeline does what SKILL.md claims, end to end.
 
-    python tests/selftest.py                     # 60 assertions, rc=0 means all pass
+    python tests/selftest.py                     # 167 assertions, rc=0 means all pass
     python tests/selftest.py --json /tmp/report.json
 
 Groups
     A  unit: geometry / wrapping / size search / measurement primitives
-    B  end-to-end on five synthetic cases (zh typo, bilingual long label,
-       English symbols, boxed-in label, removal)
+    B  end-to-end on six synthetic cases (zh typo, bilingual long label,
+       English symbols, boxed-in label, removal, big label on a band)
     C  negative injection: each proof is broken on purpose and MUST fail
     D  degradation: unreadable / missing inputs must degrade honestly
     E  contract: result.json mirrors output_contract, including a custom field
     F  package hygiene: text only, size caps, no __pycache__
+
+`tests/mutation_check.py` complements this file: it reverts the code to its old
+behaviour and asserts that these checks go red, so none of them is a no-op.
 
 No report is written inside the package: a path under the package is redirected
 to the system temp directory, because submitted packages must stay text-only.
@@ -170,6 +173,47 @@ def group_a(tmp):
     inside = diff[10:30, 20:60].sum()
     check("A11_fill_only_inside_box", n == int(inside) and n > 0, "changed=%d inside=%d" % (n, inside))
 
+    # A box composed from two boxes whose corners disagree (target ABOVE or LEFT
+    # of the reference) used to become a negative width/height and crash numpy
+    # with "negative dimensions are not allowed", killing the whole chain before
+    # any artefact existed.  The unions must stay rectangles in any order.
+    u1 = imagekit.union_box([100, 200, 150, 230], [40, 60, 90, 80])
+    u2 = imagekit.union_box([40, 60, 90, 80], [100, 200, 150, 230])
+    check("A12_union_box_is_order_independent", u1 == u2 == [40, 60, 150, 230], (u1, u2))
+    n1 = imagekit.norm_box([150, 230, 100, 200])
+    check("A13_norm_box_orders_corners", n1 == [100, 200, 150, 230], n1)
+    ring = imagekit._ring_pixels(arr, [150, 230, 100, 200], 3)
+    check("A14_ring_pixels_survives_reversed_box", ring.ndim == 2, getattr(ring, "shape", None))
+    check("A15_safe_box_refuses_empty", imagekit.safe_box([10, 10, 10, 10], 240, 60) is None)
+
+    # A big CJK label sitting on a coloured bar used to vanish from detection: it
+    # merges into ONE wide component about two glyph-heights tall, which the
+    # "oversized" filter threw away as if it were a rule.
+    band = Image.new("RGB", (420, 120), (255, 255, 255))
+    bd = ImageDraw.Draw(band)
+    bd.rectangle([20, 26, 400, 96], fill=(236, 242, 250), outline=(150, 170, 200), width=2)
+    big_zh = textkit.pick_font("Noto Sans CJK SC", "磁通密度")["path"]
+    bd.text((34, 40), "磁通密度 (mT)", font=textkit.load_font(big_zh, 30), fill=(30, 30, 30))
+    barr = np.asarray(band).copy()
+    bcands, _ = imagekit.group_text(barr)
+    hit = [c for c in bcands if c["w"] > 0.35 * band.width and c["h"] > 20]
+    check("A16_big_cjk_label_on_bar_is_detected", len(hit) >= 1,
+          [(c["bbox"], c["w"], c["h"]) for c in bcands])
+
+    # A variable font instantiates at its THINNEST master by default; load_font
+    # must pin a normal weight or every replacement comes out as a hairline.
+    try:
+        vf = textkit.pick_font("Noto Sans CJK SC", "磁通密度")
+        fv = textkit.load_font(vf["path"], 40)
+        tile = Image.new("L", (200, 80), 0)
+        ImageDraw.Draw(tile).text((4, 4), "磁通", font=fv, fill=255)
+        dens = float((np.asarray(tile) > 96).mean())
+    except Exception as exc:                       # pragma: no cover - no CJK font
+        dens = 0.0
+        check("A17_variable_font_weight_is_pinned", False, str(exc))
+    else:
+        check("A17_variable_font_weight_is_pinned", dens > 0.06, "ink density=%.3f" % dens)
+
 
 # ---------------------------------------------------------------------------
 # B. end to end
@@ -264,6 +308,27 @@ def group_b(tmp, manifest):
     check("B27_EX5_neighbour_text_untouched",
           _text_still_there(case, outs, "Temperature T (K)"),
           "the x-axis label next to the removed annotation must survive")
+
+    # --- EX6: large label on a band, data curve passing underneath ----------
+    case = by["EX6"]
+    work = os.path.join(tmp, "EX6", "work")
+    outs = os.path.join(tmp, "EX6", "out")
+    _, v = pipeline(case, work, outs)
+    out["EX6"] = v
+    lc = read_json(os.path.join(outs, "labels_check.json"))
+    rep = [l for l in lc["labels"] if l.get("action", "replace") != "remove"]
+    rem = [l for l in lc["labels"] if l.get("action") == "remove"]
+    check("B28_EX6_pipeline_ok", v["status"] == "ok", (v["status"], v["failed_hard"]))
+    check("B29_EX6_big_label_replaced", len(rep) == 1 and rep[0]["new_text"] == "磁通密度 (mT)",
+          [(l.get("new_text"), l.get("bbox")) for l in rep])
+    check("B30_EX6_box_on_label_not_on_curve",
+          len(rep) == 1 and 90 <= rep[0]["bbox"][1] <= 130 and rep[0]["bbox"][3] <= 185,
+          rep[0].get("bbox") if rep else None)
+    check("B31_EX6_curve_survives", v["summary"]["graphics_pixels_destroyed"] == 0, v["summary"])
+    check("B32_EX6_pixels_clean", v["summary"]["changed_pixels_outside_allowed"] == 0, v["summary"])
+    check("B33_EX6_removal_complete",
+          len(rem) == 1 and bool(rem[0]["old_ink_removed"] and rem[0]["old_ink_removed"]["cleared"]),
+          rem[0].get("old_ink_removed") if rem else "no removal label")
     return out
 
 
@@ -464,6 +529,111 @@ def group_c(tmp, manifest, bresults):
     # leave the workspace clean for later groups
     pipeline(case, work, outs)
 
+    # ---------------------------------------------------------------------
+    # C10-C13: degenerate / hostile boxes must degrade, never crash.
+    #
+    # These are the four shapes that used to raise "negative dimensions are not
+    # allowed" inside a numpy slice, which aborted the whole chain and left the
+    # run with NO artefacts at all (a blank submission).  Each one is really
+    # executed here: the plan is edited, the last three steps are re-run, and
+    # the assertion is "rc == 0, a figure exists, and the reason is recorded" --
+    # not "it printed something".
+    # ---------------------------------------------------------------------
+    def _degenerate(tag, mutate, expect_kind):
+        base = by["EX1"]
+        w = os.path.join(tmp, tag, "work")
+        o = os.path.join(tmp, tag, "out")
+        shutil.copytree(os.path.join(tmp, "EX1", "work"), w)
+        os.makedirs(o, exist_ok=True)
+        pl = read_json(os.path.join(w, "plan.json"))
+        mutate(pl)
+        write_json(os.path.join(w, "plan.json"), pl)
+        r_draw = run([script("redraw.py"), "--input", base, "--work", w, "--out", o])
+        fig = os.path.join(o, "figure.png")
+        rj = read_json(os.path.join(w, "redraw.json")) if os.path.exists(
+            os.path.join(w, "redraw.json")) else {}
+        kinds = [d.get("kind") for d in (rj.get("degradations") or [])]
+        ok = (r_draw.returncode == 0 and os.path.exists(fig) and expect_kind in kinds)
+        check("C%s_%s" % (tag.split("_")[0][1:], tag.split("_", 1)[1]),
+              ok, {"rc": r_draw.returncode, "figure": os.path.exists(fig), "degradations": kinds})
+        # and the whole chain must still produce a contract-complete result
+        r_ver = run([script("verify.py"), "--input", base, "--work", w, "--out", o])
+        r_asm = run([script("assemble.py"), "--input", base, "--work", w, "--out", o])
+        res = read_json(os.path.join(o, "result.json")) if os.path.exists(
+            os.path.join(o, "result.json")) else {}
+        ver = read_json(os.path.join(w, "verification.json")) if os.path.exists(
+            os.path.join(w, "verification.json")) else {}
+        # The whole point of the exercise: a degenerate box must NOT cost us the
+        # submission.  The figure and the contract fields are still produced, the
+        # run is `partial` rather than `blocked`, and the reason is written down.
+        # (The old expectation allowed "blocked" -- that let a broken run pass,
+        # which is the opposite of what this test exists for.)
+        check("C%s_%s_records_it" % (tag.split("_")[0][1:], tag.split("_", 1)[1]),
+              res.get("status") == "partial" and r_ver.returncode == 0
+              and os.path.exists(os.path.join(o, "figure.png"))
+              and res.get("figure") == "figure.png"
+              and os.path.exists(os.path.join(o, "labels_check.json"))
+              and any(expect_kind in u for u in (res.get("uncertainty") or [])),
+              {"verify_rc": r_ver.returncode, "assemble_rc": r_asm.returncode,
+               "status": res.get("status"), "figure": res.get("figure"),
+               "uncertainty": (res.get("uncertainty") or [])[:3]})
+        # The severity split is the whole argument, and it differs by shape:
+        #
+        #   negative_box -- the corners disagreed, so the box was normalised and
+        #     the label was still drawn.  Nothing was lost, so the check passes
+        #     and the run is a plain `partial` that carries the note.
+        #   empty_box -- there was nothing to draw into.  That label is skipped,
+        #     which is a real defect and must be SAID, but as a SOFT failure:
+        #     promoting it to a hard stop would trade a figure for a blank page,
+        #     which is exactly the trade this package refuses to make.
+        dg_checks = [c for c in (ver.get("checks") or []) if c["id"] == "no_degenerate_boxes"]
+        check("C%s_%s_severity_is_right" % (tag.split("_")[0][1:], tag.split("_", 1)[1]),
+              len(dg_checks) == 1 and dg_checks[0]["severity"] == "soft"
+              and (dg_checks[0]["ok"] is True if expect_kind == "negative_box"
+                   else dg_checks[0]["ok"] is False)
+              and "no_degenerate_boxes" not in (ver.get("failed_hard") or [])
+              and (ver.get("status") == "ok" if expect_kind == "negative_box"
+                   else ver.get("status") == "partial"),
+              {"severity": dg_checks[0]["severity"] if dg_checks else None,
+               "check_ok": dg_checks[0]["ok"] if dg_checks else None,
+               "hard": ver.get("failed_hard"), "soft": ver.get("failed_soft"),
+               "status": ver.get("status")})
+
+    def _box_left(pl):
+        pl["labels"][0]["candidate_id"] = None
+        # The bug this guards is a NEGATIVE WIDTH: two boxes joined in the wrong
+        # order produced [larger_x, ..., smaller_x, ...].  A plan bbox is taken
+        # verbatim from JSON, so the way to express that here is corners the
+        # wrong way round -- x1 < x0 -- not merely a box that sits far left.
+        # (The earlier value was ordered (52 < 57), so it was a perfectly valid
+        # rectangle and could never reach the branch under test.)
+        pl["labels"][0]["bbox"] = [57, 150, 52, 168]      # LEFT: corners reversed, x1 < x0
+        pl["reviewed"] = True
+
+    def _box_above(pl):
+        pl["labels"][0]["candidate_id"] = None
+        pl["labels"][0]["bbox"] = [300, 168, 402, 150]    # ABOVE: y1 < y0
+        pl["reviewed"] = True
+
+    def _box_zero(pl):
+        pl["labels"][0]["candidate_id"] = None
+        pl["labels"][0]["bbox"] = [300, 150, 300, 150]    # zero area
+        pl["reviewed"] = True
+
+    def _box_outside(pl):
+        pl["labels"][0]["candidate_id"] = None
+        # "Past the canvas edge" only degenerates when NOTHING is left after
+        # clipping: a box that merely pokes over the edge still has real area and
+        # is legitimately clipped (that is ordinary, not a degradation).  The
+        # canvas here is 960x640, so this box lies wholly outside it.
+        pl["labels"][0]["bbox"] = [1000, 700, 1100, 780]  # wholly past the canvas edge
+        pl["reviewed"] = True
+
+    _degenerate("C10_target_left_of_reference", _box_left, "negative_box")
+    _degenerate("C11_target_above_reference", _box_above, "negative_box")
+    _degenerate("C12_zero_area_box", _box_zero, "empty_box")
+    _degenerate("C13_box_past_canvas_edge", _box_outside, "empty_box")
+
 
 # ---------------------------------------------------------------------------
 # D. degradation
@@ -548,6 +718,43 @@ def group_d(tmp, manifest):
     res = read_json(os.path.join(outs, "result.json"))
     check("D4c_uncertainty_mentions_missing_inputs",
           any("font_rules.json" in u for u in res["uncertainty"]), res["uncertainty"][:4])
+
+    # D5: `terms.json` is documented as OPTIONAL and only one of the four real
+    # cases ships one.  A case that does not declare it must not have its absence
+    # reported as a missing input -- that would put a permanent false alarm in
+    # every result.json for three cases out of four.  It is still LISTED, worded
+    # as what it is, so nothing is hidden.
+    case = by["EX1"]                       # EX1 declares no terms.json in input_files
+    work = os.path.join(tmp, "D5", "work")
+    outs = os.path.join(tmp, "D5", "out")
+    os.makedirs(outs, exist_ok=True)
+    run([script("inspect_inputs.py"), "--input", case, "--work", work], 0)
+    ins = read_json(os.path.join(work, "inputs.json"))
+    check("D5_undeclared_optional_not_missing",
+          "terms.json" not in ins["missing"] and "terms.json" in ins["absent_optional"],
+          {"missing": ins["missing"], "absent_optional": ins["absent_optional"]})
+    pipeline(case, work, outs)
+    res = read_json(os.path.join(outs, "result.json"))
+    check("D5b_uncertainty_words_it_as_optional",
+          not any(u.startswith("input file not provided: terms.json") for u in res["uncertainty"])
+          and any("optional input not part of this case: terms.json" in u
+                  for u in res["uncertainty"]),
+          res["uncertainty"][:4])
+
+    # D6: a file the case DOES declare and which is absent is still a real gap.
+    case = os.path.join(tmp, "D6", "case")
+    os.makedirs(case, exist_ok=True)
+    for f in ("task.md", "capability_scope.json", "font_rules.json", "original.png"):
+        shutil.copyfile(os.path.join(by["EX1"], f), os.path.join(case, f))
+    cj = read_json(os.path.join(by["EX1"], "case.json"))
+    cj["input_files"].append({"path": "/input/terms.json"})   # now declared, and absent
+    write_json(os.path.join(case, "case.json"), cj)
+    work = os.path.join(tmp, "D6", "work")
+    run([script("inspect_inputs.py"), "--input", case, "--work", work], 0)
+    ins = read_json(os.path.join(work, "inputs.json"))
+    check("D6_declared_missing_input_still_missing",
+          "terms.json" in ins["missing"] and "terms.json" not in ins["absent_optional"],
+          {"missing": ins["missing"], "absent_optional": ins["absent_optional"]})
 
 
 # ---------------------------------------------------------------------------
@@ -646,7 +853,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="g04selftest-")
     try:
         manifest = make_examples.build(os.path.join(tmp, "cases"))
-        check("A0_examples_built", len(manifest) == 5, [m["case_id"] for m in manifest])
+        check("A0_examples_built", len(manifest) == 6, [m["case_id"] for m in manifest])
         group_a(tmp)
         group_b(tmp, manifest)
         group_c(tmp, manifest, None)

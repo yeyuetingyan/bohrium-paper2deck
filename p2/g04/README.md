@@ -64,20 +64,22 @@ references/
   honesty-and-limits.md      能力边界、降级策略、什么情况下必须停下来说"做不到"
   scoring-map.md             四个评分维度 → 本包的具体检查
 examples/
-  make_examples.py           现场生成 5 个自备案例（包里不放二进制）
-  README.md                  五个案例各考察什么、怎么跑
+  make_examples.py           现场生成 6 个自备案例（包里不放二进制）
+  README.md                  六个案例各考察什么、怎么跑
   case-bilingual/            一份静态样例输入（case.json / task.md / 字体与能力规则 / 期望）
 tests/
-  selftest.py                129 条断言（A 原语 / B 端到端 / C 负向注入 / D 降级 / E 合同 / F 包体）
+  selftest.py                167 条断言（A 原语 / B 端到端 / C 负向注入 / D 降级 / E 合同 / F 包体）
   check_skill_md.py          SKILL.md 里承诺的检查项与命令确实存在于代码中
+  mutation_check.py          变异测试：把代码改回旧行为，新断言必须变红（12 处，全中才算过）
 ```
 
 ## 自检
 
 ```bash
-python tests/selftest.py                          # 129 条断言，rc=0 即全过
+python tests/selftest.py                          # 167 条断言，rc=0 即全过
 python tests/selftest.py --json /tmp/g04.json     # 报告写到包外（提交包只放纯文本）
 python tests/check_skill_md.py                    # SKILL.md 与代码一致性
+python tests/mutation_check.py                    # 变异测试，rc=0 即每条断言都真的会红
 ```
 
 自检会在系统临时目录里现造案例并跑完整七步，**不会**在包里留下任何产物或 `__pycache__`。

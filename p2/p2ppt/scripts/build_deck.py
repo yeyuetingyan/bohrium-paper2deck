@@ -186,6 +186,284 @@ def make_display_labels(prs_plan, model):
     return disp
 
 
+_FIG_NUM_RE = re.compile(r"^\s*(?:图|圖|Figure|Fig\.?)\s*([0-9]{1,2})", re.I)
+_TAB_NUM_RE = re.compile(r"^\s*(?:表|Table|Tab\.?)\s*([0-9]{1,2})", re.I)
+_EQ_NUM_RE = re.compile(r"^\s*(?:式|公式|Eq(?:uation)?\.?)\s*\(?\s*([0-9]{1,2})", re.I)
+
+
+def locator_family(lab, kind=None):
+    """这个定位标记到底是谁的编号：figure / table / equation / section。
+
+    以前这里靠 `re.sub(r"\\D", "", lab)` 硬剥数字，于是 `S2`（章节）剥出 `2`
+    去贴 `fig2.png`、`表1` 剥出 `1` 去贴 `fig1.png` —— 证据卡片张冠李戴。
+    判定必须**按前缀**，不能按"串里有没有数字"。
+    """
+    if kind in ("table", "equation"):
+        return kind
+    if kind == "section":
+        return "section"
+    s = str(lab or "")
+    if _TAB_NUM_RE.match(s):
+        return "table"
+    if _EQ_NUM_RE.match(s):
+        return "equation"
+    if _FIG_NUM_RE.match(s):
+        return "figure"
+    if re.match(r"^S\d+$", s) or re.match(r"^§", s):
+        return "section"
+    return kind or "unknown"
+
+
+def find_source_image(figure_dir, kind, lab, model=None):
+    """给一个定位标记找它**自己的**图，找不到就说找不到。
+
+    返回 (path_or_None, how)。how 是给报告用的、可核对的短标签：
+      exact_label   —— 文件名就是标签（`图1.png`）
+      canonical_num —— 常规图号（`fig1.png`）
+      caption_slug  —— 图注前若干字（给中文标签用；`图1.png` 在 Windows 上也能存，
+                       但换个文件系统/导出流程就未必，这条是保底）
+      section_none  —— 章节定位**不配图**（以前这里会贴错图）
+      not_found     —— 真没有
+      none          —— 没给图目录
+    """
+    fam = locator_family(lab, kind)
+    if not figure_dir:
+        # 没有外部图目录时，退回 paper_model 里裁好的那张（paper_extract 从 PDF 本体裁的）
+        got = _model_image(model, lab)
+        if got:
+            return got, "pdf_crop"
+        return None, "none"
+    if fam not in ("figure", "table"):
+        # 章节/公式定位没有"自己的图"。以前这里会按数字尾巴去贴一张别人的图，
+        # 那正是"讲到某一页时引用的其实是不存在的图"的同构错误。
+        return None, "section_none" if fam != "figure" else "not_found"
+    candidates = []
+    if fam == "figure":
+        m = _FIG_NUM_RE.match(str(lab) or "")
+        if m:
+            n = m.group(1)
+            # 剥掉前导零，让 图1 / 图01 都能命中同一张
+            candidates += [("fig%s.png" % n, "canonical_num"),
+                           ("fig%s.jpg" % n, "canonical_num"),
+                           ("fig%s.jpeg" % n, "canonical_num"),
+                           ("fig%s.pdf" % n, "canonical_num"),
+                           ("fig%s.svg" % n, "canonical_num")]
+    elif fam == "table":
+        m = _TAB_NUM_RE.match(str(lab) or "")
+        if m:
+            n = m.group(1)
+            candidates += [("tab%s.png" % n, "canonical_num"),
+                           ("table%s.png" % n, "canonical_num"),
+                           ("表%s.png" % n, "exact_label")]
+    # 标签本身（`图1.png` / `表1.png`）永远先试：它最精确
+    candidates.insert(0, ("%s.png" % lab, "exact_label"))
+    candidates.insert(1, ("%s.jpg" % lab, "exact_label"))
+    for name, how in candidates:
+        fp = os.path.join(figure_dir, name)
+        if os.path.exists(fp):
+            return fp, how
+    # 保底：按图注前 12 个可用字找
+    if model:
+        cap = ""
+        for coll in ("figures", "tables"):
+            for it in model.get(coll) or []:
+                if it.get("label") == lab:
+                    cap = it.get("caption") or ""
+        slug = re.sub(r"[^\w\u4e00-\u9fff]+", "", cap)[:12]
+        if slug:
+            for ext in (".png", ".jpg", ".jpeg"):
+                fp = os.path.join(figure_dir, slug + ext)
+                if os.path.exists(fp):
+                    return fp, "caption_slug"
+    # 外部目录里没有这张：退到 paper_extract 从 PDF 本体裁下来的那张，而不是直接放弃
+    got = _model_image(model, lab)
+    if got:
+        return got, "pdf_crop"
+    return None, "not_found"
+
+
+def _model_image(model, lab):
+    """paper_model 里这张图裁好的绝对路径（paper_extract.crop_from_pdf 写的）。"""
+    if not model:
+        return None
+    for coll in ("figures", "tables"):
+        for it in model.get(coll) or []:
+            if it.get("label") != lab:
+                continue
+            name = it.get("image")
+            if not name:
+                return None
+            d = it.get("image_dir")
+            if d and os.path.isabs(d):
+                p = os.path.join(d, os.path.basename(name))
+            else:
+                base = (model.get("source") or {}).get("path") or ""
+                p = os.path.join(os.path.dirname(os.path.abspath(base)), name) if base \
+                    else os.path.abspath(name)
+            return p if os.path.exists(p) else None
+    return None
+
+
+def short_label(lab):
+    """图2 / 表1 —— 证据卡和页面上的短名（章节定位不给短名）。"""
+    fam = locator_family(lab)
+    if fam in ("figure", "table", "equation"):
+        return str(lab)
+    return ""
+
+
+def figure_facts(model, lab):
+    """(caption, page, kind) for one locator, straight out of the paper model."""
+    if not model:
+        return "", None, locator_family(lab)
+    for coll, kind in (("figures", "figure"), ("tables", "table")):
+        for it in model.get(coll) or []:
+            if it.get("label") == lab:
+                return (it.get("caption") or "").strip(), it.get("page"), kind
+    return "", None, locator_family(lab)
+
+
+def place_picture(slide, img, x, y, avail_w, avail_h):
+    """Fit an image into a box, preserving aspect; returns (area_in2, w, h)."""
+    from PIL import Image
+    with Image.open(img) as im:
+        iw, ih = im.size
+    if not iw or not ih:
+        return 0.0, 0.0, 0.0
+    scale = min(avail_w / iw, avail_h / ih)
+    w, h = iw * scale, ih * scale
+    slide.shapes.add_picture(img, emu(x), emu(y), emu(w), emu(h))
+    return round(w * h, 2), w, h
+
+
+def table_facts(model, lab):
+    """(rows, caption, page) for a table locator; rows may be empty."""
+    if not model:
+        return [], "", None
+    for t in model.get("tables") or []:
+        if t.get("label") == lab:
+            rows = [[str(c) for c in (r.get("cells") or [])] for r in (t.get("rows") or [])]
+            rows = [r for r in rows if any(c.strip() for c in r)]
+            return rows, (t.get("caption") or "").strip(), t.get("page")
+    return [], "", None
+
+
+def _col_weights(rows, n_cols):
+    """Column widths proportional to the longest cell in each column."""
+    w = []
+    for c in range(n_cols):
+        longest = max([C.cjk_len(r[c]) for r in rows if c < len(r)] or [1])
+        w.append(max(1.0, min(6.0, longest)))
+    total = sum(w) or 1.0
+    return [x / total for x in w]
+
+
+def plan_table(rows, avail_w, avail_h, font_path=None, min_pt=8.0, max_pt=13.0):
+    """量一张表：列宽、字号、能排几行、总高。不画任何东西。
+
+    宽度按每列最长单元格加权分配；行高按**真实字体度量**折行估算；放不下就逐级
+    降字号，降到 `min_pt` 仍放不下时**只排放得下的行**并把 `degraded=True`
+    交出去 —— 绝不把 30 行硬塞到看不清。
+    """
+    rows = [r for r in rows if any((c or "").strip() for c in r)]
+    if not rows:
+        return {"rendered": False, "reason": "no_rows"}
+    n_cols = max(len(r) for r in rows)
+    rows = [r + [""] * (n_cols - len(r)) for r in rows]
+    weights = _col_weights(rows, n_cols)
+    col_w = [round(avail_w * w, 3) for w in weights]
+    col_w[-1] = round(avail_w - sum(col_w[:-1]), 3)
+
+    def height_for(pt, upto):
+        total = 0.0
+        for r in rows[:upto]:
+            h = 0.0
+            for c, cell in enumerate(r):
+                h = max(h, LM.text_height_in(cell, font_path, pt,
+                                             max(0.4, col_w[c] - 0.14),
+                                             line_spacing=1.05))
+            total += h + 0.10        # cell margins
+        return total
+
+    pt = None
+    shown = len(rows)
+    # 正文级字号起步（13pt），放不下才逐级降；表头比正文大 1.5pt
+    for cand in [x / 2.0 for x in range(int(max_pt * 2), int(min_pt * 2) - 1, -1)]:
+        if height_for(cand, len(rows)) <= avail_h:
+            pt = cand
+            break
+    if pt is None:
+        # 降到底也放不下：保住表头 + 能放的行，如实标降级
+        pt = min_pt
+        shown = 1
+        while shown < len(rows) and height_for(pt, shown + 1) <= avail_h:
+            shown += 1
+        if shown < 2:
+            return {"rendered": False, "reason": "rows_too_tall",
+                    "rows_total": len(rows), "cols": n_cols}
+
+    # 行高下限 0.5in：三行的小表不该缩成一张邮票贴在页角，读起来要像一页表
+    h_total = min(avail_h, max(height_for(pt, shown) + 0.02, shown * 0.50))
+    return {"rendered": True, "rows": rows, "rows_total": len(rows), "rows_shown": shown,
+            "cols": n_cols, "pt": pt, "col_w": col_w, "h_in": round(h_total, 3),
+            "w_in": round(avail_w, 2),
+            "degraded": shown < len(rows) or pt <= min_pt,
+            "reason": "" if shown == len(rows) else "rows_truncated"}
+
+
+def draw_native_table(slide, rows, x, y, avail_w, avail_h, font_latin, font_cjk,
+                      font_path=None, min_pt=8.0, max_pt=13.0,
+                      accent=(0x1F, 0x4E, 0x79)):
+    """Render `rows` as a real PowerPoint table. Returns a report dict.
+
+    真表而不是贴图：单元格可编辑、评审能在 PowerPoint 里改；表头加粗、隔行浅底。
+    几何全部来自 `plan_table()`（真实字体度量），这里只负责画。
+    """
+    rep = plan_table(rows, avail_w, avail_h, font_path=font_path,
+                     min_pt=min_pt, max_pt=max_pt)
+    if not rep.get("rendered"):
+        return rep
+    rows, n_cols, pt = rep["rows"], rep["cols"], rep["pt"]
+    shown, col_w, h_total = rep["rows_shown"], rep["col_w"], rep["h_in"]
+    shape = slide.shapes.add_table(shown, n_cols, emu(x), emu(y),
+                                   emu(avail_w), emu(h_total))
+    tbl = shape.table
+    for c, w in enumerate(col_w):
+        tbl.columns[c].width = emu(w)
+    # 行高按内容比例分（PowerPoint 会自动撑开，这里给的是下限）
+    per_row = h_total / max(1, shown)
+    for r in range(shown):
+        tbl.rows[r].height = emu(per_row)
+    for r in range(shown):
+        for c in range(n_cols):
+            cell = tbl.cell(r, c)
+            cell.margin_left = emu(0.06)
+            cell.margin_right = emu(0.06)
+            cell.margin_top = emu(0.02)
+            cell.margin_bottom = emu(0.02)
+            tf = cell.text_frame
+            tf.word_wrap = True
+            tf.clear()
+            p = tf.paragraphs[0]
+            run = p.add_run()
+            run.text = rows[r][c]
+            is_head = (r == 0)
+            set_font(run, font_latin, (pt + 1.5) if is_head else pt, bold=is_head,
+                     color=(0xFF, 0xFF, 0xFF) if is_head else (0x22, 0x22, 0x22))
+            set_cjk_font(run, font_cjk)
+            try:
+                from pptx.dml.color import RGBColor
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = (
+                    RGBColor(*accent) if is_head else
+                    RGBColor(0xF4, 0xF7, 0xFA) if r % 2 == 0 else
+                    RGBColor(0xFF, 0xFF, 0xFF))
+            except Exception:
+                pass
+    out = {k: v for k, v in rep.items() if k != "rows"}
+    return out
+
+
 def placeholder_by_idx(layout, idx):
     for ph in layout.placeholders:
         if ph.placeholder_format.idx == idx:
@@ -338,6 +616,10 @@ def main():
             fig_index[("table", t["number"])] = t
 
     slides_report = []
+    #: 逐条记「卡片写的出处 ↔ 实际嵌进去的图」。这是本轮新加的账本：
+    #: 证据卡片贴错图曾经能被所有自动闸门放行（卡片文字自己是对的），
+    #: 只有把这两件事**分别**记下来才可能对账。
+    lookup: list = []
     # drop the empty slide python-pptx starts with when building from scratch
     for layout in plan.get("slides", []):
         want = layout.get("layout") or ("title" if layout.get("role") == "title"
@@ -393,6 +675,159 @@ def main():
             body_w = W - 2 * MARGIN - (card_w + 0.35 if has_card else 0.0)
             body_h = H - 0.40 - 1.02 - 0.20 - FOOTER_H - 0.50
             body_box = (MARGIN, 1.55, body_w, body_h)
+
+            # ---- 图页：这一页挂着能贴出来的图/表时，图是主角，不是右边的小卡片。
+            # 旧版每个内容页都是「要点 + 右栏证据卡」，一张图只占 3.55in 宽的卡片
+            # （实测单图 7.09 in²）；这里给它一个整页版式：大图 + 图注 + 来源，
+            # 要点退到右侧栏目。图上不去时**不静默** —— 返回的是 not_found，
+            # 后面的证据卡会照实写「图未提供」。
+            fig_pick = None
+            for lab in labels:
+                # 有行数据的表：排在真表里（可编辑、不糊），不该退化成一张贴图
+                if locator_family(lab) == "table" and table_facts(model, lab)[0]:
+                    continue
+                img, how = find_source_image(args.figure_dir, kind_map.get(lab), lab, model)
+                if img:
+                    fig_pick = (lab, img, how)
+                    break
+            if fig_pick:
+                flab, fimg, fhow = fig_pick
+                fcap, fpage, fkind = figure_facts(model, flab)
+                side_w = 4.30
+                body_w = side_w
+                cap_h = 0.72
+                img_h = max(1.2, body_h - cap_h - 0.06)
+                area, iw_in, ih_in = place_picture(
+                    slide, fimg, MARGIN, 1.55, W - 2 * MARGIN - side_w - 0.38, img_h)
+                body_box = (W - MARGIN - side_w, 1.62, side_w, body_h)
+                track["figure_embedded"] = True
+                track["figure_area_in2"] = area
+                track["figure_image"] = os.path.basename(fimg)
+                track["figure_how"] = fhow
+                track["figure_locator"] = flab
+                track["layout_used"] = "figure"
+                # 图注贴在图的下面（不是塞进卡片里截断到 64 字）
+                cbox = (MARGIN, 1.55 + img_h + 0.05, W - 2 * MARGIN - side_w - 0.38, cap_h)
+                tfc = slide.shapes.add_textbox(emu(cbox[0]), emu(cbox[1]),
+                                               emu(cbox[2]), emu(cbox[3])).text_frame
+                kill_autofit(tfc)
+                tfc.clear()
+                pc = tfc.paragraphs[0]
+                no_bullet(pc)
+                rl = pc.add_run()
+                rl.text = str(disp.get(flab, flab))
+                set_font(rl, font_latin, 11.5, bold=True, color=accent)
+                set_cjk_font(rl, font_cjk)
+                if fcap:
+                    rc = pc.add_run()
+                    rc.text = "  " + fcap[:120]
+                    set_font(rc, font_latin, 11.5, color=muted)
+                    set_cjk_font(rc, font_cjk)
+                # 同一页还引了别的编号/章节：必须印出来，否则「出处印在页上」的闸门查不到
+                others = [l for l in labels if l != flab]
+                if others:
+                    po = tfc.add_paragraph()
+                    no_bullet(po)
+                    ro = po.add_run()
+                    ro.text = "另见：" + "·".join(disp.get(l, l) for l in others)
+                    set_font(ro, font_latin, 10.0, color=muted)
+                    set_cjk_font(ro, font_cjk)
+                if fpage:
+                    track["figure_caption"] = fcap
+                    track["figure_page"] = fpage
+                # 图页也要进 image_lookup —— 否则"缺图要如实记账"在第 6 步之后
+                # 就再也看不到这些页有没有插图了
+                for lab2 in labels:
+                    img2, how2 = find_source_image(args.figure_dir,
+                                                   kind_map.get(lab2), lab2, model)
+                    lookup.append({"slide": layout.get("n"), "locator": lab2,
+                                   "kind": kind_map.get(lab2) or locator_family(lab2),
+                                   "image": (os.path.basename(img2) if img2 else None),
+                                   "how": how2,
+                                   "shown": bool(img2) and lab2 == flab})
+                # 图页不再叠证据卡：图注 + 「另见」已经承担了出处
+                has_card = False
+                card_w = 0.0
+
+            # ---- 表页：这一页挂着有数据的表时，把 `tables[].rows` **排成真表**
+            # （原生 pptx 表格，单元格可编辑），而不是贴一张图、更不是写「图未提供」。
+            tbl_pick = None
+            if not fig_pick:
+                for lab in labels:
+                    if locator_family(lab) != "table":
+                        continue
+                    rows, tcap, tpage = table_facts(model, lab)
+                    if len(rows) >= 2:
+                        tbl_pick = (lab, rows, tcap, tpage)
+                        break
+            if tbl_pick:
+                tlab, trows, tcap2, tpage2 = tbl_pick
+                side_w = 4.30 if bl else 0.0
+                body_w = side_w if bl else (W - 2 * MARGIN)
+                cap_h = 0.72
+                tbl_w = W - 2 * MARGIN - (side_w + 0.38 if bl else 0.0)
+                tbl_h = max(1.2, body_h - cap_h - 0.06)
+                # 先量一次"表本身多高"，再决定它和表注的纵位置：小表不该顶在最上面
+                # 留一大片空白，也不该把表注推到页面底部
+                probe = plan_table(trows, tbl_w, tbl_h, font_path=font_cjk_path)
+                probe_h = float(probe.get("h_in") or 0.0)
+                table_y = 1.55 + max(0.0, (tbl_h - probe_h) / 2.0)
+                trep = draw_native_table(
+                    slide, trows, MARGIN, table_y, tbl_w, tbl_h,
+                    font_latin, font_cjk, font_path=font_cjk_path,
+                    accent=accent)
+                if trep.get("rendered"):
+                    if bl:
+                        body_box = (W - MARGIN - side_w, 1.62, side_w, body_h)
+                    track["table_rendered"] = True
+                    track["table_rows_shown"] = trep.get("rows_shown")
+                    track["table_rows_total"] = trep.get("rows_total")
+                    track["table_cols"] = trep.get("cols")
+                    track["table_pt"] = trep.get("pt")
+                    track["table_degraded"] = bool(trep.get("degraded"))
+                    track["layout_used"] = "table"
+                    track["figure_locator"] = tlab
+                    if tpage2:
+                        track["figure_page"] = tpage2
+                    cbox = (MARGIN, table_y + float(trep.get("h_in") or 0.0) + 0.10,
+                            tbl_w, cap_h)
+                    tfc = slide.shapes.add_textbox(emu(cbox[0]), emu(cbox[1]),
+                                                   emu(cbox[2]), emu(cbox[3])).text_frame
+                    kill_autofit(tfc)
+                    tfc.clear()
+                    pc = tfc.paragraphs[0]
+                    no_bullet(pc)
+                    rl = pc.add_run()
+                    rl.text = str(disp.get(tlab, tlab))
+                    set_font(rl, font_latin, 11.5, bold=True, color=accent)
+                    set_cjk_font(rl, font_cjk)
+                    if tcap2:
+                        rc = pc.add_run()
+                        rc.text = "  " + tcap2[:120]
+                        set_font(rc, font_latin, 11.5, color=muted)
+                        set_cjk_font(rc, font_cjk)
+                    if track["table_degraded"]:
+                        po = tfc.add_paragraph()
+                        no_bullet(po)
+                        ro = po.add_run()
+                        ro.text = ("仅排出行 %d/%d（原表过高，未硬塞）"
+                                   % (track["table_rows_shown"], track["table_rows_total"]))
+                        set_font(ro, font_latin, 10.0, italic=True,
+                                 color=(0x8A, 0x8A, 0x8A))
+                        set_cjk_font(ro, font_cjk)
+                    for lab2 in labels:
+                        img2, how2 = find_source_image(args.figure_dir,
+                                                       kind_map.get(lab2), lab2, model)
+                        lookup.append({"slide": layout.get("n"), "locator": lab2,
+                                       "kind": kind_map.get(lab2) or locator_family(lab2),
+                                       "image": (os.path.basename(img2) if img2 else None),
+                                       "how": ("native_table" if lab2 == tlab else how2),
+                                       "shown": lab2 == tlab,
+                                       "rows_shown": (track.get("table_rows_shown")
+                                                      if lab2 == tlab else None)})
+                    has_card = False
+                    card_w = 0.0
+
             def marker_for(b):
                 labels = sorted({e.get("label") for e in
                                  ((b.get("evidence") if isinstance(b, dict) else None) or [])
@@ -408,7 +843,11 @@ def main():
                 C.norm(b.get("text") if isinstance(b, dict) else b) + marker_for(b)
                 for b in bl)
             bsize = LM.fit_font_size(bullet_txt, font_cjk_path, body_w - 0.3, body_h,
-                                     min_pt=args.min_body, max_pt=args.max_body) or args.min_body
+                                     min_pt=args.min_body,
+                                     # 图页的要点在 4.3in 窄栏里排：字号上限压到 20pt，
+                                     # 否则 24pt 的 CJK 句子会被切得更碎（断词报警变多）
+                                     max_pt=min(args.max_body, 20.0) if fig_pick
+                                     else args.max_body) or args.min_body
             track["fonts"]["body"] = bsize
             # centre the bullet block vertically: a three-line slide pinned to the
             # top of a 5in box reads as an unfinished deck
@@ -475,15 +914,11 @@ def main():
                         r2.text = sub[:64]
                         set_font(r2, font_latin, 10, color=muted)
                         set_cjk_font(r2, font_cjk)
-                    img = None
-                    if args.figure_dir:
-                        num = re.sub(r"\D", "", lab)
-                        for name in (f"{lab}.png", f"{lab}.jpg",
-                                     f"fig{num}.png", f"fig{num}.jpg"):
-                            fp = os.path.join(args.figure_dir, name)
-                            if os.path.exists(fp):
-                                img = fp
-                                break
+                    img, how = find_source_image(args.figure_dir, kind, lab, model)
+                    lookup.append({"slide": layout.get("n"), "locator": lab,
+                                   "kind": kind, "image": (os.path.basename(img)
+                                                           if img else None),
+                                   "how": how})
                     p3 = tf.add_paragraph()
                     no_bullet(p3)
                     r3 = p3.add_run()
@@ -491,12 +926,20 @@ def main():
                         r3.text = "原图已嵌入" if kind != "table" else "表图已嵌入"
                     elif kind == "section":
                         r3.text = "定位：章节 + 原文引用"
+                    elif kind in ("figure", "table", "equation"):
+                        # a real locator we could not illustrate: say exactly that,
+                        # instead of the generic "图未提供" that hid a wrong image
+                        r3.text = "图未提供，仅保留编号与图注"
                     else:
                         r3.text = "图未提供，仅保留编号与图注"
                     set_font(r3, font_latin, 10, italic=True,
                              color=(0x8A, 0x8A, 0x8A))
                     set_cjk_font(r3, font_cjk)
-                    if img and shown == 1:
+                    # 只要这一页还没贴过图，就把找到的图画上去 —— 以前写成
+                    # `shown == 1`，而 shown 是按 sorted(set(labels)) 递增的序号，
+                    # "S2" 永远排在 "图1" 前面，于是「章节 + 图」同页时那张真实存在的
+                    # 图会被静默丢掉，卡片还写着"原图已嵌入"。
+                    if img and not track.get("figure_embedded"):
                         try:
                             from PIL import Image
                             with Image.open(img) as im:
@@ -516,6 +959,12 @@ def main():
         # ---- footer + page number (template placeholders when they exist)
         short = C.norm((plan.get("deck") or {}).get("footer") or
                        (plan.get("deck") or {}).get("title") or "")[:36]
+        # 图页的页脚写「来源：图 2 · p.4」—— 与页面上的图注互相印证
+        if track.get("figure_locator"):
+            src = str(track["figure_locator"])
+            if track.get("figure_page"):
+                src += " · p.%s" % track["figure_page"]
+            short = "来源：" + src
         fbox = (MARGIN, H - FOOTER_H - 0.05, W - 2 * MARGIN - 0.9, 0.3)
         tf = slide.shapes.add_textbox(emu(fbox[0]), emu(fbox[1]),
                                       emu(fbox[2]), emu(fbox[3])).text_frame
@@ -572,6 +1021,7 @@ def main():
                   "metric_source": LM.metric_source(font_cjk_path)},
         "autofit": "disabled (MSO_AUTO_SIZE.NONE) - text is fitted by measurement",
         "per_slide": slides_report,
+        "image_lookup": lookup,
         "exceptions": exc,
     }
     C.emit(report, args.json)

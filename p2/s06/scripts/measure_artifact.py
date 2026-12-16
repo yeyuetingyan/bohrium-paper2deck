@@ -64,6 +64,99 @@ INK_DELTA = 24          # 与画布底色差多少灰度算「有墨」
 INK_MIN_FRACTION = 0.003   # 绘图区至少 0.3% 有墨
 BORDER_TOLERANCE = 0.02    # 最外一圈墨迹占比上限（超过即疑似边缘裁切/满版出血）
 
+#: PDF 内容流里的一个 PostScript 数字（可带正负号、小数）
+_PS_NUM = rb"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+
+#: 只比这些字段时忽略浮点尾差（ExtGState 的 ca/CA）
+ALPHA_TOL = 1e-3
+
+#: 回退字体的名字特征：字符在要求的字族里没有字形时，后端会改用回退字体渲染。
+#: PyMuPDF 会把这种 span 的 font 名字报出来（实测 matplotlib 走 `LastResortHE-Regular`），
+#: 所以「产物里出现了用回退字体渲染的字符」是可以**从文件里实测出来**的事实。
+FALLBACK_FONT_MARKERS = ("lastresort", "last_resort", ".notdef", "notdef")
+
+
+def _is_fallback_font(name: str) -> bool:
+    """这个字体名是不是「缺字回退」用的替身。"""
+    n = (name or "").split("+")[-1].lower().replace(" ", "").replace("-", "")
+    return any(m in n for m in FALLBACK_FONT_MARKERS)
+
+
+def count_color_ops(content: bytes, op: bytes, nargs: int) -> int:
+    """数内容流里 `nargs 个数 + op` 形式的着色操作符 —— **位置无关**。
+
+    早先的写法用 `(?m)^(?:num\\s+){n}op` 要求操作数**顶在行首**，可是 matplotlib
+    常把多个操作符压在同一行（`0 J 0.1 0.4 0.6 rg 1 w ...`），于是干净矢量图被数成
+    0 个着色操作符、`color_mode` 被误判成 fail。这里去掉行首锚定，改成
+    「紧邻 op 之前的 nargs 个数字」，与它前面是什么无关。
+    """
+    pat = (rb"(?<![A-Za-z0-9._])"
+           + (rb"(?:" + _PS_NUM + rb"\s+){%d}" % int(nargs))
+           + re.escape(op)
+           + rb"(?![A-Za-z0-9_])")
+    return len(re.findall(pat, content))
+
+
+def parse_extgstate(doc) -> dict:
+    """读 PDF 里所有 ExtGState 的 ca/CA，以及**页面内容流实际引用了哪几个**。
+
+    只要文件里出现过 `/ExtGState` 就判「有透明」是错的：matplotlib 的后端即使画面
+    完全不含 alpha，也会写一份 `/A1 << /Type /ExtGState /CA 0 /ca 1 >>`（用来关掉描边），
+    于是一张干净的不透明图会被判成「实测有透明」。这里改成读真实数值 + 真实引用：
+
+      有透明度 = 存在一个**被内容流 gs 操作符引用**、且 fill/stroke alpha 真小于 1 的状态。
+    """
+    defined: dict = {}
+    used: list = []
+    try:
+        for xref in range(1, doc.xref_length()):
+            try:
+                obj = doc.xref_object(xref, compressed=False)
+            except Exception:
+                continue
+            if "/ExtGState" not in obj:
+                continue
+            for m in re.finditer(r"/([A-Za-z0-9_.+-]+)\s*<<\s*/Type\s*/ExtGState(.*?)>>",
+                                 obj, re.S):
+                name, body = m.group(1), m.group(2)
+                ca = re.search(r"/ca\s+([-+0-9.]+)", body)
+                CA = re.search(r"/CA\s+([-+0-9.]+)", body)
+                defined[name] = {
+                    "ca": float(ca.group(1)) if ca else None,
+                    "CA": float(CA.group(1)) if CA else None,
+                }
+        content = doc[0].read_contents() if doc.page_count else b""
+        used = sorted({u.decode() for u in re.findall(rb"/([A-Za-z0-9_.+-]+)\s+gs\b", content)})
+    except Exception as e:
+        return {"read_error": f"{type(e).__name__}: {e}"}
+
+    non_opaque = []
+    sentinel = []
+    for name in used:
+        st = defined.get(name) or {}
+        for key in ("ca", "CA"):
+            v = st.get(key)
+            if v is None:
+                continue
+            if ALPHA_TOL < v < 1.0 - ALPHA_TOL:
+                # 0 < alpha < 1：画面上真的叠了半透明
+                non_opaque.append(name)
+                break
+            if v <= ALPHA_TOL:
+                # alpha 恰好是 0：这个通道压根不画东西。
+                # matplotlib 固定用 `/A1 << /CA 0 /ca 1 >>` 来关掉描边，
+                # 把它算成"有透明"会让每一张干净图都误判。
+                sentinel.append(name)
+                break
+    return {
+        "defined": defined,
+        "used": used,
+        "non_opaque_used": sorted(set(non_opaque)),
+        "zero_alpha_sentinel_used": sorted(set(sentinel)),
+        "rule": ("有透明度 = 内容流引用过的 ExtGState 里 fill(/ca) 或 stroke(/CA) 的 alpha 落在 "
+                 "(0,1) 开区间；alpha 恰为 0 的通道算“不画东西”，不计入"),
+    }
+
 
 # ---------------------------------------------------------------- 入口
 
@@ -315,12 +408,13 @@ def measure_pdf(path):
     content = page.read_contents()
     res["content_bytes"] = len(content)
     res["color_ops"] = {
-        "rg": len(re.findall(rb"(?m)^(?:\s*[-+0-9.]+\s+){3}rg\b", content)),
-        "RG": len(re.findall(rb"(?m)^(?:\s*[-+0-9.]+\s+){3}RG\b", content)),
-        "k_cmyk_fill": len(re.findall(rb"(?m)^(?:\s*[-+0-9.]+\s+){4}k\b", content)),
-        "K_cmyk_stroke": len(re.findall(rb"(?m)^(?:\s*[-+0-9.]+\s+){4}K\b", content)),
-        "g_gray": len(re.findall(rb"(?m)^\s*[-+0-9.]+\s+g\b", content)),
-        "G_gray_stroke": len(re.findall(rb"(?m)^\s*[-+0-9.]+\s+G\b", content)),
+        # 位置无关计数（见 count_color_ops 的说明）：不再要求操作数顶行首
+        "rg": count_color_ops(content, b"rg", 3),
+        "RG": count_color_ops(content, b"RG", 3),
+        "k_cmyk_fill": count_color_ops(content, b"k", 4),
+        "K_cmyk_stroke": count_color_ops(content, b"K", 4),
+        "g_gray": count_color_ops(content, b"g", 1),
+        "G_gray_stroke": count_color_ops(content, b"G", 1),
     }
     cs_in_content = set(re.findall(
         rb"/(Device[A-Za-z]+|ICCBased|CalRGB|CalGray|Indexed|Separation|Pattern)", content))
@@ -335,6 +429,8 @@ def measure_pdf(path):
                           ("/DeviceRGB", "/DeviceCMYK", "/DeviceGray", "/CalRGB", "/ICCBased",
                            "/ExtGState", "/Group", "/SMask", "/Image", "/Subtype /Type3",
                            "/FlateDecode", "/DCTDecode", "/LZWDecode", "/ASCII85Decode")}
+    # 透明度：不看「/ExtGState 这个键在不在」，而是读 ca/CA 的真实值 + 内容流真实引用
+    res["extgstate"] = parse_extgstate(doc)
 
     info = page.get_image_info()
     imgs = []
@@ -353,6 +449,15 @@ def measure_pdf(path):
     res["images"] = imgs
     res["image_count"] = len(imgs)
 
+    # ---- 页面背景是否被**不透明地**盖满：这是"画布到底透不透"的文件级证据 ----
+    # matplotlib 的 `savefig(transparent=True)` 对 PDF 的效果就是**不画那层满版白底**，
+    # 所以「有没有一层盖满页面的不透明填充 / 盖满页面的位图」能把两者分开
+    # （实测：transparent=True 侧 0 个满版填充，False 侧 1 个 fill=(1,1,1) 的满版矩形）。
+    #
+    # 注意**只认矢量满版填充，不认整页位图**：C11（"透明被抹平"注入）就是把页面渲成
+    # 位图再贴回去的，那张位图也是满版 —— 如果把它算成"背景不透明"，就等于放过 C11，
+    # 而"整页位图"这件事另有 vector_preserved 负责。这不影响 C11 最后仍判 fail：
+    # 它既没有半透明绘图状态、也没有不透明背景填充，三路证据全空 → 判"没有透明"。
     drawings = page.get_drawings()
     widths = []
     for d in drawings:
@@ -366,19 +471,37 @@ def measure_pdf(path):
     positive = sorted(w for w in set(widths) if w > 1e-6)
     res["min_stroke_width_pt"] = positive[0] if positive else None
 
+
     text = page.get_text("dict")
     chars, sizes, bbox = 0, [], None
+    # 「字形是否真的画出来了」：找不到字形的字符，后端会用**回退字体**渲染（豆腐块）。
+    # PyMuPDF 会把每个 span 用的字体名报出来，所以这是从产物文件里实测的事实。
+    fallback_spans: list = []
+    plain_chars: set = set()
     for blk in text.get("blocks", []):
         for line in blk.get("lines", []):
             for span in line.get("spans", []):
-                chars += len(span.get("text") or "")
-                if span.get("text", "").strip():
+                span_text = span.get("text") or ""
+                font_name = str(span.get("font") or "")
+                chars += len(span_text)
+                if span_text.strip():
                     sizes.append(round(float(span.get("size") or 0), 3))
+                if _is_fallback_font(font_name):
+                    fallback_spans.append({"font": font_name, "size": span.get("size"),
+                                           "text": span_text})
+                else:
+                    plain_chars.update(span_text)
                 b = span.get("bbox")
-                if b and span.get("text", "").strip():
+                if b and span_text.strip():
                     bbox = b if bbox is None else [min(bbox[0], b[0]), min(bbox[1], b[1]),
                                                    max(bbox[2], b[2]), max(bbox[3], b[3])]
     res["text_chars"] = chars
+    res["fallback_spans"] = fallback_spans[:40]
+    res["fallback_span_count"] = len(fallback_spans)
+    res["fallback_chars"] = sorted({c for s in fallback_spans
+                                    for c in (s.get("text") or "") if c.strip()})
+    res["fallback_fonts"] = sorted({s["font"] for s in fallback_spans})
+    res["font_embedded_chars"] = sorted({c for c in plain_chars if c.strip()})
     res["text_min_fontsize_pt"] = min(sizes) if sizes else None
     res["text_max_fontsize_pt"] = max(sizes) if sizes else None
     res["text_bbox_pt"] = [round(v, 2) for v in bbox] if bbox else None

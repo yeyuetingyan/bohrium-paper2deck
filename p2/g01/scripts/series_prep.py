@@ -159,7 +159,8 @@ def main():
     # 计划里的类型色**直接引用权威映射**，不再各算一套
     type_colors = {t: authoritative[t] for t in sorted(authoritative)}
     assets = P.asset_plan(data["case"], data.get("asset_ledger") or [], plans,
-                          issues)
+                          issues, style_asset_keys=list(
+                              (merged.get("asset_icons") or {}).keys()))
     inv = data.get("invariants") or []
     unchanged = P.unchanged_set(figures)
     reqs = P.composition_requirements(plans, style, inv, issues)

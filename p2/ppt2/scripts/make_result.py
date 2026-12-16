@@ -173,6 +173,8 @@ def main():
     ap.add_argument("--narrative", default=None, help="validate_narrative.py 的 narrative_check.json")
     ap.add_argument("--render-check", dest="render_check", default=None,
                     help="check_render.py 的 render_check.json（重开 PDF 的核对）")
+    ap.add_argument("--workorder-report", dest="workorder_report", default=None,
+                    help="workorder_run.py 的 workorder_report.json（未执行/被拒条目要进 exceptions）")
     ap.add_argument("--template", default=None)
     ap.add_argument("--status", default="auto",
                     choices=["auto", "ok", "partial", "failed"])
@@ -190,6 +192,22 @@ def main():
     narrative = load(args.narrative) or {}
     rcheck = load(args.render_check) or {}
     inherit = load(args.inherit) or {}
+    # ★ 工单报告：显式给了就用；**没给就就地找** ——
+    #   平台的跑法不一定会带 --workorder-report（评测台的 recipe 就没带），
+    #   于是"工单里 3 条没执行"只活在 work/workorder_report.json，
+    #   result.json 的 exceptions=[] 让 status=ok 读起来像"工单全做了"。
+    #   这里按"工作目录 → 计划文件所在目录"找同名文件；找不到才如实记成未核。
+    wo_path = args.workorder_report
+    wo_source_kind = "explicit" if wo_path else None
+    if not wo_path:
+        for cand in (os.path.join(os.getcwd(), "workorder_report.json"),
+                     os.path.join(os.path.dirname(os.path.abspath(args.plan)),
+                                  "workorder_report.json")):
+            if os.path.exists(cand):
+                wo_path = cand
+                wo_source_kind = "auto-discovered"
+                break
+    wo = load(wo_path) or {}
 
     slides = plan.get("slides", [])
     exceptions = []
@@ -450,10 +468,11 @@ def main():
             "status=%s total=%s verified=%s issues=%s unchecked=%s%s"
             % (nst, numbers.get("numbers_total"), numbers.get("numbers_verified"),
                numbers.get("issues"), numbers.get("numbers_unchecked"), sub_txt),
-            "hard" if nst == "fail" else ("soft" if nst == "not_checked" else "hard"))
+            # ★ "not_checked"（没有源材料就核不了）也是**未核** —— 不许因此留一个 ok。
+            "hard")
     else:
         add("numbers_traceable", False,
-            "audit_numbers.py 未运行 —— 页面数字与源材料的一致性**未核**", "soft")
+            "audit_numbers.py 未运行 —— 页面数字与源材料的一致性**未核**", "hard")
 
     if narrative:
         add("narrative_chain_valid", narrative.get("status") == "pass",
@@ -462,7 +481,66 @@ def main():
                len(narrative.get("warnings") or [])), "hard")
     else:
         add("narrative_chain_valid", False,
-            "validate_narrative.py 未运行 —— 主线/页序/讲稿**未核**", "soft")
+            "validate_narrative.py 未运行 —— 主线/页序/讲稿**未核**", "hard")
+
+    # ---------------------------------------------------------------- 工单条目
+    # ★ 这是"真实情况在中间产物里，而对外报告读起来全好"的典型：
+    #   工单里没执行/被拒的条目原来只活在 work/workorder_report.json，
+    #   result.json 的 exceptions=[] 让 `status=ok` 读起来像"工单全做了"。
+    #   现在：**每条 state != done 的条目都必须在 result.json 里有一条 exception**，
+    #   条目数与工单报告里的未落地数**必须相等**（selftest 有断言钉死这个等式）。
+    #   注意口径：
+    #     not_applicable = 正当的"不适用"，如实记但**不影响 status**；
+    #     refused_by_policy / unreadable / needs_human 等 = 真的没落地，计入 hard 判据。
+    WO_DONE = "done"
+    WO_NOT_APPLICABLE = "not_applicable"
+    wo_items = (wo.get("items") or [])
+    wo_pending = [i for i in wo_items if (i.get("state") or "") != WO_DONE]
+    wo_problems = [i for i in wo_pending
+                   if (i.get("state") or "") != WO_NOT_APPLICABLE]
+    wo_summary = dict(wo.get("summary") or {})
+    for _k in ("done", "not_applicable", "refused_by_policy", "unreadable",
+               "needs_human", "executable", "planned", "failed"):
+        wo_summary.setdefault(_k, 0)
+    wo_blocking_states = ("refused_by_policy", "unreadable")
+    wo_blocking = [i for i in wo_problems
+                   if (i.get("state") or "") in wo_blocking_states]
+    if wo:
+        add("workorder_items_resolved", not wo_blocking,
+            ("工单 %d 条：已执行 %s 条；不适用 %s 条；**未落地 %d 条**%s"
+             % (len(wo_items), wo_summary.get("done"), wo_summary.get("not_applicable"),
+                len(wo_problems),
+                "（其中被拒/读不懂 %d 条：%s）"
+                % (len(wo_blocking), [i.get("id") for i in wo_blocking])
+                if wo_blocking else "")),
+            "hard")
+        # 不适用是"正当不适用"，单列一条 info，**不降 status**，但让它可见。
+        na = [i for i in wo_pending if (i.get("state") or "") == WO_NOT_APPLICABLE]
+        if na:
+            add("workorder_items_not_applicable", True,
+                "%d 条在本案不适用（已如实记入 exceptions）：%s"
+                % (len(na), [i.get("id") for i in na]), "info")
+        for it in wo_pending:
+            st = it.get("state") or "unknown"
+            if st == WO_NOT_APPLICABLE:
+                action = "未执行（正当不适用）—— 见 reason；不因此降级"
+            elif st == "refused_by_policy":
+                action = "未执行（按策略拒绝）：拒绝压字号/违规要求，未写入产物"
+            elif st == "unreadable":
+                action = "未执行（读不懂）：需要人工确认原意后再决定是否执行"
+            else:
+                action = "未执行（%s）：本步骤不替用户猜" % st
+            exceptions.append({
+                "item": "workorder:%s" % (it.get("id") or "?"),
+                "reason": "%s: %s" % (st, it.get("reason") or "-"),
+                "detail": it.get("text") or "",
+                "action": action,
+            })
+    else:
+        # 没给工单报告就不能假装"工单没问题"：soft 提醒，不降 status（可能本来就没工单）。
+        add("workorder_items_resolved", False,
+            "未提供 --workorder-report —— 工单里未执行/被拒的条目不会出现在本报告里"
+            "（若案例带工单，这就是一处对外报告的盲区）", "soft")
 
     if rcheck:
         rst = rcheck.get("status")
@@ -594,6 +672,10 @@ def main():
         exceptions.append({"item": w, "impact": "建议复核版面"})
     for c in checks:
         if c["status"] == "fail":
+            # 工单条目的逐条 exception 已经写过了（workorder:<id>），这里不再重复一条
+            # 泛泛的"合规检查失败"，否则 exceptions 里会多出与工单无关的第 5 条。
+            if c["check"] == "workorder_items_resolved":
+                continue
             exceptions.append({"item": "compliance check failed: %s" % c["check"],
                                "reason": c["detail"], "impact": "见 compliance_checks"})
     if args.note:
@@ -643,6 +725,21 @@ def main():
                                  "pictures": sum(c["pictures"] for c in content),
                                  "tables": sum(c["tables"] for c in content),
                                  "notes_chars": sum(c["notes_chars"] for c in content)}),
+        # 工单账本：读报告的人不必再翻 work/workorder_report.json 才知道哪几条没落地
+        "workorder": (None if not wo else {
+            "source": wo.get("workorder_source"),
+            "report_path": rel(wo_path, outdir) if wo_path else None,
+            "report_source": wo_source_kind,
+            "items_total": len(wo_items),
+            "items_unresolved": len(wo_pending),
+            "items_unresolved_not_done": len(wo_problems),
+            "blocking": [{"id": i.get("id"), "state": i.get("state")}
+                         for i in wo_blocking],
+            "not_applicable": [{"id": i.get("id"), "reason": i.get("reason")}
+                               for i in wo_pending
+                               if (i.get("state") or "") == WO_NOT_APPLICABLE],
+            "by_state": wo_summary,
+        }),
         "change_log": [{"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                         "action": "assembled result.json (contract fields on root)"}],
         "skill": {"name": "paper2deck", "version": "0.2.0"},

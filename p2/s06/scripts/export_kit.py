@@ -392,6 +392,12 @@ def normalize_requirements(raw):
     notes: list = []
 
     def put(canon, val, path, note=None):
+        """记一个归一值。
+
+        `val` 允许是非标量（列表/字典）——`output_contract` 这类键的取值本身就是
+        「一串字段名」，早先只按标量处理会把它整串丢进 `unmapped`，
+        下游的 result.json 字段镜像就拿不到字段名了。
+        """
         if canon not in values:
             values[canon] = val
             source_keys[canon] = [path]
@@ -399,6 +405,40 @@ def normalize_requirements(raw):
             source_keys.setdefault(canon, []).append(path)
         if note:
             notes.append(note)
+
+    def put_list(canon, val, path):
+        """把一个列表里的**字段名**收下来（嵌套的 dict 也认）。"""
+        names: list = []
+        for item in val:
+            if isinstance(item, str) and item.strip():
+                names.append(item.strip())
+            elif isinstance(item, dict):
+                for k in ("field", "name", "key", "id"):
+                    if isinstance(item.get(k), str) and item[k].strip():
+                        names.append(item[k].strip())
+                        break
+                else:
+                    unmapped.append(f"{path}[{len(names)}]")
+            else:
+                unmapped.append(f"{path}[{len(names)}]")
+        put(canon, names, path)
+
+    def put_contract(v, path):
+        """`output_contract` 的取值形态都收：字段名数组 / 字段->规格字典 / 逗号串。"""
+        if isinstance(v, list):
+            put_list("output_contract", v, path)
+        elif isinstance(v, dict):
+            # {"fields": [...]} / {"required": [...]} / {"figure": {...}, ...}
+            for key in ("fields", "required", "field_names", "keys"):
+                if isinstance(v.get(key), list):
+                    put_list("output_contract", v[key], path + "." + key)
+                    return
+            put_list("output_contract", [k for k in v if not str(k).startswith("_")], path)
+        elif isinstance(v, str):
+            put("output_contract",
+                [s.strip() for s in v.replace("、", ",").split(",") if s.strip()], path)
+        else:
+            unmapped.append(path)
 
     def walk(node, parent="", path="$"):
         if isinstance(node, dict):
@@ -433,6 +473,12 @@ def normalize_requirements(raw):
                 child = f"{path}.{k}"
                 canon = _match_path(parent, k) if not isinstance(v, (dict, list)) else None
                 nk = _norm_key(k)
+                # `output_contract` 的取值天生是一串字段名（list / dict / 逗号串），
+                # 不能当"容器"递归下去 —— 那样字段名会逐项落进 unmapped，
+                # 下游 result.json 的字段镜像就拿不到名字了。
+                if canon is None and _match_key(k) == "output_contract":
+                    put_contract(v, child)
+                    continue
                 if canon is None and not isinstance(v, (dict, list)):
                     canon = _match_key(k)
                 if canon is None and nk in _CONTAINERS and isinstance(v, (dict, list)):
@@ -593,8 +639,9 @@ def normalize_requirements(raw):
                 put("size_pair", list(v), child)
             else:
                 unmapped.append(child)
-        elif canon in ("file_name", "title", "author", "subject", "keywords",
-                       "output_contract", "case_id"):
+        elif canon == "output_contract":
+            put_contract(v, child)
+        elif canon in ("file_name", "title", "author", "subject", "keywords", "case_id"):
             put(canon, v, child)
         else:
             put(canon, v, child)

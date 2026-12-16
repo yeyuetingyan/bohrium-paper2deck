@@ -18,9 +18,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-# 字体回退链：容器里常见的中文字体在前，找不到就退到默认（不硬崩）
-matplotlib.rcParams["font.family"] = ["Noto Sans SC", "Microsoft YaHei", "SimHei",
-                                      "DejaVu Sans"]
+# 字体：**这里不写"回退链"**。
+#
+# 早先这里写死了一条 ["Noto Sans SC", "Microsoft YaHei", "SimHei", "DejaVu Sans"]
+# 的回退链，结果自检永远挑得到能画中文的字体，**"缺字形"这个场景在自检里根本不会发生**
+# —— 一条从不触发的检查等于没有检查。现在这里只钉一个确定的默认族：
+#   想正常渲染中文，请在**要求 JSON 里**用 `font_family` 指定一个含 CJK 字形的字族
+#   （导出侧会把这个字族作用到图上的全部文字）；不指定，中文就会按 DejaVu Sans
+#   的实际情况渲染 —— 该缺字就缺字，报告必须如实写出来。
+matplotlib.rcParams["font.family"] = ["DejaVu Sans"]
 matplotlib.rcParams["axes.unicode_minus"] = False
 
 

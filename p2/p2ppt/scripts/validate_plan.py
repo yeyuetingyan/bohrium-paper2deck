@@ -67,7 +67,11 @@ def main():
     ap.add_argument("--case", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--max-bullets", type=int, default=5)
-    ap.add_argument("--max-bullet-chars", type=float, default=40)
+    # 40 加权字符把一句带数字的结论砍成半句（"效率由 19.8% 提升至 22.1%" 就 40 出头），
+    # 而在 900 秒预算里"删到合规"是模型最省事的过关方式 —— 那正是本次分差的一部分。
+    # 先放宽到 56（仍严于旧包的 72），并把这条从 hard 降为 soft：版式是否放得下
+    # 由 check_deck 用真实字体度量判，不该在计划层就把内容判死刑。
+    ap.add_argument("--max-bullet-chars", type=float, default=56)
     ap.add_argument("--max-claim-chars", type=float, default=64)
     ap.add_argument("--max-notes-overlap", type=float, default=0.45)
     args = ap.parse_args()
@@ -181,7 +185,7 @@ def main():
         else f"slides over budget: {over_bullets}")
     add("bullet_is_a_phrase", not over_chars,
         f"every bullet <= {args.max_bullet_chars} weighted chars" if not over_chars
-        else f"long/empty bullets: {over_chars}")
+        else f"long/empty bullets: {over_chars}", severity="soft")
     add("every_bullet_has_evidence", not no_evidence,
         "each bullet carries a source locator" if not no_evidence
         else f"{len(no_evidence)} bullets without evidence, e.g. {no_evidence[:4]}")

@@ -31,7 +31,9 @@
 
 ## 真实性要求怎么落实
 
-- 所有"验证过"的说法都能在自检里找到对应断言（`tests/selftest.py` 的 129 条）。
+- 所有"验证过"的说法都能在自检里找到对应断言（`tests/selftest.py` 的 167 条）；
+  每条负向断言还有对应的**变异测试**（`tests/mutation_check.py` 的 12 处回退），
+  证明它真的会红，而不是永远为真。
 - `labels_check.json` 的数字是**在 `figure.png` 上量出来的**；自检里把输出图手改一下，
   数字会跟着变（`C8_labels_check_is_measured_live`）。
 - 负向注入的期望是"**指名的那条检查失败**"（`rc=2` 且该 id 出现在 `failed_hard` 里），

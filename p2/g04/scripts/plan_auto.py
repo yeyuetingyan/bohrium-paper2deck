@@ -46,7 +46,7 @@ def _render_mask(text, font_path, color=None):
     size = 100
     for _ in range(6):
         try:
-            font = ImageFont.truetype(font_path, size, index=0)
+            font = textkit.load_font(font_path, size)
         except Exception:
             return None
         w = int(font.getlength(text)) + 8
@@ -68,6 +68,8 @@ def _render_mask(text, font_path, color=None):
 
 def _crop_mask(arr, bbox, bg, tol=40):
     x0, y0, x1, y1 = bbox
+    if x1 <= x0 or y1 <= y0:
+        return None, 0.0
     sub = arr[y0:y1, x0:x1].reshape(-1, 3).astype(np.float32)
     m = (np.abs(sub - np.asarray(bg, np.float32)).max(axis=1) > tol)
     m = m.reshape(y1 - y0, x1 - x0)
@@ -82,6 +84,14 @@ def _crop_mask(arr, bbox, bg, tol=40):
     new_w = max(1, int(round(tight.shape[1] * scale)))
     im = Image.fromarray((tight * 255).astype(np.uint8)).resize((new_w, H), Image.BILINEAR)
     return np.asarray(im) > 96, float(tight.shape[1]) / float(h)
+
+
+def _row_center(bbox):
+    return (float(bbox[1]) + float(bbox[3])) / 2.0
+
+
+def _column_center(bbox):
+    return (float(bbox[0]) + float(bbox[2])) / 2.0
 
 
 def _boxblur(m, r):
@@ -156,9 +166,12 @@ def _hint_region(hint, W, H):
 def _in_region(bbox, region):
     if region is None:
         return True
-    cx = (bbox[0] + bbox[2]) / 2.0
-    cy = (bbox[1] + bbox[3]) / 2.0
-    return region[0] <= cx <= region[2] and region[1] <= cy <= region[3]
+    try:
+        cx = (float(bbox[0]) + float(bbox[2])) / 2.0
+        cy = (float(bbox[1]) + float(bbox[3])) / 2.0
+        return float(region[0]) <= cx <= float(region[2]) and float(region[1]) <= cy <= float(region[3])
+    except (TypeError, ValueError, IndexError):
+        return True          # an unusable region must never hide every candidate
 
 
 def _match_fonts_for(text, inputs, limit=4):
@@ -307,7 +320,10 @@ def main():
             plan["unresolved"].append({"old": e["old"], "new": e["new"],
                                        "reason": "glyph_render_failed"})
             continue
-        region = e.get("location_hint_boxes") or None     # explicit pixel hint wins
+        region = None
+        hb = e.get("location_hint_boxes") or []     # explicit pixel hint wins
+        if hb and isinstance(hb[0], (list, tuple)) and len(hb[0]) == 4:
+            region = [float(v) for v in hb[0]]
         if not region:
             region = _hint_region(e.get("location_hint"), arr.shape[1], arr.shape[0])
         scored = []
@@ -353,6 +369,7 @@ def main():
             "language": language,
             "source": "plan_auto",
             "confidence": round(float(s), 3),
+            "placed_by": "location_hint" if region is not None else "shape_only",
             "hint_region_used": region is not None,
             "fonts_tried": [os.path.basename(f.get("path") or "") for f in prep["fonts"]],
             "runners_up": [{"candidate_id": cc["id"], "score": round(ss, 3)} for ss, cc in top[1:]],

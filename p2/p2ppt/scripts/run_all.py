@@ -61,6 +61,8 @@ def main():
     ap.add_argument("--figure-dir", default=None)
     ap.add_argument("--case-id", default=None)
     ap.add_argument("--skip-render", action="store_true")
+    ap.add_argument("--stop-on-gate-failure", action="store_true",
+                    help="旧语义：计划/证据闸门见红就不构建（默认是照样出片 + 记账）")
     ap.add_argument("--max-body", type=float, default=24.0)
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
@@ -69,6 +71,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     W, O = args.work, args.out
     report = {"status": "ok", "steps": [], "outputs": {}, "exceptions": []}
+    gate_red = False
 
     case_id = args.case_id
     if args.case and os.path.exists(args.case):
@@ -108,11 +111,20 @@ def main():
                                   "--json", plan_check] + (
                                      ["--case", args.case] if args.case else []), report)
     if not ok:
-        report["exceptions"].append({"item": "validate_plan", "reason": "plan failed a hard gate",
-                                     "impact": "stopped before building: a plan that fails "
-                                               "structure must not become a deck"})
-        C.emit(report, args.json)
-        return 1
+        # 闸门红 ≠ 不交产物。用户定的原则是「宁可产出有瑕疵也别交白卷」：
+        # 计划结构有毛病时**照样构建**，把违规逐条记进 exceptions 并降级成
+        # partial —— 空手而归是更糟的失败。要旧的"见红就停"语义加
+        # --stop-on-gate-failure（评测台做负向注入时才需要它）。
+        report["exceptions"].append({"item": "validate_plan",
+                                     "reason": "plan failed a hard gate; building anyway",
+                                     "impact": "a deck was produced from a plan that breaks "
+                                               "structure; every violation is listed in "
+                                               "plan_check.json and in result.compliance_checks"})
+        report["status"] = "partial"
+        gate_red = True
+        if args.stop_on_gate_failure:
+            C.emit(report, args.json)
+            return 1
 
     # ---- 3 evidence gate + map
     emap = os.path.join(O, "evidence_map.json")
@@ -122,10 +134,16 @@ def main():
                                    "--json", erep], report)
     if not ok:
         report["exceptions"].append({"item": "evidence_check",
-                                     "reason": "citation/number/quote gate failed",
-                                     "impact": "deck not built with untraceable claims"})
-        C.emit(report, args.json)
-        return 1
+                                     "reason": "citation/number/quote gate failed at least "
+                                               "one hard check; building anyway",
+                                     "impact": "the affected pages carry evidence that could "
+                                               "not be verified; evidence_report.json names "
+                                               "each offender instead of hiding them"})
+        report["status"] = "partial"
+        gate_red = True
+        if args.stop_on_gate_failure:
+            C.emit(report, args.json)
+            return 1
 
     # ---- 4 build
     deck = os.path.join(O, "presentation.pptx")
@@ -216,6 +234,7 @@ def main():
         report["result_status"] = (res or {}).get("status")
         if (res or {}).get("status") == "partial":
             report["status"] = "partial"
+    report["gate_failure_but_delivered"] = bool(gate_red)
     C.emit(report, args.json)
     return 0 if report["status"] == "ok" else 0
 

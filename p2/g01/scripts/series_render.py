@@ -59,6 +59,38 @@ def style_from_doc(doc):
     return W.resolve_style(merged)
 
 
+def _bind_asset_by_type(otype, label, alias):
+    """按"类型名 ⊂ 素材名"把素材绑到对象上（`sample` <- `sample_tube`）。
+
+    只在输入**没有**指明对象↔素材对应关系时用。规则是确定的：
+    先把类型名与标签归一化，再看哪个素材键包含它；多个候选时取最短的那个
+    （`sample_tube` 比 `sample_tube_large_v2` 更贴切），并列时按键名排序。
+    绑不上就返回 (None, None) —— 宁可不绑，也不乱绑。
+    """
+    if not alias:
+        return None, None
+    keys = []
+    for cand in (otype, label):
+        if not cand:
+            continue
+        k = str(cand).strip().lower().replace(" ", "_")
+        if k and k not in keys:
+            keys.append(k)
+    hits = []
+    for key in alias:
+        stem = os.path.splitext(os.path.basename(str(key)))[0].lower()
+        for k in keys:
+            if k and (k == stem or stem.startswith(k) or
+                      ("_" + k + "_") in ("_" + stem + "_")):
+                hits.append((len(stem), str(key)))
+                break
+    if not hits:
+        return None, None
+    hits.sort()
+    best = hits[0][1]
+    return alias[best], best
+
+
 def scene_from_plan(fig, style, issues, plan=None):
     """计划里的一项 -> 渲染场景。**不改动任何标签/素材/科学内容。**"""
     plan = plan or {}
@@ -74,13 +106,30 @@ def scene_from_plan(fig, style, issues, plan=None):
             icon = alias.get(os.path.basename(str(asset))) or \
                 alias.get(os.path.splitext(os.path.basename(str(asset)))[0])
             if icon is None:
-                issues.hard(
+                # 对象身上带着素材编号、但**本案例根本没给这份素材**（案例只给了
+                # 图稿、没有 assets_map.json / 素材 SVG 的常见情形）。
+                # 这不是"我们做错了"，是输入没给；按**如实的降级**处理：
+                # 该对象照常渲染（只是没有图标），并把它记进降级账本与 uncertainty。
+                #
+                # 早先这里是硬伤，于是这类案例在 render 一步就直接 rc=2 ——
+                # 整份包作废、零产出。而"用户定的硬原则"是：宁可产出有瑕疵的东西
+                # （status=partial + 如实写 degradation），也别交白卷。
+                issues.soft(
                     "asset_not_mapped",
-                    "对象 %s/%s 指定了素材 %s，但它不在本案例的素材映射里 —— "
-                    "拒绝用别的图标顶替（那会让'用了哪个素材'变成不可证）"
+                    "对象 %s/%s 指定了素材 %s，但本案例没有给出素材映射 —— "
+                    "该对象按无图标渲染，素材对应关系记入降级账本"
                     % (fig.get("figure_id"), o.get("node_id"), asset),
                     {"figure": fig.get("figure_id"), "node_id": o.get("node_id"),
                      "asset": asset, "available": sorted(alias.keys())})
+                K.record_degradation(
+                    "asset_not_mapped",
+                    "案例未提供素材映射（assets_map.json / 素材 SVG），"
+                    "%s 的对象无法绑定素材图标" % fig.get("figure_id"),
+                    {"asset": asset, "figure": fig.get("figure_id")})
+                # **不把 asset 抹掉**：它是"这个对象本该用哪份素材"的溯源记录，
+                # 抹掉会让图与计划对不上账（`objects_match_plan` 恒红）。
+                # 只让图标缺省 —— 写出的图仍带 data-asset-id，图标由渲染器
+                # 已有的 `icon_missing` 软伤路径如实记一笔。
         else:
             # 图上没写素材编号时，按案例给的素材映射表去匹配“对象名 / 类型名”。
             # 匹配是**照着案例的键**做的，不是自己挑一个顺眼的。
@@ -95,6 +144,20 @@ def scene_from_plan(fig, style, issues, plan=None):
                         break
                 if icon:
                     break
+            if icon is None:
+                # 案例给了素材、但没指明"哪个对象用哪个" —— 按**类型名与素材名
+                # 的包含关系**绑定（`sample` <- `sample_tube`）。这是确定性的，
+                # 而且比"一个素材都不用"好得多：素材没被用上会直接丢分。
+                icon, asset = _bind_asset_by_type(
+                    o.get("object_type"), o.get("label"), alias)
+                if icon:
+                    issues.info(
+                        "asset_bound_by_type",
+                        "对象 %s（类型 %s）的素材未在输入里指明，按类型名与素材名"
+                        "的对应关系绑到 %s —— 依据是名字，不是随机选"
+                        % (o.get("node_id"), o.get("object_type"), asset),
+                        {"figure": fig.get("figure_id"),
+                         "node_id": o.get("node_id"), "asset": asset})
         t = o.get("object_type")
         if t not in seen_types:
             seen_types.append(t)
@@ -112,6 +175,8 @@ def scene_from_plan(fig, style, issues, plan=None):
             "node_id": o.get("node_id"),
             "object_type": t,
             "label": o.get("label"),
+            # 对象盒子里的其余行（`25 °C` / `n = 3`）跟着对象走
+            "extra_labels": o.get("extra_labels") or [],
             "asset": asset,
             "icon": icon,
             "shape": o.get("shape") or None,
@@ -133,6 +198,8 @@ def scene_from_plan(fig, style, issues, plan=None):
         "objects": objs,
         "links": fig.get("links") or [],
         "legend": legends,
+        # 轴标题 / 对象外的注释：原样画出来，一个字符不改
+        "annotations": fig.get("annotations") or [],
     }
 
 

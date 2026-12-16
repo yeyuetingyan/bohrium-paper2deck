@@ -178,7 +178,7 @@ def _notdef_bitmap(path, size=32):
     if key in _missing_cache:
         return _missing_cache[key]
     try:
-        font = ImageFont.truetype(path, size, index=0)
+        font = load_font(path, size)
         img = Image.new("L", (size * 2, size * 2), 255)
         d = ImageDraw.Draw(img)
         d.text((2, 2), "\ue000\ue001", font=font, fill=0)
@@ -196,7 +196,7 @@ def _missing_glyphs_by_render(path, chars, size=32):
         return []
     out = []
     try:
-        font = ImageFont.truetype(path, size, index=0)
+        font = load_font(path, size)
     except Exception:
         return list(chars)
     for ch in chars:
@@ -344,8 +344,43 @@ def _segments(line):
     return segs
 
 
-def load_font(path, size):
-    return ImageFont.truetype(path, int(max(6, round(size))), index=0)
+def load_font(path, size, weight=400.0):
+    """Load a face at `size`, pinning a variable font to a normal weight.
+
+    A variable font (NotoSansSC-VF.ttf, Inter-Variable, ...) instantiates at its
+    default axis, which for several CJK family files is the THINEST master
+    (NotoSansSC-VF defaults to Weight=100).  The label then comes out as a faint
+    hairline that neither matches the original figure nor reads at small sizes,
+    while every measurement still says "fits" because the metrics are regular.
+    Pinning the weight here means the render, the measurement and the self-test
+    all see the same face.
+    """
+    font = ImageFont.truetype(path, int(max(6, round(size))), index=0)
+    try:
+        axes = font.get_variation_axes()
+    except Exception:
+        axes = None
+    if not axes:
+        return font
+    try:
+        font.set_variation_by_name("Regular")
+        return font
+    except Exception:
+        pass
+    try:
+        vals = []
+        for i, ax in enumerate(axes):
+            lo = float(ax.get("minimum", 0))
+            hi = float(ax.get("maximum", 0))
+            name = ax.get("name", b"")
+            if isinstance(name, bytes):
+                name = name.decode("latin-1", "replace")
+            want = float(weight) if "eight" in str(name) else float(ax.get("default", lo))
+            vals.append(min(max(want, lo), hi) if hi > lo else want)
+        font.set_variation_by_axes(vals)
+    except Exception:
+        pass
+    return font
 
 
 def line_ink(font, text):
@@ -459,7 +494,7 @@ def fit_block(paragraphs, font_path, box_w, box_h, start_px, min_px,
     fallback = None
     while size >= min_px:
         try:
-            font = ImageFont.truetype(font_path, size, index=0)
+            font = load_font(font_path, size)
         except Exception as exc:  # pragma: no cover - broken font file
             return {"ok": False, "reason": "font_load_failed", "detail": str(exc),
                     "start_px": start_px, "min_px": min_px, "history": history}
@@ -497,7 +532,7 @@ def fit_block(paragraphs, font_path, box_w, box_h, start_px, min_px,
         return {"ok": False, "size": size, "gap": gap, "metrics": mb,
                 "hard_break": hard, "start_px": start_px, "min_px": min_px,
                 "history": history, "reason": "min_size_overflow_height"}
-    font = ImageFont.truetype(font_path, min_px, index=0)
+    font = load_font(font_path, min_px)
     gap = max(1, int(round(gap_ratio * min_px)))
     lines = []
     for para in paragraphs:
@@ -520,7 +555,7 @@ def render_block(block, font_path, size, color, rotation=0):
     The tile's ink is at (0,0)..(w,h), so the caller only has to paste it at the
     position it wants -- no baseline arithmetic leaks out of this function.
     """
-    font = ImageFont.truetype(font_path, size, index=0)
+    font = load_font(font_path, size)
     mb = block
     w, h = max(1, int(mb["w"])), max(1, int(mb["h"]))
     pad = 8                                  # absorbs the face's bbox optimism

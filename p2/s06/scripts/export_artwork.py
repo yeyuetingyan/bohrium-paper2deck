@@ -73,6 +73,8 @@ def _setup_matplotlib():
 
 #: 后端自己发的警告（例如 ps 后端不支持透明）——抓下来写进报告，不靠 Agent 看 stderr
 _BACKEND_WARNINGS: list = []
+#: 绘图后端报的「Glyph ... missing from font(s)」缺字告警（导出侧证据，见 uncertainty）
+_MISSING_GLYPH_WARNINGS: list = []
 
 
 def _capture_matplotlib_warnings():
@@ -93,6 +95,89 @@ def _capture_matplotlib_warnings():
         lg.addHandler(_Collect())
         lg.setLevel(logging.WARNING)
     _capture_matplotlib_warnings._done = True
+
+
+def _collect_figure_text(fig):
+    """把图对象上**真正会被画出来**的文字收集起来（绘图侧值，只用于和产物文字层做覆盖比对）。
+
+    它绝不充当 `measured`：报告里所有实测值都来自重新打开产物文件。
+
+    两道过滤，都是为了不把"根本不显示的字"算成"产物里丢了的字"：
+      1. `get_visible()` 为假的文字（matplotlib 把超出范围的刻度标签设成不可见，
+         但它们仍留在 `fig.findobj()` 里）；
+      2. 紧致包围盒完全落在画布之外的文字（例如右端被裁掉的刻度标签）——
+         它本来就不该出现在产物里。
+
+    刻度标签（tick labels）另按 id 排除：它们由 axis 的 locator 自动生成，
+    坐标轴范围一放大就会多出 `-0.5` / `4.5` 这种**轴外**的标签，而它们是否显示
+    取决于 matplotlib 自己的排版，不该拿来做"产物丢了字"的证据。
+    真正要防的是**成段文字**（轴标目、标题、图例、注释）被裁掉或丢失。
+    """
+    try:
+        from matplotlib.text import Text
+        from matplotlib.axis import Tick
+        tick_label_ids = set()
+        for tick in fig.findobj(match=lambda o: isinstance(o, Tick)):
+            for attr in ("label1", "label2"):
+                lb = getattr(tick, attr, None)
+                if lb is not None:
+                    tick_label_ids.add(id(lb))
+        try:
+            fig.canvas.draw()
+            renderer = fig.canvas.get_renderer()
+            fig_bbox = fig.bbox
+        except Exception:
+            renderer, fig_bbox = None, None
+        texts = []
+        for obj in fig.findobj(match=lambda o: isinstance(o, Text)):
+            try:
+                if id(obj) in tick_label_ids:
+                    continue
+                if not obj.get_visible():
+                    continue
+                t = obj.get_text()
+            except Exception:
+                continue
+            if not isinstance(t, str) or not t.strip():
+                continue
+            if renderer is not None and fig_bbox is not None:
+                try:
+                    bb = obj.get_window_extent(renderer)
+                    if (bb.x1 <= fig_bbox.x0 or bb.x0 >= fig_bbox.x1
+                            or bb.y1 <= fig_bbox.y0 or bb.y0 >= fig_bbox.y1):
+                        continue
+                except Exception:
+                    pass
+            texts.append(t)
+        chars = sorted({c for t in texts for c in t if c.strip()})
+        return {"texts": texts[:200], "text_count": len(texts), "chars": chars,
+                "excluded_tick_labels": len(tick_label_ids)}
+    except Exception as e:  # pragma: no cover
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
+def _capture_missing_glyph_warnings(fn):
+    r"""在保存产物时**抓住绘图后端自己报的缺字告警**。
+
+    后端（Agg/pdf/ps）在字符于目标字族里找不到字形时会发
+    `Glyph <code> (\N{...}) missing from font(s) <family>` 警告，并把该字符画成
+    豆腐块。这是一个"我看见了"的事实，但**不是对文件的实测** —— 所以它只进
+    `export_warnings` 与预检的 `uncertainty`，不构成任何 pass/fail 判定。
+    """
+    import warnings as _warnings
+    with _warnings.catch_warnings(record=True) as caught:
+        _warnings.simplefilter("always")
+        result = fn()
+    hits = []
+    for w in caught:
+        msg = str(getattr(w, "message", "") or "")
+        if "missing from font" in msg:
+            hits.append(msg)
+        elif "findfont" in msg or "Font family" in msg:
+            _BACKEND_WARNINGS.append(msg)
+    if hits:
+        _MISSING_GLYPH_WARNINGS.extend(hits)
+    return result
 
 
 # ---------------------------------------------------------------- 作图脚本
@@ -165,6 +250,21 @@ def _apply_requirements(fig, values, actions, warnings):
         # 尺寸变了可能要重排版，否则文字会被挤出去
         actions.extend(_relayout_if_needed(fig, w, h))
 
+    # 透明度：要求**不透明**时，把图上 0<alpha<1 的艺术家抬到 1（与"最小线宽"同性质）
+    #
+    # 为什么要在导出侧施加，而不是只判不判：预检的 `transparency` 判的是**产物文件里
+    # 到底有没有非不透明的绘图状态**（读 ExtGState 的 ca/CA）。一张图例框用默认
+    # `framealpha=0.8` 的图稿，产物里就真的带着 /ca 0.8 —— 要求写"不要透明"却没施加，
+    # 产物就不合格。所以这里据要求**施加**，再让预检去实测是否真做到了。
+    # 只抬 (0,1)：alpha 恰为 0 的艺术家是"故意不画"，抬成 1 会把不该出现的东西画出来。
+    t_op = values.get("transparency")
+    if t_op is False:
+        raised, seen = _enforce_opacity(fig)
+        actions.append({"action": "enforce_opacity", "artists_seen": seen,
+                        "artists_raised": raised,
+                        "note": "要求不透明：把 0<alpha<1 的艺术家抬到 alpha=1；"
+                                "alpha=0（故意不画）的不动"})
+
     # 最小线宽：只往上抬
     lw = values.get("min_linewidth_pt")
     if lw:
@@ -179,6 +279,108 @@ def _apply_requirements(fig, values, actions, warnings):
         return {"min_linewidth_pt": lw, "artists_raised": changed,
                 "marker_edges_raised": markers, "min_before_pt": before_min}
     return {"min_linewidth_pt": None}
+
+
+def _enforce_opacity(fig):
+    """把图上 0<alpha<1 的艺术家抬到 alpha=1；alpha 恰为 0 的不动。
+
+    两条通道都要看，缺一条就会漏：
+      1) 显式 alpha（`Artist.get_alpha()`，例如 `plot(alpha=0.3)`）；
+      2) **颜色自带的 alpha 通道**（`facecolor=(1,1,1,0.8)`）——
+         matplotlib 的图例框默认就是这种：`get_alpha()` 返回 None，
+         透明度藏在 facecolor 的 RGBA 里。只看 get_alpha() 会把图例框漏掉，
+         产物里就仍带着 /ca 0.8，`transparency` 判据照样红。
+
+    只抬不压：本来就 alpha=1 的不动，alpha=0（故意不画）的不动。
+    """
+    from matplotlib.collections import Collection
+    from matplotlib.image import AxesImage
+    from matplotlib.patches import Patch
+    from matplotlib.text import Text
+    from matplotlib.lines import Line2D
+    from matplotlib.legend import Legend
+    from matplotlib.colors import to_rgba_array
+
+    seen = raised = 0
+    LO, HI = 1e-6, 1.0 - 1e-6
+
+    def bump_colors(obj):
+        """看 facecolor / edgecolor 的 alpha 通道，>0 且 <1 的抬到 1。"""
+        nonlocal raised
+        hit = False
+        for getter, setter in (("get_facecolor", "set_facecolor"),
+                               ("get_edgecolor", "set_edgecolor")):
+            try:
+                col = getattr(obj, getter)()
+            except Exception:
+                continue
+            if col is None:
+                continue
+            try:
+                arr = to_rgba_array(col)
+            except Exception:
+                continue
+            if arr.size == 0 or arr.shape[1] < 4:
+                continue
+            if arr.shape[0] == 1:
+                a = float(arr[0][3])
+            else:
+                nones = arr[:, 3]
+                # 全是 0 或全是不透明 → 不动；有 0<alpha<1 才整组抬
+                if not any(LO < float(v) < HI for v in nones):
+                    continue
+                a = None
+            try:
+                if a is None:
+                    fixed = arr.copy()
+                    for i in range(fixed.shape[0]):
+                        if LO < float(fixed[i][3]) < HI:
+                            fixed[i][3] = 1.0
+                    getattr(obj, setter)(fixed)
+                else:
+                    if not (LO < a < HI):
+                        continue
+                    getattr(obj, setter)(tuple(arr[0][:3]) + (1.0,))
+                hit = True
+            except Exception:
+                continue
+        if hit:
+            raised += 1
+
+    def bump(obj):
+        nonlocal seen, raised
+        try:
+            cur = obj.get_alpha()
+        except Exception:
+            cur = None
+        if cur is None:
+            seen += 1                      # 继承上一层；再去看颜色里的 alpha 通道
+            bump_colors(obj)
+            return
+        try:
+            f = float(cur)
+        except (TypeError, ValueError):
+            return
+        seen += 1
+        if LO < f < HI:
+            try:
+                obj.set_alpha(1.0)
+                raised += 1
+            except Exception:
+                pass
+
+    for obj in fig.findobj():
+        if isinstance(obj, (Line2D, Patch, Collection, Text, AxesImage)):
+            bump(obj)
+    for leg in fig.findobj(match=lambda o: isinstance(o, Legend)):
+        bump(leg)
+        try:
+            fr = leg.get_frame()
+            bump(fr)
+            fr.set_alpha(1.0)
+        except Exception:
+            pass
+    return raised, seen
 
 
 def _enforce_linewidth(fig, lw):
@@ -286,7 +488,7 @@ def _savefig(fig, fmt, out_path, values, actions, warnings):
         kwargs = {"dpi": dpi_for_raster}
         if transparent:
             kwargs["transparent"] = True
-        fig.savefig(tmp, **kwargs)
+        _capture_missing_glyph_warnings(lambda: fig.savefig(tmp, **kwargs))
         raw_px = _png_size(tmp)
         actions.append({"action": "render_native", "format": "png(channel)",
                         "dpi": dpi, "px": raw_px,
@@ -343,7 +545,7 @@ def _savefig(fig, fmt, out_path, values, actions, warnings):
         if meta:
             kw["metadata"] = meta
             actions.append({"action": "set_pdf_metadata", "keys": sorted(meta)})
-        fig.savefig(out_path, **kw)
+        _capture_missing_glyph_warnings(lambda: fig.savefig(out_path, **kw))
         actions.append({"action": "save_pdf", "fonttype": matplotlib.rcParams["pdf.fonttype"],
                         "note": "pdf.fonttype=42（嵌入 TrueType 子集，产物里有 /FontFile2）"})
         return
@@ -361,7 +563,7 @@ def _savefig(fig, fmt, out_path, values, actions, warnings):
         kw = {"dpi": dpi_for_raster}
         if meta:
             kw["metadata"] = meta
-        fig.savefig(out_path, **kw)
+        _capture_missing_glyph_warnings(lambda: fig.savefig(out_path, **kw))
         actions.append({"action": "save_eps", "fonttype": matplotlib.rcParams["ps.fonttype"],
                         "note": "ps.fonttype=42（PostScript 里带 /FontType 42 + sfnts 字体数据）"})
         return
@@ -511,6 +713,7 @@ def run(req_path, fig_path, out_dir, judge_only=False):
                        inputs, environment, applied_lw, duplicates)
 
     # ---- 作图 ----
+    figure_text = None
     try:
         mod = _load_figure_module(fig_path)
     except Exception as e:
@@ -533,6 +736,13 @@ def run(req_path, fig_path, out_dir, judge_only=False):
         actions.append({"action": "apply_requirements_failed",
                         "error": f"{type(e).__name__}: {e}"})
 
+    # 图稿文字要在**施加完要求之后**收集：尺寸/自动排版都改完了，这时"会不会被画出来"
+    # 的判断才和真正导出的那一版一致。（绘图侧值，只用于覆盖比对，不充当实测。）
+    try:
+        figure_text = _collect_figure_text(fig)
+    except Exception as e:  # pragma: no cover
+        figure_text = {"error": f"{type(e).__name__}: {e}"}
+
     # ---- 导出 ----
     try:
         _savefig(fig, fmt, out_path, values, actions, warnings)
@@ -550,7 +760,8 @@ def run(req_path, fig_path, out_dir, judge_only=False):
     TELEMETRY["files_measured"] += 1
     TELEMETRY["bytes_read"] += m.get("size_bytes") or 0
     return _finish(req, m, fmt, file_name, out_path, out_dir, actions, warnings,
-                   inputs, environment, applied_lw, duplicates)
+                   inputs, environment, applied_lw, duplicates,
+                   figure_text=figure_text)
 
 
 def _sibling_artifacts(out_dir, file_name):
@@ -574,13 +785,16 @@ def _same_name(a, b):
 
 
 def _finish(req, m, fmt, file_name, out_path, out_dir, actions, warnings,
-            inputs, environment, applied_lw, duplicates):
+            inputs, environment, applied_lw, duplicates, figure_text=None):
     """统一收尾：实测事实 → 预检 → result.json → report.md → 退出码。"""
     export_info = {"actions": actions, "inputs": inputs, "environment": environment,
                    "artifact_sha256": m.get("sha256"),
                    "applied_linewidth": applied_lw,
                    "duplicate_artifacts": duplicates,
                    "backend_warnings": list(_BACKEND_WARNINGS),
+                   "missing_glyph_warnings": list(_MISSING_GLYPH_WARNINGS),
+                   # 图稿文字（绘图侧值）：只用于和产物文字层比覆盖，绝不充当 measured
+                   "figure_text_chars": (figure_text or {}).get("chars"),
                    "telemetry": dict(TELEMETRY)}
     pf = PF.build_preflight(req, m, export_info)
     pf["export_warnings"] = warnings

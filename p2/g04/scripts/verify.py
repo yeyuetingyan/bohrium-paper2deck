@@ -159,6 +159,17 @@ def main():
     C.hard("labels_located", not unlocated, {"unlocated": unlocated},
            "a label could not be tied to pixels, so nothing was changed for it",
            "give the label a bbox / candidate_id from work/candidates.json")
+    # A box that IS given but is empty inside the canvas (zero area, or entirely
+    # past the edge) is a different animal: there was something to aim at, the
+    # aim was degenerate, and the renderer skipped only that label and kept the
+    # figure.  Calling that `blocked` would trade a real artefact for a blank
+    # submission, which is exactly backwards -- so it is a SOFT failure: the
+    # result is `partial` and the reason is carried in uncertainty.
+    degenerate = [l["id"] for l in labels if l.get("status") == "degenerate"]
+    C.soft("no_degenerate_boxes", not degenerate,
+           {"degenerate": degenerate, "action": "labels skipped; the figure was still produced"},
+           "a planned box had no area inside the canvas, so that label was skipped "
+           "(the output keeps every other label)")
 
     # ------------------------------------------------------- match review gate
     # An automatic glyph-shape match can point at the NEIGHBOUR label instead of
@@ -204,6 +215,14 @@ def main():
         by_old.setdefault(_tight(e["old"]), e)
     for l in labels:
         if l.get("action") == "remove":
+            continue
+        # A label that was deliberately skipped (no box, or a box with no area
+        # inside the canvas) has no rendered text to compare against.  Judging it
+        # here would turn "we skipped this label and said so" into "the text is
+        # wrong", which is both untrue and a hard stop -- the opposite of letting
+        # the rest of the figure ship.  The skip itself is accounted for by
+        # labels_located / no_degenerate_boxes, and it is named in uncertainty.
+        if l.get("status") in ("unlocated", "degenerate"):
             continue
         old = l.get("old_text") or ""
         e = by_old.get(_tight(old))
@@ -317,13 +336,16 @@ def main():
     removed_bad = []
     out_content = None
     for l in labels:
-        if l.get("status") == "unlocated":
+        if l.get("status") in ("unlocated", "degenerate"):
             rec_labels.append({
                 "label_id": l["id"], "old_text": l.get("old_text"), "new_text": "",
                 "bbox": None, "font_family": None, "font_file": None, "font_size_px": None,
                 "line_count": 0, "lines": [], "language": language,
                 "overflowed": None, "measured": False,
-                "note": "label was not located; nothing changed",
+                "note": ("label was not located; nothing changed"
+                         if l.get("status") == "unlocated" else
+                         "planned box had no area inside the canvas; label skipped, "
+                         "canvas size kept"),
             })
             continue
         draw_box = l.get("draw_box") or l.get("erase_box")
@@ -454,7 +476,7 @@ def main():
     # ------------------------------------------------------------- bilingual
     bi_issues = []
     for l, r in zip(labels, rec_labels):
-        if l.get("action") == "remove" or l.get("status") == "unlocated":
+        if l.get("action") == "remove" or l.get("status") in ("unlocated", "degenerate"):
             continue
         lines = r.get("lines") or []
         if language == "bilingual":
@@ -485,7 +507,7 @@ def main():
     # --------------------------- rendered text == planned text (no truncation)
     mism = []
     for l, r in zip(labels, rec_labels):
-        if l.get("status") == "unlocated" or l.get("action") == "remove":
+        if l.get("status") in ("unlocated", "degenerate") or l.get("action") == "remove":
             continue
         want = _tight("".join(l.get("lines") or []))
         got = _tight("".join(r.get("lines") or []))
@@ -500,6 +522,7 @@ def main():
         "labels_updated": sum(1 for l in labels if l.get("action", "replace") == "replace"),
         "labels_removed": sum(1 for l in labels if l.get("action") == "remove"),
         "labels_unlocated": len(unlocated),
+        "labels_degenerate": len(degenerate),
         "labels_overflowed": overflowed_n,
         "labels_overlapping_graphics": overlap_n,
         "changed_pixels": changed,

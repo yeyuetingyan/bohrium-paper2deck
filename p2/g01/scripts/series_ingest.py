@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 import series_kit as K  # noqa: E402
 import svg_reader as R  # noqa: E402
 import svg_writer as W  # noqa: E402
+import svg_objects as O  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # case.json 的字段别名（每题键名不同，这里只做"同义名归一"，不猜语义）
@@ -500,33 +501,36 @@ def extract_invariants(ir, name, declared=None):
                         "where": "%s:%s" % (name, txt)})
     # 对象计数与形状签名按 group 归属：`class="node node-<type>"` 是渲染器
     # 与图稿之间的稳定契约，不靠"看形状猜对象"。
-    # 只用**实心对象主体**（矩形/多边形/圆/椭圆/非线条 path）计数，
-    # 图标 <use> 展开出来的内部图元与连接线都不算 —— 否则一个对象会被数成好几遍。
-    counts = {}
+    #
+    # **数的是对象，不是形状。** 一个对象在图上会画出好几块形状（主体 + 图标 +
+    # 里面的小图元），早先的实现按形状累加，于是"3 个对象"被数成 6 —— 生成图里
+    # 只有 3 个对象，对账必然报"对象数量变了"，恒红。而且恒红是**误报**：
+    # 图其实是好的。现在按 `node-<type>` 底下的**对象 id 去重**再计数。
     node_counts = {}
     for e in ir["elements"]:
-        if e["kind"] not in R._GEOM_TAGS or e.get("use_from"):
+        if e["kind"] not in R._GEOM_TAGS:
             continue
-        for g in (e.get("group_path") or []):
-            if isinstance(g, str) and g.startswith("node-"):
-                counts[g[5:]] = counts.get(g[5:], 0) + 1
-                break
-    for e in ir["elements"]:
-        if e["kind"] not in R._GEOM_TAGS or e.get("use_from"):
+        nid, t, _idx = O.node_container(e.get("group_path"))
+        if nid is None or not t:
             continue
-        for g in (e.get("group_path") or []):
-            if isinstance(g, str) and g.startswith("node-"):
-                t = g[5:]
-                node_counts.setdefault(t, {"count": 0, "sigs": set()})
-                node_counts[t]["count"] += 1
-                node_counts[t]["sigs"].add(e.get("shape_sig"))
-                break
+        d = node_counts.setdefault(t, {"ids": [], "sigs": {}})
+        if nid not in d["ids"]:
+            d["ids"].append(nid)
+        # 形状签名只收**对象主体**（排除图标里的白图元），
+        # 否则签名集合里会混进图标形状，"画法没变"也判不准。
+        if e.get("use_from"):
+            continue
+        d["sigs"].setdefault(nid, set()).add(e.get("shape_sig"))
     for t, d in sorted(node_counts.items()):
         inv.append({"kind": "object_count", "object_type": t,
-                    "value": d["count"], "where": name})
+                    "value": len(d["ids"]), "where": name,
+                    "figure": name, "object_ids": sorted(d["ids"])})
     for t, d in sorted(node_counts.items()):
+        sigs = set()
+        for s in d["sigs"].values():
+            sigs |= {x for x in s if x}
         inv.append({"kind": "shape_signature", "object_type": t,
-                    "value": sorted(x for x in d["sigs"] if x), "where": name})
+                    "value": sorted(sigs), "where": name})
     vx, vy, vw, vh = ir["viewbox"]
     ar = (vw / vh) if vh else 1.0
     orient = ("landscape" if ar > 1.08 else

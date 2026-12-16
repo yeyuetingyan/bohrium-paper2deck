@@ -353,10 +353,228 @@ def build(pages, meta, source_path):
     }
 
 
+# ---------------------------------------------------------- figure crops (PDF)
+
+CROP_MIN_W_PT = 70.0
+CROP_MIN_H_PT = 45.0
+
+
+def _text_lines_with_boxes(page):
+    """Reading-order text lines carrying their PDF bbox (points)."""
+    out = []
+    try:
+        d = page.get_text("dict")
+    except Exception:
+        return out
+    for b in d.get("blocks", []):
+        if b.get("type") != 0:
+            continue
+        for ln in b.get("lines", []):
+            txt = "".join(sp.get("text", "") for sp in ln.get("spans", []))
+            if not txt.strip():
+                continue
+            x0, y0, x1, y1 = ln["bbox"]
+            out.append({"text": txt.strip(), "bbox": (x0, y0, x1, y1)})
+    out.sort(key=lambda l: (round(l["bbox"][1], 1), round(l["bbox"][0], 1)))
+    return out
+
+
+def _graphic_clusters(page, gap=12.0, min_side=6.0):
+    """Union the vector drawings and raster blocks of one page into clusters.
+
+    Journal PDFs draw figures with paths, so `get_drawings` is the load-bearing
+    call; raster figures come back as image blocks. Both are returned as
+    (x0, y0, x1, y1) in points and merged when they touch.
+    """
+    boxes = []
+    try:
+        for d in page.get_drawings():
+            r = d.get("rect")
+            if r is not None and r.width >= min_side and r.height >= min_side:
+                boxes.append((r.x0, r.y0, r.x1, r.y1))
+    except Exception:
+        pass
+    try:
+        for b in page.get_text("dict").get("blocks", []):
+            if b.get("type") == 1:
+                x0, y0, x1, y1 = b["bbox"]
+                if x1 - x0 >= min_side and y1 - y0 >= min_side:
+                    boxes.append((x0, y0, x1, y1))
+    except Exception:
+        pass
+
+    clusters = []
+    for box in sorted(boxes, key=lambda b: b[1]):
+        merged = False
+        for c in clusters:
+            if (box[1] <= c[3] + gap and box[3] >= c[1] - gap
+                    and box[0] <= c[2] + gap and box[2] >= c[0] - gap):
+                c[0], c[1] = min(c[0], box[0]), min(c[1], box[1])
+                c[2], c[3] = max(c[2], box[2]), max(c[3], box[3])
+                merged = True
+                break
+        if not merged:
+            clusters.append([box[0], box[1], box[2], box[3]])
+    # merging can make two clusters touch: fuse until stable
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                a, b = clusters[i], clusters[j]
+                if (a[1] <= b[3] + gap and a[3] >= b[1] - gap
+                        and a[0] <= b[2] + gap and a[2] >= b[0] - gap):
+                    a[0], a[1] = min(a[0], b[0]), min(a[1], b[1])
+                    a[2], a[3] = max(a[2], b[2]), max(a[3], b[3])
+                    clusters.pop(j)
+                    changed = True
+                    break
+            if changed:
+                break
+    return [tuple(c) for c in clusters]
+
+
+def _overlap(a0, a1, b0, b1):
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
+
+def _pick_caption_region(clusters, cb):
+    """The graphics cluster that belongs to this caption (above, else below).
+
+    Horizontal overlap is required: a caption in column 1 must never grab the
+    figure sitting in column 2, which is how a figure page ends up illustrating
+    the wrong claim.
+    """
+    cx0, cy0, cx1, cy1 = cb
+    cands = []
+    for c in clusters:
+        inter = _overlap(c[0], c[2], cx0 - 8, cx1 + 8)
+        if inter < 0.5 * min(c[2] - c[0], cx1 - cx0 + 16):
+            continue
+        if cy0 - 340 <= c[3] <= cy0 + 8:
+            cands.append((cy0 - c[3], c, "above"))
+        elif cy1 - 8 <= c[1] <= cy1 + 340:
+            cands.append((c[1] - cy1, c, "below"))
+    cands.sort(key=lambda t: t[0])
+    for _dist, c, side in cands:
+        if c[2] - c[0] >= CROP_MIN_W_PT and c[3] - c[1] >= CROP_MIN_H_PT:
+            return c, side
+    return None, ""
+
+
+def _caption_boxes(page, kinds):
+    """{(kind, number): bbox} for the captions drawn on this page."""
+    out = {}
+    for ln in _text_lines_with_boxes(page):
+        s = ln["text"]
+        for kind, rx in kinds:
+            m = rx.match(s)
+            if m:
+                out.setdefault((kind, int(m.group(1))), ln["bbox"])
+    return out
+
+
+def _crop(page, rect, out_path, dpi):
+    import pymupdf as fitz
+    rect = fitz.Rect(*rect) & page.rect
+    if rect.width < CROP_MIN_W_PT or rect.height < CROP_MIN_H_PT:
+        return None
+    scale = dpi / 72.0
+    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), clip=rect, alpha=False)
+    pix.save(out_path)
+    return {"clip": [round(v, 1) for v in (rect.x0, rect.y0, rect.x1, rect.y1)],
+            "width_px": pix.width, "height_px": pix.height}
+
+
+def crop_from_pdf(model, pdf_path, out_dir, dpi=200):
+    """Render the graphic region of every indexed figure/table into `out_dir`.
+
+    每条图注都从 **PDF 本体** 里取它自己的那块画面：先按矢量簇/位图块求连通区域，
+    再取与图注水平重叠、且最近的那一簇。图注拿不到区域时**不编造**，只标
+    `crop_status=no_graphic_region`，让下游照实说「图未提供」。
+    """
+    try:
+        import pymupdf as fitz
+    except ImportError:  # pragma: no cover
+        try:
+            import fitz
+        except ImportError:
+            return {"status": "no_pdf_library"}
+    doc = fitz.open(pdf_path)
+    kinds = (("figure", FIG_CAP), ("table", TAB_CAP))
+    os.makedirs(out_dir, exist_ok=True)
+    cache = {}
+    made = {"figure": 0, "table": 0}
+    notes = []
+
+    def page_of(pno):
+        if pno not in cache:
+            p = doc[pno - 1]
+            cache[pno] = (p, _graphic_clusters(p), _caption_boxes(p, kinds))
+        return cache[pno]
+
+    for kind, coll in (("figure", model.get("figures") or []),
+                       ("table", model.get("tables") or [])):
+        for it in coll:
+            pno = it.get("page")
+            if not isinstance(pno, int) or not (1 <= pno <= len(doc)):
+                it["crop_status"] = "page_out_of_range"
+                continue
+            page, clusters, caps = page_of(pno)
+            cb = caps.get((kind, it.get("number")))
+            if cb is None:
+                # 图注的 bbox 认不出来：退回"整页里最大的一簇"，仍然只做一次
+                it["crop_status"] = "caption_bbox_missing"
+                notes.append(f"{it.get('label')} p.{pno}: 图注文本位置没有认出来")
+                continue
+            box, side = _pick_caption_region(clusters, cb)
+            if box is None:
+                it["crop_status"] = "no_graphic_region"
+                notes.append(f"{it.get('label')} p.{pno}: 图注附近没有可裁的图形区域")
+                continue
+            stem = "%s%d" % ("fig" if kind == "figure" else "tab", it.get("number"))
+            name = stem + ".png"
+            k = 1
+            while os.path.exists(os.path.join(out_dir, name)):
+                k += 1
+                name = "%s_%d.png" % (stem, k)
+            got = _crop(page, (box[0] - 4, box[1] - 4, box[2] + 4, box[3] + 4),
+                        os.path.join(out_dir, name), dpi)
+            if got is None:
+                it["crop_status"] = "region_too_small"
+                notes.append(f"{it.get('label')} p.{pno}: 区域太小，没有裁")
+                continue
+            it.update({"image": name, "image_dir": os.path.abspath(out_dir),
+                       "crop_status": "cropped", "caption_side": side,
+                       "page_size": [round(page.rect.width, 1), round(page.rect.height, 1)],
+                       "crop_source": "pdf_region"})
+            it.update(got)
+            made[kind] += 1
+    doc.close()
+    if notes:
+        model.setdefault("warnings", []).append(
+            "figure_crop_incomplete: " + "; ".join(notes[:6]))
+    if made["figure"] or made["table"]:
+        model.setdefault("warnings", []).append(
+            "figure_images_cropped_from_pdf: %d 图 / %d 表 -> %s（外部 --figure-dir 仍优先）"
+            % (made["figure"], made["table"], os.path.basename(os.path.abspath(out_dir))))
+    return {"status": "ok" if (made["figure"] or made["table"]) else "no_region_found",
+            "dir": os.path.abspath(out_dir),
+            "figures_cropped": made["figure"], "tables_cropped": made["table"],
+            "notes": notes[:10]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("paper")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--figdir", default=None,
+                    help="where to write cropped figure/table images "
+                         "(default: <out dir>/figures when the source is a PDF)")
+    ap.add_argument("--dpi", type=int, default=200)
+    ap.add_argument("--no-crop", action="store_true",
+                    help="index captions only; do not render their regions "
+                         "(the gates still work, the deck then says 图未提供)")
     ap.add_argument("--keep-full-text", action="store_true",
                     help="keep full_text in the JSON (default keeps it; flag is a no-op alias)")
     ap.add_argument("--json", default=None)
@@ -377,6 +595,17 @@ def main():
 
     model = build(pages, meta, path)
     out = args.out or args.json or "paper_model.json"
+
+    # ---- 图/表：从 PDF 本体里裁（外部图目录仍然优先，见 build_deck 的 --figure-dir）
+    crops = {"status": "not_applicable", "reason": "text source has no page geometry"}
+    if ext == ".pdf":
+        if args.no_crop:
+            crops = {"status": "disabled", "reason": "--no-crop"}
+        else:
+            figdir = args.figdir or os.path.join(os.path.dirname(os.path.abspath(out)),
+                                                 "figures")
+            crops = crop_from_pdf(model, path, figdir, dpi=args.dpi)
+
     C.write_json(out, model)
     summary = {
         "status": "ok",
@@ -390,6 +619,10 @@ def main():
         "numbers": len(model["numbers"]),
         "warnings": model["warnings"],
         "source_sha256": model["source"].get("sha256", "")[:16],
+        "crops": {"status": crops.get("status"),
+                  "figures": crops.get("figures_cropped", 0),
+                  "tables": crops.get("tables_cropped", 0),
+                  "dir": crops.get("dir")},
     }
     print(C.json.dumps(summary, ensure_ascii=False, indent=1))
     return 0

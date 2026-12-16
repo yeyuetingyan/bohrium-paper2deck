@@ -124,6 +124,11 @@ def main():
             uncertainty.append("%s(%s): %s" % (l["id"], l["severity"], l["detail"][:120]))
     for miss in (inputs.get("missing") or []):
         uncertainty.append("input file not provided: %s" % miss)
+    # A file the case does not declare is not a gap -- `terms.json` ships with
+    # only one of the four real cases.  It is still listed so nothing is hidden,
+    # but it is worded as what it is instead of as a missing input.
+    for opt in (inputs.get("absent_optional") or []):
+        uncertainty.append("optional input not part of this case: %s" % opt)
     for pr in (inputs.get("problem") or []):
         uncertainty.append("input problem: %s" % pr)
     if inputs.get("language") is None:
@@ -133,6 +138,19 @@ def main():
             uncertainty.append("label %s: %s" % (l.get("label_id"), w))
     for e in (plan.get("unresolved") or []):
         uncertainty.append("unresolved label %r -> %r: %s" % (e.get("old"), e.get("new"), e.get("reason")))
+    # whatever redraw.py had to skip or repair is a limitation of THIS result, so
+    # it is carried into uncertainty instead of being buried in a work file
+    redraw_rec = {}
+    rp = os.path.join(args.work, "redraw.json")
+    if os.path.exists(rp):
+        try:
+            redraw_rec = json.load(open(rp, encoding="utf-8"))
+        except Exception:
+            redraw_rec = {}
+    degradations = list(redraw_rec.get("degradations") or [])
+    for dg in degradations:
+        uncertainty.append("degradation %s (label %s, box %s): %s" % (
+            dg.get("kind"), dg.get("label_id"), dg.get("box"), dg.get("action")))
 
     summary = ver.get("summary") or {}
     result = dict(root)
@@ -160,9 +178,13 @@ def main():
         },
         "outputs": fields,
         "uncertainty": uncertainty,
+        "degradations": degradations,
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
     })
     if problems and result["status"] == "ok":
+        result["status"] = "partial"
+    # a run that had to skip or repair a label is not a clean run: say partial
+    if degradations and result["status"] == "ok":
         result["status"] = "partial"
     result["contract_problems"] = problems
 

@@ -134,11 +134,19 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" \
   --check "$O/check.json" --numbers "$O/numbers_check.json" \
   --narrative "$W/narrative_check.json" --evidence-check "$O/evidence_check.json" \
   --inherit "$O/inherit.json" --render "$O/render.json" --render-check "$O/render_check.json" \
+  --workorder-report "$W/workorder_report.json" \
   --template "$TEMPLATE" --out "$O/result.json"
 ```
 
 任一 hard 检查没过，`status` 自动降为 `partial` 并写进 `exceptions`。**这是功能，不是失败**：
 一份声称 `ok` 却带 hard 违约的 result.json 才是真的该被扣分。
+
+**工单条目必须进 `result.json`**：每条 `state != done` 的工单条目都会落一条
+`{"item":"workorder:<id>","reason":"<state>: <原因>","detail":"<原要求原文>","action":"<做了什么/明确没做>"}`，
+条目数与工单未落地数**相等**（`tests/selftest.py` 有断言钉死）。
+`not_applicable` 如实记但**不降 status**；`refused_by_policy` / `unreadable` 才让 status 降 `partial`。
+`--workorder-report` 没给时 make_result 会就地找 `workorder_report.json` —— 别让"工单没落地"
+只活在中间产物里，而对外报告读起来"全好"。
 
 ---
 
@@ -264,6 +272,7 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 | 导出后字体被替换 | 记 `font_substitutions`，说明替代字体与影响页；换通用字体或嵌入 |
 | 导出后文字出界 / 图片被裁 | 改版心或缩图后重新导出，再跑一次 V7 |
 | 工单条目读不懂 / 强人所难 | 标 `needs_human` / `refused_by_policy` 并写原因，**不装作执行过** |
+| 工单有未执行/被拒条目 | 逐条进 `result.json` 的 `exceptions`（`workorder:<id>`），条目数 == 未落地数；被拒/读不懂降 `partial`，不适用不降 |
 | 预算不够（64 请求 / 900 秒） | **先落一版能打开的整册**，再增量改进；不留半成品 |
 
 ---

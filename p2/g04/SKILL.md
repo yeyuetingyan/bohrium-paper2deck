@@ -158,6 +158,7 @@ python $SK/scripts/assemble.py      --input /input --work /app/work --out /app/o
 | `output_figure_present` / `original_present` | 硬 | `figure.png` 非空、`original.png` 在（没有它就没法证明像素不变） |
 | `language_resolved` | 硬 | 语言版本能从案例材料读到（`plan.language` 或输入） |
 | `labels_present` / `labels_located` | 硬 | 计划里有标签，且每个标签都落到了具体像素框 |
+| `no_degenerate_boxes` | 软 | 计划里给的框在画布内没有任何面积（零面积、整体越界、或角点顺序反了）。这种框只跳过**该标签**，图照常产出、其余标签照常改，结果记为 `partial` 并把原因写进 `uncertainty` —— 不判 `blocked`（宁可有瑕疵的产物，也不交白卷） |
 | `match_confirmed_before_shipping` | 硬 | 低置信度/歧义的自动匹配必须被看过并确认（`plan.reviewed = true`） |
 | `match_confidence_high` | 软 | 最低匹配置信度 ≥ 0.45 |
 | `erase_box_looks_like_a_label` | 硬 | 擦除框的形状像一段文字，而不是一条框线/一个实心块 |
@@ -195,6 +196,10 @@ python $SK/scripts/assemble.py      --input /input --work /app/work --out /app/o
 | `redraw.py` rc=4 | `work/plan.json` 不存在。先跑 1–3 步 |
 | 图上出现豆腐块（方框字） | 字体缺字形但 `coverage_ok` 为真说明检查被绕过 —— 用 fontTools 复算一遍字形覆盖，换字体 |
 | 双语两行挤在一起 | 行距由 `--gap-ratio`（默认 0.18×字号）控制；两行总高不够就让它缩字号或加 `draw_box` 高度 |
+| 新文字明显比原标签**细/发虚**（像描边） | 选中了可变字体，而它的默认实例是最细的 master（`NotoSansSC-VF.ttf` 默认 `Weight=100`）。`textkit.load_font()` 已把权重钉到 Regular；若你绕开它直接 `ImageFont.truetype`，这一条会复现 |
+| 大号标签（约 30px）**根本不出现在候选列表里** | 它合并成一个「宽、且只有两个字形高」的连通域，被 `oversized` 过滤器当成了横线。检测用列内竖向着墨段数（`_has_glyph_gaps`）区分文字与横线；`locate_text.py` 的 `info.filtered.oversized` 计数异常升高就是这个症状 |
+| 擦除框把**穿过标签的数据曲线**一起吞了 | 标签墨迹与曲线墨迹被并进同一个框（`graphics_not_consumed` 不一定报，因为曲线在框内算"允许改动"）。合并阶段现在按墨色（`_same_ink`）拒绝异色吸收；若框仍然过大，改用 `bbox` 手写紧框 |
+| 链路报 `ValueError: negative dimensions are not allowed` 且没有任何产物 | 某个框由两个框的角点拼成、顺序相反（目标在参照的左上）。`imagekit.union_box`/`norm_box`/`safe_box`/`_ring_pixels` 已做归一与空框拒绝；自己写脚本拼框时必须走这几个函数 |
 
 ## 边界（明确不做的事）
 
@@ -208,18 +213,27 @@ python $SK/scripts/assemble.py      --input /input --work /app/work --out /app/o
 ## 自检
 
 ```bash
-python $SK/tests/selftest.py                       # 129 条断言，rc=0 即全过
+python $SK/tests/selftest.py                       # 167 条断言，rc=0 即全过
 python $SK/tests/selftest.py --json /tmp/g04.json  # 报告写包外（包内只放纯文本）
 python $SK/tests/check_skill_md.py                 # SKILL.md 承诺的检查项/命令确实存在于代码里
+python $SK/tests/mutation_check.py                 # 变异测试：把代码改回旧行为，新断言必须变红
 ```
 
-覆盖：A 几何/换行/字号搜索/测量原语（13 条）· B 五个自备案例端到端（30 条，含中文错字且
-网格线穿过文字、长中英双语、英文符号、小方框夹缝、整条删除）· C 负向注入（9 条：框外一个
-杂点、拿坐标轴当目标框、未复核的弱匹配、删掉单位指数、双语缺一半、英文案例塞中文、缺字形、
-手改输出图看 labels_check 会不会跟着变）· D 降级（9 条：无原图/无 case.json/图读不出/无字体
-规则）· E 合同（11 条：含自定义字段与 blocked 时拒绝声称成功）· F 包体卫生（13 条）；
-另有 44 条断言包住每一步命令的退出码（rc=0/2/3/4 的语义）。
+覆盖：A 几何/换行/字号搜索/测量原语（19 条，含 union_box/norm_box/safe_box/反转框环带）·
+B 六个自备案例端到端（36 条，含中文错字且网格线穿过文字、长中英双语、英文符号、小方框夹缝、
+整条删除、大号标签压在注释条上且曲线穿过）· C 负向注入（21 条：框外一个杂点、拿坐标轴当目标框、
+未复核的弱匹配、删掉单位指数、双语缺一半、英文案例塞中文、缺字形、手改输出图看 labels_check
+会不会跟着变、四种退化框 C10–C13 各「出产物 + 记 degradation + 软失败」）· D 降级（12 条：
+无原图/无 case.json/图读不出/无字体规则/未声明的可选输入不算 missing）· E 合同（11 条：含自定义
+字段与 blocked 时拒绝声称成功）· F 包体卫生（13 条）；另有 55 条断言包住每一步命令的退出码
+（rc=0/2/3/4 的语义）。
 **负向注入的期望是"指名的那条检查失败"**，不是"随便报点错"。
+
+`mutation_check.py` 是给这批断言做的**变异测试**：对 12 处改动各准备一个回退补丁，把代码改回
+旧行为后同一条判定必须从 PASS 变 FAIL，且失败细节要对得上当初那个症状。其中 M8 系（负宽高
+触发）刻意分开成三条 —— 修 bug 的两道防线（调用点走 `union_box`、被调用方自己 `norm_box`）
+**互为冗余**，只回退一道不会崩，所以一条盯"负框数必须为 0"、一条做单元级反框注入、一条把两道
+都回退以精确复现原始的 `ValueError: negative dimensions are not allowed`。
 
 ## 依赖与预算
 

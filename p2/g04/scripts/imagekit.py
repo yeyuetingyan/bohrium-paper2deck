@@ -277,6 +277,63 @@ def _v_overlap(a, b):
     return max(0, hi - lo + 1)
 
 
+def _ink_colour(img, box, keep_frac=0.10):
+    """Median colour of the darkest `keep_frac` of a box's pixels.
+
+    Used as a cheap "is this the same piece of writing" test while merging: one
+    label is drawn in one colour, so ink of a clearly different hue (a red data
+    curve crossing an annotation, a coloured marker under a caption) must never
+    be absorbed into the label's box.
+
+    The fraction is deliberately small: a sparse label ("T >") covers only a few
+    percent of its box, so a wider sample is mostly background and would report
+    pale pink for dark-red text.  10% of the darkest pixels is the strokes.
+    """
+    H_, W_ = img.shape[:2]
+    x0, x1 = max(0, int(box["x0"])), min(W_, int(box["x1"]) + 1)
+    y0, y1 = max(0, int(box["y0"])), min(H_, int(box["y1"]) + 1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    sub = img[y0:y1, x0:x1].reshape(-1, 3)
+    if not len(sub):
+        return None
+    lum = gray(sub.reshape(-1, 1, 3))[:, 0]
+    keepn = max(1, int(round(keep_frac * len(sub))))
+    sel = np.argsort(lum)[:keepn]
+    return np.median(sub[sel], axis=0)
+
+
+def _same_ink(a, b, tol=60.0):
+    if a is None or b is None:
+        return True
+    return float(np.abs(np.asarray(a, np.float32) - np.asarray(b, np.float32)).max()) <= tol
+
+
+def _has_glyph_gaps(mask, comp):
+    """True when a wide component has the internal structure of a row of marks.
+
+    Counts, per column, how many separate vertical ink runs the component has.
+    A glyph is a stack of strokes, so most of its columns contain two or more
+    runs (the bowl of an "o", the three bars of a "m"); a rule, a frame edge or
+    a filled bar has exactly one run in every column.  This is what keeps a
+    large merged CJK label from being thrown away as "oversized" -- a 30px
+    annotation on a coloured bar touches its neighbours, so it has no empty
+    column anywhere and a gap-based test cannot see it at all.
+    """
+    x0, x1 = max(0, comp["x0"]), min(mask.shape[1], comp["x1"] + 1)
+    y0, y1 = max(0, comp["y0"]), min(mask.shape[0], comp["y1"] + 1)
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return False
+    sub = mask[y0:y1, x0:x1]
+    if float(sub.mean()) > 0.80:
+        return False                     # solid: a bar, not a line of text
+    padded = np.zeros((sub.shape[0] + 2, sub.shape[1]), np.int8)
+    padded[1:-1] = sub
+    rises = np.diff(padded, axis=0) == 1
+    runs_per_col = rises.sum(axis=0)
+    return float((runs_per_col >= 2).mean()) >= 0.25
+
+
 def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
                drop_long_lines=True):
     """Detect text-ish blocks.
@@ -321,25 +378,32 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
     # a glyph is a compact mark; a box outline, a frame or a rule is not.
     # Both thresholds are relative to the figure's own median glyph height, so
     # the same code works on a 900px sketch and a 4000px poster.
+    #
+    # A width test alone is not enough: large CJK text merges into ONE component
+    # that is wide AND only ~2x a glyph tall, and a white-on-blue annotation bar
+    # is wide AND hollow.  Both are perfectly good labels.  What separates them
+    # from a rule is internal structure -- text is a row of marks with empty
+    # columns between them, a rule is solid along its whole length.
     med_h = float(np.median([c["h"] for c in keep])) if keep else float(max(6, min_h * 2))
     keep2 = []
     for c in keep:
         wide = c["w"] > 6.0 * med_h
         low = c["fill"] < 0.30
+        texty = wide and _has_glyph_gaps(m, c)
         # room under a threshold the eye can still count as one mark
         if c["h"] > 3.0 * med_h and not wide and not low:
             info["filtered"]["oversized"] += 1
             continue
-        if wide and c["h"] <= 2.0 * med_h:
+        if wide and c["h"] <= 2.0 * med_h and not texty:
             info["filtered"]["oversized"] += 1
             continue
-        if wide and low:
+        if wide and low and not texty:
             info["filtered"]["oversized"] += 1
             continue
-        if c["fill"] < 0.12 and min(c["w"], c["h"]) > 2.2 * med_h:
+        if c["fill"] < 0.12 and min(c["w"], c["h"]) > 2.2 * med_h and not texty:
             info["filtered"]["hollow"] += 1
             continue
-        if c["fill"] < 0.16 and c["w"] > 2.0 * c["h"]:
+        if c["fill"] < 0.16 and c["w"] > 2.0 * c["h"] and not texty:
             info["filtered"]["hollow"] += 1
             continue
         keep2.append(c)
@@ -377,6 +441,7 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
         ln["h"] = ln["y1"] - ln["y0"] + 1
         ln["w"] = ln["x1"] - ln["x0"] + 1
         ln["stroke_h"] = float(np.median(ln["hs"])) if ln["hs"] else float(ln["h"])
+        ln["ink"] = _ink_colour(img, ln)
 
     # ---- merge lines into blocks -------------------------------------------
     lines.sort(key=lambda l: (l["y0"], l["x0"]))
@@ -396,11 +461,14 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
                 continue
             if hov >= 0.5 * min(ln["h"], b["line_h"]):
                 continue  # same line, already handled
+            if not _same_ink(ln.get("ink"), b.get("ink")):
+                continue  # different colour: a curve crossing a label, not a second row
             b["x0"] = min(b["x0"], ln["x0"])
             b["x1"] = max(b["x1"], ln["x1"])
             b["y0"] = min(b["y0"], ln["y0"])
             b["y1"] = max(b["y1"], ln["y1"])
             b["lines"].append(ln)
+            b["ink"] = _ink_colour(img, b)
             b["line_h"] = float(np.median([x["h"] for x in b["lines"]]))
             b["w"] = b["x1"] - b["x0"] + 1
             b["h"] = b["y1"] - b["y0"] + 1
@@ -408,7 +476,7 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
             break
         if not placed:
             blocks.append({"x0": ln["x0"], "x1": ln["x1"], "y0": ln["y0"], "y1": ln["y1"],
-                           "w": ln["w"], "h": ln["h"],
+                           "w": ln["w"], "h": ln["h"], "ink": ln.get("ink"),
                            "lines": [ln], "line_h": float(ln["h"]),
                            "multi": bool(ln["h"] > 1.55 * ln["h"] and len(ln["hs"]) > 1)})
 
@@ -435,7 +503,11 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
         if sub.size == 0:
             continue
         ring = _ring_pixels(img, (x0, y0, x1, y1), 3)
+        # text colour is measured from the box's own darkest ink, not from a mode
+        # of "everything that is not the background": a gridline crossing behind
+        # the glyphs carries far more pixels than the strokes do and would win
         bg, purity = mode_color(ring)
+        txt = np.array([0.0, 0.0, 0.0], np.float32)
         sp = b.get("_space")
         if sp and sp[1] - sp[0] > 0:
             xa, xb, ya, yb = sp
@@ -450,7 +522,11 @@ def group_text(img, thr=None, min_h=4, max_h_frac=0.18, max_comps=400000,
         ink = _ink_pixels(sub, bg)
         if ink is None or len(ink) == 0:
             continue
-        txt, _ = mode_color(ink, quant=8)
+        # the label's colour is its DARKEST ink (the strokes), so a gridline or a
+        # table rule passing behind the text cannot vote
+        lums = gray(ink.reshape(-1, 1, 3))[:, 0]
+        keepn = max(1, int(round(0.35 * len(ink))))
+        txt, _ = mode_color(ink[np.argsort(lums)[:keepn]], quant=8)
         n_lines = len(b["lines"])
         stroke_h = float(np.median([ln["stroke_h"] for ln in b["lines"]]) or (y1 - y0))
         w, h = x1 - x0, y1 - y0
@@ -552,12 +628,12 @@ def _merge_horizontal(blocks, img=None, H_=0, gate_on=False):
                         if img is not None and xb > xa:
                             y0 = max(0, max(o["y0"], b["y0"]) - 1)
                             y1 = min(H_, min(o["y1"], b["y1"]) + 1)
-                            strip = img[y0:y1, xa:xb]
+                            strip = img[max(0, y0):max(0, y1), max(0, xa):max(0, xb)]
                         if strip is None or strip.size == 0:
                             continue
                         bg, _ = mode_color(_ring_pixels(
-                            img, [min(o["x0"], b["x0"]), min(o["y0"], b["y0"]),
-                                  max(o["x1"], b["x1"]), max(o["y1"], b["y1"])], 4))
+                            img, union_box([o["x0"], o["y0"], o["x1"], o["y1"]],
+                                           [b["x0"], b["y0"], b["x1"], b["y1"]]), 4))
                         ink = color_dist(strip.reshape(-1, 3), bg) > 40
                         cov = float(ink.mean())
                         if cov <= 0.10:
@@ -575,6 +651,8 @@ def _merge_horizontal(blocks, img=None, H_=0, gate_on=False):
                                 continue
                         if gap > max(2.5 * lh, 34):
                             continue
+                if not _same_ink(o.get("ink"), b.get("ink")):
+                    continue
                 if gate_on and gap >= 3:
                     # on a page that already has a multi-row label, a wide gap has
                     # to look like a space in every respect
@@ -586,10 +664,11 @@ def _merge_horizontal(blocks, img=None, H_=0, gate_on=False):
                     if img is not None:
                         y0 = max(0, max(o["y0"], b["y0"]) - 1)
                         y1 = min(H_, min(o["y1"], b["y1"]) + 1)
-                        strip = img[y0:y1, xa:xb]
+                        strip = img[max(0, y0):max(0, y1), max(0, xa):max(0, xb)]
                         if strip.size:
                             bg, _ = mode_color(_ring_pixels(
-                                img, [o["x0"], o["y0"], b["x1"], b["y1"]], 4))
+                                img, union_box([o["x0"], o["y0"], o["x1"], o["y1"]],
+                                               [b["x0"], b["y0"], b["x1"], b["y1"]]), 4))
                             cov = float((color_dist(strip.reshape(-1, 3), bg) > 40).mean())
                             if cov > 0.12:
                                 continue
@@ -600,6 +679,7 @@ def _merge_horizontal(blocks, img=None, H_=0, gate_on=False):
                 o["w"] = o["x1"] - o["x0"] + 1
                 o["h"] = o["y1"] - o["y0"] + 1
                 o["lines"] = o["lines"] + b["lines"]
+                o["ink"] = _ink_colour(img, o) if img is not None else o.get("ink")
                 o["line_h"] = float(np.median([x["h"] for x in o["lines"]]))
                 o["multi"] = o["h"] > 1.55 * o["line_h"]
                 merged = True
@@ -638,6 +718,8 @@ def _merge_vertical_columns(blocks, H):
                     continue
                 ov = _h_overlap(o, b)
                 if ov < 0.5 * min(o["w"], b["w"]):
+                    continue
+                if not _same_ink(o.get("ink"), b.get("ink")):
                     continue
                 if abs(o["w"] - b["w"]) > 0.6 * max(o["w"], b["w"]):
                     continue
@@ -719,13 +801,26 @@ def estimate_text_color(img, box, bg=None, tol=26, keep_frac=0.35):
 
 
 def _ring_pixels(img, box, pad=3):
+    """Pixels in a band around `box` (the box itself excluded).
+
+    Tolerates a box given in any corner order and any box that only partly
+    overlaps the canvas: it is a measurement helper, so an unusable box returns
+    an empty array rather than raising inside numpy.
+    """
     H, W = img.shape[:2]
-    x0, y0, x1, y1 = box
+    if box is None or len(box) != 4:
+        return np.zeros((0, 3), np.uint8)
+    x0, y0, x1, y1 = norm_box(box)
     ox0, oy0 = max(0, x0 - pad), max(0, y0 - pad)
     ox1, oy1 = min(W, x1 + pad), min(H, y1 + pad)
+    if ox1 <= ox0 or oy1 <= oy0:
+        return np.zeros((0, 3), np.uint8)
     outer = img[oy0:oy1, ox0:ox1].reshape(-1, 3)
     mask = np.ones((oy1 - oy0, ox1 - ox0), bool)
-    mask[y0 - oy0:y1 - oy0, x0 - ox0:x1 - ox0] = False
+    ix0, iy0 = max(ox0, x0) - ox0, max(oy0, y0) - oy0
+    ix1, iy1 = min(ox1, x1) - ox0, min(oy1, y1) - oy0
+    if ix1 > ix0 and iy1 > iy0:
+        mask[iy0:iy1, ix0:ix1] = False
     return outer[mask.reshape(-1)]
 
 
@@ -945,6 +1040,56 @@ def mask_bbox(mask):
 def clip_box(box, W, H):
     x0, y0, x1, y1 = [int(v) for v in box]
     return [max(0, x0), max(0, y0), min(W, x1), min(H, y1)]
+
+
+def norm_box(box):
+    """Order a 4-tuple so it is a real rectangle: x0<=x1, y0<=y1.
+
+    Every box in this package uses the convention [x0, y0, x1, y1] with x1/y1
+    EXCLUSIVE, so a box whose corners were taken from two different rectangles
+    in the wrong order (target block to the LEFT of the reference block, or
+    ABOVE it) silently becomes a negative width/height.  numpy then raises
+    "negative dimensions are not allowed" deep inside a slice, which used to
+    abort the whole chain and produce no artefacts at all.  Sorting the corners
+    here makes such a box merely "the bounding box of the two", which is what
+    the caller always meant.
+    """
+    x0, y0, x1, y1 = [int(v) for v in box]
+    return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def union_box(*boxes):
+    """Bounding box of one or more boxes, in any corner order. None if none given."""
+    pts = [b for b in boxes if b is not None and len(b) == 4]
+    if not pts:
+        return None
+    x0 = min(min(int(b[0]), int(b[2])) for b in pts)
+    y0 = min(min(int(b[1]), int(b[3])) for b in pts)
+    x1 = max(max(int(b[0]), int(b[2])) for b in pts)
+    y1 = max(max(int(b[1]), int(b[3])) for b in pts)
+    return [x0, y0, x1, y1]
+
+
+def box_ok(box):
+    """True when the box is a usable, non-empty rectangle."""
+    if box is None or len(box) != 4:
+        return False
+    x0, y0, x1, y1 = [int(v) for v in box]
+    return x1 > x0 and y1 > y0
+
+
+def safe_box(box, W, H, min_size=1):
+    """clip + order; returns None instead of a degenerate rectangle.
+
+    Callers use this to keep a bad box from reaching a numpy slice: an empty
+    region must degrade to "nothing to do here", never to an exception.
+    """
+    if box is None or len(box) != 4:
+        return None
+    b = clip_box(norm_box(box), W, H)
+    if b[2] - b[0] < min_size or b[3] - b[1] < min_size:
+        return None
+    return b
 
 
 def box_area(box):

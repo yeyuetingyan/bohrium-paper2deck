@@ -202,8 +202,48 @@ def case_remove(outdir):
     return "EX5"
 
 
+def case_big_band_label(outdir):
+    """EX6: a LARGE CJK label on a coloured band, with the data curve crossing it.
+
+    This is the shape that used to defeat the detector: the 30px label merges
+    into a single wide component about two glyph-heights tall, and the red curve
+    sweeping under it used to be absorbed into the same box (dark ink fused with
+    curve ink).  The erase box must end up exactly on the label's own ink, the
+    curve must stay intact, and the annotation below must go away completely.
+    """
+    img, d = _base_canvas()
+    d.rectangle([380, 96, 880, 176], fill=BAND, outline=(150, 170, 200), width=2)
+    d.line([380, 136, 880, 136], fill=GRID, width=1)
+    _draw_text(d, (398, 116), "磁通密集 (mT)", 30)          # wrong: 密集 -> 密度
+    # the curve passes UNDER the label so label ink and curve ink are adjacent
+    pts = [(120 + i * 40, 300 - int(120 * np.sin(i / 5.0)) + i * 6) for i in range(20)]
+    d.line(pts, fill=(200, 60, 60), width=3)
+    _draw_text(d, (560, 470), "T > 300 K (excluded)", 20, (150, 60, 60))
+    img.save(os.path.join(outdir, "original.png"))
+    task = """# 图稿文字修正任务
+
+输出语言版本：**中文**。仅修正下面列出的标签，其余图形、坐标轴与图例一律保持原样。
+供参考的原图文件：original.png（不要把它当标签）。
+
+| 原文字 | 修正后文字 | 位置 |
+|---|---|---|
+| 磁通密集 (mT) | 磁通密度 (mT) | 右上角浅蓝注释框 |
+
+需要处理两件事：
+
+1. 删除图下方的阈值注释 `T > 300 K (excluded)`（该批数据已剔除，标注不再需要）。
+   它大致位于像素矩形 [550,460,760,500] 内。
+2. 其余文字与图形保持不变。
+"""
+    _write_case(outdir, "EX6", "大号注释框标签与穿过的曲线", task, "zh",
+                {"labels": [{"old": "磁通密集 (mT)", "new": "磁通密度 (mT)"},
+                            {"old": "T > 300 K (excluded)", "new": "", "action": "remove"}],
+                 "expect_removal": True,
+                 "graphics_must_survive": "the red curve under the band"})
+    return "EX6"
+
+
 def _write_case(outdir, case_id, title, task, language, expected):
-    os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, "task.md"), "w", encoding="utf-8") as fh:
         fh.write(task)
     case = {
@@ -249,7 +289,8 @@ def _write_case(outdir, case_id, title, task, language, expected):
                   ensure_ascii=False, indent=1)
 
 
-BUILDERS = [case_typographic, case_bilingual, case_english_symbols, case_tight_box, case_remove]
+BUILDERS = [case_typographic, case_bilingual, case_english_symbols, case_tight_box, case_remove,
+            case_big_band_label]
 
 
 def build(root):

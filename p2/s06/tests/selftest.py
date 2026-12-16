@@ -45,6 +45,24 @@ checks: list = []
 _CACHE: dict = {}
 
 
+def _pick_cjk_family():
+    """挑一个**这台机器上真有、且含 CJK 字形**的字族，给"正常路径"用。
+
+    找不到就返回 None：正常路径的图会缺字，自检会如实红，而不是假装通过
+    ——「本机没有中文字体」这件事必须被人看见。
+    """
+    from matplotlib import font_manager as fm
+    installed = {f.name for f in fm.fontManager.ttflist}
+    for cand in ("Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "SimHei",
+                 "Source Han Sans SC", "WenQuanYi Zen Hei"):
+        if cand in installed:
+            return cand
+    return None
+
+
+CJK_FAMILY = _pick_cjk_family()
+
+
 def add(name, ok, detail=""):
     checks.append({"check": name, "status": "pass" if ok else "fail",
                    "detail": str(detail)[:500]})
@@ -183,6 +201,7 @@ REQ_PDF = {
     "dpi": 600,
     "color_space": "RGB",
     "font_embedding": "required",
+    "font_family": CJK_FAMILY or "DejaVu Sans",
     "transparency": True,
     "line_width_pt": 0.5,
     "max_file_size_kb": 900,
@@ -471,6 +490,128 @@ def main() -> int:
         status_of(p, "font_embedded") == "fail" and status_of(p, "text_present") == "fail",
         f"failed={failed_ids(p)}")
 
+    # ---- C13~C16：2026-12-15 返修补的四条（每条都有 tests/mutation_check.py 的回退变异）----
+
+    def _write_fig(name, source):
+        d = fresh("s06-fig-")
+        p = os.path.join(d, name)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(source.lstrip())
+        return p
+
+    cjk_fig = _write_fig("cjk_figure.py", '''
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+def make_figure():
+    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    ax.plot([0, 1, 2], [1, 3, 2], marker="o", linewidth=1.0, label="A")
+    ax.set_xlabel("\\u65f6\\u95f4 t (min)")
+    ax.set_title("\\u9000\\u706b\\u6e29\\u5ea6")
+    ax.legend(fontsize=6.0, frameon=False)
+    fig.tight_layout(pad=0.3)
+    return fig
+''')
+
+    # C13（对应变异 M1）：中文撞上**不含 CJK 字形**的字族 —— DejaVu Sans 任何环境都有，
+    # 所以这一条在本机与容器上都会真的缺字，不是"看运气"的断言。
+    glyph_out = fresh("s06-c13-")
+    rc_g, s_g, out_g, _ = export({**REQ_PDF, "font_family": "DejaVu Sans"},
+                                 out_dir=glyph_out, script=cjk_fig)
+    p_g = pf_of(out_g)
+    gmeas = (check_of(p_g, "text_glyph_coverage") or {}).get("measured") or {}
+    gnote = (check_of(p_g, "text_glyph_coverage") or {}).get("note") or ""
+    add("C13 中文撞上不含 CJK 的字族 → text_glyph_coverage 必须失败，且报告点名缺了哪些字",
+        status_of(p_g, "text_glyph_coverage") == "fail"
+        and p_g.get("all_pass") is False
+        and bool(gmeas.get("fallback_chars"))
+        and bool(gmeas.get("fallback_fonts"))
+        and all(c in gnote for c in gmeas["fallback_chars"][:3]),
+        f"status={status_of(p_g, 'text_glyph_coverage')} "
+        f"fonts={gmeas.get('fallback_fonts')} chars={''.join(gmeas.get('fallback_chars') or [])} "
+        f"all_pass={p_g.get('all_pass')} note={gnote[:80]}")
+
+    # C13b：同样缺字，但格式是 TIFF —— 位图读不出字形，必须诚实地记 not_applicable
+    #      （不许判 pass 假装核过，也不许判 fail 冤枉它）
+    glyph_tiff = fresh("s06-c13b-")
+    rc_gt, _, out_gt, _ = export({**REQ_TIFF, "file_name": "figure_glyph.tiff",
+                                  "font_family": "DejaVu Sans"},
+                                 out_dir=glyph_tiff, script=cjk_fig)
+    p_gt = pf_of(out_gt)
+    unc_gt = json.dumps(p_gt.get("uncertainties"), ensure_ascii=False)
+    add("C13b TIFF 上核不了字形 → not_applicable，并把导出时后端报的缺字写进 uncertainty",
+        status_of(p_gt, "text_glyph_coverage") == "not_applicable"
+        and "missing from font" in unc_gt,
+        f"status={status_of(p_gt, 'text_glyph_coverage')} "
+        f"uncertainty={unc_gt[:160]}")
+
+    # C14（对应变异 M3b）：真叠了半透明（alpha=0.3）→ 要求透明时必须判得出有透明
+    alpha_fig = _write_fig("alpha_figure.py", '''
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+def make_figure():
+    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    ax.plot([0, 1, 2], [1, 3, 2], marker="o", linewidth=1.0, alpha=0.3, label="A")
+    ax.set_xlabel("Time t (min)")
+    ax.legend(fontsize=6.0, frameon=False)
+    fig.tight_layout(pad=0.3)
+    return fig
+''')
+    alpha_out = fresh("s06-c14-")
+    rc_a, _, out_a, _ = export({**REQ_PDF, "font_family": "DejaVu Sans"},
+                               out_dir=alpha_out, script=alpha_fig)
+    p_a = pf_of(out_a)
+    ameas = (check_of(p_a, "transparency") or {}).get("measured") or {}
+    add("C14 画面真的叠了半透明（alpha=0.3）→ 要求透明时 transparency 必须 pass",
+        status_of(p_a, "transparency") == "pass"
+        and bool(ameas.get("extgstate_non_opaque_used")),
+        f"status={status_of(p_a, 'transparency')} "
+        f"non_opaque={ameas.get('extgstate_non_opaque_used')} "
+        f"alpha={ameas.get('alpha_values')}")
+
+    # C15（对应变异 M2）：干净彩色矢量图 → color_mode 必须 pass，且实测到 RGB 着色操作符
+    color_fig = _write_fig("color_figure.py", '''
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+def make_figure():
+    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    ax.plot([0, 1, 2], [1, 3, 2], marker="o", linewidth=1.0, color="#1b6ca8", label="A")
+    ax.plot([0, 1, 2], [2, 1, 3], marker="s", linewidth=0.8, color="#d1495b", label="B")
+    ax.set_xlabel("Time t (min)")
+    ax.legend(fontsize=6.0, frameon=False)
+    fig.tight_layout(pad=0.3)
+    return fig
+''')
+    color_out = fresh("s06-c15-")
+    rc_c, _, out_c, _ = export({**REQ_PDF, "font_family": "DejaVu Sans"},
+                               out_dir=color_out, script=color_fig)
+    p_c = pf_of(out_c)
+    cmeas = (check_of(p_c, "color_mode") or {}).get("measured") or {}
+    rgb_ops = sum((cmeas.get("rgb_ops") or {}).get(k, 0) for k in ("rg", "RG"))
+    add("C15 干净彩色矢量图 → color_mode 必须 pass（位置无关地数到 RGB 着色操作符）",
+        status_of(p_c, "color_mode") == "pass" and rgb_ops >= 1,
+        f"status={status_of(p_c, 'color_mode')} rgb_ops={cmeas.get('rgb_ops')}")
+
+    # C16（对应变异 M4）：output_contract 写成字段名数组时，字段名必须被认出并落进镜像
+    contract_out = fresh("s06-c16-")
+    rc_k, _, out_k, _ = export({**REQ_TIFF,
+                                "output_contract": ["case_id", "status", "artifact",
+                                                    "preflight", "all_pass"]},
+                               out_dir=contract_out)
+    p_k = pf_of(out_k)
+    r_k = res_of(out_k)
+    cfv = r_k.get("contract_field_values") or {}
+    add("C16 requirements 里 output_contract 写成数组 → 字段名被认出（不进 unmapped）且落进镜像",
+        r_k.get("unmapped_requirement_keys") == []
+        and all(n in cfv for n in ("artifact", "all_pass")),
+        f"unmapped={r_k.get('unmapped_requirement_keys')} "
+        f"contract_field_values={sorted(cfv.keys())}")
+
     # ================= D 诚实性 =================
     for fmt, blob in good.items():
         p = pf_of(blob["out"])
@@ -721,6 +862,12 @@ def main() -> int:
     add("G8 根目录有 SUBMISSION.md，且三块标题齐（好任务/好作品/好效果）",
         bool(sub_txt) and all(h in sub_txt for h in ("好任务", "好作品", "好效果")),
         f"exists={os.path.exists(sub)} chars={len(sub_txt)}")
+
+    mut = os.path.join(HERE, "mutation_check.py")
+    add("G9 变异测试工具在位（tests/mutation_check.py）：四条返修改动各有一个可复跑的"
+        "回退变异，证明新断言真的会红",
+        os.path.isfile(mut),
+        f"exists={os.path.isfile(mut)}（跑法：python tests/mutation_check.py）")
 
     # ================= H 汇总 =================
     npass = sum(1 for c in checks if c["status"] == "pass")

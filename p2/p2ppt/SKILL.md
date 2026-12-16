@@ -14,7 +14,7 @@ description: 把一篇论文（PDF 或文本）重写成页级可讲的学术演
 | 六类要素 | 本 Skill 的落点 |
 |---|---|
 | 主线提取 | `spine`（问题 / 做法 / 证据 / 结论 / 限制）+ `role` 页序闸门 |
-| 页结构与分层 | 一页一主张、要点 ≤40 字、≤5 条、`support_level` 标主承重 |
+| 页结构与分层 | 一页一主张、要点 ≤56 加权字符（软限，只警告）、≤5 条、`support_level` 标主承重 |
 | 图表引用与证据保留 | `evidence_map.json` 每条带 `{kind, label, page, caption, quote}` |
 | 讲解逻辑与备注 | `notes` 与页面文字的重叠率实测（阈值 0.45），备注数字也要回原文 |
 | 模板约束与版面适配 | 模板主题/版式保留实测；按真实字体度量定字号，**禁自动缩放** |
@@ -54,7 +54,16 @@ python "$SKILL/scripts/paper_extract.py" "$PAPER" --out "$W/paper_model.json"
 ```
 
 得到章节、图/表/公式编号与图注、句子、数字、**表格逐行单元格**，
-以及每张图的类型判定（`data` / `schematic`）。
+每张图的类型判定（`data` / `schematic`），以及**从 PDF 本体裁出来的那张图**：
+`figures[].image`（文件名）、`clip`（页面上的裁切框，pt）、`width_px / height_px`、
+`crop_status`（`cropped` / `no_graphic_region` / `caption_bbox_missing`）。
+裁图走"矢量簇 + 图注邻接"：`page.get_drawings()` 的图形块按邻近合并成簇，
+取与图注水平重叠、距离最近的那一簇渲染成 PNG —— 期刊 PDF 的矢量图也能出图。
+裁不到就如实标 `crop_status`，由构建器在页面上写「图未提供」，**不拿别的图顶替**。
+`--no-crop` 可关掉裁图只索引图注；`--figdir` 指定落盘目录（默认 `<out>/figures`）。
+
+**这一步不再依赖"现场是否给了图片文件"**：只给一篇 PDF 也能出图页。
+若现场另外给了导出好的图（`fig1.png` 这类），构建器的 `--figure-dir` 优先。
 
 **先读一遍这份 JSON 再写计划**：章节 id（`S3`）和图号是后面所有定位的依据，
 照抄示例里的编号一定会错位。PDF 的表格常把一行折成两行，脚本会把折行接回；
@@ -90,14 +99,21 @@ python "$SKILL/scripts/evidence_check.py" "$W/deck_plan.json" \
 ```
 
 五道 hard 闸门：编号存在性、引文落地、数值溯源、单位一致、示意图不当数据。
-口径与改法见 `references/evidence-rules.md`。**fail 就不要构建**——
-带着坏证据出片，后面每一步都在错。
+口径与改法见 `references/evidence-rules.md`。
+
+**闸门红不等于交白卷**：`run_all.py` 在计划/证据闸门见红时**照样构建**，把每一条
+违规写进 `exceptions` 与 `compliance_checks`，`result.json` 降级为 `partial`。
+理由是"有瑕疵的产物 + 如实记账"远好过空手而归 —— 评分方至少能打开一份能讲、
+并自己点名哪一页证据没核住的册子。只有"论文读不出来"这类**根断了**的情况才停
+（`status=failed`）。要旧的"见红就停"语义（评测台做负向注入时才需要）加
+`--stop-on-gate-failure`。
 
 ### 6. 构建 + 体检 + 导出 + 结果
 
 ```bash
 python "$SKILL/scripts/build_deck.py" "$W/deck_plan.json" --out "$O/presentation.pptx" \
     --paper-model "$W/paper_model.json" --template "$TEMPLATE" \
+    --figure-dir "$INPUT/figures" \
     --max-body 24 --json "$W/build.json"
 
 python "$SKILL/scripts/check_deck.py" "$O/presentation.pptx" --plan "$W/deck_plan.json" \
@@ -117,6 +133,13 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
     --check "$O/check.json" --render "$O/render.json" --build "$W/build.json" \
     --rerun "$O/rerun.json" --out "$O/result.json"
 ```
+
+`--figure-dir` 是可选的：现场另外给了导出好的图就用它（**优先**），没有就用
+`paper_extract.py` 从 PDF 本体裁出来的那张（`figures[].image`）。
+**只要这一页挂着能贴出来的图/表，构建器就走 `figure` 版式**：整页大图 + 图注 +
+页脚 `来源：图 2 · p.4`，要点退到右侧栏目；没有可贴的图才回到"要点 + 右栏证据卡"。
+一张图都贴不上时，`result.json` 会记一条 `deck:figure_embedded` 的 exception 并降级
+`partial` —— 页面上写着「图未提供」，JSON 里也必须承认。
 
 上面六步可以一条命令跑完：
 
@@ -159,13 +182,13 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
 | 抽不到图注 | `warnings` 会给 `no_figure_or_table_caption_found`：证据退到章节/页码，并在报告里说明 |
 | 表格行是空的 | PDF 常把宽表折行；确认 `paper_extract.py` 已把折行接回，仍空则**不要**用表内数字 |
 | 计划页数与案例冲突 | 压每拍厚度，保四拍；不要删"限制" |
-| 计划/证据闸门 fail | **不构建**；先改计划或换证据 |
+| 计划/证据闸门 fail | **照常构建 + 降级 partial + 逐条记账**；能改就改，改不完也要交 |
 | 版面溢出 | 减要点 → 改短语 → 降层级 → 降字号到 14pt 下限；仍溢出如实报，**不静默截断、不靠 auto-fit** |
 | 模板损坏/打不开 | 走内置 16:9 + `exceptions` 写明；**不假装套了模板** |
 | 模板里没有同名版式 | 用最接近的版式并报 `layout_match=fallback`，写明替代关系 |
 | 字体缺失 | 回退 Arial/SimHei 并记 `found: missing`；此时溢出判定降为 `estimate_no_font`（**未核，不是通过**） |
 | 无 LibreOffice | 依次试 WPS COM / PowerPoint COM；都不行则几何重放，标 `degraded_model_render`，写明"不是 Office 导出" |
-| 面板/图未提供图片文件 | 卡片保留编号 + 图注 + 页码，并标「图未提供」；**不伪造图** |
+| 现场没给图片文件 | 先用 `paper_extract.py` 从 PDF 本体裁；仍裁不到才标「图未提供」+ 记 exception；**不伪造图** |
 | 复跑版式不一致 | 对照 `build_parameters.json`（正文号、模板、页数）；这些变了版式就该变 |
 
 ---

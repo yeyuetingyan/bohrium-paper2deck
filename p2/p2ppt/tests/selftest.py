@@ -66,7 +66,13 @@ def jdump(obj, p):
 # ------------------------------------------------------------------ fixtures
 
 def make_paper_pdf(txt_path, pdf_path):
-    """Build a real PDF from the sample text, honouring its page fences."""
+    """Build a real PDF from the sample text, honouring its page fences.
+
+    Figure/table captions get a **vector graphic drawn above them** — the same
+    layout a journal PDF uses. Without it the package could only ever show
+    figures that someone else had already exported as PNG, which is exactly the
+    regression this fixture exists to catch (图必须能从 PDF 本体裁出来).
+    """
     import pymupdf as fitz
     text = open(txt_path, encoding="utf-8").read()
     import re
@@ -79,6 +85,23 @@ def make_paper_pdf(txt_path, pdf_path):
     fs = 10.5
     chars_per_line = int((595 - 100) // (fs * 1.05))
     line_h = fs * 1.5
+    cap_re = re.compile(r"^\s*(图|表|Figure|Table)\s*\d+")
+
+    def draw_block(page, y):
+        """A figure-sized vector block: frame + axes + two curves."""
+        x0, x1 = 60, 535
+        top, bottom = y, y + 118
+        page.draw_rect(fitz.Rect(x0, top, x1, bottom), color=(0.55, 0.6, 0.68), width=0.7)
+        page.draw_line(fitz.Point(x0 + 30, bottom - 14), fitz.Point(x1 - 20, bottom - 14),
+                       color=(0.2, 0.2, 0.2), width=0.8)
+        page.draw_line(fitz.Point(x0 + 30, top + 8), fitz.Point(x0 + 30, bottom - 14),
+                       color=(0.2, 0.2, 0.2), width=0.8)
+        pts_a = [fitz.Point(x0 + 30 + i * 12, bottom - 20 - (i % 7) * 11) for i in range(38)]
+        pts_b = [fitz.Point(x0 + 30 + i * 12, bottom - 24 - (i % 5) * 8) for i in range(38)]
+        page.draw_polyline(pts_a, color=(0.80, 0.20, 0.20), width=1.0)
+        page.draw_polyline(pts_b, color=(0.20, 0.35, 0.70), width=1.0)
+        return bottom
+
     for body in pages:
         page = doc.new_page(width=595, height=842)
         y = 60
@@ -86,6 +109,11 @@ def make_paper_pdf(txt_path, pdf_path):
             if not line.strip():
                 y += line_h * 0.5
                 continue
+            if cap_re.match(line):
+                if y + 150 > 812:
+                    page = doc.new_page(width=595, height=842)
+                    y = 60
+                y = draw_block(page, y) + line_h * 0.8
             text = line
             while text:
                 chunk, text = text[:chars_per_line], text[chars_per_line:]
@@ -199,6 +227,34 @@ def inject_notes_echo(plan, out):
 
 # ------------------------------------------------------------------ main
 
+def make_figures(pm, outdir, labels=None):
+    """给 model 里每个图/表造一张替代图（`图1.png` / `fig1.png` / `表1.png`）。
+
+    为什么要造：`result.json` 现在会把"图/表定位点没嵌上图"记成 hard exception
+    （页面上本来就印着「图未提供」）。所以"干净的一跑"必须真的有图可嵌，
+    否则那条断言测的就不是诚实性，而是"没查"。
+    真实的图由 paper_extract 从 PDF 里裁（那是另一个改造）；这里只保证
+    "有素材可用时构建器确实会把它们贴上去"。
+    """
+    os.makedirs(outdir, exist_ok=True)
+    from PIL import Image
+    made = {}
+    for kind, coll in (("figure", pm.get("figures") or []),
+                       ("table", pm.get("tables") or [])):
+        for it in coll:
+            lab = it.get("label")
+            if labels and lab not in labels:
+                continue
+            n = it.get("number")
+            names = ["%s.png" % lab]
+            if n is not None:
+                names.append(("fig%s.png" if kind == "figure" else "tab%s.png") % n)
+            p = os.path.join(outdir, names[0])
+            Image.new("RGB", (640, 400), (245, 247, 250)).save(p)
+            made[lab] = p
+    return made
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true")
@@ -252,12 +308,35 @@ def main():
                    {f["label"]: f["page"] for f in pm["figures"]})
             expect("pdf_table_rows_recovered", pm["tables"][0].get("rows"),
                    len(pm["tables"][0].get("rows") or []))
+            # ---- F1：图必须从 PDF 本体裁出来（不是靠外部图目录喂）
+            cropped = [f for f in pm["figures"] if f.get("image")]
+            on_disk = [f for f in cropped
+                       if os.path.exists(os.path.join(f.get("image_dir") or "",
+                                                      f["image"]))
+                       and os.path.getsize(os.path.join(f.get("image_dir") or "",
+                                                        f["image"])) > 5000]
+            expect("extract_crops_figures_from_pdf",
+                   len(cropped) >= 3 and len(on_disk) == len(cropped),
+                   f"cropped={len(cropped)} on_disk={len(on_disk)} "
+                   f"of {len(pm['figures'])} figures")
+            expect("crop_region_has_page_and_size",
+                   all(f.get("clip") and f.get("page") and f.get("width_px")
+                       and f.get("crop_status") == "cropped" for f in cropped),
+                   [(f["label"], f.get("clip"), f.get("width_px")) for f in cropped][:3])
+            expect("crop_carries_its_caption",
+                   all((f.get("caption") or "") for f in cropped),
+                   [(f["label"], f.get("caption", "")[:12]) for f in cropped])
 
         O = os.path.join(W, "out")
         WORK = os.path.join(W, "work")
+        # 干净的一跑必须真有图可嵌：否则 result.json 会把"图未提供"记成
+        # hard exception（那是刻意的诚实性改造，不是 bug）
+        figdir = os.path.join(W, "figures")
+        made = make_figures(pm or {}, figdir)
+        expect("selftest_figure_assets_built", len(made) >= 4, sorted(made))
         rc, out, err = run("run_all.py", "--plan", plan_path, "--paper", paper_pdf,
                            "--case", case, "--template", template,
-                           "--work", WORK, "--out", O,
+                           "--work", WORK, "--out", O, "--figure-dir", figdir,
                            "--json", os.path.join(W, "pipeline.json"))
         pipe = jload(os.path.join(W, "pipeline.json"))
         deck = os.path.join(O, "presentation.pptx")
@@ -310,6 +389,69 @@ def main():
         expect("notes_not_repeating_clean_deck",
                (chk or {}).get("metrics", {}).get("max_notes_overlap", 1) <= 0.45,
                (chk or {}).get("metrics", {}).get("max_notes_overlap"))
+
+        # ------------------------------------------------------------------ 2b
+        # 平台的真实输入只有 PDF + 模板。图必须从论文本体裁出来 —— 这一节
+        # **故意不给 --figure-dir**，并断言图页真的出现了。
+        print("== 2b. 只给 PDF（不给 --figure-dir）：图必须从论文本体进来")
+        O2 = os.path.join(W, "out_pdfonly")
+        WORK2 = os.path.join(W, "work_pdfonly")
+        rc, out, err = run("run_all.py", "--plan", plan_path, "--paper", paper_pdf,
+                           "--case", case, "--template", template,
+                           "--work", WORK2, "--out", O2, "--skip-render",
+                           "--json", os.path.join(W, "pipeline_pdfonly.json"))
+        expect("pdf_only_run_rc0", rc == 0, f"rc={rc} {err[-200:]}")
+        b2 = jload(os.path.join(WORK2, "build.json")) or {}
+        figslides = [s for s in b2.get("per_slide") or [] if s.get("figure_embedded")]
+        expect("figures_enter_without_figure_dir", len(figslides) >= 3,
+               f"{len(figslides)} slides carry a picture; "
+               f"lookup={[i for i in (b2.get('image_lookup') or []) if i.get('how') == 'none'][:4]}")
+        areas = [s.get("figure_area_in2") or 0 for s in figslides]
+        # 旧版把图塞进 3.55in 的侧栏卡（实测 7.09 in²）；图页版式必须明显更大
+        expect("figure_page_is_a_real_figure_page",
+               bool(areas) and min(areas) >= 12.0, f"areas={areas}")
+        expect("figure_page_uses_figure_layout",
+               all(s.get("layout_used") == "figure" for s in figslides),
+               [(s["slide"], s.get("layout_used")) for s in figslides])
+        from pptx import Presentation as _Prs
+        deck2 = _Prs(os.path.join(O2, "presentation.pptx"))
+        figtexts = []
+        for s in figslides:
+            sl = deck2.slides[s["slide"] - 1]
+            figtexts.append(" ".join(sh.text_frame.text for sh in sl.shapes
+                                     if sh.has_text_frame))
+        expect("figure_caption_and_source_printed",
+               all("来源：" in t for t in figtexts)
+               and any("图" in t for t in figtexts),
+               [t[:40] for t in figtexts][:3])
+
+        # ---- 表：只给 PDF 也要排成"真表"（原生 pptx 表格，不是图）
+        tblslides = [s for s in b2.get("per_slide") or [] if s.get("table_rendered")]
+        expect("table_rendered_without_figure_dir", len(tblslides) >= 1,
+               [(s["slide"], s.get("table_rows_shown"), s.get("table_cols"))
+                for s in tblslides])
+        native = []
+        for s in tblslides:
+            sl = deck2.slides[s["slide"] - 1]
+            for sh in sl.shapes:
+                if getattr(sh, "has_table", False):
+                    native.append({"slide": s["slide"],
+                                   "rows": len(sh.table.rows),
+                                   "cols": len(sh.table.columns),
+                                   "header_bold": bool(sh.table.cell(0, 0).text_frame
+                                                       .paragraphs[0].runs
+                                                       and sh.table.cell(0, 0).text_frame
+                                                       .paragraphs[0].runs[0].font.bold)})
+        expect("table_is_a_native_pptx_table",
+               bool(native) and all(n["rows"] >= 2 and n["cols"] >= 2 for n in native)
+               and all(n["header_bold"] for n in native), native)
+        ttexts = []
+        for s in tblslides:
+            sl = deck2.slides[s["slide"] - 1]
+            ttexts.append(" ".join(sh.text_frame.text for sh in sl.shapes
+                                   if sh.has_text_frame))
+        expect("table_caption_and_source_printed",
+               all("来源：表" in t for t in ttexts), [t[:40] for t in ttexts][:2])
 
         print("== 3. template preserved")
         tpl_before = C.sha256_file(template)
@@ -455,9 +597,107 @@ def main():
                            "--json", os.path.join(W, "nofont_check.json"))
         nfc = jload(os.path.join(W, "nofont_check.json"))
         fits = [c for c in (nfc or {}).get("checks", []) if c["check"] == "text_fits_its_box"]
+        # ---- F7：闸门见红也要出片（原则一：宁可产出有瑕疵也别交白卷）
+        neg_plan = os.path.join(W, "neg_citation.json")
+        if os.path.exists(neg_plan):
+            rc, out, err = run("run_all.py", "--plan", neg_plan, "--paper", paper_pdf,
+                               "--case", case, "--template", template,
+                               "--work", os.path.join(W, "w_gate"), "--out",
+                               os.path.join(W, "o_gate"), "--skip-render",
+                               "--json", os.path.join(W, "p_gate.json"))
+            deck_g = os.path.join(W, "o_gate", "presentation.pptx")
+            res_g = jload(os.path.join(W, "o_gate", "result.json"))
+            expect("gate_failure_still_delivers",
+                   rc == 0 and os.path.exists(deck_g) and os.path.getsize(deck_g) > 10000
+                   and (res_g or {}).get("status") == "partial",
+                   f"rc={rc} deck={os.path.exists(deck_g)} "
+                   f"status={(res_g or {}).get('status')}")
+            named = json.dumps((res_g or {}).get("exceptions", []), ensure_ascii=False)
+            expect("gate_failure_names_offender_in_result",
+                   "citation" in named, named[:300])
+
+        # ---- F6：56 加权字符的要点不该再被计划闸门判死（软警告，不删内容）
+        long_plan = copy.deepcopy(plan)
+        long_plan["slides"][1]["bullets"][0]["text"] = (
+            "钝化处理未引入新的衍射峰，说明钝化层为非晶态且未改变钙钛矿体相结构")
+        lp = os.path.join(W, "plan_long_bullet.json")
+        jdump(long_plan, lp)
+        rc, out, err = run("validate_plan.py", lp, "--paper-model",
+                           os.path.join(W, "pm.json"),
+                           "--json", os.path.join(W, "plan_long_check.json"))
+        lc = jload(os.path.join(W, "plan_long_check.json"))
+        bl = [c for c in (lc or {}).get("checks", [])
+              if c["check"] == "bullet_is_a_phrase"]
+        expect("long_bullet_is_a_warning_not_a_veto",
+               rc == 0 and bl and bl[0].get("severity") == "soft",
+               f"rc={rc} {bl[:1]}")
+
         expect("missing_font_downgrades_overflow_to_unverified",
                bool(fits) and fits[0].get("metric_source") == "estimate_no_font",
                (fits or [{}])[0].get("metric_source"))
+
+        # 图找不到了：册子照样出（页面上标「图未提供」），但 result.json 必须降级 ——
+        # 一份 9 页 0 张图的册子不许报 status=ok
+        built = jload(os.path.join(WORK, "build.json")) or {}
+        noimg = copy.deepcopy(built)
+        for it in noimg.get("image_lookup") or []:
+            it["image"] = None
+            it["shown"] = False
+            if it.get("kind") in ("figure", "table"):
+                it["how"] = "not_found"
+        noimg_path = os.path.join(W, "build_noimg.json")
+        jdump(noimg, noimg_path)
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                          "--plan", plan_path, "--paper-model", os.path.join(W, "pm.json"),
+                          "--evidence-map", os.path.join(O, "evidence_map.json"),
+                          "--evidence-report", os.path.join(O, "evidence_report.json"),
+                          "--plan-check", os.path.join(WORK, "plan_check_plan.json"),
+                          "--deck", deck, "--check", os.path.join(O, "check.json"),
+                          "--build", noimg_path, "--rerun", os.path.join(O, "rerun.json"),
+                          "--out", os.path.join(W, "result_noimg.json"))
+        nr = jload(os.path.join(W, "result_noimg.json"))
+        figexc = [e for e in (nr or {}).get("exceptions", [])
+                  if e.get("item") == "deck:figure_embedded"]
+        expect("missing_figures_downgrade_to_partial",
+               (nr or {}).get("status") == "partial" and bool(figexc)
+               and "图1" in json.dumps(figexc, ensure_ascii=False),
+               f"status={(nr or {}).get('status')} exceptions={figexc}")
+
+        # 表太高：只排放得下的行，并如实降级（不硬塞到看不清）
+        pm_wide = copy.deepcopy(jload(os.path.join(W, "pm.json")))
+        if pm_wide.get("tables"):
+            base_rows = pm_wide["tables"][0]["rows"]
+            pm_wide["tables"][0]["rows"] = base_rows + [
+                {"row": i, "cells": list(base_rows[1]["cells"])} for i in range(2, 34)]
+            pmw = os.path.join(W, "pm_wide.json")
+            jdump(pm_wide, pmw)
+            deck_w = os.path.join(W, "d_wide.pptx")
+            rc, out, err = run("build_deck.py", plan_path, "--out", deck_w,
+                               "--paper-model", pmw,
+                               "--json", os.path.join(W, "build_wide.json"))
+            bw = jload(os.path.join(W, "build_wide.json"))
+            wide = [s for s in (bw or {}).get("per_slide") or []
+                    if s.get("table_degraded")]
+            expect("wide_table_degrades_honestly",
+                   rc == 0 and bool(wide)
+                   and wide[0]["table_rows_shown"] < wide[0]["table_rows_total"],
+                   [(s.get("slide"), s.get("table_rows_shown"),
+                     s.get("table_rows_total")) for s in wide] or "no degradation flagged")
+            rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                               "--plan", plan_path, "--paper-model", pmw,
+                               "--evidence-map", os.path.join(O, "evidence_map.json"),
+                               "--evidence-report", os.path.join(O, "evidence_report.json"),
+                               "--plan-check", os.path.join(WORK, "plan_check.json"),
+                               "--deck", deck_w, "--check", os.path.join(O, "check.json"),
+                               "--build", os.path.join(W, "build_wide.json"),
+                               "--rerun", os.path.join(O, "rerun.json"),
+                               "--out", os.path.join(W, "result_wide.json"))
+            rw = jload(os.path.join(W, "result_wide.json"))
+            texc = [e for e in (rw or {}).get("exceptions", [])
+                    if e.get("item") == "deck:table_truncated"]
+            expect("truncated_table_downgrades_to_partial",
+                   (rw or {}).get("status") == "partial" and bool(texc),
+                   f"status={(rw or {}).get('status')} exceptions={texc}")
 
         print("== 6. rerun record reproduces the same layout")
         rerun = jload(os.path.join(O, "rerun.json"))

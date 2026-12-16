@@ -392,3 +392,42 @@ def strip_formula_summary(numbers_json, dst):
     with open(dst, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rep, ensure_ascii=False, indent=1) + "\n")
     return dst
+
+
+def _wo_rewrite(src, dst, transform):
+    with open(src, encoding="utf-8") as f:
+        rep = json.load(f)
+    items = rep.get("items") or []
+    transform(items)
+    counts = {}
+    for it in items:
+        st = it.get("state")
+        counts[st] = counts.get(st, 0) + 1
+    rep["items"] = items
+    rep["summary"] = counts
+    rep["unresolved_count"] = sum(1 for i in items if i.get("state") != "done")
+    rep["status"] = "ok" if rep["unresolved_count"] == 0 else "partial"
+    os.makedirs(os.path.dirname(os.path.abspath(dst)) or ".", exist_ok=True)
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(rep, ensure_ascii=False, indent=1) + "\n")
+    return dst
+
+
+def workorder_all_done(src, dst):
+    """把工单报告改成"每条都执行了"—— 用来证明干净工单下 result 不报工单问题。"""
+    def t(items):
+        for it in items:
+            it["state"] = "done"
+            it["applied"] = True
+    return _wo_rewrite(src, dst, t)
+
+
+def workorder_only_not_applicable(src, dst, reason="本案不适用（自检注入）"):
+    """把所有条目改成 not_applicable —— 证明"正当不适用"如实记但**不降 status**。"""
+    def t(items):
+        for it in items:
+            it["state"] = "not_applicable"
+            it["reason"] = reason
+            it["action"] = None
+            it["applied"] = False
+    return _wo_rewrite(src, dst, t)

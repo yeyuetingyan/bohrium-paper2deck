@@ -530,6 +530,9 @@ class SvgDoc:
             if selector_match(keys, tag, eid, cls):
                 for k, v in decls.items():
                     css_decls.setdefault(k, v)
+        # CSS 里也可能用 `font:` 简写 —— 一并展开，否则同一份图里
+        # "内联简写"与"class 属性"两种写法的字号会不一致。
+        css_decls = expand_font_shorthand(css_decls)
 
         out = dict(inherited)
         # 继承项先铺；CSS 覆盖；presentation attribute 覆盖继承；inline style 最高
@@ -546,7 +549,7 @@ class SvgDoc:
             v = elem.get(k)
             if v is not None:
                 out[k] = v
-        for k, v in style_attr.items():
+        for k, v in expand_font_shorthand(style_attr).items():
             out[k] = v
         out["__tag"] = tag
         out["__classes"] = cls
@@ -678,6 +681,13 @@ class SvgDoc:
                                    st, out, ctx, depth, use_from)
             return
 
+        # 文字元素要把自己的原点传给子 tspan：`dy` 只表达"相对上一行"，
+        # 第一行的落点只能从父 `<text>` 的 x/y 继承。
+        if tag == "text":
+            st["__text_x"] = elem.get("x")
+            st["__text_y"] = elem.get("y")
+            if _has_positioned_tspan(elem):
+                st.pop("__text_cursor", None)
         rec = self._shape_record(tag, elem, st, ctm2, ctm, gpath, use_from)
         if rec is not None:
             out.append(rec)
@@ -799,6 +809,16 @@ class SvgDoc:
 
     def _text_record(self, tag, elem, st, ctm, ctm_parent, gpath, use_from):
         # tspan 在 text 下会被当独立元素读，但坐标要叠加父级
+        #
+        # **多行文字的重复计数坑**：`<text>` 里套 `<tspan x=.. dy=..>` 时，
+        # 父元素 `itertext()` 会把所有行拼成一句，而每个 tspan 又各自成一条记录。
+        # 于是一段两行标签被记成三条（一条拼起来的 + 两条真行）：
+        #   - 拼起来那条的坐标是父级的（常常是 0,0），位置是假的；
+        #   - "对象名"与"数值"被缝在一条文字里，后面按文字切分就全乱了。
+        # 所以：**有带坐标的 tspan 时，父元素只当容器，不单独出记录**。
+        if tag == "text" and _has_positioned_tspan(elem):
+            # 父元素只当容器（原点已在 `_recurse` 里写进子元素的样式链）
+            return None
         raw = "".join(elem.itertext())
         text = re.sub(r"\s+", " ", raw).strip()
         eid = elem.get("id")
@@ -806,6 +826,18 @@ class SvgDoc:
             return None
         x = elem.get("x")
         y = elem.get("y")
+        # tspan 没写 x/y 时继承父 `<text>` 的原点（SVG 的规则就是如此）
+        if tag == "tspan":
+            if x is None:
+                x = st.get("__text_x")
+            if y is None:
+                # 只有 `dy` 的行：以上一行为基准往下走（SVG 的逐行语义）
+                base = st.get("__text_cursor")
+                if base is None:
+                    base = _flen_attr(st.get("__text_y"), 0.0)
+                y = base + _flen(elem, "dy", 0.0) if elem.get("dy") is not None \
+                    else base
+            st["__text_cursor"] = _flen_attr(y, 0.0)
         dx = _flen(elem, "dx", 0.0)
         dy = _flen(elem, "dy", 0.0)
         # 没写 x/y 的 tspan 继承父级；由 _recurse 里 text 分支处理
@@ -870,6 +902,30 @@ class SvgDoc:
         return rec
 
 
+def _flen_attr(v, default=0.0):
+    """把可能带单位的长度字符串折成数。给"从样式里取回的原始属性值"用。"""
+    try:
+        return parse_len(v, 1.0, default)
+    except (TypeError, ValueError):
+        return default
+
+
+def _has_positioned_tspan(elem):
+    """这个 `<text>` 是不是靠 tspan 逐行定位的。
+
+    判据：至少有一个 tspan 自己带 `x` / `y` / `dy`。只有这种写法会把
+    "一段文字 = 多行"表达出来；纯 `<tspan>` 无坐标只是换行装饰，
+    父元素拼起来读反而是对的。
+    """
+    for ch in list(elem):
+        if _local(ch.tag) != "tspan":
+            continue
+        if ch.get("x") is not None or ch.get("y") is not None \
+                or ch.get("dy") is not None:
+            return True
+    return False
+
+
 def _node_key(text: str):
     """从文字里抠出"对象身份"：用于 node_counts 保留项核对。
 
@@ -883,7 +939,79 @@ def _node_key(text: str):
     return t
 
 
+#: CSS `font:` 简写里可能出现的通用族名 —— 出现在最后才当字体名用，
+#: 前面的都是尺寸/样式/字重关键词。
+_FONT_GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy",
+                 "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"}
+
+_FONT_SIZE_RE = re.compile(r"(-?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(px|pt|pc|mm|cm|in|%|em|rem)",
+                           re.I)
+
+
+def expand_font_shorthand(styles):
+    """把 CSS `font:` 简写展开成 `font-size` / `font-family` / `font-weight`。
+
+    matplotlib 导出的文字常写成
+    `style="font: 13px 'DejaVu Sans'; text-anchor: middle"` —— 只有简写，
+    没有分量属性。不展开就会退到默认 16px / sans-serif，于是**整套图的字号
+    全错**，而"字号是否统一"正是要评的东西之一。
+
+    简写语法（简化版）：``[style] [variant] [weight] size[/line-height] family``。
+    这里只取 size / family / weight 三样，其余忽略。
+    """
+    if not isinstance(styles, dict):
+        return styles
+    shorthand = styles.get("font")
+    if not shorthand:
+        return styles
+    if styles.get("font-size") and styles.get("font-family"):
+        return styles                      # 显式分量优先，简写不覆盖
+    out = dict(styles)
+    m = _FONT_SIZE_RE.search(shorthand)
+    if not m:
+        return out
+    size_tok = m.group(0).strip()
+    if "font-size" not in out:
+        out["font-size"] = size_tok
+    family = shorthand[m.end():].strip().lstrip("/").strip()
+    if family and "font-family" not in out:
+        out["font-family"] = family
+    if "font-weight" not in out:
+        head = shorthand[:m.start()].strip().lower()
+        for w in ("bold", "bolder", "lighter", "normal"):
+            if w in head.split():
+                out["font-weight"] = w
+                break
+        else:
+            for w in ("100", "200", "300", "400", "500", "600", "700",
+                      "800", "900"):
+                if w in head.split():
+                    out["font-weight"] = w
+                    break
+    return out
+
+
+def pick_font_family(value):
+    """从 `font-family` 列表里挑第一个**看起来可用**的名字。
+
+    `'Arial', 'Helvetica', sans-serif` -> `Arial`；
+    `'Arial Black', 'Arial', sans-serif` -> `Arial Black`（列表里第一个才是意图）。
+    只剩通用族名时原样返回（`sans-serif`）。
+    """
+    if not value:
+        return ""
+    parts = [p.strip().strip("'\"") for p in str(value).split(",")]
+    parts = [p for p in parts if p]
+    if not parts:
+        return ""
+    for p in parts:
+        if p.lower() not in _FONT_GENERIC:
+            return p
+    return parts[0]
+
+
 def _effective_style(doc: SvgDoc, st):
+    st = expand_font_shorthand(st)
     out = {}
     current = st.get("color")
     fill, fk = K.parse_paint(st.get("fill"), doc.gradients, current)
@@ -896,8 +1024,10 @@ def _effective_style(doc: SvgDoc, st):
     out["opacity"] = _opt_float(st.get("opacity"), 1.0)
     dash = st.get("stroke-dasharray")
     out["dash"] = None if dash in (None, "none", "") else str(dash)
-    out["font_family"] = (st.get("font-family") or "").split(",")[0].strip().strip("'\"")
-    out["font_size"] = _opt_float(st.get("font-size"))
+    out["font_family"] = pick_font_family(st.get("font-family"))
+    # 字号要**带单位解析**：`13.5pt` 是 18px，`12px` 是 12。
+    # 早先用 _opt_float 直接取数字，pt 被当成 px，字号整体偏小 25%。
+    out["font_size"] = parse_len(st.get("font-size"), 1.0, None)
     out["font_weight"] = st.get("font-weight")
     out["anchor"] = st.get("text-anchor")
     out["color"] = K.norm_hex(current) if current else None

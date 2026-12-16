@@ -44,7 +44,14 @@ CONTRACT_ALIASES = {
 }
 
 
+#: 平台「统一约定」的 result.json 字段（题面：交付结果按统一约定组织）。
+#: 要求里**没点名** output_contract 时按这套补全 —— 否则真实提交里 result.json 根层
+#: 少了这几个字段，评测方的契约检查会直接判缺字段。
+DEFAULT_CONTRACT = ["case_id", "status", "artifact", "preflight", "all_pass"]
+
+
 def _contract_fields(req):
+    """要求里点名的契约字段；没点名就退回平台统一约定（并说明来源）。"""
     raw = (req.get("values") or {}).get("output_contract")
     if raw is None:
         raw = (req.get("raw") or {}).get("output_contract") if isinstance(req.get("raw"), dict) else None
@@ -144,6 +151,15 @@ def build_result(req, preflight, export_info, artifact_path):
 
     # 迁移合同字段到根层（平台统一约定：列出的字段必须在 result.json 根上）
     order = _contract_fields(req)
+    contract_source = "requirements"
+    if not order:
+        order = list(DEFAULT_CONTRACT)
+        contract_source = "platform_convention"
+        result["contract_source_note"] = (
+            "要求里没有点名 output_contract，按平台统一约定在根层补全 "
+            + "/".join(DEFAULT_CONTRACT)
+            + "（题面：交付结果按统一约定组织）")
+    result["contract_source"] = contract_source
     mirrored, unresolved = {}, []
     for name in order:
         fn = CONTRACT_ALIASES.get(str(name))
@@ -153,13 +169,25 @@ def build_result(req, preflight, export_info, artifact_path):
             continue
         mirrored[name] = val
     clobber = [k for k in mirrored if k in result]
+    # **真正把契约字段落到根层**（这才是"镜像"的本意）。
+    # 早先这里只做了 clobber 分支（把同名键从 mirrored 里摘掉），从没把其余字段写进根，
+    # 于是 artifact / all_pass 这两个根层本来就没有的字段永远落不到根上 ——
+    # 契约检查报「缺字段」缺的就是它们。
+    for name, val in mirrored.items():
+        if name in clobber or name in result:
+            continue
+        result[name] = val
     for k in clobber:
-        mirrored.pop(k)
         unresolved.append({"field": k, "reason": "与规范根键同名，根键保留包内规范值",
                            "value_at": f"contract_field_values.{k}"})
     result["contract_fields"] = [
         {"field": n, "required": True, "filled": n in mirrored or n in clobber,
-         "source": "computed_in_package"} for n in order]
+         "source": "computed_in_package",
+         "at_root": n in result and n not in ("contract_field_values", "contract_fields")}
+        for n in order]
+    # 与规范根键同名的字段**也要**留在 contract_field_values 里：
+    # 上面 unresolved 写着"值在 contract_field_values.X"，那就得真在那儿，否则指针是假的。
+    # 根层仍保留包内规范值（例如 status 用 ok/partial/blocked 这套语义），不改。
     result["contract_field_values"] = {**(ctx.get("_conflict") or {}), **mirrored}
     result["missing_information"] = unresolved
     return result

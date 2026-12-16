@@ -324,6 +324,10 @@ class Scene:
         self.links = list(raw.get("links") or [])
         self.legend = list(raw.get("legend") or [])
         self.notes = list(raw.get("notes") or [])
+        # 零散文字（坐标轴标题、对象外的测量值注释）：**原样保留**。
+        # 位置用原图归一化比例，文字一个字符都不改 —— "原有科学内容完整保留"
+        # 是要评的，所以宁可按比例摆得朴素一点，也不能丢。
+        self.annotations = list(raw.get("annotations") or [])
         self.raw = raw
 
     def type_counts(self):
@@ -637,6 +641,19 @@ def render_scene(scene: Scene, style) -> dict:
                 "fill": role_color(style, "ink", "#1c1c1c"),
                 "class": "node-label",
             }), esc(ln)))
+        # 对象盒子里的其余行（`25 °C` / `n = 3`）：画在对象名下面，
+        # 字号降一档。这些是输入里**本来就有**的文字，不是新内容。
+        ann_sz = font_size(style, "annotation")
+        for ai, ln in enumerate(o.get("extra_labels") or []):
+            parts.append('<text%s>%s</text>' % (attr({
+                "x": fmt(x + w / 2.0),
+                "y": fmt(first_y + (len(lines) - 1 + ai + 1) * gap),
+                "text-anchor": "middle",
+                "font-family": fam, "font-size": fmt(min(sz, ann_sz)),
+                "font-weight": "normal",
+                "fill": role_color(style, "muted", "#444444"),
+                "class": "node-annotation",
+            }), esc(ln)))
 
         node_body.append('<g%s>%s</g>' % (attr({
             "id": "n%s" % nid,
@@ -724,6 +741,52 @@ def render_scene(scene: Scene, style) -> dict:
     body.append('<g%s>%s</g>' % (attr({"id": "%s-foot" % scene.id,
                                        "class": "foot"}),
                                  "".join(foot_body)))
+
+    # ---- 零散文字（轴标题 / 对象外注释）--------------------------------
+    #
+    # 这些文字来自输入图稿，**一个字符都不许改**。位置用原图的归一化中心点
+    # 映射回来；旋转过的保持旋转（轴标题就在左边竖着）。为了让它们不和重新
+    # 排布的对象打架，水平位置统一夹在绘图区内、纵向按原比例落在内容带里。
+    if scene.annotations:
+        ann_body = []
+        asz_default = font_size(style, "annotation")
+        band_h = max(content_bottom - top, 1.0)
+        for an in scene.annotations:
+            txt = (an.get("text") or "").strip()
+            if not txt:
+                continue
+            rel = an.get("rel") or [0.5, 0.5]
+            rx = min(max(float(rel[0]), 0.0), 1.0)
+            ry = min(max(float(rel[1]), 0.0), 1.0)
+            size = float(an.get("font_size") or 0) or asz_default
+            size = max(min(size, font_size(style, "figure_title")), 6.0)
+            rotated = bool(an.get("rotated"))
+            if rotated:
+                # 轴标题：贴左边缘竖排，绕自身锚点转 -90°
+                ax = max(ml * 0.55, 10.0)
+                ay = top + band_h * ry
+                ann_body.append(
+                    '<text%s transform="rotate(-90 %s %s)">%s</text>' % (
+                        attr({"x": fmt(ax), "y": fmt(ay),
+                              "text-anchor": "middle",
+                              "font-family": ty["family"],
+                              "font-size": fmt(size),
+                              "fill": role_color(style, "muted"),
+                              "class": "axis-label"}),
+                        fmt(ax), fmt(ay), esc(txt)))
+            else:
+                ax = ml + (W - 2 * ml) * rx
+                ay = top + 10.0 + band_h * 0.96 * ry
+                ann_body.append('<text%s>%s</text>' % (attr({
+                    "x": fmt(ax), "y": fmt(ay),
+                    "text-anchor": "middle",
+                    "font-family": ty["family"], "font-size": fmt(size),
+                    "fill": role_color(style, "muted"),
+                    "class": "annotation",
+                }), esc(txt)))
+        body.append('<g%s>%s</g>' % (attr({"id": "%s-annotations" % scene.id,
+                                           "class": "annotations"}),
+                                     "".join(ann_body)))
 
     # ---- 组装 ----------------------------------------------------------
     defs = "".join(syms)

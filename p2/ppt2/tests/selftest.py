@@ -158,6 +158,11 @@ def baseline(ctx):
     stage("workorder_run", os.path.join(SCRIPTS, "workorder_run.py"),
           ["--case", "case.json", "--workorder", "slide-workorder.json",
            "--slide-count", 7, "--out", "workorder_report.json"], allow_rc=(0,))
+    # 基线的 make_result 用一份"全执行完"的工单报告：证明**干净工单下 status 仍是 ok**。
+    # 真实工单（含被拒/读不懂）留给注入用例 —— 否则基线自己就永远是 partial，
+    # 其他断言的 "baseline=ok" 前提全被污染。
+    mutate.workorder_all_done(os.path.join(W, "workorder_report.json"),
+                              os.path.join(W, "workorder_report_clean.json"))
     stage("validate_plan", os.path.join(SCRIPTS, "validate_plan.py"),
           ["slot_plan.json", "--template-map", "template_map.json",
            "--json", "plan_check.json"])
@@ -203,6 +208,7 @@ def baseline(ctx):
            "--numbers", os.path.join("..", "output", "numbers_deck.json"),
            "--narrative", "narrative.json",
            "--render-check", os.path.join("..", "output", "render_check.json"),
+           "--workorder-report", "workorder_report_clean.json",
            "--template", "template.pptx",
            "--out", os.path.join("..", "output", "result.json")])
     return stages
@@ -1044,6 +1050,67 @@ def build_cases(ctx, R):
         "有 PDF 但 check_render 因缺 PyMuPDF 未核：result.json 必须把它写进 "
         "degraded/uncertainty，并把 render_pdf_reverified 判成 hard 失败（导出件没被验证过）")
 
+    # ---------------- 工单：未执行/被拒的条目必须进 result.json（评测台点名的盲区）
+    wo_real = os.path.join(W, "workorder_report.json")
+    with open(wo_real, encoding="utf-8") as f:
+        wo_rep = json.load(f)
+    wo_pending = [i for i in wo_rep.get("items") or [] if i.get("state") != "done"]
+    wo_na = [i for i in wo_pending if i.get("state") == "not_applicable"]
+
+    def wo_args(wo_path, out_name):
+        return result_args(deck, out_name) + ["--workorder-report", wo_path,
+                                              "--template", "template.pptx"]
+
+    add("result.workorder_unresolved_reported", "workorder_items_resolved",
+        lambda rep: (rep.get("status") == "ok"
+                     and not any(str(e.get("item", "")).startswith("workorder:")
+                                 for e in rep.get("exceptions") or []),
+                     "基线（未传工单报告）status=ok 且无 workorder 条目"),
+        os.path.join(SCRIPTS, "make_result.py"),
+        wo_args(wo_real, "bad_result_workorder.json"),
+        lambda rep: (
+            sum(1 for e in rep.get("exceptions") or []
+                if str(e.get("item", "")).startswith("workorder:")) == len(wo_pending)
+            and rep.get("status") == "partial"
+            and any(c.get("check") == "workorder_items_resolved"
+                    and c.get("status") == "fail"
+                    for c in rep.get("compliance_checks") or [])
+            and all(any(e.get("item") == "workorder:%s" % i.get("id")
+                        for e in rep.get("exceptions") or [])
+                    for i in wo_pending),
+            "workorder 条目=%s / 报告未落地=%d / status=%s"
+            % (len([e for e in rep.get("exceptions") or []
+                    if str(e.get("item", "")).startswith("workorder:")]),
+               len(wo_pending), rep.get("status"))),
+        "工单里有 refused_by_policy / unreadable / not_applicable 时，"
+        "**每一条**都必须出现在 result.json 的 exceptions 里（条目数 == 未落地数），"
+        "否则 status=ok 读起来就像「工单全做了」")
+
+    wo_na_only = mutate.workorder_only_not_applicable(
+        wo_real, os.path.join(W, "workorder_na_only.json"))
+    with open(wo_na_only, encoding="utf-8") as f:
+        wo_na_pending = [i for i in (json.load(f).get("items") or [])
+                         if i.get("state") != "done"]
+    add("result.workorder_not_applicable_not_degrading", "workorder_items_not_applicable",
+        lambda rep: (rep.get("status") == "ok", "基线 status=ok"),
+        os.path.join(SCRIPTS, "make_result.py"),
+        wo_args(wo_na_only, "bad_result_wo_na.json"),
+        lambda rep: (
+            rep.get("status") == "ok"
+            and any(c.get("check") == "workorder_items_resolved"
+                    and c.get("status") == "pass"
+                    for c in rep.get("compliance_checks") or [])
+            and sum(1 for e in rep.get("exceptions") or []
+                    if str(e.get("item", "")).startswith("workorder:"))
+                == len(wo_na_pending),
+            "status=%s 工单条目=%d 未落地=%d"
+            % (rep.get("status"),
+               len([e for e in rep.get("exceptions") or []
+                    if str(e.get("item", "")).startswith("workorder:")]),
+               len(wo_na_pending))),
+        "not_applicable 是正当不适用：要如实记进 exceptions，但**不许**因此把 status 降成 "
+        "partial（过度降级和漏报一样是报告不实）")
+
     # ---------------- 被豁免的化学式下标必须逐条出现在 numbers_traceable 的说明里
     hidden_nums = mutate.strip_formula_summary(
         os.path.join(O, "numbers_deck.json"),
@@ -1057,7 +1124,7 @@ def build_cases(ctx, R):
                      % [c.get("detail") for c in rep.get("compliance_checks") or []
                         if c.get("check") == "numbers_traceable"][:1]),
         os.path.join(SCRIPTS, "make_result.py"),
-        ["--case-id", "selftest-synthetic", "--deck", "presentation.pptx",
+        ["--case-id", "selftest-synthetic", "--deck", deck,
          "--plan", "slot_plan.json",
          "--check", os.path.join("..", "output", "check.json"),
          "--render", os.path.join("..", "output", "render.json"),
@@ -1079,6 +1146,29 @@ def build_cases(ctx, R):
         "① 基线里 numbers_traceable 的说明必须点名被豁免的化学式下标（SnO2 等）；"
         "② 把 numbers 报告的 formula_subscripts 清单删掉（计数还在）后，"
         "make_result 必须判它不可信 —— 看不见的豁免等于免检牌")
+
+    # ---------------- 工单报告"没传也要找到"（评测台的 recipe 就不传）
+    add("result.workorder_auto_discovered", "workorder_report_source",
+        lambda rep: (((rep.get("workorder") or {}).get("report_source") == "explicit")
+                     and rep.get("status") == "ok",
+                     "基线（显式传了全 done 的工单报告）source=%s status=%s"
+                     % ((rep.get("workorder") or {}).get("report_source"),
+                        rep.get("status"))),
+        os.path.join(SCRIPTS, "make_result.py"),
+        result_args(deck, "bad_result_wo_auto.json") + ["--template", "template.pptx"],
+        lambda rep: (
+            ((rep.get("workorder") or {}).get("report_source") == "auto-discovered")
+            and sum(1 for e in rep.get("exceptions") or []
+                    if str(e.get("item", "")).startswith("workorder:")) == len(wo_pending)
+            and rep.get("status") == "partial",
+            "source=%s workorder 条目=%d/%d status=%s"
+            % ((rep.get("workorder") or {}).get("report_source"),
+               len([e for e in rep.get("exceptions") or []
+                    if str(e.get("item", "")).startswith("workorder:")]),
+               len(wo_pending), rep.get("status"))),
+        "调用方**没传** --workorder-report 时（评测台的 recipe 正是如此），"
+        "make_result 必须自己就地找到 work/workorder_report.json 并把未落地条目写进 exceptions ——"
+        "否则 result.json 的 exceptions=[] 会让 status=ok 读起来像「工单全做了」")
     return cases
 
 
@@ -1286,6 +1376,9 @@ def base_report_for(check, R):
         "build_deck_available": "build_deck",
         "deck_reverse_check": "audit_numbers_deck",
         "numbers_traceable": "make_result",
+        "workorder_items_resolved": "make_result",
+        "workorder_items_not_applicable": "make_result",
+        "workorder_report_source": "make_result",
     }
     return R.get(mapping.get(check, ""), {})
 

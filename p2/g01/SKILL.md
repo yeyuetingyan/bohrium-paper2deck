@@ -266,9 +266,32 @@ python tests/selftest.py --only H
 补充：全量自检
 
 ```bash
-python tests/selftest.py            # 178 条断言，rc=0 即全过
+python tests/selftest.py            # 246 条断言，rc=0 即全过
 python tests/selftest.py --only C   # 只跑跨图一致性负向注入（试金石）
+python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见下）
 ```
+
+### L 组：为什么自检必须用"别人的渲染器画的图"
+
+本包早先所有夹具都是 `examples/make_fixture.py` 用**本包自己的渲染器**画的：
+干净的 `<rect rx>` 圆角块 + 文字。于是出现过这种事：**自检全绿，真实案例却是
+否决级缺陷**，实考只拿 68.5 分。因为自检证明的只是"本包能读本包"。
+
+`examples/make_real_fixture.py` 按真实导出器的写法造图稿，覆盖三类**自动检查
+抓不到**的缺陷 —— 它们的共同特征是"错得一致"，跨图互比永远通过：
+
+| 缺陷 | 症状 | 守它的判据 |
+|---|---|---|
+| 类别色被图标里的白盖掉 | 整图变白、图例也白；"跨图同类同色"照样通过 | L2/L3/L4/L6（量色 → 图 → **像素**三层都核） |
+| 对象数按形状数 | 一个对象=主体+图标+文字，被数成 2–3 个，对账恒红 | L5 |
+| 图稿内部图标符号名当成素材 | `<use href="#fig-series_b-icon-0">` 被算成素材，素材数虚高、恒红 | L7/L8 |
+
+三种写法：`inkscape`（`<path>` 画的圆角框 + 内嵌 CSS + **盒子里白色图形符号**）、
+`mpl`（`<defs>`+`<use>`+`matrix()`）、`tspan`（一个 `<text>` 挂多个 `<tspan>`）。
+真实案例里几张图常常不是同一个导出器画的，所以夹具也**混搭**。
+
+判据必须落在**渲染出来的 SVG 与真实像素**上，不能只落在函数返回值上 ——
+返回值对了、画出来错了，正是上次那个坑。
 
 ## Failure modes
 
@@ -280,7 +303,7 @@ python tests/selftest.py --only C   # 只跑跨图一致性负向注入（试金
 | `figure_unreadable`（hard） | 该 SVG 的 XML 不合法或不是 SVG 根；`measured.path` 点名文件。修输入，不要跳过 |
 | `asset_unreadable`（hard） | 素材读不出，无法作为素材使用。确认素材文件是合法 SVG |
 | `style_spec_absent`（soft） | 案例没给样式单，用了内置默认。**如实说明**，不要声称"照案例参考样式" |
-| `asset_not_mapped`（hard） | 计划里的对象指定了素材，但该素材不在映射里。**拒绝用别的图标顶替** —— 补 `asset_map` 或改计划 |
+| `asset_not_mapped`（soft） | 计划里的对象指定了素材，但本案例没给素材映射（常见于只给图稿、不给 `assets_map.json` 的案例）。**拒绝用别的图标顶替**（那会让"用了哪个素材"不可证），该对象按无图标渲染，并计入降级账本与 `uncertainty`。**不是硬伤** —— 输入没给不等于我们做错，照常产出 |
 | `asset_count_mismatch`（hard） | 可用素材数 ≠ 案例声明数。`measured` 里点名缺了/多了哪个文件 |
 | `asset_usage_mismatch`（hard） | 有素材没被用在图稿里。该素材要么用上，要么说明为什么不用 |
 | `type_colour_inconsistent`（hard） | 同类对象跨图不同色。**根因通常是手改了单张 SVG**；回到 `series_render.py` 重画，不要单独修那一张 |

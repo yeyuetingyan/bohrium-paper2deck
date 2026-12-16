@@ -165,6 +165,25 @@ _NUM = re.compile(
     r"([%]|[a-zA-Z\u03bc\u00b5/\u00b2\u00b3]+(?:-1)?)"  # unit-ish suffix
 )
 
+#: 中文单位词表。中文论文里「耗时 42 分钟」「提升 12 个百分点」「退火 30 分钟」
+#: 是常态，而 `_NUM` 的单位分支只认 ASCII 字母 —— 不补这一条，
+#: 数字溯源闸门对这些句子里的数字**视而不见**。
+CJK_UNITS = (
+    "个百分点", "毫安每平方厘米", "毫克每毫升", "毫克", "毫升", "毫伏", "毫秒",
+    "纳米", "微米", "纳秒", "电子伏特", "伏特", "摄氏度", "开尔文",
+    "分钟", "小时", "天", "秒", "倍", "次", "个", "项", "组", "份", "页", "篇",
+    "摄氏度", "转每分", "摩尔每升",
+)
+
+#: 「数字（可带空格）紧跟一个中文单位词」。单位词按长度优先，先长后短。
+_CJK_UNIT_ALT = "|".join(re.escape(u) for u in sorted(CJK_UNITS, key=len, reverse=True))
+_NUM_CJK = re.compile(
+    r"(?<![\w.])"
+    r"([-+]?\d+(?:\.\d+)?)"          # value
+    r"[\s]*"
+    r"(" + _CJK_UNIT_ALT + r")"       # CJK unit, immediately after
+)
+
 
 def numbers_with_units(text):
     """Every (value, unit) pair in a string.  Units are kept verbatim."""
@@ -172,12 +191,106 @@ def numbers_with_units(text):
     for m in _NUM.finditer(text or ""):
         val, unit = m.group(1), (m.group(4) or "").strip()
         out.append({"value": val, "unit": unit})
+        out[-1]["how"] = "ascii"
+    # 中文单位：`_NUM` 的单位分支只吃 ASCII，于是「耗时 42 分钟」「提升 12 个百分点」
+    # 这类中文论文最常见的写法**连数字都扫不到** —— 溯源闸门对它们是沉默的。
+    # 单独扫一遍紧跟汉字单位的情况，并如实标 how=cjk_unit。
+    for m in _NUM_CJK.finditer(text or ""):
+        out.append({"value": m.group(1), "unit": m.group(2).strip(), "how": "cjk_unit"})
     return out
 
 
 def bare_numbers(text):
     """Just the numeric literals, used by the provenance gate."""
-    return [m.group(1) for m in _NUM.finditer(text or "")]
+    out = [m.group(1) for m in _NUM.finditer(text or "")]
+    # 中文单位的数字同样要算进"裸数字"：示意图守卫用 bare_numbers 判
+    # "这条要点带不带数字"，漏掉它们会把带数字的主张当成无数值的主张放行。
+    out += [m.group(1) for m in _NUM_CJK.finditer(text or "")]
+    return out
+
+
+# ---------------------------------------------------- locator identity + images
+#
+# 这一段原本在 build_deck.py 里，但 check_deck.py 必须用**同一份**判定去做
+# "卡片写的出处 ↔ 实际嵌进去的图"对账 —— 两边各写一份，就会再次出现
+# "检查用的口径和构建用的口径不一致，于是错得一致、全绿通过"。
+
+FIG_NUM_RE = re.compile(r"^\s*(?:图|圖|Figure|Fig\.?)\s*([0-9]{1,2})", re.I)
+TAB_NUM_RE = re.compile(r"^\s*(?:表|Table|Tab\.?)\s*([0-9]{1,2})", re.I)
+EQ_NUM_RE = re.compile(r"^\s*(?:式|公式|Eq(?:uation)?\.?)\s*\(?\s*([0-9]{1,2})", re.I)
+
+
+def locator_family(lab, kind=None):
+    """这个定位标记到底是谁的编号：figure / table / equation / section。
+
+    以前靠 `re.sub(r"\\D", "", lab)` 硬剥数字，于是 `S2`（章节）剥出 `2`
+    去贴 `fig2.png`、`表1` 剥出 `1` 去贴 `fig1.png` —— 证据卡片张冠李戴。
+    判定必须**按前缀**，不能按"串里有没有数字"。
+    """
+    if kind in ("table", "equation"):
+        return kind
+    if kind == "section":
+        return "section"
+    s = str(lab or "")
+    if TAB_NUM_RE.match(s):
+        return "table"
+    if EQ_NUM_RE.match(s):
+        return "equation"
+    if FIG_NUM_RE.match(s):
+        return "figure"
+    if re.match(r"^S\d+$", s) or s.startswith("§"):
+        return "section"
+    return kind or "unknown"
+
+
+IMAGE_EXT = (".png", ".jpg", ".jpeg")
+
+
+def find_source_image(figure_dir, kind, lab, model=None):
+    """给一个定位标记找它**自己的**图，找不到就说找不到。
+
+    返回 (path_or_None, how)。how 是可核对的短标签：
+      exact_label   文件名就是标签（`图1.png`）
+      canonical_num 常规图号（`fig1.png`）
+      caption_slug  图注前 12 字（保底）
+      section_none  章节/公式定位**不配图**（以前这里会贴错一张别人的图）
+      not_found     真没有
+      none          没给图目录
+    """
+    fam = locator_family(lab, kind)
+    if not figure_dir:
+        return None, "none"
+    if fam not in ("figure", "table"):
+        return None, "section_none"
+    cands = []
+    m = (FIG_NUM_RE if fam == "figure" else TAB_NUM_RE).match(str(lab) or "")
+    if m:
+        n = m.group(1)
+        if fam == "figure":
+            cands += [("fig%s%s" % (n, e), "canonical_num") for e in IMAGE_EXT]
+        else:
+            cands += [("tab%s%s" % (n, e), "canonical_num") for e in IMAGE_EXT]
+            cands += [("table%s%s" % (n, e), "canonical_num") for e in IMAGE_EXT]
+            cands += [("表%s%s" % (n, e), "exact_label") for e in IMAGE_EXT]
+    # 标签本身最精确，永远先试
+    cands = ([("%s%s" % (lab, e), "exact_label") for e in IMAGE_EXT] + cands)
+    for name, how in cands:
+        fp = os.path.join(figure_dir, name)
+        if os.path.exists(fp):
+            return fp, how
+    if model:
+        cap = ""
+        for coll in ("figures", "tables"):
+            for it in model.get(coll) or []:
+                if it.get("label") == lab:
+                    cap = it.get("caption") or ""
+        slug = re.sub(r"[^\w\u4e00-\u9fff]+", "", cap)[:12]
+        if slug:
+            for ext in IMAGE_EXT:
+                fp = os.path.join(figure_dir, slug + ext)
+                if os.path.exists(fp):
+                    return fp, "caption_slug"
+    return None, "not_found"
 
 
 # ---------------------------------------------------------------- fonts

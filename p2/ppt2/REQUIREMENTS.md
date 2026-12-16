@@ -59,6 +59,10 @@ export PYTHONDONTWRITEBYTECODE=1     # bash
 
 ## 输入材料
 
+- 工单（可选）：`slide-workorder.json`；`workorder_run.py` 产出 `workorder_report.json`。
+  **该报告要传给 `make_result.py --workorder-report`**（不给也会就地自动查找），
+  否则工单里未执行/被拒的条目不会出现在 `result.json` 里 —— 对外报告会看起来"工单全做了"。
+
 - PDF 需要有**文字层**（`get_text` 能取到字）。扫描件请先 OCR；未 OCR 时数字与引文一律
   `numeric_not_found` / `quote_not_found`，报告里会写明这是 OCR 问题。
 - 纯文本材料：用换页符 `\f` 分页，可直接给 `audit_numbers.py --source`。

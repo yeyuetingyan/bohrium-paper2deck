@@ -236,6 +236,41 @@ def main():
                                "detail": "no Office renderer available; PDF replayed from "
                                          "pptx geometry, not an Office export"})
 
+    # ---- figure coverage: 图/表定位点没嵌上图，是**真实的洞**，不是"没查到"。
+    # 页面上已经印着「图未提供，仅保留编号与图注」——那是给人看的诚实，
+    # 但 JSON 里必须同样落地，否则一份 9 页 0 张图的册子会报 status=ok。
+    fig_holes = []
+    if build:
+        for it in build.get("image_lookup") or []:
+            if it.get("kind") not in ("figure", "table"):
+                continue
+            if it.get("image"):
+                continue
+            # 表排成了真表（原生 pptx 表格）：它不是"缺图"，是**换了一种载体**
+            if it.get("how") == "native_table" or it.get("shown"):
+                continue
+            fig_holes.append(it)
+    if fig_holes:
+        named = sorted({"%s@slide%s" % (h.get("locator"), h.get("slide"))
+                        for h in fig_holes})
+        compliance.append({
+            "check": "deck:figure_embedded", "status": "fail", "severity": "hard",
+            "detail": ("%d 个图/表定位点没有嵌入原图（页面上标「图未提供」）: %s"
+                       % (len(fig_holes), ", ".join(named)))})
+
+    # ---- 表被截行（原表太高/太宽，只排了放得下的部分）：如实降级，不硬塞
+    truncated = [s for s in (build or {}).get("per_slide") or []
+                 if s.get("table_degraded")]
+    if truncated:
+        compliance.append({
+            "check": "deck:table_truncated", "status": "fail", "severity": "soft",
+            "detail": ("%d 页的表没排全（原表过高，只排出行数放得下的部分）: %s"
+                       % (len(truncated),
+                          ", ".join("slide%s %s/%s" % (s.get("slide"),
+                                                       s.get("table_rows_shown"),
+                                                       s.get("table_rows_total"))
+                                    for s in truncated)))})
+
     hard_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "hard"]
     soft_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "soft"]
 
