@@ -4,8 +4,10 @@
 验收协议要求对每条意见只有两种回应：**修**，或**书面驳回并写清为什么不改** ——
 本文件就是这两类回应的落盘处。每条都附「改在哪 / 用什么证明」。
 
-回归断言共 43 条（`V1`–`V10` 系列 + `NB1`–`NB5`），全部真跑、全部会在缺陷复现时真的失败。
-修复后自检 `python tests/selftest.py` → **103/103 全过，rc=0**。
+前两轮否决项与口径回归断言共 42 条（`V1`–`V10` 系列 37 条 + `NB1`–`NB5` 5 条）；
+2026-12-17 第一轮评分修复新增 `R1`–`R10` 系列 17 条（含 `R1b/c/d`、`R7b`、`R9b/c/d`），
+合计 **120 条**，全部真跑、全部会在缺陷复现时真的失败。
+修复后自检 `python tests/selftest.py` → **120/120 全过，rc=0**。
 
 ---
 
@@ -116,7 +118,8 @@ note 含"精确"、同时出现在 result / analysis.md / report.md）、
 `student_t` + `statistic=999` 就能拿 `ok` + 全通过。
 
 **改法**
-- 新增 `statkit.recompute_statistic()`，给**全部 7 种**受控推断检验实现确定性复算：
+- 新增 `statkit.recompute_statistic()`，给**当时全部 7 种**受控推断检验实现确定性复算
+  （2026-12-17 起为 8 种：新增 `kruskal_wallis`，见后文 R 节）：
   `welch_t`、`student_t`、`mann_whitney_u`、`anova_oneway`、`chi_square`、
   `pearson_r`、`spearman_rho`（合计 `SUPPORTED_INFERENCE`）。
   复算所需的第二个变量列 / 第二分类列从 `analysis.test` 的
@@ -197,8 +200,8 @@ Agent 只要往每个字段注入同一坨 `{"blob": 1}` 就能把防伪机制�
 | `HARD` 常量定义后未被使用 | 补断言 `O1`：`HARD` 名单必须与实际跑出来的硬项集合**逐一相等**（现在相等，且改歪了会被抓到） |
 | `contract.py` 里 `prep_cheks` 拼写错误 | 改为 `prep_checks` |
 | `analysis.md` 把 Δ=4.45e-05 打印成"Δ=0.0000" | 改成 `%.4g` 格式 |
-| "清洗表"缺位（存疑） | **书面回复**：本包把逐行原值放在 `work/data.json`（合同字段 `raw_snapshot` 指向它），`/app/output` 里不额外产"清洗表"。原因是本包**明确不做**清洗与插补（题目冻结任务与本题要求 4 都要求"不插补、不推断总体"），产一份"清洗后表"会与这个边界冲突。若下游必须要有分析用表，`results-table.csv`（分组描述统计）与 `work/data.json`（逐行原值）合起来已能重建 |
-| `units_scope_honest` 偏弱（已登记单位的数据集里写错单位不报） | **未修，书面说明**：本包只登记了来源**逐列声明过**的量纲（Concrete 的 kg/m³、day、MPa；Iris 的 cm）。要判断"把 cm 写成 meters 是错的"需要一份可信的单位别名表，而**猜单位等价于伪造来源信息**，正是本题禁止的行为。因此保持"只拦越界声明、不猜单位对错"，并在 `rubric_coverage` 里把 `异常值` 一类的部分覆盖如实标 `partial` 而不是含糊成 covered |
+| "清洗表"缺位（存疑） | **2026-12-17 更新**：已新增 `/app/output/cleaned-table.csv`（仅按分析列做完整案例筛选，**不改写值、不插补、不去重、不剔除异常值**），并把行数变化/规则写入 `change_records` 与 `result.cleaned_table`。原书面回复保留在此作为历史：`/app/output` 不产"数据清洗全流程修复表"，那属于 dataclean 包职责 |
+| `units_scope_honest` 偏弱（已登记单位的数据集里写错单位不报） | **未修，书面说明**：本包只登记了来源**逐列声明过**的量纲（Concrete 的 kg/m³、day、MPa；Iris 的 cm）。要判断"把 cm 写成 meters 是错的"需要一份可信的单位别名表，而**猜单位等价于伪造来源信息**，正是本题禁止的行为。因此保持"只拦越界声明、不猜单位对错"。（2026-12-17 更新：`rubric_coverage.异常值` 已因新增 IQR/MAD 标记而升为 `covered`，边界在 note 里写明"只标记不删除"；其余部分覆盖仍如实标 `partial`） |
 
 ---
 
@@ -224,7 +227,8 @@ Agent 只要往每个字段注入同一坨 `{"blob": 1}` 就能把防伪机制�
 - `p_method` 从 `chi2_distribution_exact` 改成 **`chi2_upper_tail_exact`**，
   `p_note` 明写"卡方与 t 不是同一个分布，不要拿 t 双侧公式套"。
 
-**顺手核了七种检验各自的 p 到底该用哪个分布**（lead 特别提醒的那件事），
+**顺手核了当时七种检验各自的 p 到底该用哪个分布**（lead 特别提醒的那件事；
+2026-12-17 新增的第 8 种 `kruskal_wallis` 用卡方上尾，见 R 节 `R9c`），
 并在断言 `V10d` 里把这张表**固定下来**，防止下一个检验再踩：
 
 | 检验 | 分布 |
@@ -253,8 +257,9 @@ Agent 只要往每个字段注入同一坨 `{"blob": 1}` 就能把防伪机制�
   表格与 markdown 都把未定义值印成 `—` / `undefined(n=1)`，并在 markdown 里加一段
   「标准差不可计算」的明确说明。
 - 新增硬核验 `single_member_group_handled`：判据来自**数据本身**（plan 的组内 n），
-  不是 analysis 自报。组内 n<2 时，需要组内方差的检验（t / U / ANOVA / 相关 / 卡方）
-  直接判死；`descriptive_only` 与不依赖组内方差的表述放行。
+  不是 analysis 自报。组内 n<2 时，需要每组样本的检验（`welch_t` / `student_t` /
+  `mann_whitney_u` / `anova_oneway`）直接判死；`descriptive_only`、相关与卡方不再被误伤
+  （2026-12-17 修正：`needs_two_samples` 只含前四种；相关/卡方/pearson/spearman 不需要每组 n≥2）。
 - `assumption_gate` 同步加理由："组内 n=1 的组 X：标准差未定义"。
 - **兜底**：`main()` 外包一层 try/except —— 任何**未预期**异常都把 `result.json`
   **重写成失败记录**（`status=failed`、`reason=internal_error`、错误原文、
@@ -280,4 +285,20 @@ plan 的 sd 确实是 None）、`V9d`（`result.json` 是 `blocked` + 硬伤列�
 | 3 | `assumption_gate` 只读 `min_group_n`/`missing_rate`，analysis 自报 `normality_hint: ok=false` 不拦 | **已修**：门禁现在读 `("min_group_n", "missing_rate", "normality_hint")` 三项（`normality_hint` 未声明时不强求）。证明：`NB5` |
 | 4 | 无 test 的分析仍可 `ok`，而写 `descriptive_only` 反而要声明假设（口径不一致） | **已修**：`assumptions_checked` 改成"只要 analysis 里有内容（有检验名或描述统计），两条假设就必须声明"，两种情况同规则。证明：`NB4` |
 | 5 | 包自报 332,948 字节，实测 333,525 | **已修**：本轮改动后重新实测，`SUBMISSION.md` 写的是**实测值**（见该文件"包卫生"行），并在 `V-` 系列之外由 `O1` 一类机械断言之外的"包卫生"检查复核 |
+
+---
+
+# 第一轮评分修复（2026-12-17，`R1`–`R10`）
+
+针对评分反馈的 5 组问题逐项修复；不改旧断言语义，只让旧断言按新事实同步（`H5` / `L2`）并新增
+17 条行为回归断言（`R1`–`R10`，含子条），自检 120/120、rc=0。
+
+| 问题 | 改法 | 证明 |
+|---|---|---|
+| **目标/分组选错**（Iris 选成 petal_width、Wine 选成 nonflavanoid_phenols/proline、数值 `class` 没当分组、无表头 `class` 被当目标） | `tabular.py` 新增 `norm_key` / `COLUMN_ALIASES` / `match_column` / `GROUP_NAME_TOKENS`（大小写/空格/下划线/中英文别名归一化）；`stats_prep.py` 新增 `collect_hints` / `resolve_column_choice`：case 显式键（`target/target_column/value_key`、`group_by/group_key/group`，兼容 `caseId`）→ `task`/`task.md` 提及（多个数值列按原文出现顺序）→ 低基数数值编码分组列（**仅当任务有分组线索**，如"按 class 分组"）→ 默认单变量；**分组列永不默认成目标列**；`plan.column_resolution` 记录来源与候选 | `R1`（Iris datasets 别名 → species/petal_length + list 合同全落根）、`R1b`（Concrete → compressive_strength、无组不硬造）、`R1c`（Wine task.md → class/alcohol，候选按提及顺序）、`R1d`（只写"按 class 分组"时 value=proline 而非 class）、`R2`（无表头 Wine `.data` + `.28` 前导小数点 → 178 行、Wine 登记列名、class/alcohol、缺失 0） |
+| **合同形态崩溃 + 根层字段缺**（list/JSON-Schema 合同到 `contract.py:460 for name in contract.keys()` 崩；根缺 `sources`/`uncertainty`/`change_records`；`figures` 恒 missing） | `contract.py` 新增 `normalize_contract` 单一入口（dict / list / JSON-Schema `properties`+`required` / `fields` / JSON 字符串），`build_result` / `check_fields` 都经它；新增语义类 `sources` / `change_records` / `cleaned_table` / `chart_choice` / `figures` 等；`stats_assemble.py` 根层 `setdefault` 固定补 `sources` / `uncertainty` / `change_records` / `cleaned_table` / `figures` / `chart_choice` / `outlier_scan` / `duplicate_report` / `variance_homogeneity`；`uncertainty` 合同字段统一为列表 | `R5`（4 种合同形态归一化）、`R6`（运行根层字段齐备 + 清洗表行数口径）、`R1`/`R3`（真实形态 list 合同 10 字段全部落根）；`H5` 改用非 SQLite 的 `database_fields` 验证 missing 软伤（`figures` 现可得） |
+| **容差误杀**（P 复算为 0 → `delta_rel=None` 硬失败；CI 绝对容差 0.01 对尺度 1000 太严；`needs_two_samples` 误含相关/卡方；复算用 plan 而非 analysis 覆盖列） | `TOL_P_ABS=1e-12` 与 `TOL_P_REL=0.10` 取 OR，`p_value.within_tolerance` 落盘；效应量/CI 次级复算按绝对或相对（CI 相对 1%，下限 0.01）；`needs_two_samples` 只含 `welch_t/student_t/mann_whitney_u/anova_oneway`，单例门禁只拦这四类；analysis/test 的 `group_key/value_key/x_key/y_key/category_key` 覆盖分析列，复算/描述统计/复算产物都用实际列，并**刷新依赖列的体检**（正态性提示 / Brown-Forsythe / min_group_n） | `R7`（P=0 对 0 通过）、`R7b`（报 0.05 仍硬伤）、`R8`（CI 端点差 0.015 旧容差失败、1% 相对容差通过）、`R9`（value_key 覆盖 → 复算/结果都用 weight_drop）、`R9b`（卡方含 1 例稀有组不再误伤）、`R9d`（Wine 覆盖看 flavanoids 时方差齐性 p 刷新为 0.683727，不再沿用 alcohol 的 0.620258） |
+| **量表覆盖缺口**（异常值只摆 min/max；无方差齐性；无图表选择） | `statsmath.py` 新增 `iqr_mad_flags`（IQR 1.5 + MAD 修正 z>3.5 只标记）、`brown_forsythe`（中位数中心化 Levene，F 分布精确 p）、`kruskal_wallis`（并列校正 + χ² 上尾 + ε²）；`stats_prep.py` 扫描全部数值列写 `outlier_scan`、重复行号 `duplicate_row_indices`、多组时算 `variance_homogeneity`；`stats_assemble.py` 对 `student_t`/`anova_oneway` 在 BF p<0.05 时门禁拦截（`welch_t`/`kruskal_wallis` 不受限）；新增 `figures.py` 纯标准库 SVG 箱线图/直方图 + `chart_choice`；`contract.rubric_coverage` 相应更新；`K.TESTS` 增加第 8 种 `kruskal_wallis`（真实 Iris 方差不齐的诚实出路） | `R10`（IQR/MAD 标记行号、占位符重复行号 [2,3]、BF 对拍、`rubric_coverage` 异常值/统计假设 covered、analysis.md 摘要）、`R9c`（Kruskal-Wallis H / χ² 上尾 / ε² 端到端 rc0）、`L2`（图表选择 covered + SVG 真实生成）；真实探针：Iris ANOVA 被 BF 拦下 → `kruskal_wallis` H=130.411049、p=4.80e-29、ε²=0.873545；Wine flavanoids BF p=1.4e-05 → ANOVA 拦下、kruskal rc0/ok |
+| **数据源解析**（声明路径没优先；readme/task 文本被当选数据；SQLite 选到 notes 表） | `datasource.py` 新增 `declared_sources`（`datasets`/`data`/`data_file` 等路径优先，SQLite 条目 `table` 作指定表）、`is_data_candidate_name`（跳过 readme/task/notes 等文件）、`is_non_data_table` + `choose_sqlite_table` 跳过 notes/metadata/provenance 说明表（显式指定或唯一表除外）；`.28` 前导小数点数值解析修复（`statkit.num`/`tabular.NUM_RE`） | `R3`（SQLite 跳过 provenance_notes 选 wine_samples；`choose_sqlite_table` 在 notes 900 行/wine 178 行时仍选 wine）、`R4`（声明 `datasets.path=good.csv` 优先于 materials 候选；readme/task.txt 不当数据，仅说明文件时 rc2/no_data）、`R2`（`.28` 解析为数值，缺失 0） |
+| **文档口径**（numpy 写成运行时依赖；断言数 87/103 不一致；REVISIONS 43 与 42 不一致；"不产图/不做异常值/无清洗表"过时） | `SKILL.md`/`README.md`/`SUBMISSION.md`/`REVISIONS.md` 全部按当前实现改写：**纯标准库（numpy 若已安装仅记录版本、不参与计算）**；断言数统一 **120**；REVISIONS 改为 42 + 17 = 120；图表/异常值/方差齐性/清洗表/Kruskal-Wallis/合同归一化/数据源优先级如实写入；限制（不剔除、不插补、不做正式 Shapiro、不做 Fisher、不做交互图）保留 | 本文件与文档自检；最终包体数字按实测写（见 `SUBMISSION.md` 包卫生行） |
 

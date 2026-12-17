@@ -145,6 +145,19 @@ def make_plan(work_dir, n_pages):
     return p
 
 
+def make_case(work_dir, n_pages):
+    """现造一份 case.json：固定页数（slide_count） + 7 字段合同。"""
+    p = os.path.join(work_dir, "case.json")
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "selftest",
+                   "slide_count": n_pages,
+                   "output_contract": ["case_id", "status", "editable_source",
+                                       "export_artifact", "content_map",
+                                       "compliance_checks", "exceptions"]},
+                  f, ensure_ascii=False, indent=1)
+    return p
+
+
 def make_workorder(tmp, slide_count):
     """现造一份工单：混入一条会被主动拒绝的、一条越界的。"""
     wo = [
@@ -190,16 +203,20 @@ def main(argv=None):
                 stages.append({"stage": "build_starting_deck", "returncode": 0, "verdict": "ok",
                                "passed": True, "stdout_tail": "%d pages" % n_pages,
                                "stderr_tail": ""})
+        case_path = None
         if stages[-1]["passed"]:
+            # case.json 与 slide-workorder.json 同目录现造：workorder_run 只给
+            # `--case` 就能自动发现工单并读出 slide_count（与 SKILL.md 的调用一致）。
+            case_path = make_case(tmp, n_pages)
             wo = make_workorder(tmp, n_pages)
             stages.append(run("workorder_run", [
-                os.path.join(HERE, "workorder_run.py"), "--workorder", wo,
-                "--slide-count", str(n_pages),
+                os.path.join(HERE, "workorder_run.py"), "--case", case_path,
                 "--out", os.path.join(work, "workorder_report.json")], tmp))
         if stages[-1]["passed"]:
             plan = make_plan(work, n_pages)
             stages.append(run("validate_plan", [
-                os.path.join(HERE, "validate_plan.py"), plan, "--template-map", tmap,
+                os.path.join(HERE, "validate_plan.py"), plan, "--case", case_path,
+                "--template-map", tmap,
                 "--json", os.path.join(work, "plan_check.json")], tmp))
         if stages[-1]["passed"]:
             deck = os.path.join(out, "presentation.pptx")

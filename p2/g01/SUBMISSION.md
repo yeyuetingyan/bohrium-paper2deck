@@ -102,7 +102,7 @@ input/
 | `scripts/palette_select.py` | 现算一组色觉障碍安全且灰度可分的类别色 |
 | `references/*.md` | 四份规范：样式单、检查与阈值依据、素材复用、保留项 |
 | `examples/make_fixture.py` | 现场合成四个公开案例形状 + 五类坏输入的测试夹具（**只写文本**） |
-| `tests/selftest.py` | 236 条断言的端到端自检（十二组，含四组负向注入/降级注入） |
+| `tests/selftest.py` | 246 条断言的端到端自检（十三组，含四组负向注入/降级注入） |
 | `tests/check_skill_md.py` | 核对 `SKILL.md` 的断言与本包代码是否真的对得上 |
 | `tests/audit_imports.py` | 静态把关：包内非标准库 import 必须都在 `try/except` 里并配有降级记账 |
 
@@ -123,8 +123,9 @@ input/
 改一处样式单或图标，整套图跟着变。
 
 **第 3 步 核对。** 全部读**落盘的字节与像素**，不读渲染器内存。
-跨图一致性逐项比：配色集合、同类对象颜色、字号集合、字体族、线宽集合、
-画布、同类对象画法、同一素材的图标、每张图 vs 样式单、PNG 像素反抽。
+跨图一致性逐项比：配色是否都在声明色池内、同类对象颜色、字号是否都在声明层级内
+且同名角色跨图一致、字体族、线宽是否都在声明档位内、画布方向与尺寸、
+同类对象画法、同一素材的图标、每张图 vs 样式单、PNG 像素反抽（允许合法子集）。
 不一致时报**指名道姓的差异**，例如：
 
 > 对象类型 device 在不同图里颜色不同：`['series_a']` 里是 `#2a9d8f`，
@@ -251,7 +252,7 @@ frontmatter、三个小节、提到的脚本都存在、Validation 里的每个�
 ### 自检规模
 
 ```
-python tests/selftest.py    →  236 条断言，rc=0
+python tests/selftest.py    →  246 条断言，rc=0
   A  输入解析与颜色/几何原语真值        30
   B  正常路径端到端（四个案例形状）      73
   B2 可复用性（拿配置画新图）            7
@@ -264,12 +265,13 @@ python tests/selftest.py    →  236 条断言，rc=0
   I  交付配置复现不出配色（否决级注入）   19
   J  可选依赖缺失时的降级                10
   K  调色板槽位不够用时的派生色            6
+  L  真实导出风格夹具（inkscape/mpl/tspan） 10
 python tests/check_skill_md.py  →  21 条，rc=0
 python tests/audit_imports.py   →  0 处未加保护的第三方 import，rc=0
 ```
 
-包体实测：**35 个文件 / 约 488 KB 总计（488.2 KiB 快照）/ 单文件最大 62.2 KB**（`series_check.py`），
-全部是纯文本（16 个 `.py`、10 个 `.md`、1 个 `.txt`、3 个 `.json`、5 个 `.svg`
+包体实测：**38 个文件 / 总计 614,443 B（约 600.0 KiB 快照）/ 单文件最大 71,363 B**（`series_check.py`，约 69.7 KiB），
+全部是纯文本（19 个 `.py`、10 个 `.md`、1 个 `.txt`、3 个 `.json`、5 个 `.svg`
 输入样例，后者全在 `examples/demo/inputs/` 下），无 `__pycache__`、
 无任何图片或二进制文件。上限是 50 文件 / 单文件 500 KB / 总计 2 MB。
 

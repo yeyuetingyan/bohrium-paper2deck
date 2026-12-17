@@ -65,7 +65,7 @@ g01/
     case-01-01.md           案例形状说明
     case-01-02-03-04.md     案例形状说明
   tests/
-    selftest.py             236 条断言的端到端自检（十二组）
+    selftest.py             246 条断言的端到端自检（十三组）
     check_skill_md.py       核对 SKILL.md 的断言与代码是否一致
     audit_imports.py        静态把关：非标准库 import 是否都已降级保护
 ```
@@ -117,7 +117,7 @@ g01/
 ## 自检
 
 ```bash
-python tests/selftest.py          # 236 条断言，rc=0 即全过
+python tests/selftest.py          # 246 条断言，rc=0 即全过
 python tests/selftest.py --only C # 只跑跨图一致性负向注入（试金石）
 python tests/selftest.py --only I # 只跑"交付配置复现不出配色"的负向注入
 python tests/selftest.py --only J # 只跑"可选依赖缺失"的降级路径
@@ -126,7 +126,7 @@ python tests/check_skill_md.py    # SKILL.md 与代码对齐
 python tests/audit_imports.py     # 非标准库 import 是否都加了降级保护
 ```
 
-包体：35 个文件、约 488 KB（实测 488.2 KiB 快照）、单文件最大 62.2 KB，全部纯文本。
+包体：38 个文件、总计 614,443 B（约 600.0 KiB）、单文件最大 71,363 B，全部纯文本。
 （上限 50 文件 / 单文件 500 KB / 总计 2 MB）
 
 自检报告默认写在系统临时目录；即使用 `--json` 指到包内路径也会被改写出去。

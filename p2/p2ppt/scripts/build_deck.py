@@ -529,11 +529,516 @@ def bullets_text_frame(slide, box, plan_bullets, font_latin, font_cjk, size_pt,
     return tf
 
 
+def _placeholder_of(slide, ptypes=(), idxs=()):
+    """First placeholder on `slide` whose idx/type matches; None when absent."""
+    try:
+        from pptx.enum.shapes import PP_PLACEHOLDER
+    except Exception:
+        PP_PLACEHOLDER = None
+    for ph in list(getattr(slide, "placeholders", []) or []):
+        try:
+            pf = ph.placeholder_format
+            if pf.idx in idxs:
+                return ph
+            if PP_PLACEHOLDER is not None and pf.type in ptypes:
+                return ph
+        except Exception:
+            continue
+    return None
+
+
+def _fit_text_into_shape(shape, text, font_path, font_latin, font_cjk, min_pt, max_pt,
+                         bold=False, color=None, bullet=False):
+    """Replace a placeholder's text in place, fitting the font to ITS existing box."""
+    w_in = max(0.3, shape.width / EMU_IN - 0.2)
+    h_in = max(0.2, shape.height / EMU_IN - 0.1)
+    size = LM.fit_font_size(text, font_path, w_in, h_in,
+                            min_pt=min_pt, max_pt=max_pt) or min_pt
+    tf = shape.text_frame
+    kill_autofit(tf)
+    tf.clear()
+    p = tf.paragraphs[0]
+    if not bullet:
+        no_bullet(p)
+    r = p.add_run()
+    r.text = text
+    set_font(r, font_latin, size, bold=bold, color=color)
+    set_cjk_font(r, font_cjk)
+    return size
+
+
+def _marker_for(b, disp):
+    labels = sorted({e.get("label") for e in
+                     ((b.get("evidence") if isinstance(b, dict) else None) or [])
+                     if isinstance(e, dict) and e.get("label")})
+    if not labels:
+        return ""
+    return "〔" + "·".join(disp.get(l, l) for l in labels) + "〕"
+
+
+def _fill_bullets_into_shape(shape, bullets, font_path, font_latin, font_cjk,
+                             min_pt, max_pt, text_color, accent, disp):
+    """Write bullets (with visible locator markers) into an existing placeholder."""
+    from pptx.util import Pt
+    disp = disp or {}
+    bullet_txt = "\n".join(
+        C.norm(b.get("text") if isinstance(b, dict) else b) + _marker_for(b, disp)
+        for b in bullets)
+    w_in = max(0.3, shape.width / EMU_IN - 0.2)
+    h_in = max(0.2, shape.height / EMU_IN - 0.1)
+    size = LM.fit_font_size(bullet_txt, font_path, w_in, h_in,
+                            min_pt=min_pt, max_pt=max_pt) or min_pt
+    tf = shape.text_frame
+    kill_autofit(tf)
+    tf.clear()
+    for bi, b in enumerate(bullets):
+        text = C.norm(b.get("text") if isinstance(b, dict) else b)
+        p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
+        p.space_after = Pt(6)
+        p.line_spacing = 1.15
+        r = p.add_run()
+        r.text = text
+        set_font(r, font_latin, size, color=text_color)
+        set_cjk_font(r, font_cjk)
+        labels = sorted({e.get("label") for e in
+                         ((b.get("evidence") if isinstance(b, dict) else None) or [])
+                         if isinstance(e, dict) and e.get("label")})
+        if labels:
+            mr = p.add_run()
+            mr.text = "〔" + "·".join(disp.get(l, l) for l in labels) + "〕"
+            set_font(mr, font_latin, max(10, size - 6), color=accent)
+            set_cjk_font(mr, font_cjk)
+    need = LM.text_height_in(bullet_txt, font_path, size, w_in, 1.15)
+    return size, need
+
+
+def _place_image_in_slide(slide, img, body_ph, body_geom, need):
+    """Insert a figure without moving template placeholders.
+
+    Order: existing PICTURE placeholder → free space below the measured body text
+    inside the body placeholder (top-anchored only).  If neither is safe, the
+    image is not placed and the caller records that honestly.
+    """
+    try:
+        from pptx.enum.shapes import PP_PLACEHOLDER
+    except Exception:
+        PP_PLACEHOLDER = None
+    if PP_PLACEHOLDER is not None:
+        pph = _placeholder_of(slide, (PP_PLACEHOLDER.PICTURE,), ())
+        if pph is not None:
+            try:
+                area, _, _ = place_picture(slide, img, pph.left / EMU_IN,
+                                           pph.top / EMU_IN, pph.width / EMU_IN,
+                                           pph.height / EMU_IN)
+                try:
+                    pph._element.getparent().remove(pph._element)
+                except Exception:
+                    pass
+                return True, "starting_deck_placeholder", area
+            except Exception:
+                pass
+    if body_ph is not None and body_geom is not None:
+        anchor = None
+        try:
+            anchor = body_ph.text_frame.vertical_anchor
+        except Exception:
+            anchor = None
+        top_anchored = anchor is None or str(anchor).upper().endswith("TOP")
+        free_h = (body_geom[3] - 0.1) - need - 0.12
+        if top_anchored and free_h >= 0.8:
+            try:
+                area, _, _ = place_picture(
+                    slide, img, body_geom[0] + 0.1,
+                    body_geom[1] + 0.1 + need + 0.12,
+                    body_geom[2] - 0.2, free_h)
+                return True, "starting_deck_below_body", area
+            except Exception:
+                pass
+    return False, "starting_deck_no_space", 0.0
+
+
+def _place_table_in_slide(slide, rows, body_ph, body_geom, need,
+                          font_latin, font_cjk, font_path, accent):
+    """Insert a native pptx table into a TABLE placeholder or below body text."""
+    try:
+        from pptx.enum.shapes import PP_PLACEHOLDER
+    except Exception:
+        PP_PLACEHOLDER = None
+    trep = None
+    if PP_PLACEHOLDER is not None:
+        tph = _placeholder_of(slide, (PP_PLACEHOLDER.TABLE,), ())
+        if tph is not None:
+            try:
+                trep = draw_native_table(
+                    slide, rows, tph.left / EMU_IN, tph.top / EMU_IN,
+                    tph.width / EMU_IN, tph.height / EMU_IN,
+                    font_latin, font_cjk, font_path=font_path, accent=accent)
+                if trep.get("rendered"):
+                    try:
+                        tph._element.getparent().remove(tph._element)
+                    except Exception:
+                        pass
+                    return trep, "starting_deck_table_placeholder"
+            except Exception:
+                trep = None
+    if body_ph is not None and body_geom is not None:
+        anchor = None
+        try:
+            anchor = body_ph.text_frame.vertical_anchor
+        except Exception:
+            anchor = None
+        top_anchored = anchor is None or str(anchor).upper().endswith("TOP")
+        free_h = (body_geom[3] - 0.1) - need - 0.12
+        if top_anchored and free_h >= 1.2:
+            try:
+                trep = draw_native_table(
+                    slide, rows, body_geom[0] + 0.1,
+                    body_geom[1] + 0.1 + need + 0.12,
+                    body_geom[2] - 0.2, free_h,
+                    font_latin, font_cjk, font_path=font_path, accent=accent)
+                if trep.get("rendered"):
+                    return trep, "starting_deck_below_body"
+            except Exception:
+                trep = None
+    return None, "starting_deck_no_space"
+
+
+def edit_existing_slide(slide, layout, idx, ctx):
+    """Fill one existing starting-deck slide in place.  Returns (track, page_log)."""
+    from pptx.enum.shapes import PP_PLACEHOLDER, MSO_SHAPE_TYPE
+    model = ctx["model"]
+    args = ctx["args"]
+    disp = ctx["disp"]
+    kind_map = ctx["kind_map"]
+    W, H = ctx["W"], ctx["H"]
+    accent, muted, text_color = ctx["accent"], ctx["muted"], ctx["text_color"]
+    font_path = ctx["font_cjk_path"]
+    font_latin, font_cjk = ctx["font_latin"], ctx["font_cjk"]
+    lookup = ctx["lookup"]
+    exc = ctx["exc"]
+
+    n = layout.get("n")
+    if n is None:
+        n = idx + 1
+    role = layout.get("role")
+    claim = C.norm(layout.get("claim"))
+    bl = layout.get("bullets") or []
+    want = layout.get("layout") or ("title" if role == "title" else "title_bullets")
+    track = {"slide": n, "role": role, "layout_requested": want,
+             "layout_used": slide.slide_layout.name,
+             "layout_match": "starting_deck_existing",
+             "fonts": {}, "boxes": {}, "notes_chars": 0,
+             "starting_deck_slide": idx + 1}
+    page_log = {"slide": n, "role": role, "changes": []}
+    labels = sorted({e.get("label") for b in bl
+                     for e in ((b.get("evidence") if isinstance(b, dict) else None) or [])
+                     if isinstance(e, dict) and e.get("label")})
+
+    # ---- title placeholder (never moved/resized)
+    title_ph = None
+    try:
+        title_ph = slide.shapes.title
+    except Exception:
+        title_ph = None
+    if title_ph is None:
+        title_ph = _placeholder_of(slide, (PP_PLACEHOLDER.TITLE,
+                                           PP_PLACEHOLDER.CENTER_TITLE), (0,))
+    if title_ph is not None and claim:
+        before = title_ph.text_frame.text or ""
+        size = _fit_text_into_shape(
+            title_ph, claim, font_path, font_latin, font_cjk,
+            min_pt=18 if role == "title" else 20, max_pt=34,
+            bold=True, color=accent, bullet=False)
+        track["fonts"]["title"] = size
+        track["boxes"]["title"] = [
+            round(title_ph.left / EMU_IN, 2), round(title_ph.top / EMU_IN, 2),
+            round(title_ph.width / EMU_IN, 2), round(title_ph.height / EMU_IN, 2)]
+        page_log["changes"].append({"kind": "title", "placeholder": True,
+                                    "before": before[:160], "after": claim[:160],
+                                    "font_pt": size})
+    elif claim:
+        box = (MARGIN, 0.40, W - 2 * MARGIN, 1.02)
+        size = LM.fit_font_size(claim, font_path, box[2] - 0.2, box[3] - 0.1,
+                                min_pt=20, max_pt=30) or 20
+        fill_title(slide, claim, size, font_latin, font_cjk, accent, box)
+        track["fonts"]["title"] = size
+        track["boxes"]["title"] = list(box)
+        page_log["changes"].append({"kind": "title", "placeholder": False,
+                                    "after": claim[:160], "font_pt": size})
+
+    body_ph, body_geom, need = None, None, 0.0
+    if role == "title":
+        sub = C.norm(layout.get("subtitle") or "")
+        sub_ph = _placeholder_of(slide, (PP_PLACEHOLDER.SUBTITLE,), (1,))
+        if sub_ph is not None and sub_ph is not title_ph:
+            if sub:
+                before = sub_ph.text_frame.text or ""
+                ssize = _fit_text_into_shape(
+                    sub_ph, sub, font_path, font_latin, font_cjk,
+                    min_pt=12, max_pt=20, bold=False, color=muted, bullet=False)
+                track["fonts"]["subtitle"] = ssize
+                page_log["changes"].append({"kind": "subtitle", "placeholder": True,
+                                            "before": before[:120], "after": sub[:120],
+                                            "font_pt": ssize})
+        elif sub:
+            sbox = (MARGIN, 3.95, W - 2 * MARGIN, 0.6)
+            ssize = LM.fit_font_size(sub, font_path, sbox[2] - 0.2, sbox[3] - 0.1,
+                                     min_pt=12, max_pt=18) or 12
+            tf = slide.shapes.add_textbox(emu(sbox[0]), emu(sbox[1]),
+                                          emu(sbox[2]), emu(sbox[3])).text_frame
+            kill_autofit(tf)
+            tf.clear()
+            p = tf.paragraphs[0]
+            no_bullet(p)
+            r = p.add_run()
+            r.text = sub
+            set_font(r, font_latin, ssize, color=muted)
+            set_cjk_font(r, font_cjk)
+            track["fonts"]["subtitle"] = ssize
+            page_log["changes"].append({"kind": "subtitle", "placeholder": False,
+                                        "after": sub[:120], "font_pt": ssize})
+    elif bl:
+        body_ph = _placeholder_of(slide, (PP_PLACEHOLDER.BODY,
+                                          PP_PLACEHOLDER.OBJECT,
+                                          PP_PLACEHOLDER.VERTICAL_BODY), (1,))
+        if body_ph is title_ph:
+            body_ph = None
+        if body_ph is not None:
+            before = body_ph.text_frame.text or ""
+            bsize, need = _fill_bullets_into_shape(
+                body_ph, bl, font_path, font_latin, font_cjk,
+                min_pt=max(10.0, min(args.min_body, 14.0)), max_pt=args.max_body,
+                text_color=text_color, accent=accent, disp=disp)
+            body_geom = (body_ph.left / EMU_IN, body_ph.top / EMU_IN,
+                         body_ph.width / EMU_IN, body_ph.height / EMU_IN)
+            track["fonts"]["body"] = bsize
+            track["boxes"]["body"] = [round(v, 2) for v in body_geom]
+            page_log["changes"].append({
+                "kind": "bullets", "placeholder": True, "before": before[:200],
+                "bullets": len(bl), "font_pt": bsize,
+                "after": " | ".join(C.norm(b.get("text")) for b in bl)[:200]})
+        else:
+            bbox = (MARGIN, 1.55, W - 2 * MARGIN, H - 1.55 - FOOTER_H - 0.35)
+            bullet_txt = "\n".join(
+                C.norm(b.get("text") if isinstance(b, dict) else b) + _marker_for(b, disp)
+                for b in bl)
+            bsize = LM.fit_font_size(
+                bullet_txt, font_path, bbox[2] - 0.3, bbox[3] - 0.1,
+                min_pt=max(10.0, min(args.min_body, 14.0)),
+                max_pt=args.max_body) or args.min_body
+            need = LM.text_height_in(bullet_txt, font_path, bsize, bbox[2] - 0.3,
+                                     1.15, space_after_pt=6.0, n_paragraphs=len(bl))
+            bbox = (bbox[0], bbox[1], bbox[2], round(min(bbox[3], need + 0.2), 3))
+            bullets_text_frame(slide, bbox, bl, font_latin, font_cjk, bsize,
+                               text_color, accent, disp)
+            body_geom = tuple(bbox)
+            track["fonts"]["body"] = bsize
+            track["boxes"]["body"] = list(bbox)
+            page_log["changes"].append({"kind": "bullets", "placeholder": False,
+                                        "bullets": len(bl), "font_pt": bsize})
+
+    # ---- figures / tables already on the slide, in a placeholder, or below text
+    has_pic = has_tbl = False
+    for sh in slide.shapes:
+        try:
+            if sh.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                has_pic = True
+            if getattr(sh, "has_table", False):
+                has_tbl = True
+        except Exception:
+            pass
+    fig_done = tbl_done = False
+    for lab in labels:
+        kind = kind_map.get(lab) or locator_family(lab)
+        fam = locator_family(lab, kind_map.get(lab))
+        rec = {"slide": n, "locator": lab, "kind": kind}
+        if fam in ("section", "equation"):
+            rec.update({"image": None,
+                        "how": "section_none" if fam == "section" else "text_only",
+                        "shown": False})
+            lookup.append(rec)
+            continue
+        if fam == "figure":
+            if has_pic and not fig_done:
+                fig_done = True
+                rec.update({"image": "starting_deck_existing",
+                            "how": "starting_deck_existing", "shown": True})
+                lookup.append(rec)
+                page_log["changes"].append({"kind": "figure", "label": lab,
+                                            "how": "starting_deck_existing",
+                                            "shown": True})
+                continue
+            img, how = find_source_image(args.figure_dir, kind_map.get(lab), lab, model)
+            if img and not fig_done:
+                placed, how_used, area = _place_image_in_slide(
+                    slide, img, body_ph, body_geom, need)
+                if placed:
+                    fig_done = True
+                    track["figure_embedded"] = True
+                    track["figure_area_in2"] = area
+                    track["figure_image"] = os.path.basename(img)
+                    track["figure_how"] = how_used
+                    track["figure_locator"] = lab
+                    fcap, fpage, _ = figure_facts(model, lab)
+                    if fpage:
+                        track["figure_page"] = fpage
+                        track["figure_caption"] = fcap
+                    rec.update({"image": os.path.basename(img),
+                                "how": how_used, "shown": True})
+                    lookup.append(rec)
+                    page_log["changes"].append({"kind": "figure", "label": lab,
+                                                "how": how_used, "shown": True,
+                                                "area_in2": area})
+                    continue
+            rec.update({"image": os.path.basename(img) if img else None,
+                        "how": "starting_deck_no_space" if img else how,
+                        "shown": False})
+            lookup.append(rec)
+            page_log["changes"].append({"kind": "figure", "label": lab,
+                                        "how": rec["how"], "shown": False})
+        elif fam == "table":
+            rows, tcap, tpage = table_facts(model, lab)
+            if has_tbl and not tbl_done:
+                tbl_done = True
+                rec.update({"image": "starting_deck_existing",
+                            "how": "starting_deck_existing", "shown": True})
+                lookup.append(rec)
+                page_log["changes"].append({"kind": "table", "label": lab,
+                                            "how": "starting_deck_existing",
+                                            "shown": True})
+                continue
+            trep = None
+            how_used = None
+            if rows and len(rows) >= 2 and not tbl_done:
+                trep, how_used = _place_table_in_slide(
+                    slide, rows, body_ph, body_geom, need,
+                    font_latin, font_cjk, font_path, accent)
+            if trep is not None and trep.get("rendered"):
+                tbl_done = True
+                track["table_rendered"] = True
+                track["table_rows_shown"] = trep.get("rows_shown")
+                track["table_rows_total"] = trep.get("rows_total")
+                track["table_cols"] = trep.get("cols")
+                track["table_pt"] = trep.get("pt")
+                track["table_degraded"] = bool(trep.get("degraded"))
+                track["figure_locator"] = lab
+                if tpage:
+                    track["figure_page"] = tpage
+                    track["figure_caption"] = tcap
+                rec.update({"image": "native_table", "how": "native_table",
+                            "shown": True, "rows_shown": trep.get("rows_shown")})
+                lookup.append(rec)
+                page_log["changes"].append({"kind": "table", "label": lab,
+                                            "how": "native_table", "shown": True})
+                continue
+            img, how = find_source_image(args.figure_dir, kind_map.get(lab), lab, model)
+            if img and not tbl_done:
+                placed, how_img, area = _place_image_in_slide(
+                    slide, img, body_ph, body_geom, need)
+                if placed:
+                    tbl_done = True
+                    track["figure_embedded"] = True
+                    track["figure_area_in2"] = area
+                    track["figure_image"] = os.path.basename(img)
+                    track["figure_how"] = how_img
+                    track["figure_locator"] = lab
+                    if tpage:
+                        track["figure_page"] = tpage
+                        track["figure_caption"] = tcap
+                    rec.update({"image": os.path.basename(img),
+                                "how": how_img, "shown": True})
+                    lookup.append(rec)
+                    page_log["changes"].append({"kind": "table", "label": lab,
+                                                "how": how_img, "shown": True})
+                    continue
+            rec.update({"image": os.path.basename(img) if img else None,
+                        "how": "starting_deck_no_space" if img else how,
+                        "shown": False})
+            lookup.append(rec)
+            page_log["changes"].append({"kind": "table", "label": lab,
+                                        "how": rec["how"], "shown": False})
+
+    # ---- page number: keep an existing SLIDE_NUMBER placeholder, else add one
+    pn = str(n)
+    has_page = False
+    snp = _placeholder_of(slide, (PP_PLACEHOLDER.SLIDE_NUMBER,), ())
+    if snp is not None:
+        try:
+            snp.text_frame.text = pn
+            has_page = True
+        except Exception:
+            pass
+    if not has_page:
+        for sh in slide.shapes:
+            if getattr(sh, "has_text_frame", False) and (sh.text_frame.text or "").strip() == pn:
+                has_page = True
+                break
+    if not has_page:
+        pbox = (W - MARGIN - 0.75, H - FOOTER_H - 0.05, 0.75, 0.3)
+        tfp = slide.shapes.add_textbox(emu(pbox[0]), emu(pbox[1]),
+                                       emu(pbox[2]), emu(pbox[3])).text_frame
+        kill_autofit(tfp)
+        tfp.clear()
+        pp = tfp.paragraphs[0]
+        no_bullet(pp)
+        pp.alignment = 2
+        rp = pp.add_run()
+        rp.text = pn
+        set_font(rp, font_latin, 10, color=muted)
+        set_cjk_font(rp, font_cjk)
+        track["boxes"]["page_number"] = pbox
+
+    # ---- notes
+    notes = C.norm(layout.get("notes"))
+    if notes:
+        try:
+            before_n = slide.notes_slide.notes_text_frame.text or ""
+        except Exception:
+            before_n = ""
+        slide.notes_slide.notes_text_frame.text = notes
+        track["notes_chars"] = round(C.cjk_len(notes), 1)
+        page_log["changes"].append({"kind": "notes", "before": before_n[:120],
+                                    "after": notes[:120]})
+    track["evidence_card_labels"] = labels
+    return track, page_log
+
+
+def fill_existing_deck(prs, plan, ctx):
+    """Edit every plan slide on the starting deck in place (no add/remove pages)."""
+    plan_slides = plan.get("slides") or []
+    deck_slides = list(prs.slides)
+    slides_report, edited = [], []
+    surplus = [{"page": i + 1,
+                "reason": "starting_deck_has_more_pages_than_plan",
+                "impact": "kept untouched; output page count exceeds the plan"}
+               for i in range(len(plan_slides), len(deck_slides))]
+    unmatched = []
+    for i, sl in enumerate(plan_slides):
+        if i >= len(deck_slides):
+            unmatched.append({"slide": sl.get("n"), "slide_id": sl.get("id"),
+                              "reason": "starting_deck_has_no_such_page",
+                              "impact": "plan slide not placed; starting deck page "
+                                        "count preserved"})
+            continue
+        track, page_log = edit_existing_slide(deck_slides[i], sl, i, ctx)
+        slides_report.append(track)
+        edited.append(page_log)
+    return slides_report, unmatched, surplus, edited
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("plan")
     ap.add_argument("--out", required=True)
     ap.add_argument("--template", default=None)
+    ap.add_argument("--case", default=None,
+                    help="case.json used for template/starting-deck discovery")
+    ap.add_argument("--starting-deck", dest="starting_deck", default=None,
+                    help="optional starting deck: edit it in place, preserving "
+                         "layout and page count")
+    ap.add_argument("--workorder-report", dest="workorder_report", default=None,
+                    help="workorder_run.py report; executable overrides are applied "
+                         "to the plan before building")
     ap.add_argument("--paper-model", default=None)
     ap.add_argument("--figure-dir", default=None,
                     help="optional directory holding 图1.png / fig1.png etc.")
@@ -571,24 +1076,91 @@ def main():
     elif font_latin.lower().startswith("calibri"):
         font_latin = "Calibri"
 
+    # ---- template / starting-deck discovery (no --template required)
+    case_obj, case_path_used = None, None
+    if args.case and os.path.exists(args.case):
+        case_obj, _ = C.read_json(args.case)
+        case_path_used = args.case
+    elif os.path.isfile("/input/case.json"):
+        case_obj, _ = C.read_json("/input/case.json")
+        case_path_used = "/input/case.json"
+
+    tpl_path, tpl_source = C.discover_template(
+        args.template, plan=plan, case=case_obj, case_path=case_path_used,
+        plan_path=args.plan)
+    start_path, start_source = C.discover_starting_deck(
+        args.starting_deck, plan=plan, case=case_obj, case_path=case_path_used,
+        plan_path=args.plan)
+
     exc = []
+    workorder_info = {"report": os.path.basename(args.workorder_report)
+                      if args.workorder_report else None,
+                      "applied": [], "unresolved": 0, "status": None}
+    if args.workorder_report:
+        if os.path.exists(args.workorder_report):
+            wrep, werr = C.read_json(args.workorder_report)
+            if isinstance(wrep, dict):
+                applied, unresolved = C.apply_workorder(plan, wrep)
+                C.write_json(args.workorder_report, wrep)
+                workorder_info.update({"applied": applied,
+                                       "unresolved": len(unresolved),
+                                       "status": wrep.get("status")})
+            else:
+                exc.append({"item": "workorder_report", "reason": str(werr),
+                            "impact": "workorder overrides not applied"})
+        else:
+            exc.append({"item": "workorder_report_missing",
+                        "reason": args.workorder_report,
+                        "impact": "workorder overrides not applied"})
     template_used = None
-    if args.template and os.path.exists(args.template):
+    tpl_prs = None
+    if tpl_path and os.path.exists(tpl_path):
         try:
-            prs = Presentation(args.template)
-            template_used = args.template
+            tpl_prs = Presentation(tpl_path)
+            template_used = tpl_path
         except Exception as e:
             exc.append({"item": "template_open", "reason": f"{type(e).__name__}: {e}",
                         "impact": "fell back to the built-in 16:9 layout; template "
                                   "inheritance is NOT claimed"})
-            prs = Presentation()
+    elif tpl_path:
+        exc.append({"item": "template_missing", "reason": tpl_path,
+                    "impact": "built-in layout used; do not claim template compliance"})
+
+    starting_info = {
+        "requested": bool(start_path), "source": start_source,
+        "path": os.path.basename(start_path) if start_path else None,
+        "used": False, "pages": None,
+        "plan_pages": len(plan.get("slides") or []),
+        "mode": None, "error": None,
+        "unmatched_plan_slides": [], "surplus_deck_pages": [], "edited": [],
+    }
+    start_prs = None
+    if start_path:
+        if os.path.exists(start_path):
+            try:
+                start_prs = Presentation(start_path)
+                if len(start_prs.slides) == 0:
+                    raise ValueError("starting deck has 0 slides")
+                starting_info.update({"used": True, "pages": len(start_prs.slides),
+                                      "mode": "in_place"})
+            except Exception as e:
+                start_prs = None
+                starting_info["error"] = f"{type(e).__name__}: {e}"
+                exc.append({"item": "starting_deck_open", "reason": starting_info["error"],
+                            "impact": "fell back to the normal build path; starting deck "
+                                      "layout/page count NOT preserved"})
+        else:
+            starting_info["error"] = "not_found"
+            exc.append({"item": "starting_deck_missing", "reason": start_path,
+                        "impact": "normal build path used; no starting deck to edit"})
+
+    if start_prs is not None:
+        prs = start_prs
+    elif tpl_prs is not None:
+        prs = tpl_prs
     else:
         prs = Presentation()
-        if args.template:
-            exc.append({"item": "template_missing", "reason": args.template,
-                        "impact": "built-in layout used; do not claim template compliance"})
-
-    if not template_used:
+    if not template_used and start_prs is None:
         prs.slide_width, prs.slide_height = emu(DEFAULT_W), emu(DEFAULT_H)
     W = prs.slide_width / EMU_IN
     H = prs.slide_height / EMU_IN
@@ -620,8 +1192,22 @@ def main():
     #: 证据卡片贴错图曾经能被所有自动闸门放行（卡片文字自己是对的），
     #: 只有把这两件事**分别**记下来才可能对账。
     lookup: list = []
-    # drop the empty slide python-pptx starts with when building from scratch
-    for layout in plan.get("slides", []):
+    edited_log = []
+    if starting_info["used"]:
+        ctx = {"model": model, "args": args, "disp": disp, "kind_map": kind_map,
+               "snippet_map": snippet_map, "kind_of_figure": kind_of_figure,
+               "W": W, "H": H, "accent": accent, "muted": muted,
+               "text_color": text_color, "font_cjk_path": font_cjk_path,
+               "font_latin": font_latin, "font_cjk": font_cjk,
+               "lookup": lookup, "exc": exc}
+        srep, unmatched, surplus, edited_log = fill_existing_deck(prs, plan, ctx)
+        slides_report.extend(srep)
+        starting_info["unmatched_plan_slides"] = unmatched
+        starting_info["surplus_deck_pages"] = surplus
+        starting_info["edited"] = edited_log
+
+    # normal build path (skipped when a starting deck was edited in place)
+    for layout in ([] if starting_info["used"] else plan.get("slides", [])):
         want = layout.get("layout") or ("title" if layout.get("role") == "title"
                                         else "title_bullets")
         lay, how = pick_layout(prs, want)
@@ -1013,8 +1599,13 @@ def main():
         "deck_sha256": C.sha256_file(args.out),
         "slides": len(slides_report),
         "canvas_in": [round(W, 3), round(H, 3)],
-        "template": C.file_facts(args.template) if args.template else None,
+        "template": C.file_facts(tpl_path) if tpl_path else None,
         "template_used": bool(template_used),
+        "template_source": tpl_source if tpl_path else None,
+        "template_path": tpl_path,
+        "starting_deck": starting_info,
+        "starting_deck_used": bool(starting_info["used"]),
+        "workorder": workorder_info,
         "theme": {"accent1": "#%02X%02X%02X" % accent, "source": colors["source"]},
         "fonts": {"latin_face": font_latin, "cjk_face": font_cjk,
                   "cjk_file": font_cjk_path, "found": font_src,

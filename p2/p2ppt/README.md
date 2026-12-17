@@ -37,17 +37,27 @@ python -m pip install python-pptx pymupdf pillow lxml
 ```bash
 export PYTHONDONTWRITEBYTECODE=1        # 包目录里出现 __pycache__ 会让平台预检失败
 
-python tests/selftest.py                # 先跑这条：46 条自检，现场造样例，全绿 rc=0
+python tests/selftest.py                # 先跑这条：88 条自检，现场造样例，全绿 rc=0
 python tests/selftest.py --keep         # 保留临时目录，可逐文件核对
 
 python scripts/paper_extract.py paper.pdf --out work/paper_model.json   # 1 读论文面
-#                                          （2 写 work/deck_plan.json，见 references/plan-schema.md）
+# 可选：scripts/plan_assist.py paper_model.json --case /input/case.json --out work/deck_plan.json
+#                                         # 2 写 work/deck_plan.json，见 references/plan-schema.md
 python scripts/run_all.py --plan work/deck_plan.json --paper paper.pdf \
-    --case /input/case.json --template template.pptx --work work --out out
+    --case /input/case.json --work work --out out
 ```
 
-`run_all.py` 一条命令跑完：抽取 → 计划闸门 → 证据闸门 → 构建 → 版面体检 →
-导出 → 复跑记录 → `result.json`。**闸门失败即停**，不会带着坏证据出片。
+`run_all.py` 一条命令跑完 8 步（抽取 → 计划闸门 → 证据闸门 → 构建 → 版面体检 →
+导出 → 复跑记录 → `result.json`；有工单时多一步 `workorder_run`）。**模板可自动发现**
+（`--template` → `plan.deck.template` → `case.json` → 案例目录 `template.pptx` →
+`/input/target-template.pptx`）；给了起始稿件（`--starting-deck` 或 case/plan 里的
+`starting_deck`）就在原稿上就地填占位符并保留页数/版式名；工单（`--workorder` 或
+`artifacts/slide-workorder.json`）由 `workorder_run.py` 分类后执行可执行项。
+
+**闸门失败不默认停**：`run_all.py` 照样构建并把违规逐条记账。只有 hard 失败或主产物缺失
+（缺 PDF、降级渲染、图表没嵌上、起始稿件页数对不上、workorder 被拒）才降 `partial`；
+soft 失败（超长要点、备注数字存疑、表格截行）只记进 `compliance_checks` / `exceptions`，
+`status` 仍为 `ok`。要旧的“见红即停”语义加 `--stop-on-gate-failure`。
 
 ## 目录
 
@@ -55,9 +65,10 @@ python scripts/run_all.py --plan work/deck_plan.json --paper paper.pdf \
 SKILL.md             入口（Workflow / Validation / Failure modes）
 SUBMISSION.md        好任务 / 好作品 / 好效果
 references/          计划 schema、证据规则、主线判据、评分对照
-scripts/             九个脚本（见 SKILL.md 的分工表）
+scripts/             十三个脚本：9 个主链入口 + 模板/起始稿件发现（common）+
+                     plan_assist / workorder_run + layout_metrics
 examples/            自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py    46 条自检（正常路径 + 8 处负向注入 + 降级 + 复跑 + 包体）
+tests/selftest.py    88 条自检（正常路径 + 8 处负向注入 + 起始稿件/工单/软失败 + 复跑 + 包体）
 ```
 
 ## 包体与文件类型
@@ -71,7 +82,9 @@ tests/selftest.py    46 条自检（正常路径 + 8 处负向注入 + 降级 + 
 - 扫描件（无文本层）需先 OCR，本包不内置，且**不会凭领域标签补造正文**；
 - 示意图判定依赖图注词表，判为 `unknown` 时守卫不生效（宁可不判也不误判）；
 - 数值溯源是字符串级，中文数字（"二十三点四"）匹配不到；
-- 无 Office 渲染器时的 PDF 是几何重放，像素版面须用真实渲染器那份核对。
+- 无 Office 渲染器时的 PDF 是几何重放，像素版面须用真实渲染器那份核对；
+- 起始稿件模式只填现有占位符/在正文下方补图表，原有装饰元素与非占位符文字不会被改写；
+- workorder 只执行可判定的文字覆盖（标题/副标题/备注/页脚）与已匹配页数声明，其余归 `needs_human` 并列入 `exceptions`。
 
 ## 维护
 

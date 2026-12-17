@@ -4,7 +4,7 @@
 `audit_numbers.py` 的共同坐标系。字段大小写敏感；所有路径**相对 `plan.json` 所在目录**。
 
 > 可以先跑 `plan_assist.py <paper.json> --case case.json --out plan_draft.json` 出一份**骨架**
-> （页序 + 从原文回查过的证据锚点），再补三样东西才成稿：`deck.mainline`、每页 `role`、
+> （页序 + 从原文回查过的证据锚点；`--case` 会读固定页数 `slide_count` 写进 `deck.slide_count`），再补三样东西才成稿：`deck.mainline`、每页 `role`、
 > 每页 `claim` + `notes`。骨架过不了 `validate_narrative.py` 是**设计如此**：
 > 主线与叙事角色是模型要做的判断，不是抽出来的。
 
@@ -15,6 +15,7 @@
 | `short_title` | str | 页脚左侧文字（建议 ≤26 字符） |
 | `kicker` | str | 标题页顶部小字，如 `组会汇报` |
 | `max_slides` | int | 页数上限。**题面的 `fixed slide count` 是硬约束**，核的是"产物页数 == 计划页数" |
+| `slide_count` | int | 固定页数（`plan_assist --case` 从 `case.json` 的 `slide_count` 写入）；`validate_plan.py --case` 按 case 的固定页数**精确相等**核对，声明了 `deck.slide_count` 也精确核对 |
 | `minutes` | number | 汇报时长（分钟）—— 讲稿总量与它比 |
 | `audience` | str | 受众（导师/评审/同行）；换受众时先改这里再改文案 |
 | `language` | `zh\|en` | 决定语速口径（zh 240 字/分，en 150 词/分） |

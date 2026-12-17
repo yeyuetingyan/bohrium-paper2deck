@@ -29,6 +29,123 @@ import re
 
 MISSING_TOKEN = "__MISSING__"
 
+CONTRACT_META_KEYS = {
+    "type", "title", "description", "required", "properties", "items",
+    "additionalproperties", "additional_properties", "schema", "$schema",
+    "definitions", "$defs", "examples", "default", "enum", "format",
+}
+
+
+def _contract_name(item: dict):
+    for k in ("name", "field", "key", "column", "id"):
+        v = item.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
+def _is_schema_like(d: dict) -> bool:
+    if not isinstance(d, dict):
+        return False
+    keys = {str(k).lower() for k in d}
+    if "properties" in keys:
+        return True
+    if "type" in keys and "object" in str(d.get("type", "")).lower():
+        return True
+    if "required" in keys and ({"$schema", "schema", "additionalproperties",
+                               "additional_properties"} & keys):
+        return True
+    return False
+
+
+def normalize_contract(raw):
+    """把合同的各种形态统一成 `{字段名: 说明/原始规格}`（唯一归一化入口）。
+
+    支持：
+      · dict（普通映射；JSON Schema 的 properties/required；{"fields": ...}）
+      · list（字符串字段名，或 {"name"/"field"/"key": ...} 对象）
+      · JSON 字符串（解析后再归一化）
+    字段名保持原样（不重命名），只统一容器形态；解析不了就如实返回空 dict。
+    """
+    if raw is None:
+        return {}
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return {}
+        try:
+            raw = json.loads(s)
+        except Exception:                                        # noqa: BLE001
+            return {}
+    if isinstance(raw, (list, tuple)):
+        out = {}
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                out.setdefault(item.strip(), None)
+            elif isinstance(item, dict):
+                name = _contract_name(item)
+                if name:
+                    rest = {k: v for k, v in item.items()
+                            if k not in ("name", "field", "key", "column", "id")}
+                    out.setdefault(name, rest or None)
+                    continue
+                for k, v in normalize_contract(item).items():
+                    out.setdefault(k, v)
+        return out
+    if not isinstance(raw, dict):
+        return {}
+
+    props = raw.get("properties")
+    if isinstance(props, dict):
+        out = {}
+        for name, spec in props.items():
+            if not isinstance(name, str) or not name.strip():
+                continue
+            if isinstance(spec, dict):
+                val = spec.get("description") if isinstance(spec.get("description"), str) else spec
+            else:
+                val = spec
+            out[name.strip()] = val
+        req = raw.get("required")
+        if isinstance(req, list):
+            for n in req:
+                if isinstance(n, str) and n.strip():
+                    out.setdefault(n.strip(), None)
+        return out
+
+    for key in ("fields", "required_fields", "contract_fields", "output_fields"):
+        v = raw.get(key)
+        if isinstance(v, (list, dict)):
+            out = normalize_contract(v)
+            req = raw.get("required")
+            if isinstance(req, list):
+                for n in req:
+                    if isinstance(n, str) and n.strip():
+                        out.setdefault(n.strip(), None)
+            return out
+
+    req = raw.get("required")
+    if isinstance(req, list) and not any(str(k).lower() not in CONTRACT_META_KEYS for k in raw):
+        out = {}
+        for n in req:
+            if isinstance(n, str) and n.strip():
+                out.setdefault(n.strip(), None)
+        return out
+
+    schema_like = _is_schema_like(raw)
+    out = {}
+    for k, v in raw.items():
+        if not isinstance(k, str) or not k.strip():
+            continue
+        if schema_like and str(k).lower() in CONTRACT_META_KEYS:
+            continue
+        out[k.strip()] = v
+    if not out and isinstance(req, list):
+        for n in req:
+            if isinstance(n, str) and n.strip():
+                out.setdefault(n.strip(), None)
+    return out
+
 
 # --------------------------------------------------------------------------- 字段归类
 
@@ -86,6 +203,25 @@ CONTRACT_SYNONYMS = {
                     "p_value_verification"],
     "assumption_gate": ["assumption_gate", "gate", "assumption_verdict", "gate_verdict",
                         "prerequisite_gate"],
+    "sources": ["sources", "data_sources", "source_records", "source_list"],
+    "change_records": ["change_records", "change_log", "changes", "modifications",
+                       "processing_log", "audit_trail", "cleaning_log"],
+    "rules": ["rules", "rule_set", "analysis_rules", "decision_rules", "criteria"],
+    "evidence": ["evidence", "evidence_chain", "audit_evidence", "reproducibility",
+                 "reproducibility_evidence"],
+    "row_counts": ["row_counts", "row_count", "rowcount", "n_rows", "sample_counts",
+                   "row_count_check"],
+    "cleaned_table": ["cleaned_table", "clean_table", "cleaned_data", "analysis_table",
+                      "analysis_dataset"],
+    "database_fields": ["database_fields", "db_fields", "database_schema", "table_schema",
+                        "database_columns"],
+    "chart_choice": ["chart_choice", "chart_selection", "figure_choice",
+                     "visualization_choice", "chart_plan"],
+    "outliers": ["outliers", "outlier_report", "outlier_scan", "outlier_analysis",
+                 "outlier_flags"],
+    "variance_homogeneity": ["variance_homogeneity", "homogeneity", "homoscedasticity",
+                             "levene", "brown_forsythe"],
+    "duplicates": ["duplicates", "duplicate_records", "duplicate_report"],
 }
 
 
@@ -181,8 +317,11 @@ def field_content(kind: str, outputs: dict) -> object:
                 "content": outputs["descriptives"]}
 
     if kind == "figures":
-        return _missing("本包只产出文本类文件（results-table.csv / analysis.md / "
-                        "report.md）；未生成图片或图表文件，故不给图表字段")
+        figs = outputs.get("figures")
+        if figs:
+            return figs
+        return _missing("本次运行没有可生成的图（无足够数值列/分组数据），故不给图表字段；"
+                        "可用 analysis.output_contract_values 提供 Agent 另产的图表清单")
 
     if kind == "research_type":
         design = str(plan.get("design") or "")
@@ -351,7 +490,115 @@ def field_content(kind: str, outputs: dict) -> object:
         return {"items": items, "uncertainties": outputs.get("uncertainties")}
 
     if kind == "uncertainty":
-        return {"uncertainties": outputs.get("uncertainties") or []}
+        us = outputs.get("uncertainties") or []
+        if us:
+            return list(us)
+        return _missing("本次运行没有记录不确定性或局限说明")
+
+    if kind == "sources":
+        src = outputs.get("sources")
+        if src:
+            return src
+        return [{"type": "data", "source": prov.get("source"), "kind": prov.get("kind"),
+                 "sha256": prov.get("sha256") or None, "rows": prov.get("observed_rows")}] \
+            if prov else _missing("未采集到数据来源记录")
+
+    if kind == "change_records":
+        recs = outputs.get("change_records")
+        if recs:
+            return recs
+        return [{"stage": "run", "action": "no_change_recorded",
+                 "note": "本次运行没有生成变更记录（脚本不改写原始值、不插补、不删除记录）"}]
+
+    if kind == "rules":
+        return {"rules": plan.get("rules") or [],
+                "missing_policy": analysis.get("missing_policy"),
+                "imputation": False,
+                "outlier_action": (outputs.get("outlier_scan") or {}).get("action"),
+                "note": "规则清单来自 plan.rules；本包不改写原始数据、不插补、不删除记录"}
+
+    if kind == "evidence":
+        rec = res.get("recompute") or {}
+        return {"files": files,
+                "status": res.get("status"),
+                "verification": {"checks_total": len(res.get("checks") or []),
+                                 "failed_hard": res.get("failed_hard"),
+                                 "failed_soft": res.get("failed_soft")},
+                "recompute": {"checked": rec.get("checked"), "test": rec.get("test"),
+                              "delta": rec.get("delta"),
+                              "p_delta_rel": (rec.get("p_value") or {}).get("delta_rel")},
+                "provenance": {"source": prov.get("source"), "data_file": prov.get("data_file"),
+                               "sha256": prov.get("sha256") or None,
+                               "db_file": (prov.get("trace") or {}).get("db_file"),
+                               "db_sha256": (prov.get("trace") or {}).get("db_sha256"),
+                               "table": (prov.get("trace") or {}).get("table"),
+                               "columns": (prov.get("trace") or {}).get("columns")
+                               or prov.get("columns")},
+                "task": {"found": bool(tasks.get("found")), "file": tasks.get("file"),
+                         "sha256": tasks.get("sha256")},
+                "note": "证据链：来源 sha256 + 原始数据快照 work/data.json + 复算明细 + 逐条核验"}
+
+    if kind == "row_counts":
+        dqp = outputs.get("data_quality") or {}
+        return {"rows_in": data.get("rows"),
+                "rows_analyzed": sum(s.get("n") or 0 for s in (outputs.get("descriptives") or {}).values())
+                if outputs.get("descriptives") else data.get("rows"),
+                "rows_total_after_cleaning": data.get("rows"),
+                "missing_by_column": data.get("missing_by_column"),
+                "exact_duplicate_rows": dqp.get("exact_duplicate_rows")
+                if isinstance(dqp, dict) else None,
+                "distinct_row_tuples": dqp.get("distinct_row_tuples")
+                if isinstance(dqp, dict) else None,
+                "rows_deleted": 0, "rows_imputed": 0,
+                "note": "本包不删除行、不插补；完整案例口径按声明的 missing_policy 处理"}
+
+    if kind == "cleaned_table":
+        ct = outputs.get("cleaned_table")
+        if isinstance(ct, dict) and ct:
+            return ct
+        return {"file": files.get("cleaned_table") or files.get("data"),
+                "rows_in": data.get("rows"), "rows_out": data.get("rows"),
+                "rows_deleted": 0, "rows_imputed": 0,
+                "columns": data.get("columns"),
+                "note": ("本包不改写原始值（不插补、不删除、不去重、不剔除异常值）；"
+                         "分析用逐行原始值见 work/data.json")}
+
+    if kind == "database_fields":
+        tr = prov.get("trace") or {}
+        if prov.get("kind") != "sqlite":
+            return _missing("本次输入不是 SQLite 数据库，无库表列可报")
+        return {"db_file": tr.get("db_file"), "db_sha256": tr.get("db_sha256"),
+                "table": tr.get("table"), "columns": tr.get("columns"),
+                "tables_available": tr.get("tables_available"),
+                "selection_reason": tr.get("selection_reason"),
+                "sqlite_version": tr.get("sqlite_version")}
+
+    if kind == "chart_choice":
+        cc = outputs.get("chart_choice")
+        if isinstance(cc, dict) and cc:
+            return cc
+        return _missing("本次运行没有生成图表选择记录")
+
+    if kind == "outliers":
+        oc = outputs.get("outlier_scan")
+        if isinstance(oc, dict) and oc:
+            return oc
+        return _missing("本次运行没有执行异常值扫描")
+
+    if kind == "variance_homogeneity":
+        for a in (plan.get("assumptions") or []):
+            if isinstance(a, dict) and a.get("check") == "variance_homogeneity":
+                return a
+        return _missing("本次运行没有可做方差齐性检查的分组数据")
+
+    if kind == "duplicates":
+        dqp = outputs.get("data_quality") or {}
+        return {"exact_duplicate_rows": dqp.get("exact_duplicate_rows"),
+                "distinct_row_tuples": dqp.get("distinct_row_tuples"),
+                "all_rows_identical": dqp.get("all_rows_identical"),
+                "duplicate_row_indices": dqp.get("duplicate_row_indices"),
+                "action": "reported_not_removed",
+                "note": "登记完全重复行数；本包不静默去重，也不据此计算推断统计量"}
 
     if kind == "case_id":
         return {"case_id": plan.get("case_id") or res.get("case_id")}
@@ -444,7 +691,7 @@ def build_result(result: dict, outputs: dict, protected=None):
     * `analysis.json` 的 `output_contract_values` 是**唯一**的覆盖入口，
       供"只有 Agent 本人能提供"的字段使用（例如它另外产出的图表清单）。
     """
-    contract = outputs.get("contract") or {}
+    contract = normalize_contract(outputs.get("contract"))
     overrides = (outputs.get("analysis") or {}).get("output_contract_values") or {}
     if not isinstance(overrides, dict):
         overrides = {}
@@ -522,6 +769,7 @@ def check_fields(result: dict, contract: dict, report: list):
     all_resolved —— 是否每个字段都填上了真实内容（只作软伤：给不出内容时如实标 missing
       本身就是要求内的正确行为，不该把一个可用的分析判死）
     """
+    contract = normalize_contract(contract)
     if not contract:
         return True, True, "case.json 未声明 output_contract（无字段可核）"
     absent = [k for k in contract if k not in result]
@@ -584,13 +832,14 @@ def rubric_classes():
 
 
 def rubric_coverage(plan: dict, analysis: dict, checks: list, provenance: dict,
-                    data_quality: dict, uncertainties: list, kind: str) -> dict:
+                    data_quality: dict, uncertainties: list, kind: str,
+                    chart_choice: dict | None = None, figures: list | None = None) -> dict:
     """把本题要求的七类情形逐条对上「本包用什么核验项处理 / 证据在哪 / 有没有真的覆盖」。
 
     这是**自证的覆盖说明**，只写真的做了的：
       covered        有核验项 + 证据
       partial        只做到一半，写清差在哪
-      not_covered    本包不做（例如不产图）
+      not_covered    本包不做或本次无法做（如没有可画的数值列时）
       not_applicable 本次输入没有这类情况
     """
     ck = {c.get("check"): c.get("status") for c in checks}
@@ -614,46 +863,73 @@ def rubric_coverage(plan: dict, analysis: dict, checks: list, provenance: dict,
                          "handled_by": ["missing_policy_declared"],
                          "note": "本次输入在已分析列上没有缺失值（仍保留缺失统计与声明检查）"}
 
+    oscan = plan.get("outlier_scan") or {}
     out["异常值"] = {
-        "status": "partial",
-        "handled_by": ["descriptives(min/max/q1/q3)", "assumptions_checked",
+        "status": "covered" if oscan.get("checked") else "partial",
+        "handled_by": ["outlier_scan_iqr_mad", "descriptives(min/max/q1/q3)",
                        "statistic_recomputes"],
-        "evidence": {"descriptives": data.get("numeric_columns"),
-                     "note": "结果表给出 min/max/四分位，复算核验能暴露被改动的统计量"},
-        "note": ("本包**不做**自动异常值剔除，也不做稳健估计或离群点检验；"
-                 "只把极值/分位数摆出来供人工判断。这是明确的边界，不是遗漏"),
+        "evidence": {"method": oscan.get("method"),
+                     "flagged_total": oscan.get("flagged_total"),
+                     "columns_with_flags": oscan.get("columns_with_flags"),
+                     "action": oscan.get("action"),
+                     "flagged_indices_sample": {
+                         c: (d.get("flagged_indices") or [])[:10]
+                         for c, d in (oscan.get("columns") or {}).items()
+                         if isinstance(d, dict) and d.get("flagged_count")},
+                     "note": "结果表给出 min/max/四分位；复算核验能暴露被改动的统计量"},
+        "note": ("IQR(1.5) 与 MAD(修正 z>3.5) 双规则**标记**异常值并列出行号，"
+                 "**不删除、不替换、不做稳健估计**；主统计量仍基于全部有效观测"),
     }
 
     out["重复记录"] = {
         "status": "covered",
-        "handled_by": ["input_not_placeholder"],
+        "handled_by": ["input_not_placeholder", "duplicate_report"],
         "evidence": {"placeholder_scan": dq,
                      "exact_duplicate_rows": dq.get("exact_duplicate_rows"),
-                     "distinct_row_tuples": dq.get("distinct_row_tuples")},
-        "note": ("登记完全重复行数并检测旧案例的「重复三行占位符」；疑似时不静默去重，"
-                 "也不据此计算推断统计量"),
+                     "distinct_row_tuples": dq.get("distinct_row_tuples"),
+                     "duplicate_row_indices": dq.get("duplicate_row_indices"),
+                     "action": "reported_not_removed"},
+        "note": ("登记完全重复行数、重复行号与旧案例的「重复三行占位符」；"
+                 "不静默去重，也不据此计算推断统计量"),
     }
 
     a_names = [a.get("name") for a in (analysis.get("assumptions") or []) if isinstance(a, dict)]
     planned = [a.get("check") for a in (plan.get("assumptions") or []) if isinstance(a, dict)]
+    vh = next((a for a in (plan.get("assumptions") or [])
+               if isinstance(a, dict) and a.get("check") == "variance_homogeneity"), None)
     out["统计假设"] = {
-        "status": "covered" if a_names else "partial",
-        "handled_by": ["assumptions_checked", "test_valid"],
+        "status": "covered" if (a_names and vh) else ("partial" if (a_names or vh) else "partial"),
+        "handled_by": ["assumptions_checked", "test_valid", "variance_homogeneity"],
         "evidence": {"declared_assumptions": a_names, "prep_checks": planned,
                      "min_group_n": next((a.get("value") for a in (plan.get("assumptions") or [])
-                                          if a.get("check") == "min_group_n"), None)},
-        "note": ("组内 n、缺失率、偏度式正态性提示三项逐项检查；本包不做正式正态性检验"
-                 "与方差齐性检验（原包即如此，避免引入 scipy）"),
+                                          if a.get("check") == "min_group_n"), None),
+                     "variance_homogeneity": vh},
+        "note": ("组内 n、缺失率、偏度式正态性提示、Brown-Forsythe 方差齐性检验逐项检查；"
+                 "本包不做正式 Shapiro-Wilk 正态性检验（避免引入 scipy），"
+                 "方差齐性不过时只拦等方差检验（Student t / ANOVA），Welch t 不受此限"),
     }
 
-    out["图表选择"] = {
-        "status": "not_covered",
-        "handled_by": [],
-        "evidence": {"reason": "本包只产出文本类文件，不生成图片或图表"},
-        "note": ("**明确不做**：包内不含绘图依赖，也不选图型；若 output_contract 要求图表字段，"
-                 "本包会在该字段如实标 missing 并把 contract_fields_resolved 判为软伤，"
-                 "而不是塞一坨无关数据充数"),
-    }
+    cc = chart_choice or {}
+    figs = figures or []
+    if figs:
+        out["图表选择"] = {
+            "status": "covered",
+            "handled_by": ["figures_generated", "chart_choice_recorded"],
+            "evidence": {"files": [f.get("file") for f in figs],
+                         "types": [f.get("type") for f in figs],
+                         "recommended": cc.get("recommended"),
+                         "rationale": cc.get("rationale")},
+            "note": ("按问题类型选图：分组比较用箱线图、单变量分布用直方图；"
+                     "由纯标准库生成确定性 SVG，不依赖绘图包；图表只用于展示，不改统计量"),
+        }
+    else:
+        out["图表选择"] = {
+            "status": "not_covered",
+            "handled_by": [],
+            "evidence": {"reason": cc.get("not_generated_reason") or "本次运行没有生成图表"},
+            "note": ("**本次未产图**：没有足够的数值列/分组数据；若 output_contract 要求图表字段，"
+                     "本包会在该字段如实标 missing 或采用 analysis.output_contract_values"),
+        }
 
     out["代码运行"] = {
         "status": "covered",

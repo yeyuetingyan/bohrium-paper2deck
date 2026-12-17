@@ -39,9 +39,15 @@
 
 - 口径：**逐对完整案例的 Pearson r**（每一对列各自丢掉含缺失的行）。
 - `drawn.heatmap.matrix` 记录整张矩阵；`undefined_pairs` 记录无法定义（样本 < 3 或零方差）的格数。
-- 色标范围固定为 `[−vmax, +vmax]`，`vmax = max|r|`，**0 居中**，发散配色 `RdBu_r`。
-  图注写出这个范围；`endpoint_colors` 记录**数据极值在色标上对应的颜色**（不是色标两端），
+- 列：只取连续测量列（排除 identifier、常数列与低基数编码分组列如 Wine 的 `Class={1,2,3}`），
+  最多 `HEATMAP_MAX_COLS = 13` 列；`drawn.heatmap_coverage` 记 `columns_drawn / numeric_columns_total /
+  omitted / excluded_encoded_group_columns`，部分覆盖时图注写明「本图只覆盖 N/M 个数值列」与未画列。
+- 色标范围是**按数据对称的** `[−vmax, +vmax]`，`vmax = max|r|`（不是固定 ±1），**0 居中**，
+  发散配色 `RdBu_r`。图注写出实际区间与 `±max|r|`、0 居中、覆盖列数与排除的编码列；
+  `endpoint_colors` 记录**数据极值在色标上对应的颜色**（不是色标两端），
   核验据此在 PNG 上数像素，确认色标真的被渲染出来。
+- 渲染走 `pcolormesh`（PDF 里是矢量网格，无位图 XObject；色条 solids 也关闭 rasterized），
+  `drawn.heatmap.render` 记为 `pcolormesh`；只有 numpy 不可用才退回 `imshow` 并写 warning。
 - 秩相关（Spearman）**不在支持范围**：未实现，不声称。
 
 ## 5. 图注（caption）的构成与"唯一来源"

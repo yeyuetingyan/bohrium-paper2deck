@@ -146,6 +146,25 @@ def baseline(ctx):
     W, O = ctx["W"], ctx["O"]
     paths = fixtures.build(W)
     ctx["fixture"] = paths
+    # 一份 dict 形态的 paper.json（fixtures 的 paper.json 的 page_text 是 list 形态，
+    # plan_assist.py 吃的是 extract_paper.py 的 dict 形态）；以及两个不同 slide_count 的 case。
+    assist_paper = {
+        "meta": {"pages": len(fixtures.PAGES), "title": "自检合成样例"},
+        "page_text": {str(i + 1): p for i, p in enumerate(fixtures.PAGES)},
+        "sections": [
+            {"title": t, "text": fixtures.PAGES[i], "page": i + 1, "level": 1}
+            for i, t in enumerate(["Abstract", "1. Methods",
+                                   "2. Results and Discussion", "3. Limitations"])],
+        "figures": [], "tables": [],
+    }
+    with open(os.path.join(W, "paper_assist.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(assist_paper, f, ensure_ascii=False, indent=1)
+    for n in (5, 6):
+        with open(os.path.join(W, "case_assist%d.json" % n), "w", encoding="utf-8",
+                  newline="\n") as f:
+            json.dump({"case_id": "selftest-assist", "slide_count": n,
+                       "output_contract": ["case_id", "status"]}, f,
+                      ensure_ascii=False, indent=1)
     stages = []
 
     def stage(name, script, args, allow_rc=(0,)):
@@ -165,7 +184,10 @@ def baseline(ctx):
                               os.path.join(W, "workorder_report_clean.json"))
     stage("validate_plan", os.path.join(SCRIPTS, "validate_plan.py"),
           ["slot_plan.json", "--template-map", "template_map.json",
-           "--json", "plan_check.json"])
+           "--case", "case.json", "--json", "plan_check.json"])
+    stage("plan_assist", os.path.join(SCRIPTS, "plan_assist.py"),
+          ["paper_assist.json", "--case", "case_assist6.json",
+           "--out", "plan_assist_draft.json", "--json", "plan_assist.json"])
     stage("validate_narrative", os.path.join(SCRIPTS, "validate_narrative.py"),
           ["slot_plan.json", "--json", "narrative.json"])
     stage("audit_numbers", os.path.join(SCRIPTS, "audit_numbers.py"),
@@ -198,7 +220,7 @@ def baseline(ctx):
            "--deck", os.path.join("..", "output", "presentation.pptx"),
            "--json", os.path.join("..", "output", "numbers_deck.json")])
     stage("make_result", os.path.join(SCRIPTS, "make_result.py"),
-          ["--case-id", "selftest-synthetic",
+          ["--case-id", "selftest-synthetic", "--case", "case.json",
            "--deck", os.path.join("..", "output", "presentation.pptx"),
            "--plan", "slot_plan.json",
            "--check", os.path.join("..", "output", "check.json"),
@@ -209,6 +231,7 @@ def baseline(ctx):
            "--narrative", "narrative.json",
            "--render-check", os.path.join("..", "output", "render_check.json"),
            "--workorder-report", "workorder_report_clean.json",
+           "--content-map", os.path.join("..", "output", "content_map.json"),
            "--template", "template.pptx",
            "--out", os.path.join("..", "output", "result.json")])
     return stages
@@ -226,6 +249,9 @@ def build_cases(ctx, R):
     rjson = os.path.join(O, "render.json")
 
     cases = []
+
+    with open(os.path.join(W, "case.json"), encoding="utf-8") as f:
+        case_doc = json.load(f)
 
     def add(cid, check, base_fn, script, args, bad_fn, why, extra_env=None):
         cases.append({"id": cid, "check": check, "why": why, "base_fn": base_fn,
@@ -297,6 +323,47 @@ def build_cases(ctx, R):
         bad_error("exceed max_slides"),
         "页数超上限 —— fixed slide count 是硬约束，不是建议")
     p(too_many)
+
+    # ---------------- 固定页数：case.json 的 slide_count 精确相等（不是只查上限）
+    case_mismatch = dict(case_doc)
+    case_mismatch["slide_count"] = 5
+    with open(os.path.join(W, "case_mismatch.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump(case_mismatch, f, ensure_ascii=False, indent=1)
+    add("plan.slide_count_case_mismatch", "plan_check",
+        lambda rep: ((not any("case slide_count" in str(e) for e in rep.get("errors") or []))
+                     and rep.get("case_slide_count") == 7,
+                     "基线 --case case.json：errors=%s case_slide_count=%s"
+                     % ((rep.get("errors") or [])[:1], rep.get("case_slide_count"))),
+        os.path.join(SCRIPTS, "validate_plan.py"),
+        ["slot_plan.json", "--case", "case_mismatch.json",
+         "--json", os.path.join(O, "bad_plan_check_case.json")],
+        bad_error("case slide_count"),
+        "case.json 要求固定 5 页、计划却有 7 页 —— validate_plan --case 必须判 fail（精确相等），"
+        "只查 max_slides 上限会漏掉这种情况")
+
+    # ---------------- plan_assist 读 case.slide_count（不再只看 max_slides）
+    add("plan.plan_assist_case_slide_count", "plan_assist_case_slide_count",
+        lambda rep: (len(rep.get("slides") or []) == 6
+                     and (rep.get("deck") or {}).get("slide_count") == 6
+                     and (rep.get("deck") or {}).get("max_slides") == 6,
+                     "基线 --case case_assist6.json：slides=%d deck.slide_count=%s deck.max_slides=%s"
+                     % (len(rep.get("slides") or []),
+                        (rep.get("deck") or {}).get("slide_count"),
+                        (rep.get("deck") or {}).get("max_slides"))),
+        os.path.join(SCRIPTS, "plan_assist.py"),
+        ["paper_assist.json", "--case", "case_assist5.json",
+         "--out", os.path.join(O, "assist_plan_5.json"),
+         "--json", os.path.join(O, "assist_report_5.json")],
+        lambda rep: (len(rep.get("slides") or []) == 5
+                     and (rep.get("deck") or {}).get("slide_count") == 5
+                     and (rep.get("deck") or {}).get("max_slides") == 5,
+                     "换成 slide_count=5：slides=%d deck.slide_count=%s deck.max_slides=%s"
+                     % (len(rep.get("slides") or []),
+                        (rep.get("deck") or {}).get("slide_count"),
+                        (rep.get("deck") or {}).get("max_slides"))),
+        "plan_assist --case 必须读 case.slide_count（6 / 5）作为页数预算并写进 deck.slide_count，"
+        "不再依赖调用方硬编码 --max-slides")
 
     # ---------------- validate_narrative
     def narr(fn, tag):
@@ -866,7 +933,8 @@ def build_cases(ctx, R):
     # 盲验原文：0 字节 / 垃圾字节 / 2 页合法 pptx 三种坏产物都拿到过 status=ok，
     # exceptions 还写着"未发现缺件"。下面三条就是把这三种情况钉住。
     def result_args(deck_path, out_name):
-        return ["--case-id", "selftest-synthetic", "--deck", deck_path,
+        return ["--case-id", "selftest-synthetic", "--case", "case.json",
+                "--deck", deck_path,
                 "--plan", "slot_plan.json",
                 "--check", os.path.join("..", "output", "check.json"),
                 "--render", os.path.join("..", "output", "render.json"),
@@ -876,6 +944,78 @@ def build_cases(ctx, R):
                 "--narrative", "narrative.json",
                 "--render-check", os.path.join("..", "output", "render_check.json"),
                 "--out", os.path.join(O, out_name)]
+
+    def clean_result_args(deck_path, out_name, content_map_path=None,
+                          case_path="case.json"):
+        """与基线同样干净的组装参数（干净工单 + 模板 + case + content_map）。"""
+        if content_map_path is None:
+            content_map_path = os.path.join("..", "output", "content_map.json")
+        return result_args(deck_path, out_name) + [
+            "--case", case_path,
+            "--workorder-report", "workorder_report_clean.json",
+            "--content-map", content_map_path,
+            "--template", "template.pptx"]
+
+    # ---------------- 合同字段按 case.json 的 output_contract 对齐
+    case_extra = dict(case_doc)
+    case_extra["output_contract"] = list(case_doc["output_contract"]) + ["extra_field"]
+    with open(os.path.join(W, "case_extra.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(case_extra, f, ensure_ascii=False, indent=1)
+    add("result.contract_fields_follow_case", "contract_fields_source",
+        lambda rep: ((rep.get("summary") or {}).get("contract_fields_source")
+                     == "case.json:output_contract"
+                     and not ((rep.get("summary") or {}).get("contract_fields_missing") or [])
+                     and rep.get("status") == "ok",
+                     "基线 --case case.json：source=%s missing=%s status=%s"
+                     % ((rep.get("summary") or {}).get("contract_fields_source"),
+                        (rep.get("summary") or {}).get("contract_fields_missing"),
+                        rep.get("status"))),
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_case_extra.json", case_path="case_extra.json"),
+        lambda rep: (
+            "extra_field" in rep
+            and rep.get("extra_field") is None
+            and rep.get("status") == "partial"
+            and any(h.get("field") == "extra_field"
+                    for h in ((rep.get("summary") or {}).get("contract_fields_hollow") or []))
+            and (rep.get("summary") or {}).get("contract_fields_source")
+                == "case.json:output_contract",
+            "extra_field_in_root=%s value=%r status=%s hollow=%s source=%s"
+            % ("extra_field" in rep, rep.get("extra_field"), rep.get("status"),
+               [h.get("field")
+                for h in ((rep.get("summary") or {}).get("contract_fields_hollow") or [])],
+               (rep.get("summary") or {}).get("contract_fields_source"))),
+        "case.json 的 output_contract 多要一个 extra_field：result.json 根层必须有该键"
+        "（值为 null），合同自检把它记入 hollow 并把 status 降为 partial —— 不冒充已交付")
+
+    # ---------------- content_map.json 的 change_log 并入 result.change_log
+    with open(os.path.join(O, "content_map.json"), encoding="utf-8") as f:
+        cm_doc = json.load(f)
+    with open(os.path.join(O, "content_map_no_log.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump({k: v for k, v in cm_doc.items() if k != "change_log"}, f,
+                  ensure_ascii=False, indent=1)
+    add("result.change_log_from_content_map", "change_log",
+        lambda rep: (len(rep.get("change_log") or []) > 2
+                     and any("deck build" in str(e.get("action"))
+                             for e in rep.get("change_log") or [])
+                     and any(e.get("slide") is not None and e.get("before") is not None
+                             and e.get("after") is not None
+                             for e in rep.get("change_log") or []),
+                     "基线 change_log=%d 条（含 deck build 与逐页 before/after）"
+                     % len(rep.get("change_log") or [])),
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_no_cmap_log.json",
+                          content_map_path=os.path.join(O, "content_map_no_log.json")),
+        lambda rep: (any(str(e.get("item", "")) == "content_map has no change_log"
+                         for e in rep.get("exceptions") or [])
+                     and len(rep.get("change_log") or []) == 1,
+                     "change_log=%d 条 exceptions=%s"
+                     % (len(rep.get("change_log") or []),
+                        [e.get("item") for e in rep.get("exceptions") or []
+                         if "change_log" in str(e.get("item"))])),
+        "content_map.json 的 change_log（逐页 before/after）必须并入 result.change_log；"
+        "给了 --content-map 但其中没有 change_log 时必须记 exception，不静默")
 
     zero_deck = mutate.truncate_file(deck, os.path.join(O, "bad_deck_zero.pptx"), "zero")
     add("result.zero_byte_deck_failed", "artifact_not_empty",
@@ -1379,6 +1519,9 @@ def base_report_for(check, R):
         "workorder_items_resolved": "make_result",
         "workorder_items_not_applicable": "make_result",
         "workorder_report_source": "make_result",
+        "plan_assist_case_slide_count": "plan_assist",
+        "contract_fields_source": "make_result",
+        "change_log": "make_result",
     }
     return R.get(mapping.get(check, ""), {})
 

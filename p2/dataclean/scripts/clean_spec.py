@@ -36,8 +36,12 @@ WORKORDER_KEYS = (
     "instructions", "tasks", "steps", "清洗工单", "工单",
 )
 CONTRACT_KEYS = (
-    "output_contract", "output_spec", "contract", "deliverables_contract",
-    "required_outputs", "output_requirements", "输出契约", "交付契约",
+    "output_contract", "output_contracts", "outputcontract", "output_spec", "contract",
+    "deliverables_contract", "result_contract", "resultcontract", "required_outputs",
+    "required_fields", "output_requirements", "output_fields", "expected_outputs",
+    "output_schema", "result_schema", "deliverables_schema",
+    "deliverables", "deliverables_list", "contract_fields", "输出契约", "交付契约",
+    "交付清单", "必需字段",
 )
 
 # 字典列名同义词（按顺序匹配，长词优先命中：allowed_units 先于 unit）
@@ -247,21 +251,87 @@ def _read_file(path):
 
 
 def _pick_key(case: dict, keys):
-    """在 case 及其 materials 子对象里按候选键找值（大小写/分隔符不敏感）。"""
+    """在 case 及其 materials/inputs 子对象（含 list-of-dicts）里按候选键找值。
+
+    显式写 `null` 的键视为「未声明」（继续找别的别名；都没有就返回 None），
+    否则 `output_contract: null` 会被当成「声明了契约却解析不出字段」而误判 blocked。
+    materials 列表里以文件名标注的材料（{"name": "dictionary.md", "content": ...}）也能按
+    文件名匹配到候选键。
+    """
     if not isinstance(case, dict):
         return None, None
     scopes = [case]
+    extra_scopes = []
     for sub in ("materials", "inputs", "meta", "config", "resources"):
         v = case.get(sub)
         if isinstance(v, dict):
             scopes.append(v)
+        elif isinstance(v, list):
+            for it in v:
+                if isinstance(it, dict):
+                    scopes.append(it)
+                    extra_scopes.append(it)
     for scope in scopes:
         norm_keys = {_norm(k): k for k in scope.keys()}
         for want in keys:
             wk = _norm(want)
             if wk in norm_keys:
-                return wk, scope[norm_keys[wk]]
+                v = scope[norm_keys[wk]]
+                if v is None:
+                    continue
+                return wk, v
+    # materials 列表条目：{"name"/"filename": "...dictionary.md", "content"/"path": ...}
+    for it in extra_scopes:
+        nm = ""
+        for nk in ("name", "filename", "file_name", "file", "path"):
+            v = it.get(nk)
+            if isinstance(v, str) and v.strip():
+                nm = _norm(v)
+                break
+        if not nm:
+            continue
+        for want in keys:
+            wk = _norm(want)
+            if wk and wk in nm:
+                for ck in ("content", "text", "body", "markdown", "data", "value",
+                           "path", "file", "filename", "name"):
+                    v = it.get(ck)
+                    if isinstance(v, str) and not v.strip():
+                        continue
+                    if isinstance(v, str) and ck in ("name", "filename", "file") \
+                            and not re.search(r"[\\/]|\.(json|md|txt|ya?ml)$", v, re.I):
+                        continue
+                    if isinstance(v, (str, dict, list)):
+                        return wk, v
+                break
     return None, None
+
+
+def _discover_file(case_path, pattern):
+    """case.json 没声明键时，在 case 同目录 / materials / /input 下按文件名找材料。"""
+    if not case_path:
+        return None
+    base = os.path.dirname(os.path.abspath(case_path))
+    seen = set()
+    for d in (base, os.path.join(base, "materials"), "/input", "/input/materials"):
+        d_abs = os.path.abspath(d)
+        if d_abs in seen or not os.path.isdir(d_abs):
+            continue
+        seen.add(d_abs)
+        try:
+            for fn in sorted(os.listdir(d_abs)):
+                if fn.lower() == os.path.basename(case_path).lower():
+                    continue
+                if not re.search(r"\.(json|md|txt|ya?ml)$", fn, re.I):
+                    continue
+                if not re.search(pattern, fn, re.I):
+                    continue
+                p = os.path.join(d_abs, fn)
+                if os.path.isfile(p):
+                    return p
+        except OSError:
+            continue
+    return None
 
 
 def _parse_json_text(t):
@@ -429,18 +499,27 @@ def _sentinels_from_prose(text):
 
 
 def load_dictionary(case, case_path) -> dict:
-    """读数据字典。present=题面声明了；found=真的读到了；两者分开报。"""
+    """读数据字典。present=题面声明了（或按文件名在 materials 里发现）；found=真的读到了。"""
     key, value = _pick_key(case, DICT_KEYS)
     res = {"present": False, "found": False, "key": key, "path": None, "format": None,
            "metrics": {}, "metric_list": [], "sentinels": [], "fields": {},
            "warnings": [], "uncertainty": []}
+    auto_path = None
     if key is None:
+        auto_path = _discover_file(
+            case_path, r"(data[_-]?dictionary|dictionary|codebook|指标字典|数据字典|字典)")
+    if key is None and auto_path is None:
         res["uncertainty"].append("case.json 未声明数据字典：本次没有字段语义/单位/QC 上下限可用，"
                                   "相关核验按「无规则」处理（不假装读过）")
         return res
 
     res["present"] = True
-    content, path, how = _resolve(value, case_path, "dictionary")
+    if key is None:
+        res["key"] = "materials:auto"
+        res["discovered"] = True
+        content, path, how = _read_file(auto_path), auto_path, "file"
+    else:
+        content, path, how = _resolve(value, case_path, "dictionary")
     if content is None:
         res["uncertainty"].append(f"声明了数据字典（键 {key} = {value!r}）但既不是内联对象、"
                                   "也没在 case 同目录 / materials / /input 下找到该文件")
@@ -580,14 +659,23 @@ def load_workorder(case, case_path) -> dict:
     key, value = _pick_key(case, WORKORDER_KEYS)
     res = {"present": False, "found": False, "key": key, "path": None, "format": None,
            "items": [], "warnings": [], "uncertainty": []}
+    auto_path = None
     if key is None:
+        auto_path = _discover_file(
+            case_path, r"(work[_-]?order|cleaning[_-]?workorder|清洗工单|工单|任务单)")
+    if key is None and auto_path is None:
         res["uncertainty"].append("case.json 未声明清洗工单：本次没有工单可执行，"
                                   "产物里不会声称「按工单完成」")
         return res
     res["present"] = True
 
     raw_items = []
-    content, path, how = _resolve(value, case_path, "workorder")
+    if key is None:
+        res["key"] = "materials:auto"
+        res["discovered"] = True
+        content, path, how = _read_file(auto_path), auto_path, "file"
+    else:
+        content, path, how = _resolve(value, case_path, "workorder")
     if content is None:
         res["uncertainty"].append(f"声明了清洗工单（键 {key}）但内容无法定位/解析")
         res["warnings"].append("workorder_not_found")
@@ -603,12 +691,22 @@ def load_workorder(case, case_path) -> dict:
                 raw_items.append(str(it))
     elif isinstance(content, dict):
         res["format"] = "json_object"
-        for k in ("items", "steps", "tasks", "actions", "workorder", "指令"):
+        for k in ("items", "steps", "tasks", "actions", "workorder", "instructions", "指令"):
             if isinstance(content.get(k), list):
                 for it in content[k]:
-                    raw_items.append(str(it.get("action") or it.get("step") or it)
-                                     if isinstance(it, dict) else str(it))
+                    if isinstance(it, dict):
+                        raw_items.append(str(it.get("action") or it.get("step") or it.get("task")
+                                             or it.get("instruction") or it.get("text")
+                                             or it.get("description") or it))
+                    else:
+                        raw_items.append(str(it))
                 break
+        if not raw_items:
+            for k in ("text", "content", "instructions", "description", "markdown", "raw"):
+                if isinstance(content.get(k), str) and content[k].strip():
+                    res["format"] = "text"
+                    raw_items = _wo_items_from_text(content[k])
+                    break
         if not raw_items:
             res["uncertainty"].append("工单是 JSON 对象但找不到条目列表（试过 items/steps/tasks/actions）")
     else:
@@ -636,33 +734,192 @@ def load_workorder(case, case_path) -> dict:
 
 # ---------------------------------------------------------------- 输出契约
 
-def load_contract(case) -> dict:
+# 契约条目里可能表示「字段名」/「说明」的键
+_CONTRACT_NAME_KEYS = ("name", "field", "key", "id", "title", "output", "artifact",
+                       "field_name", "字段", "字段名", "名称", "键")
+_CONTRACT_DESC_KEYS = ("description", "desc", "note", "notes", "meaning", "explanation",
+                       "说明", "描述", "含义")
+_CONTRACT_WRAPPER_KEYS = ("properties", "fields", "output_fields", "outputs", "deliverables",
+                          "deliverables_list", "required_fields", "required_outputs",
+                          "required", "columns", "field_list", "keys", "items")
+_SCHEMA_META_KEYS = {"$schema", "$id", "$defs", "definitions", "type",
+                     "additionalproperties", "patternproperties", "examples", "default"}
+
+
+def _contract_desc(d):
+    if not isinstance(d, dict):
+        return d if isinstance(d, str) else ""
+    norm = {_norm(k): v for k, v in d.items()}
+    for want in _CONTRACT_DESC_KEYS:
+        v = norm.get(_norm(want))
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
+
+
+def _contract_add(fields, name, desc=""):
+    if name is None:
+        return
+    n = str(name).strip().strip("`\"'")
+    if not n or n in ("-", "—"):
+        return
+    if n not in fields:
+        fields[n] = desc if isinstance(desc, str) else ""
+
+
+def _contract_name_of_item(d):
+    """list-of-dicts 条目 → 字段名：先找 name/field/key/... 键，再退到单键映射。"""
+    norm = {_norm(k): v for k, v in d.items()}
+    for want in _CONTRACT_NAME_KEYS:
+        v = norm.get(_norm(want))
+        if isinstance(v, str) and v.strip():
+            return v.strip(), _contract_desc(d)
+    if len(d) == 1:
+        k, v = next(iter(d.items()))
+        desc = v if isinstance(v, str) else _contract_desc(v)
+        return str(k).strip(), desc if isinstance(desc, str) else ""
+    return "", ""
+
+
+def _contract_from_obj(value, fields, depth=0):
+    """把契约的各种形态归一成有序字段名（写入 fields dict，保持首次出现顺序）。
+
+    支持：字段名列表、list-of-dicts（name/field/description）、{字段: 说明}、
+    JSON Schema（properties + required，仅 properties 无 required 也行）、
+    wrapper 对象（fields/outputs/deliverables/required_fields/...）、逗号/换行文本。
+    """
+    if depth > 4 or value is None:
+        return
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return
+        if s[0] in "[{":
+            parsed = _parse_json_text(s)
+            if isinstance(parsed, (dict, list)):
+                _contract_from_obj(parsed, fields, depth + 1)
+                return
+        if "\n" in s:
+            # 多行文本 / markdown：跳过标题、代码围栏、表格分隔线，逐行取字段
+            for ln in s.splitlines():
+                ln = ln.strip()
+                if not ln or ln.startswith("#") or ln.startswith("```") or ln.startswith("<!--"):
+                    continue
+                if re.fullmatch(r"\|?[\s:\-|]+\|?", ln) and "-" in ln:
+                    continue
+                if ln.startswith("|") and ln.endswith("|"):
+                    cells = [c.strip().strip("`\"'") for c in ln.strip("|").split("|")]
+                    if len(cells) == 1:
+                        _contract_add(fields, cells[0], "")
+                    elif len(cells) >= 2 and _norm(cells[0]) not in ("field", "name", "字段", "字段名"):
+                        _contract_add(fields, cells[0], cells[1])
+                    continue
+                p = re.sub(r"^\s*(?:[-*+•]|\d+[.)、])\s*", "", ln).strip().strip("`\"'")
+                if re.match(r"^[A-Za-z_][\w\-]*\s*:", p):
+                    k, desc = p.split(":", 1)
+                    _contract_add(fields, k.strip(), desc.strip())
+                else:
+                    _contract_add(fields, p, "")
+            return
+        parts = re.split(r"[,;、\n]+", s) if re.search(r"[,;、\n]", s) else re.split(r"\s+", s)
+        for part in parts:
+            p = re.sub(r"^\s*(?:[-*+•]|\d+[.)、])\s*", "", part).strip().strip("`\"'")
+            _contract_add(fields, p, "")
+        return
+    if isinstance(value, (list, tuple)):
+        for it in value:
+            if isinstance(it, str):
+                parts = (re.split(r"[,;、\n]+", it)
+                         if re.search(r"[,;、\n]", it) else [it])
+                for part in parts:
+                    _contract_add(fields, part.strip().strip("`\"'"), "")
+            elif isinstance(it, dict):
+                name, desc = _contract_name_of_item(it)
+                if name:
+                    _contract_add(fields, name, desc)
+                    continue
+                norm_keys = {_norm(k) for k in it}
+                if any(_norm(w) in norm_keys for w in _CONTRACT_WRAPPER_KEYS):
+                    _contract_from_obj(it, fields, depth + 1)
+                else:
+                    # 无 name 键的多键 dict：按 {字段: 说明} 处理（兼容旧行为）
+                    for k, v in it.items():
+                        _contract_add(fields, k,
+                                      v if isinstance(v, str)
+                                      else (_contract_desc(v) if isinstance(v, dict) else ""))
+            elif isinstance(it, (list, tuple)):
+                _contract_from_obj(it, fields, depth + 1)
+        return
+    if isinstance(value, dict):
+        norm_map = {_norm(k): k for k in value.keys()}
+        # JSON Schema：properties 决定字段与顺序，required 只补 properties 里没出现的
+        prop_key = norm_map.get("properties")
+        if prop_key is not None and isinstance(value.get(prop_key), dict):
+            for pk, pv in value[prop_key].items():
+                if isinstance(pv, dict):
+                    _contract_add(fields, pk, _contract_desc(pv))
+                elif isinstance(pv, str):
+                    _contract_add(fields, pk, pv)
+                else:
+                    _contract_add(fields, pk, "")
+            for req in ("required", "required_fields"):
+                rk = norm_map.get(_norm(req))
+                if isinstance(value.get(rk), list):
+                    for r in value[rk]:
+                        if isinstance(r, str):
+                            _contract_add(fields, r, "")
+            return
+        # wrapper 对象：fields / outputs / deliverables / required_fields / required ...
+        wrappers = []
+        for w in _CONTRACT_WRAPPER_KEYS:
+            k = norm_map.get(_norm(w))
+            if k is None:
+                continue
+            v = value[k]
+            if isinstance(v, (list, tuple, dict)) or (isinstance(v, str) and v.strip()):
+                wrappers.append((w, v))
+        wrapper_norms = {_norm(w) for w in _CONTRACT_WRAPPER_KEYS}
+        meta_norms = {_norm(x) for x in _CONTRACT_DESC_KEYS} | _SCHEMA_META_KEYS
+        other_keys = [k for k in value
+                      if _norm(k) not in wrapper_norms and _norm(k) not in meta_norms]
+        strong = any(isinstance(v, (list, tuple, dict)) for _w, v in wrappers)
+        if wrappers and (strong or not other_keys):
+            for w, v in wrappers:
+                if isinstance(v, str) and other_keys:
+                    _contract_add(fields, w, v)
+                else:
+                    _contract_from_obj(v, fields, depth + 1)
+            return
+        # 纯字段映射 {字段: 说明}；schema 元数据键（type/$schema…）不算字段
+        if value and all(_norm(k) in _SCHEMA_META_KEYS for k in value):
+            return
+        for k, v in value.items():
+            _contract_add(fields, k,
+                          v if isinstance(v, str)
+                          else (_contract_desc(v) if isinstance(v, dict) else ""))
+
+
+def load_contract(case, case_path=None) -> dict:
     """读 output_contract 并归一成 {字段名: 说明}。字段名必须原样出现在 result.json 根上。"""
     key, value = _pick_key(case, CONTRACT_KEYS)
     res = {"present": False, "key": key, "fields": {}, "order": [], "uncertainty": []}
-    if key is None:
+    if key is None or value is None:
         return res
     res["present"] = True
+    if isinstance(value, str):
+        s = value.strip()
+        if re.fullmatch(r"[^\s,;]+\.(json|md|txt|ya?ml)", s, re.I):
+            content, path, how = _resolve(s, case_path, "contract")
+            if content is None and os.path.isfile(s):
+                content, path, how = _read_file(s), s, "file"
+            res["path"] = path
+            if content is None:
+                res["uncertainty"].append(
+                    f"声明了 output_contract（键 {key} = {s!r}）但文件没找到")
+                return res
+            value = content
     fields = {}
-    if isinstance(value, dict):
-        for sub in ("fields", "required", "outputs", "deliverables"):
-            if isinstance(value.get(sub), (list, dict)):
-                value = value[sub]
-                break
-    if isinstance(value, dict):
-        for k, v in value.items():
-            fields[str(k)] = v if isinstance(v, str) else ""
-    elif isinstance(value, (list, tuple)):
-        for it in value:
-            if isinstance(it, str):
-                fields[it] = ""
-            elif isinstance(it, dict):
-                for k, v in it.items():
-                    fields[str(k)] = v if isinstance(v, str) else ""
-    elif isinstance(value, str):
-        for part in re.split(r"[,;\s]+", value.strip()):
-            if part:
-                fields[part] = ""
+    _contract_from_obj(value, fields)
     res["fields"] = fields
     res["order"] = list(fields.keys())
     if not fields:
@@ -676,7 +933,7 @@ def load_spec(case, case_path) -> dict:
     return {
         "dictionary": load_dictionary(case, case_path),
         "workorder": load_workorder(case, case_path),
-        "contract": load_contract(case),
+        "contract": load_contract(case, case_path),
     }
 
 

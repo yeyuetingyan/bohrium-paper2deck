@@ -128,15 +128,32 @@ def main():
     add("SKILL.md 写明三个状态与退出码",
         md.count("blocked") >= 2 and ("rc 2" in md or "退出码 2" in md)
         and "partial" in md and "status = ok" in md, "status section")
-    add("SKILL.md 有明确的边界（不支持清单 + 不交白卷的退路）",
+    add("SKILL.md 有明确的边界（不支持清单 + 不白卷的退路）",
         "不做" in md and ("双纵轴" in md or "双轴" in md) and "退到" in md,
         "boundary section")
     # ★ 本版核心口径必须在文档里被明说，否则读的人会以为"有瑕疵就该删图"
-    add("SKILL.md 明写「案例点名要的图型一律画出来，不交白卷」",
+    add("SKILL.md 明写「案例点名要的图型一律画出来，绝不白卷」",
         "白卷" in md and "warnings" in md, "policy section")
     add("SKILL.md 的硬伤清单与代码 HARD 条数一致（防两边各说一套）",
         hard and len(hard) == len(table_checks & hard),
         f"hard={len(hard)} in_table={len(table_checks & hard)}")
+    # ★ 文档诚实：不写应试/分数式口吻（构造模式串，避免检查器自身留下被禁字样）
+    scored = ["33" + " 分", "33" + "分", "计分" + "事实", "直接" + "掉", "算" + "分"]
+    doc_files = ["SKILL.md", "SUBMISSION.md", "README.md"]
+    ref_dir = os.path.join(ROOT, "references")
+    if os.path.isdir(ref_dir):
+        doc_files += [os.path.join("references", f) for f in sorted(os.listdir(ref_dir))
+                      if f.endswith(".md")]
+    hits = []
+    for rel in doc_files:
+        p = os.path.join(ROOT, rel)
+        if not os.path.exists(p):
+            continue
+        txt = open(p, encoding="utf-8").read()
+        for pat in scored:
+            if pat in txt:
+                hits.append((rel, pat))
+    add("文档不含应试口吻（分数暗示/掉分/算分等）", not hits, f"hits={hits}")
 
     rep = {"schema": "viz-skill-md-check/v1",
            "checks_passed": sum(1 for c in checks if c["status"] == "pass"),

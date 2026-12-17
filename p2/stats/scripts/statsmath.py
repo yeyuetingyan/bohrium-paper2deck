@@ -346,6 +346,42 @@ def anova_oneway(groups):
 
 # --------------------------------------------------------------------------- 分类与相关
 
+def kruskal_wallis(groups):
+    """Kruskal-Wallis 多组秩和检验（含并列校正）；p 用 χ² 上尾（df=k-1）。
+
+    适用：多组比较且方差不齐 / 正态性存疑（不要求等方差）。效应量 epsilon²（rank）。
+    """
+    gs = [list(g) for g in (groups or []) if g]
+    k = len(gs)
+    n = sum(len(g) for g in gs)
+    if k < 2 or n <= k:
+        return None
+    allv = [v for g in gs for v in g]
+    r = ranks(allv)
+    pos, rsum = 0, []
+    for g in gs:
+        rsum.append(sum(r[pos:pos + len(g)]))
+        pos += len(g)
+    h = 12.0 / (n * (n + 1.0)) * sum(rs * rs / len(g) for rs, g in zip(rsum, gs)) - 3.0 * (n + 1.0)
+    # 并列校正：t 为各并列组的大小
+    counts = {}
+    for v in allv:
+        counts[v] = counts.get(v, 0) + 1
+    tie_sum = sum(t ** 3 - t for t in counts.values() if t > 1)
+    tie_corr = 1.0 - tie_sum / (n ** 3 - n) if n > 1 else 1.0
+    if tie_corr <= 0:
+        tie_corr = 1.0
+    h = max(0.0, h / tie_corr)
+    df = k - 1
+    p = chi2_upper_p(h, df)
+    eps2 = (h - k + 1.0) / (n - k) if n > k else None
+    return {"H": h, "df": df, "p_two_sided": p, "p_normal_approx": None,
+            "epsilon_squared": eps2, "tie_correction": tie_corr, "n": n, "k": k,
+            "n_groups": [len(g) for g in gs],
+            "note": ("Kruskal-Wallis 秩和检验（并列取平均秩并做并列校正），"
+                     "p 用 χ² 上尾（df=k-1）；不要求等方差/正态，效应量 epsilon²")}
+
+
 def chi_square(table):
     """r×c 卡方独立性检验。table 是行列表（每行一个组，每列一个类别）。"""
     rows = [r for r in (table or []) if r]
@@ -413,6 +449,77 @@ def spearman_rho(x, y):
 
 
 # --------------------------------------------------------------------------- 效应量与区间
+
+# --------------------------------------------------------------------------- 异常值 / 方差齐性
+
+def iqr_mad_flags(xs, iqr_k: float = 1.5, mad_z: float = 3.5):
+    """异常值**标记**（只标记，不删除、不替换）。
+
+    · IQR 规则：落在 [Q1 - k·IQR, Q3 + k·IQR] 之外的值
+    · MAD 规则：修正 z = 0.6745·(x - median)/MAD，|z| > 3.5 的值
+    返回 dict（含 flagged 下标 [0 基]、计数、阈值）；样本不足或退化时如实标 note。
+    """
+    n = len(xs)
+    if n < 4:
+        return {"n": n, "iqr": None, "mad": None, "flagged_indices": [],
+                "flagged_count": 0, "note": "n<4，不做异常值标记"}
+    s = sorted(xs)
+    def _q(p):
+        i = min(n - 1, max(0, int(round(p * (n - 1)))))
+        return s[i]
+    q1, q3 = _q(0.25), _q(0.75)
+    iqr = q3 - q1
+    lo, hi = q1 - iqr_k * iqr, q3 + iqr_k * iqr
+    iqr_idx = [i for i, x in enumerate(xs) if x < lo or x > hi] if iqr > 0 else []
+    med = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2.0
+    dev = sorted(abs(x - med) for x in xs)
+    mad = dev[n // 2] if n % 2 else (dev[n // 2 - 1] + dev[n // 2]) / 2.0
+    if mad > 0:
+        mad_idx = [i for i, x in enumerate(xs) if abs(0.6745 * (x - med) / mad) > mad_z]
+    else:
+        mad_idx = []
+    union = sorted(set(iqr_idx) | set(mad_idx))[:200]
+    return {"n": n, "iqr": {"q1": q1, "q3": q3, "iqr": iqr, "low": lo, "high": hi,
+                            "flagged_count": len(iqr_idx),
+                            "flagged_indices": [i + 1 for i in iqr_idx[:100]]},
+            "mad": {"median": med, "mad": mad, "z_threshold": mad_z,
+                    "flagged_count": len(mad_idx),
+                    "flagged_indices": [i + 1 for i in mad_idx[:100]]},
+            "flagged_indices": [i + 1 for i in union],
+            "flagged_count": len(set(iqr_idx) | set(mad_idx)),
+            "truncated": len(set(iqr_idx) | set(mad_idx)) > 200,
+            "note": ("IQR(1.5) 与 MAD(修正 z>3.5) 取并集；只标记，不删除、不替换"
+                     + ("；IQR=0，IQR 规则标不出（按退化处理）" if iqr <= 0 else ""))}
+
+
+def brown_forsythe(groups):
+    """Brown-Forsythe 方差齐性检验（中位数中心化的 Levene 检验，用 F 分布精确求 p）。"""
+    ks = [list(g) for g in (groups or []) if g]
+    k = len(ks)
+    n = sum(len(g) for g in ks)
+    if k < 2 or n - k < 1:
+        return None
+    zs = []
+    for g in ks:
+        med = mean(sorted(g)) if len(g) % 2 else (sorted(g)[len(g) // 2 - 1] + sorted(g)[len(g) // 2]) / 2.0
+        zs.append([abs(x - med) for x in g])
+    gm = mean([z for g in zs for z in g])
+    ssb = sum(len(g) * (mean(g) - gm) ** 2 for g in zs)
+    ssw = sum(sum((z - mean(g)) ** 2 for z in g) for g in zs)
+    df1, df2 = k - 1, n - k
+    if ssw <= 0:
+        if ssb <= 0:
+            return {"method": "brown_forsythe", "statistic": 0.0, "df1": df1, "df2": df2,
+                    "p_value": 1.0, "note": "各组中位数中心化绝对偏差全相同 → F=0, p=1"}
+        return {"method": "brown_forsythe", "statistic": None, "df1": df1, "df2": df2,
+                "p_value": None, "note": "组内绝对偏差全为 0 但组间不同 → 统计量无定义（不猜）"}
+    f = (ssb / df1) / (ssw / df2)
+    p = betai(df2 / 2.0, df1 / 2.0, df2 / (df2 + df1 * f))
+    return {"method": "brown_forsythe", "statistic": f, "df1": df1, "df2": df2,
+            "p_value": p,
+            "note": ("Brown-Forsythe 方差齐性检验（|x-组中位数| 的方差分析，F 分布精确 p）；"
+                     "p < 0.05 提示方差不齐，等方差检验（Student t / ANOVA）应改用 Welch t 或非参数")}
+
 
 def mean_diff_ci(a, b, level=0.95, student=False):
     """均值差 (mean(a) - mean(b)) 的置信区间。"""

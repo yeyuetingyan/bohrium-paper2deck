@@ -53,6 +53,7 @@ python scripts/evidence_check.py deck_plan.json --paper-model work/paper_model.j
 
 找不到 → `no_quote_on_this_slide_contains_it`，点名 `slide` + `value` + `unit`。
 `0..5` 这类小整数在无出处时按"平凡计数"放行，并在指标里计数。
+数字匹配排除 ASCII 词内数字（`SnO2` 里的 `2` 不算一个数值），避免把化学式误当数据。
 
 ### 4. `unit_integrity` —— 单位不许被改写（hard）
 
@@ -77,7 +78,9 @@ python scripts/evidence_check.py deck_plan.json --paper-model work/paper_model.j
 ## 还有一条 soft 闸门
 
 `notes_numbers_exist_in_paper`：备注里说的数字也必须在论文里出现
-（"60 秒"不能变成"90 秒"）。备注是口语，所以判 soft——但差异会出现在报告里。
+（"60 秒"不能变成"90 秒"）。备注是口语，所以判 soft——差异会出现在
+`evidence_report.json` 与 `result.json` 的 `compliance_checks`/`exceptions` 里，
+但**不单独把 `status` 降为 `partial`**；hard 失败才降档。
 
 ## 位置口径
 

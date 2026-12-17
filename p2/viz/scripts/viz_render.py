@@ -259,9 +259,8 @@ def level_order(frame, col, sort_key):
 
 
 # ------------------------------------------------------------------ 图型别名
-# **案例显式要求的图型必须画得出来**。计分事实：最终分 = 三个案例各打一个整数分再平均，
-# 一个案例交白卷 ≈ 直接掉 33 分。所以"我们觉得这图型不合适"只能写进报告，
-# **不能因此不画**。这里把常见叫法都归一到一个能画的分支。
+# **案例显式要求的图型必须画得出来**：一张带标注的可用图远好于没有图；
+# 所以"我们觉得这图型不合适"只能写进报告，**不能因此不画**。这里把常见叫法都归一到一个能画的分支。
 CHART_ALIASES = {
     "bar": "bar", "barchart": "bar", "column": "bar", "column_chart": "bar",
     "grouped_bar": "grouped_bar", "groupedbar": "grouped_bar",
@@ -293,7 +292,7 @@ def x_positions(frame, xcol, kept):
     """折线/双轴的 x 落点。
 
     数值/时间列 → 直接用数值；**无序分类列 → 用类别出现顺序的下标**（并配刻度标签），
-    这样"案例要求画折线"时能真的画出来，而不是报错交白卷。模式会写进 drawn["x_axis"]，
+    这样"案例要求画折线"时能真的画出来，而不是报错拒绝出图。模式会写进 drawn["x_axis"]，
     核验据此选择复算方式（数值轴逐点对账 / 分类轴按顺序对账）。
     """
     role = frame.role(xcol)
@@ -434,6 +433,19 @@ def _draw_bar_family(fig, ax, drawn, levels, groups, stats, color, err, enc,
                                       if err == "ci95" else None)}
 
 
+def _axis_label_canvas_fix(fig, xlabel, ylabel):
+    """轴标目本身太长时也要腾地方：竖排 y 轴标目比画布高会被裁掉（核验记 text_inside_canvas）。"""
+    cur_w, cur_h = fig.get_size_inches()
+    xl, yl = str(xlabel or ""), str(ylabel or "")
+    want_w, want_h = cur_w, cur_h
+    if len(yl) > 16:
+        want_h = max(want_h, min(7.2, len(yl) * 0.058 + 0.9))
+    if len(xl) > 16:
+        want_w = max(want_w, min(7.2, len(xl) * 0.058 + 1.0))
+    if want_w > cur_w + 1e-6 or want_h > cur_h + 1e-6:
+        fig.set_size_inches(want_w, want_h)
+
+
 def _label_canvas_fix(fig, tick_labels):
     """长标签：加宽/加高画布，让倾斜后的标签腾得出边距（不靠缩字号糊过去）。"""
     if not tick_labels:
@@ -524,7 +536,7 @@ def build_figure(frame, spec):
     sig = (spec.get("annotation") or {}).get("significance") or []
 
     # 画之前只处理"能画但要知道代价"的情形：**记录 + 用明确的退路画出来**，
-    # 绝不因为审美偏好拒绝出图（一个案例交白卷 ≈ 掉 33 分）。
+    # 绝不因为审美偏好拒绝出图（交付一张带标注的图优先于没有图）。
     #
     # 这里做的是**出图前的可行性判定**：认不出的图型、缺必需的列、饼图全是非正值，
     # 一律退到一条能说明这份数据的图，并把"请求了什么/实际画了什么/为什么"写清楚。
@@ -567,11 +579,12 @@ def build_figure(frame, spec):
     if chart == "heatmap" and len(enc.get("columns") or []) < 2:
         nums = [c["name"] for c in (frame.plan.get("data") or {}).get("columns", [])
                 if c["dtype"] == "numeric" and c["role"] != "identifier"
-                and c["n_unique"] > 1]
+                and not K.is_group_encoded(c) and c["n_unique"] > 1
+                and (c.get("missing_rate") or 0) <= 0.5]
         if len(nums) >= 2:
-            enc["columns"] = nums[:8]
+            enc["columns"] = nums[:13]
             drawn["warnings"].append(
-                f"heatmap_columns_filled:{nums[:8]}（spec 未给相关矩阵的列）")
+                f"heatmap_columns_filled:{nums[:13]}（spec 未给相关矩阵的列）")
         else:
             chart = _default_chart()
             drawn["chart_type"] = chart
@@ -951,29 +964,32 @@ def build_figure(frame, spec):
         if len(cols) < 2:
             raise RuntimeError("heatmap_needs_2plus_columns")
         # ★ 一张热图如果只画了表里的一部分数值列，**必须说出来**。
-        #   真实数据踩过：Wine 有 13 个数值列，spec 只给了 8 列（宽度所限），
-        #   而图注只写"色块为两两 Pearson 相关系数" —— 读者会把它当成整张表的
-        #   相关矩阵。这不是画错，是**声称与事实不符**，属于本包最不能犯的一类错。
-        _allnum = [c["name"] for c in (frame.plan.get("data") or {}).get("columns", [])
+        #   数值列 = 连续测量列：排除 identifier 与**低基数编码分组列**（如 Wine 的
+        #   Class={1,2,3}，它是类别编码，不该作为第 14 个 Pearson 变量）。
+        _plan_cols = (frame.plan.get("data") or {}).get("columns", [])
+        _allnum = [c["name"] for c in _plan_cols
                    if c["dtype"] == "numeric" and c["role"] != "identifier"
-                   and c["n_unique"] > 1]
+                   and not K.is_group_encoded(c) and c["n_unique"] > 1
+                   and (c.get("missing_rate") or 0) <= 0.5]
         omitted = [c for c in _allnum if c not in cols]
-        drawn["heatmap_coverage"] = {"columns_drawn": len(cols),
-                                     "numeric_columns_total": len(_allnum),
-                                     "omitted": omitted}
+        drawn["heatmap_coverage"] = {
+            "columns_drawn": len(cols),
+            "numeric_columns_total": len(_allnum),
+            "omitted": omitted,
+            "excluded_encoded_group_columns": [c["name"] for c in _plan_cols
+                                               if K.is_group_encoded(c)]}
         if omitted:
             drawn["warnings"].append(
                 f"heatmap_columns_omitted:{len(omitted)}/{len(_allnum)} 列未画"
                 f"（{omitted[:6]}{'…' if len(omitted) > 6 else ''}）；"
                 "图注已写明本图只覆盖其中哪些列，不能当作整张表的相关矩阵")
-        # 列多就放大画布：9 个以上列名在 3.4 in 里必然互相压（真实数据实测出来过）
-        if len(cols) >= 6:
+        # 列多就放大画布，但**封顶在 ~7.2 in**：列再多由 spec 限列（超出写进图注），
+        # 不把热图拉成 13 in 宽的海报（单栏/双栏都放不下）。
+        if len(cols) >= 5:
             cur_w, cur_h = fig.get_size_inches()
-            _maxlen = max(len(str(c)) for c in cols)
-            _per = 0.62 if _maxlen <= 12 else 0.82
-            want = max(cur_w, 1.7 + _per * len(cols))
-            fig.set_size_inches(min(want, 24.0),
-                                max(cur_h, 1.6 + 0.5 * len(cols)))
+            want_w = min(7.2, max(cur_w, 1.35 + 0.44 * len(cols)))
+            want_h = min(7.2, max(cur_h, 1.2 + 0.40 * len(cols)))
+            fig.set_size_inches(max(cur_w, want_w), max(cur_h, want_h))
         mat = [[None] * len(cols) for _ in cols]
         per_col = {c: frame.num(c) for c in cols}
         for i, a in enumerate(cols):
@@ -995,16 +1011,44 @@ def build_figure(frame, spec):
             raise RuntimeError("heatmap_all_pairs_undefined")
         vmax = max(1e-9, max(abs(v) for v in defined))
         mat_draw = [[(float("nan") if v is None else v) for v in row] for row in mat]
-        im = ax.imshow(mat_draw, cmap=DIVERGING, vmin=-vmax, vmax=vmax, aspect="auto")
+        # 矢量渲染：pcolormesh 在 PDF 里是路径/网格，不是位图（旧 imshow 会生成
+        # 一整张位图 XObject，PDF 就不是矢量图了）。numpy 不可用时才退回 imshow 并如实记 warning。
+        mesh_kind = "pcolormesh"
+        try:
+            import numpy as np
+            arr = np.ma.masked_invalid(np.array(mat_draw, dtype=float))
+            xi = np.arange(len(cols) + 1, dtype=float)
+            yi = np.arange(len(cols) + 1, dtype=float)
+            im = ax.pcolormesh(xi, yi, arr, cmap=DIVERGING, vmin=-vmax, vmax=vmax,
+                               shading="flat", edgecolors="none", antialiased=False)
+            ax.set_xlim(0, len(cols))
+            ax.set_ylim(len(cols), 0)          # 第 0 行在顶部
+        except Exception:
+            mesh_kind = "imshow_fallback"
+            im = ax.imshow(mat_draw, cmap=DIVERGING, vmin=-vmax, vmax=vmax, aspect="auto")
+            drawn["warnings"].append(
+                "heatmap_imshow_fallback:numpy 不可用，退回位图渲染（PDF 不再纯矢量）")
         ax.set_xticks(range(len(cols)))
         ax.set_yticks(range(len(cols)))
-        _cap = 22 if len(cols) >= 6 else 14
+        _cap = 24 if len(cols) >= 6 else 16
         short = [_shorten(c, _cap) for c in cols]
-        rot = 40 if _needs_rotation(short) else 0
-        ax.set_xticklabels(short, rotation=rot, ha=("right" if rot else "center"),
-                           fontsize=TICK_FONT)
-        ax.set_yticklabels(short, fontsize=TICK_FONT)
+        if len(cols) >= 6:
+            # 竖排刻度标签：13 列在 7.2 in 宽里水平投影只有字高，不会互相压
+            ax.set_xticklabels(short, rotation=90, ha="center", va="top",
+                               fontsize=TICK_FONT)
+            ax.set_yticklabels(short, fontsize=TICK_FONT)
+        else:
+            rot = 40 if _needs_rotation(short) else 0
+            ax.set_xticklabels(short, rotation=rot, ha=("right" if rot else "center"),
+                               fontsize=TICK_FONT)
+            ax.set_yticklabels(short, fontsize=TICK_FONT)
         cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+        try:
+            # matplotlib 默认把超过 50 级的色条 solids 标记为 rasterized → PDF 里会多出
+            # 一张 24×476 的位图 XObject；显式关掉，整张热图（含色条）才是真矢量。
+            cb.solids.set_rasterized(False)
+        except Exception:
+            pass
         cb.ax.tick_params(labelsize=TICK_FONT - 0.4, length=2, width=0.4)
         cb.set_label("Pearson r", fontsize=BASE_FONT - 0.6)
         _cm = plt.get_cmap(DIVERGING)
@@ -1015,6 +1059,7 @@ def build_figure(frame, spec):
         drawn["heatmap"] = {"columns": cols, "matrix": mat,
                            "vmin": -vmax, "vmax": vmax, "cmap": DIVERGING,
                            "method": "pairwise_complete_pearson",
+                           "render": mesh_kind,
                            "data_min": min(dv), "data_max": max(dv),
                            "endpoint_colors": [_to_hex(_cm(_norm(min(dv)))),
                                                _to_hex(_cm(_norm(max(dv))))],
@@ -1063,6 +1108,7 @@ def build_figure(frame, spec):
             "significance_p_provided_by_agent: p 值取自 spec，本包未复算该检验")
 
     # ---- 文本包围盒回读
+    _axis_label_canvas_fix(fig, ax.get_xlabel(), ax.get_ylabel())
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     ids = {}
@@ -1371,17 +1417,22 @@ def build_caption(frame, spec, drawn):
                      "结论须来自数值本身")
     elif chart == "heatmap":
         hm = drawn.get("heatmap") or {}
-        parts.append(f"色块为两两 Pearson 相关系数（逐对完整案例计算），"
-                     f"色标范围固定为 [{_fmt(hm.get('vmin', 0))}, {_fmt(hm.get('vmax', 1))}]，0 居中")
+        parts.append(f"色块为两两 Pearson 相关系数（逐对完整案例计算；仅连续测量列，"
+                     f"类别编码列不计入），色标对称于 0："
+                     f"[{_fmt(hm.get('vmin', 0))}, {_fmt(hm.get('vmax', 1))}]"
+                     f"（±max|r|），0 居中，发散配色 {hm.get('cmap') or 'RdBu_r'}")
         cov = drawn.get("heatmap_coverage") or {}
         if cov.get("columns_drawn") and cov.get("numeric_columns_total"):
             n_d, n_t = cov["columns_drawn"], cov["numeric_columns_total"]
             if n_d < n_t:
-                parts.append(f"**本图只覆盖 {n_d}/{n_t} 个数值列**（列宽所限，"
+                parts.append(f"**本图只覆盖 {n_d}/{n_t} 个数值列**（列数上限，"
                              f"未画的 {n_t - n_d} 列为：{'、'.join(cov.get('omitted') or [])}），"
                              f"不是整张表的相关矩阵")
             else:
                 parts.append(f"覆盖全部 {n_t} 个数值列")
+        ex = cov.get("excluded_encoded_group_columns") or []
+        if ex:
+            parts.append(f"已排除类别编码列：{'、'.join(str(x) for x in ex)}（不作 Pearson 变量）")
     dr = drawn.get("dropped_rows") or {}
     if dr.get("count"):
         miss = dr.get("missing_by_column") or {}
@@ -1486,7 +1537,7 @@ def main():
         or abs(float(fig.get_figheight()) - float(_orig[1])) > 1e-6)
     if drawn["canvas_adjusted"]:
         drawn["warnings"].append(
-            "为容纳长刻度标签，画布由 %.2f×%.2f in 调整为 %.2f×%.2f in"
+            "为容纳长标签（刻度/轴标目/热图列名），画布由 %.2f×%.2f in 调整为 %.2f×%.2f in"
             "（导出声明已随之更新）"
             % (_orig[0], _orig[1], float(fig.get_figwidth()), float(fig.get_figheight())))
 

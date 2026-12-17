@@ -113,6 +113,51 @@ def missing_deps(deps):
 
 
 # ------------------------------------------------------------------ 合同
+def norm_key(s):
+    """列名/提示词归一：NFKC、小写、去掉空白与下划线/连字符/括号等分隔符。
+
+    用于"任务文本点名了哪一列"的匹配：`petal_length` / `Petal Length` / `petal-length`
+    归一到同一个键；不做翻译、不做同义词扩展（那由 viz_prep.NAME_ALIASES 有限表负责）。
+    """
+    s = unicodedata.normalize("NFKC", str(s or "")).lower()
+    return re.sub(r"[\s_\-/\\()\[\]{}.,:;]+", "", s)
+
+
+# 低基数编码分组列（例如 Wine 的 Class={1,2,3}、Iris 的 class 文本）：
+# 它们可以当分组轴，但不该被当成连续测量量塞进 Pearson 相关矩阵或默认 y。
+GROUP_NAME_RE = re.compile(
+    r"(class|species|group|label|category|cultivar|variety|treatment|process|"
+    r"site|batch|type|level|code|类别|种类|品种|物种|组别|分组|处理|批次|类型|等级)",
+    re.I,
+)
+
+
+def is_group_encoded(col):
+    """该列是否是"编码成分组标签的数值列"（可作分组轴，不作测量量）。"""
+    if not isinstance(col, dict) or col.get("dtype") != "numeric":
+        return False
+    if col.get("role") != "ordinal":
+        return False
+    try:
+        nu = int(col.get("n_unique") or 0)
+    except Exception:
+        nu = 0
+    if nu <= 0 or nu > 4:
+        return False
+    return bool(GROUP_NAME_RE.search(str(col.get("name") or ""))) or nu <= 3
+
+
+def case_id_of(case):
+    """从 case.json 里取案例编号（兼容 case_id / caseId / caseID）。"""
+    if not isinstance(case, dict):
+        return None
+    for k in ("case_id", "caseId", "caseID"):
+        v = case.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
 QUESTION_RE = re.compile(
     r"(caption|figure_note|note|explain|why\b|reason|rationale|summary|conclusion"
     r"|justify|recommend|comment|assessment|interpret)",
@@ -123,24 +168,105 @@ _FILENAME_RE = re.compile(
 )
 
 
-def contract_items(case):
-    """把两种合同写法统一成 [(key, required, default)]。
+def _contract_list_items(items):
+    """列表写法：["caption", ...] 或 [{"name"/"field"/"key"/"id": ...}, ...]。"""
+    out = []
+    for it in items:
+        if isinstance(it, str) and it.strip():
+            out.append((it.strip(), True, None))
+        elif isinstance(it, dict):
+            name = None
+            for k in ("name", "field", "key", "id", "column", "path"):
+                if isinstance(it.get(k), str) and it[k].strip():
+                    name = it[k].strip()
+                    break
+            if not name:
+                continue
+            req = it.get("required", True)
+            out.append((name, bool(req), it.get("default")))
+    return out
 
-    A) 映射写法：{"caption": null}
-    B) 规格写法：{"caption": {"required": true, "default": null}}
+
+def _contract_dict_items(c):
+    """映射写法 / JSON Schema / 嵌套字段，统一成 [(key, required, default)]。"""
+    out = []
+    # JSON Schema：{"type": "object", "properties": {...}, "required": [...]}
+    if isinstance(c.get("properties"), dict):
+        req = c.get("required")
+        req_set = set(req) if isinstance(req, list) else None
+        for key, spec in c["properties"].items():
+            if isinstance(spec, dict):
+                is_req = (key in req_set) if req_set is not None else bool(spec.get("required", True))
+                if req_set is not None and spec.get("required") is False:
+                    is_req = False
+                out.append((str(key), bool(is_req), spec.get("default")))
+                if isinstance(spec.get("properties"), dict):
+                    sreq = spec.get("required")
+                    sreq_set = set(sreq) if isinstance(sreq, list) else None
+                    for sk, ss in spec["properties"].items():
+                        sr = (sk in sreq_set) if sreq_set is not None else True
+                        out.append((f"{key}.{sk}", bool(sr),
+                                    ss.get("default") if isinstance(ss, dict) else None))
+            else:
+                out.append((str(key), True, None))
+        return out
+    # 包装写法：{"fields": [...]} / {"required_fields": [...]} / 嵌套 contract
+    for wrap in ("output_contract", "contract", "output_spec", "result_contract",
+                 "required_fields", "expected_fields"):
+        if isinstance(c.get(wrap), (dict, list)):
+            sub = _contract_any(c[wrap])
+            if sub:
+                return sub
+    if isinstance(c.get("fields"), (dict, list)):
+        sub = _contract_any(c["fields"])
+        if sub:
+            return sub
+    for key, spec in c.items():
+        if isinstance(spec, dict) and ("required" in spec or "default" in spec or "type" in spec):
+            out.append((str(key), bool(spec.get("required", True)), spec.get("default")))
+        elif isinstance(spec, dict) and isinstance(spec.get("properties"), dict):
+            # 嵌套对象：保留父字段（值是一整个对象），再补上子字段的完整路径
+            out.append((str(key), bool(spec.get("required", True)), spec.get("default")))
+            req = spec.get("required")
+            req_set = set(req) if isinstance(req, list) else None
+            for sk, ss in spec["properties"].items():
+                is_req = (sk in req_set) if req_set is not None else True
+                out.append((f"{key}.{sk}", bool(is_req),
+                            ss.get("default") if isinstance(ss, dict) else None))
+        else:
+            out.append((str(key), spec is None or bool(spec), spec))
+    return out
+
+
+def _contract_any(c):
+    if isinstance(c, list):
+        return _contract_list_items(c)
+    if isinstance(c, dict):
+        return _contract_dict_items(c)
+    return []
+
+
+def contract_items(case):
+    """把各种合同写法统一成 [(key, required, default)]。
+
+    支持：
+    A) 映射写法：{"caption": null} / {"caption": "图注说明"}
+    B) 规格写法：{"caption": {"required": true, "default": null, "type": "string"}}
+    C) 列表写法：["case_id", "figure_paths", ...] / [{"name": ..., "required": ...}]
+    D) JSON Schema：{"type": "object", "properties": {...}, "required": [...]}
+    E) 嵌套写法：{"fields": ...} / 嵌套 properties（同时给出父字段与 `parent.child`）
     """
     if not isinstance(case, dict):
         return []
-    c = case.get("output_contract") or case.get("contract") or case.get("output_spec") or {}
-    if not isinstance(c, dict):
+    c = None
+    for k in ("output_contract", "contract", "output_spec", "result_contract",
+              "required_fields", "expected_fields"):
+        if case.get(k) is not None:
+            c = case.get(k)
+            break
+    if c is None:
         return []
-    out = []
-    for key, spec in c.items():
-        if isinstance(spec, dict) and ("required" in spec or "default" in spec or "type" in spec):
-            out.append((key, bool(spec.get("required", True)), spec.get("default")))
-        else:
-            out.append((key, spec is None or bool(spec), spec))
-    return out
+    return _contract_any(c)
 
 
 def is_blank(v):

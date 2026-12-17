@@ -33,20 +33,103 @@ def _read(path, default=None):
 
 
 def _mirror_value(key, val, ctx):
-    """给每个合同字段挑一个**真内容**；挑不到返回 (None, reason)。"""
-    k = str(key).lower()
-    if k in ("case_id",):
-        return None, "由脚本自己写"
-    if "figure_paths" in k or k in ("figures", "figure_files", "artifacts", "files"):
+    """给每个合同字段挑一个**真内容**；挑不到返回 (None, reason)。
+
+    支持任意合同写法里的字段名（含嵌套路径 `chart.type`、别名 `caseId`/`change_records`）：
+    先解析**本包 result.json 自己的规范根值**，再退到按名字的启发式映射。
+    """
+    key = str(key or "").strip()
+    k = key.lower()
+    if "." in key:
+        parts = key.split(".")
+        base, reason = _mirror_value(parts[0], None, ctx)
+        if base is None:
+            return None, reason
+        cur = base
+        for p in parts[1:]:
+            if isinstance(cur, dict):
+                if p in cur:
+                    cur = cur[p]
+                    continue
+                hit = next((kk for kk in cur if str(kk).lower() == p.lower()), None)
+                if hit is not None:
+                    cur = cur[hit]
+                    continue
+            return None, f"嵌套字段 {key}：{parts[0]} 里没有 {p}"
+        return cur, None
+    # ---- 1) 规范根值（原样镜像 result.json 的根字段）----
+    if k in ("case_id", "caseid", "caseid", "case_no", "id"):
+        return ctx.get("case_id"), None
+    if k == "status":
+        return ctx.get("status"), None
+    if k in ("figure_paths", "figures", "figure_files"):
         return ctx["figure_paths"], None
-    if "caption" in k or "figure_note" in k or "legend_text" in k:
+    if k in ("caption", "figure_caption", "figure_note", "legend_text"):
+        return ctx["caption"], None
+    if k in ("primary_result", "primary_finding", "headline"):
+        return ctx["caption"], None
+    if k in ("chart", "chart_spec", "chart_info"):
+        return ctx["chart_dict"], None
+    if k in ("chart_type", "plot_type", "figure_type"):
+        return ctx["chart"], None
+    if k in ("encoding", "mapping", "aesthetic", "aesthetics"):
+        return ctx["encoding"], None
+    if k in ("readability", "readability_report", "accessibility", "colour_readability"):
+        return ctx["readability"], None
+    if k in ("export", "export_spec", "export_info"):
+        return ctx["export"], None
+    if k in ("sources", "sources_used", "data_sources"):
+        return ctx["sources"], None
+    if k in ("provenance", "data_provenance"):
+        return ctx["provenance"], None
+    if k in ("statistics", "stats", "summary", "numbers", "statistics_ledger"):
+        return ctx["statistics"], None
+    if k in ("n", "sample_size", "observations", "n_ledger"):
+        return ctx["n"], None
+    if k in ("quality_issues", "quality", "issues", "anomalies"):
+        return ctx["quality_issues"], None
+    if k in ("verification", "verification_summary", "checks", "preflight"):
+        return ctx["verification_summary"], None
+    if k == "evidence":
+        return ctx["evidence"], None
+    if k in ("uncertainty", "uncertainties", "limitations", "limitation", "risks",
+             "caveats", "notes", "note"):
+        return ctx["uncertainty"], None
+    if k in ("warnings", "warnings_list"):
+        return ctx["warnings"], None
+    if k in ("environment", "env"):
+        return ctx["environment_summary"], None
+    if k in ("changes", "change_records", "change_log", "changelog", "change_history"):
+        return ctx["changes"], None
+    if k in ("figure_code", "code", "script", "figure_script"):
+        return ctx["figure_code"], None
+    if k in ("report", "report_path", "run_report"):
+        return ctx["report"], None
+    if k in ("rules", "policy", "constraints", "red_lines"):
+        return ctx["rules"], None
+    if k in ("data_source", "dataset_source", "data_origin", "source", "dataset", "data"):
+        return ctx["data_source"], None
+    if k in ("cleaned_table", "results_table", "table", "row_counts", "data_summary",
+             "data_table", "counts", "shape"):
+        return ctx["data_table"], None
+    if k in ("columns", "column_names"):
+        return ctx["column_names"], None
+    if k in ("units", "unit"):
+        return ctx["units"], None
+    if k in ("missing_information", "missing_fields", "missing"):
+        return ctx.get("missing_information_ph"), None
+    if k in ("conclusion", "conclusions", "answers", "answer", "analysis",
+             "interpretation", "finding", "findings"):
+        return ctx["caption"], None
+    # ---- 2) 按名字启发式（合同字段名千变万化时的兜底）----
+    if "figure_path" in k or k in ("artifacts", "files"):
+        return ctx["figure_paths"], None
+    if "caption" in k:
         return ctx["caption"], None
     if "code" in k or k.endswith("_py") or "script" in k:
-        return {"path": ctx["code_path"], "sha256": ctx["code_sha"],
-                "note": "本包产出的最小可复跑脚本（与真实出图共用同一份 spec）"}, None
+        return ctx["figure_code"], None
     if "chart" in k or "plot_type" in k or "figure_type" in k:
-        return {"type": ctx["chart"], "reason": ctx["chart_reason"],
-                "rejected": ctx["chart_rejected"]}, None
+        return ctx["chart_dict"], None
     if "encoding" in k or "mapping" in k or "aesthetic" in k:
         return ctx["encoding"], None
     if "readab" in k or "accessib" in k or "colorblind" in k or "colour" in k:
@@ -67,6 +150,30 @@ def _mirror_value(key, val, ctx):
         return ctx["n"], None
     if "figure" in k or "image" in k or "artifact" in k:
         return ctx["figure_paths"], None
+    if "row" in k or "table" in k or "count" in k:
+        return ctx["data_table"], None
+    if "change" in k or "record" in k:
+        return ctx["changes"], None
+    if "source" in k:
+        return ctx["sources"], None
+    if "warn" in k:
+        return ctx["warnings"], None
+    if "provenance" in k:
+        return ctx["provenance"], None
+    if "environment" in k:
+        return ctx["environment_summary"], None
+    if "evidence" in k:
+        return ctx["evidence"], None
+    if "report" in k or "document" in k or "markdown" in k:
+        return ctx["report"], None
+    if "rule" in k or "policy" in k or "constraint" in k:
+        return ctx["rules"], None
+    if "column" in k:
+        return ctx["column_names"], None
+    if "missing" in k:
+        return ctx.get("missing_information_ph"), None
+    if "conclusion" in k or "answer" in k or "analysis" in k or "finding" in k:
+        return ctx["caption"], None
     return None, "本包不知道该字段应当填什么（未知键）"
 
 
@@ -142,10 +249,31 @@ def main():
     figure_paths = {fmt: {"path": os.path.relpath(meta.get("path"), args.out),
                           "bytes": meta.get("bytes"), "sha256": meta.get("sha256")}
                     for fmt, meta in files.items()}
+    _src_rec = (plan.get("data") or {}).get("source") or {}
+    _chart_dict = {"type": drawn.get("chart_type"),
+                   "reason": (spec.get("chart") or {}).get("reason"),
+                   "proposed_by_rules": (plan.get("chart_proposal") or {}).get("chart"),
+                   "rejected": (plan.get("chart_proposal") or {}).get("rejected"),
+                   "forbidden": [f.get("chart") for f in
+                                 ((plan.get("chart_proposal") or {}).get("forbidden") or [])]}
+    _data_table = {
+        "n_rows": (plan.get("data") or {}).get("n_rows"),
+        "n_cols": (plan.get("data") or {}).get("n_cols"),
+        "columns": (plan.get("data") or {}).get("column_names"),
+        "rows_used": (drawn.get("dropped_rows") or {}).get("used"),
+        "dropped_rows": (drawn.get("dropped_rows") or {}).get("count"),
+        "source_path": _src_rec.get("path"),
+        "source_sha256": _src_rec.get("raw_sha256"),
+        "note": ("本包不另写一份清洗后的数据表；此处给出行列数、列名、"
+                 "所用/丢弃行数与源文件指纹，清洗口径见 report.md 与 n 账本"),
+    }
     ctx = {
         "figure_paths": figure_paths,
         "caption": caption,
+        "case_id": (K.case_id_of(case) or plan.get("case_id")),
+        "status": status,
         "chart": drawn.get("chart_type"),
+        "chart_dict": _chart_dict,
         "chart_reason": (spec.get("chart") or {}).get("reason"),
         "chart_rejected": (spec.get("chart") or {}).get("rejected"),
         "encoding": {"x": enc.get("x"), "y": enc.get("y"), "group": enc.get("group"),
@@ -186,9 +314,9 @@ def main():
                    "vector_pdf": next((it.get("measured", {}).get("image_xobjects") == 0
                                        for it in ver.get("items", [])
                                        if it["check"] == "pdf_no_fullpage_raster"), None)},
-        "data_source": {"kind": ((plan.get("data") or {}).get("source") or {}).get("kind"),
-                        "path": ((plan.get("data") or {}).get("source") or {}).get("path"),
-                        "sha256": ((plan.get("data") or {}).get("source") or {}).get("raw_sha256"),
+        "data_source": {"kind": _src_rec.get("kind"),
+                        "path": _src_rec.get("path"),
+                        "sha256": _src_rec.get("raw_sha256"),
                         "n_rows": (plan.get("data") or {}).get("n_rows"),
                         "n_cols": (plan.get("data") or {}).get("n_cols"),
                         "provenance": plan.get("provenance")},
@@ -198,10 +326,26 @@ def main():
                   "scope_note": (plan.get("units") or {}).get("scope_note"),
                   "family_note": (plan.get("units") or {}).get("family_note")},
         "n": _n_ledger(drawn),
+        "quality_issues": (plan.get("quality") or {}).get("issues"),
+        "provenance": plan.get("provenance"),
+        "column_names": (plan.get("data") or {}).get("column_names"),
+        "data_table": _data_table,
+        "rules": {
+            "status_policy": {
+                "blocked": "没有产物（数据读不出/画不出/导出缺失）或图在撒谎（复算不一致）",
+                "partial": "已出图，但有 N 条 advisory 瑕疵，逐条见 warnings",
+                "ok": "无硬伤、无瑕疵",
+            },
+            "forbidden_claims": plan.get("forbidden_claims"),
+            "units_scope_note": (plan.get("units") or {}).get("scope_note"),
+            "significance": "没有复算过的统计检验不画显著性标记；draw 里若带星号仅核对标注存在",
+        },
     }
     code_path = build_code(args.work, args.out, ctx, spec)
     ctx["code_path"] = os.path.relpath(code_path, args.out)
     ctx["code_sha"] = K.sha256_file(code_path)
+    ctx["figure_code"] = {"path": ctx["code_path"], "sha256": ctx["code_sha"],
+                          "note": "本包产出的最小可复跑脚本（与真实出图共用同一份 spec）"}
 
     # ---- warnings：所有"画出来了但不完美"的地方，逐条带实测值。
     # 这是本版的核心口径：**先出图，再把瑕疵说清楚**，不因为瑕疵而不交。
@@ -244,6 +388,57 @@ def main():
                            f"（不是通过）；{('原因：' + err) if err else ''}")
     ctx["uncertainty"] = uncertainty
     ctx["environment"] = deps
+    ctx["warnings"] = warnings
+    ctx["environment_summary"] = {
+        "dependencies": deps.get("available"), "versions": deps.get("versions"),
+        "missing": K.missing_deps(deps)}
+    ctx["sources"] = [ctx["data_source"],
+                      {"task_md": (plan.get("task") or {}).get("path"),
+                       "task_source": (plan.get("task") or {}).get("source"),
+                       "sha256": (plan.get("task") or {}).get("sha256"),
+                       "chars": (plan.get("task") or {}).get("chars"),
+                       "found": (plan.get("task") or {}).get("found")}]
+    ctx["changes"] = [
+        {"what": "prep → render → check → assemble", "who": "确定性脚本",
+         "note": "每步产物与退出码见 report.md"},
+        {"what": "spec 来源", "who": drawn.get("spec_source"),
+         "note": "proposed = 规则表自动提议；agent = 覆盖件 work/spec.json"},
+    ]
+    ctx["evidence"] = [
+        {"kind": "figure_files", "value": figure_paths},
+        {"kind": "drawn_elements", "value": "work/drawn.json（元素级回读：柱高/误差线/"
+                                            "散点坐标/箱统计/直方箱计数/相关矩阵/文本包围盒）"},
+        {"kind": "checks", "value": "out/verification.json（每条带 measured 实测值）"},
+    ]
+
+    # report.md 先写：这样 contract 里的 `report` 字段能镜像真实文件与 sha256。
+    md = ["# 运行报告", "",
+          f"- 状态：**{status}**（ok=无伤 / partial=画出来了但有 n 条瑕疵，逐条见 warnings / "
+          f"blocked=没有产物或图在撒谎）",
+          f"- 图型：{drawn.get('chart_type')}"
+          + (f"（请求 {chart_requested_from_spec}）"
+             if chart_requested_from_spec and chart_requested_from_spec != drawn.get("chart_type")
+             else "")
+          + f" —— {(spec.get('chart') or {}).get('reason')}",
+          f"- spec 来源：{drawn.get('spec_source')}",
+          f"- 核验：{ver.get('checks_passed')}/{ver.get('checks_total')} 通过，"
+          f"跳过 {ver.get('checks_skipped')}；硬伤 {ver.get('failed_hard')}；"
+          f"瑕疵（advisory）{len(ver.get('failed_soft') or [])} 条",
+          "", "## 产物", ""]
+    for fmt, meta in figure_paths.items():
+        md.append(f"- `{meta['path']}` {meta['bytes']} B sha256={meta['sha256'][:16]}…")
+    md += ["", "## 图注", "", caption, "", "## 不确定性与限制", ""]
+    md += [f"- {u}" for u in uncertainty] or ["- （无）"]
+    md += ["", "## 可复跑", "",
+           f"```bash", "python scripts/viz_prep.py --input /input --out /app/work",
+           "python scripts/viz_render.py --work /app/work --out /app/output",
+           "python scripts/viz_check.py  --work /app/work --out /app/output",
+           "python scripts/viz_assemble.py --work /app/work --out /app/output", "```"]
+    report_path = os.path.join(args.out, "report.md")
+    K.dump_text(report_path, "\n".join(md))
+    ctx["report"] = {"path": "report.md", "bytes": os.path.getsize(report_path),
+                     "sha256": K.sha256_file(report_path)}
+    ctx["missing_information_ph"] = []
 
     contract = K.contract_items(case)
     mirrored, unresolved = {}, []
@@ -272,47 +467,27 @@ def main():
     result = {
         "schema": "viz-result/v1",
         "version": K.VERSION,
-        "case_id": (case or {}).get("case_id") or plan.get("case_id"),
+        "case_id": ctx["case_id"],
         "status": status,
         "primary_result": caption,
         "figure_paths": figure_paths,
-        "figure_code": {"path": ctx["code_path"], "sha256": ctx["code_sha"]},
+        "figure_code": ctx["figure_code"],
         "caption": caption,
-        "chart": {"type": drawn.get("chart_type"),
-                  "reason": (spec.get("chart") or {}).get("reason"),
-                  "proposed_by_rules": (plan.get("chart_proposal") or {}).get("chart"),
-                  "rejected": (plan.get("chart_proposal") or {}).get("rejected"),
-                  "forbidden": [f.get("chart") for f in
-                                ((plan.get("chart_proposal") or {}).get("forbidden") or [])]},
+        "chart": ctx["chart_dict"],
         "encoding": ctx["encoding"],
         "readability": ctx["readability"],
         "export": ctx["export"],
-        "sources": [ctx["data_source"],
-                    {"task_md": (plan.get("task") or {}).get("path"),
-                     "sha256": (plan.get("task") or {}).get("sha256"),
-                     "chars": (plan.get("task") or {}).get("chars"),
-                     "found": (plan.get("task") or {}).get("found")}],
-        "provenance": plan.get("provenance"),
+        "sources": ctx["sources"],
+        "provenance": ctx["provenance"],
         "statistics": ctx["statistics"],
         "n": ctx["n"],
-        "quality_issues": (plan.get("quality") or {}).get("issues"),
+        "quality_issues": ctx["quality_issues"],
         "verification": ctx["verification_summary"],
-        "evidence": [
-            {"kind": "figure_files", "value": figure_paths},
-            {"kind": "drawn_elements", "value": "work/drawn.json（元素级回读：柱高/误差线/"
-                                                "散点坐标/箱统计/直方箱计数/相关矩阵/文本包围盒）"},
-            {"kind": "checks", "value": "out/verification.json（每条带 measured 实测值）"},
-        ],
+        "evidence": ctx["evidence"],
         "uncertainty": uncertainty,
-        "warnings": warnings,
-        "environment": {"dependencies": (ctx.get("environment") or {}).get("available"),
-                        "versions": (ctx.get("environment") or {}).get("versions"),
-                        "missing": K.missing_deps(ctx.get("environment") or {})},
-        "status_policy": {
-            "blocked": "没有产物（数据读不出/画不出/导出缺失）或图在撒谎（复算不一致）",
-            "partial": "已出图，但有 N 条 advisory 瑕疵，逐条见 warnings",
-            "ok": "无硬伤、无瑕疵",
-        },
+        "warnings": ctx["warnings"],
+        "environment": ctx["environment_summary"],
+        "status_policy": ctx["rules"]["status_policy"],
         "contract_fields": [],
         "contract_field_values": mirrored,
         # ★ 同名冲突**不是缺信息**：值已经在 contract_field_values.{k} 里给足了，
@@ -321,14 +496,13 @@ def main():
         "missing_information": [u for u in unresolved
                                 if u.get("required") and not u.get("value_at")],
         "renamed_contract_fields": [u for u in unresolved if u.get("value_at")],
-        "changes": [
-            {"what": "prep → render → check → assemble", "who": "确定性脚本",
-             "note": "每步产物与退出码见 report.md"},
-            {"what": "spec 来源", "who": drawn.get("spec_source"),
-             "note": "proposed = 规则表自动提议；agent = 覆盖件 work/spec.json"},
-        ],
+        "changes": ctx["changes"],
         "spec_source": drawn.get("spec_source"),
     }
+    # 合同要 missing_information 本身时，镜像最终算好的那一份（不是空占位）
+    for key in list(mirrored):
+        if key.lower() in ("missing_information", "missing_fields", "missing"):
+            mirrored[key] = list(result["missing_information"])
     if conflicts:
         for k in conflicts:
             result["contract_field_values"][k] = conflict_values[k]
@@ -345,33 +519,10 @@ def main():
             "field": key, "required": bool(required),
             "filled": key in mirrored or key in conflicts,
             "source": "computed_in_package" if key in mirrored else "not_provided",
+            "nested": ("." in key),
             "reason": next((u["reason"] for u in unresolved if u["field"] == key), None),
         })
     K.dump_json(os.path.join(args.out, "result.json"), result)
-
-    md = ["# 运行报告", "",
-          f"- 状态：**{status}**（ok=无伤 / partial=画出来了但有 n 条瑕疵，逐条见 warnings / "
-          f"blocked=没有产物或图在撒谎）",
-          f"- 图型：{drawn.get('chart_type')}"
-          + (f"（请求 {chart_requested_from_spec}）"
-             if chart_requested_from_spec and chart_requested_from_spec != drawn.get("chart_type")
-             else "")
-          + f" —— {(spec.get('chart') or {}).get('reason')}",
-          f"- spec 来源：{drawn.get('spec_source')}",
-          f"- 核验：{ver.get('checks_passed')}/{ver.get('checks_total')} 通过，"
-          f"跳过 {ver.get('checks_skipped')}；硬伤 {ver.get('failed_hard')}；"
-          f"瑕疵（advisory）{len(ver.get('failed_soft') or [])} 条",
-          "", "## 产物", ""]
-    for fmt, meta in figure_paths.items():
-        md.append(f"- `{meta['path']}` {meta['bytes']} B sha256={meta['sha256'][:16]}…")
-    md += ["", "## 图注", "", caption, "", "## 不确定性与限制", ""]
-    md += [f"- {u}" for u in uncertainty] or ["- （无）"]
-    md += ["", "## 可复跑", "",
-           f"```bash", "python scripts/viz_prep.py --input /input --out /app/work",
-           "python scripts/viz_render.py --work /app/work --out /app/output",
-           "python scripts/viz_check.py  --work /app/work --out /app/output",
-           "python scripts/viz_assemble.py --work /app/work --out /app/output", "```"]
-    K.dump_text(os.path.join(args.out, "report.md"), "\n".join(md))
 
     p, f, s, n = (ver.get("checks_passed") or 0), (ver.get("checks_failed") or 0), \
         (ver.get("checks_skipped") or 0), (ver.get("checks_total") or 0)

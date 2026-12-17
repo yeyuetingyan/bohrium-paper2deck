@@ -62,6 +62,8 @@ def style_color_universe(style_doc):
     声明的墨色"误报成越界。
     """
     pal = (style_doc.get("palette") or {})
+    if isinstance(pal, list):
+        pal = {"colors": pal}
     roles = (style_doc.get("roles") or {})
     universe = []
     for v in list(pal.get("colors") or []):
@@ -71,6 +73,11 @@ def style_color_universe(style_doc):
     bg = K.norm_hex(pal.get("background")) or "#ffffff"
     universe.append(bg)
     for _k, v in sorted(roles.items()):
+        h = K.norm_hex(v)
+        if h:
+            universe.append(h)
+    # 声明的类型色也是合法的图上填充色（对象主体与图例色块都会用它）
+    for _t, v in sorted((style_doc.get("object_type_colors") or {}).items()):
         h = K.norm_hex(v)
         if h:
             universe.append(h)
@@ -227,11 +234,13 @@ def run_checks(work, out, png_min_px=None):
                   {"read_ok": sorted(irs.keys()), "failed": bad_read},
                   "每张图的 SVG 都能被读回")
 
-    b3 = {fid: (irs[fid]["manifest"]["texts"] if fid in irs else None)
+    b3 = {fid: (len([t for t in R.texts(irs[fid]) if not t.get("use_from")])
+                if fid in irs else None)
           for fid in fig_ids}
     checks.record("svg_text_preserved",
                   bool(b3) and all((v or 0) > 0 for v in b3.values()), b3,
-                  "SVG 里必须还有 <text>（可编辑），没被转成路径")
+                  "SVG 里必须还有页面 <text>（可编辑），没被转成路径"
+                  "（图标素材内部的原始文字不计）")
 
     png_paths = {}
     png_ok = {}
@@ -432,10 +441,25 @@ def run_checks(work, out, png_min_px=None):
     weights = sorted({float(v) for v in (typo.get("levels") or {}).values()
                       if isinstance(v, (int, float))})
 
+    # 允许出现的对象填充色：样式单调色板 + 声明的类型色映射。
+    # 允许"合法子集"：某张图只用到其中几种类型（或调色板是备用色集）都算合规；
+    # 不允许的是图上冒出样式单之外的颜色。
+    allowed_object_colours = []
+    for c in list(style_colors) + [K.norm_hex(v) for v in
+                                   (style_doc.get("object_type_colors") or {}).values()]:
+        if c and c not in allowed_object_colours:
+            allowed_object_colours.append(c)
+
     def sig_colors(ir):
-        """"有意义的填充色"：排除背景白与画布底色。"""
+        """"有意义的填充色"：排除背景白、画布底色、图标内部与**文字填充**。
+
+        文字填充（墨色/灰色）属于排版色，不是对象类别色；把它算进"跨图配色
+        集合"会让只有标题/图注数量不同的合法子集被误判成配色不一致。
+        """
         bag = []
         for e in ir["elements"]:
+            if e.get("kind") == "text":
+                continue
             c = e.get("fill")
             if not c or e.get("use_from"):
                 continue
@@ -446,34 +470,35 @@ def run_checks(work, out, png_min_px=None):
             bag.append(c)
         return sorted(set(bag))
 
-    # --- C1 配色集合跨图一致
+    # --- C1 配色：每张图的填充色都必须来自声明色池（允许合法子集）
     colours_by_fig = {fid: sig_colors(irs[fid]) for fid in irs}
-    all_colours = {}
-    for fid, cs in colours_by_fig.items():
-        for c in cs:
-            all_colours.setdefault(c, []).append(fid)
-    consensus_colours = sorted([c for c, fs in all_colours.items()
-                                if len(fs) == len(colours_by_fig)])
+    shared_colours = None
+    for cs in colours_by_fig.values():
+        s = set(cs)
+        shared_colours = s if shared_colours is None else (shared_colours & s)
+    consensus_colours = sorted(shared_colours or [])
     c1_details = []
     for fid, cs in sorted(colours_by_fig.items()):
-        missing = [c for c in consensus_colours if c not in cs]
-        extra = [c for c in cs if c not in consensus_colours]
-        if missing or extra:
-            c1_details.append({"figure": fid, "missing": missing, "extra": extra,
+        extra = [c for c in cs
+                 if not any(K.color_close(c, a, TH["colour_tol"])
+                            for a in allowed_object_colours)]
+        if extra:
+            c1_details.append({"figure": fid, "extra": extra,
                                "this_figure": cs,
-                               "consensus": consensus_colours})
+                               "allowed": allowed_object_colours})
     checks.record("palette_consistent", not c1_details,
-                  {"consensus": consensus_colours,
+                  {"allowed": allowed_object_colours,
+                   "shared": consensus_colours,
                    "per_figure": colours_by_fig,
                    "mismatches": c1_details},
-                  "各图用到的填充色集合必须完全一致（背景色除外）")
+                  "各图的对象填充色必须来自样式单调色板或声明的类型色"
+                  "（允许只用到其中的合法子集；同类同色由 C2 单独核）")
     for d in c1_details:
         issues.hard("palette_inconsistent",
-                    "图 %s 的填充色与其余各图不一致：本图 %s；"
-                    "全系列共识 %s；本图多出 %s，缺少 %s"
-                    % (d["figure"], d["this_figure"], d["consensus"],
-                       d["extra"] or "无", d["missing"] or "无"),
-                    d)
+                    "图 %s 出现了样式单之外的对象填充色 %s（本图 %s；"
+                    "允许的色池 %s）—— 这一张没有按本系列的配色表画"
+                    % (d["figure"], d["extra"], d["this_figure"],
+                       d["allowed"]), d)
 
     # --- C2 同一对象类型跨图同色（本包最核心的一致性断言）
     type_colour = {}
@@ -510,41 +535,87 @@ def run_checks(work, out, png_min_px=None):
                  "expected_in": base_figs, "found": other_c,
                  "found_in": other_figs})
 
-    # --- C3 字号
-    sizes_by_fig = {fid: [round(float(v), 3) for v in ir["font_sizes"]]
+    # --- C3 字号：只许用样式单声明的层级；同名角色的字号跨图一致
+    #     不再要求"各图字号集合完全相同" —— 某张图没有图注/注释/图例是
+    #     合法子集，不是不一致；真正要守的是"不冒出未声明字号"与
+    #     "同名角色在不同图里不飘"。
+    def _text_role(t):
+        cls = set(t.get("classes") or [])
+        for r in ("figure-title", "panel-label", "node-label",
+                  "node-annotation", "legend-text", "figure-caption",
+                  "axis-label", "annotation", "link-label"):
+            if r in cls:
+                return r
+        gp = " ".join(x for x in (t.get("group_path") or [])
+                      if isinstance(x, str))
+        if "head" in gp:
+            return "head"
+        if "foot" in gp:
+            return "foot"
+        return "other"
+
+    def _font_texts(ir):
+        # 图标（<use> 展开自给定素材）内部的原始文字不计入图片的字体层：
+        # 那是素材自带的字节，不是本系列排版的文字。
+        return [t for t in R.texts(ir) if not t.get("use_from")
+                and (t.get("font_size") or 0) > 0]
+
+    sizes_by_fig = {fid: sorted({round(float(t["font_size"]), 3)
+                                 for t in _font_texts(ir)})
                     for fid, ir in sorted(irs.items())}
-    cons_sizes, _n, _m = pick_consensus(sizes_by_fig)
-    c3_details = []
-    if sizes_by_fig:
-        union = sorted({v for cs in sizes_by_fig.values() for v in cs})
-        for v in union:
-            have = sorted([f for f, cs in sizes_by_fig.items() if v in cs])
-            miss = sorted([f for f, cs in sizes_by_fig.items() if v not in cs])
-            if have and miss:
-                # 报**是谁多出来的**，这样才指得准
-                c3_details.append({
-                    "font_size": v, "present_in": have, "missing_in": miss,
-                    "suspect_figure": have if len(have) < len(miss) else miss,
-                    "this_figure_sizes": {f: sizes_by_fig[f] for f in sorted(
-                        set(have) | set(miss))}})
-    checks.record("font_sizes_consistent", not c3_details,
+    roles_by_fig = {}
+    for fid, ir in sorted(irs.items()):
+        rmap = {}
+        for t in _font_texts(ir):
+            rmap.setdefault(_text_role(t), set()).add(
+                round(float(t["font_size"]), 3))
+        roles_by_fig[fid] = {r: sorted(v) for r, v in sorted(rmap.items())}
+    c3_out_of_spec = []
+    if style_sizes:
+        for fid, sizes in sorted(sizes_by_fig.items()):
+            extra = [v for v in sizes
+                     if not any(abs(v - s) <= max(TH["font_rel_tol"] * s, 0.05)
+                                for s in style_sizes)]
+            if extra:
+                c3_out_of_spec.append({
+                    "figure": fid, "font_sizes": extra,
+                    "declared": style_sizes, "this_figure": sizes})
+    c3_role_mismatch = []
+    all_roles = sorted({r for rm in roles_by_fig.values() for r in rm})
+    for r in all_roles:
+        figs_with = {fid: rm[r] for fid, rm in sorted(roles_by_fig.items())
+                     if r in rm}
+        if len(figs_with) < 2:
+            continue
+        if len({tuple(v) for v in figs_with.values()}) > 1:
+            c3_role_mismatch.append({"role": r, "per_figure": figs_with})
+    c3_details = c3_out_of_spec + c3_role_mismatch
+    checks.record("font_sizes_consistent",
+                  not c3_out_of_spec and not c3_role_mismatch,
                   {"per_figure": sizes_by_fig,
-                   "all_sizes": sorted({v for cs in sizes_by_fig.values()
-                                        for v in cs}),
-                   "mismatches": c3_details},
-                  "各图的字号集合必须相同（同一套字号层级）")
-    for d in c3_details:
+                   "declared": style_sizes,
+                   "role_sizes": roles_by_fig,
+                   "out_of_spec": c3_out_of_spec,
+                   "role_mismatches": c3_role_mismatch},
+                  "每张图的字号必须取自样式单声明的层级；"
+                  "同名角色（图题/节点标签/图注等）的字号在各图之间一致"
+                  "（允许某张图没有某个角色）")
+    for d in c3_out_of_spec:
         issues.hard(
             "font_size_inconsistent",
-            "字号 %s 只在 %s 里出现，而 %s 里没有 —— 同一系列必须共用同一套字号层级"
-            "（各图实测：%s）"
-            % (d["font_size"], d["present_in"], d["missing_in"],
-               d["this_figure_sizes"]),
+            "图 %s 使用了样式单未声明的字号 %s（样式单声明 %s；本图全部字号 %s）"
+            "—— 同一系列只能使用声明的字号层级"
+            % (d["figure"], d["font_sizes"], d["declared"], d["this_figure"]),
             d)
+    for d in c3_role_mismatch:
+        issues.hard(
+            "font_size_inconsistent",
+            "角色 %s 的字号在不同图里不一致：%s —— 同一角色必须共用同一字号"
+            % (d["role"], d["per_figure"]), d)
 
-    # --- C4 字体族
+    # --- C4 字体族（图标素材内部自带的字体不算本图的排版字体）
     fam_by_fig = {fid: sorted({t.get("font_family") for t in R.texts(ir)
-                               if t.get("font_family")})
+                               if t.get("font_family") and not t.get("use_from")})
                   for fid, ir in sorted(irs.items())}
     c4 = {fid: v for fid, v in fam_by_fig.items()}
     uniq_fams = sorted({f for v in fam_by_fig.values() for f in v})
@@ -557,56 +628,109 @@ def run_checks(work, out, png_min_px=None):
                     % (uniq_fams, c4), {"distinct": uniq_fams,
                                         "per_figure": c4})
 
-    # --- C5 线宽（用"允许的线宽全集"而不是单值：样式单本身有细/常规/粗档
-    #         与图标自带的线宽，只要都在声明集合内、且各图集合相同就算一致）
+    # --- C5 线宽：只许用样式单声明的档位（允许合法子集）
+    #     不再要求各图线宽集合完全相同：一张图没有连接线/没有图标，自然
+    #     少一档；真正要守的是"不冒出样式单之外的线宽"。同类对象主体的
+    #     线宽一致由 C7 单独核。
     sw_by_fig = {fid: sorted({round(float(v), 3) for v in ir["stroke_widths"]})
                  for fid, ir in sorted(irs.items())}
     uniq_sw = sorted({v for cs in sw_by_fig.values() for v in cs})
-    c5_detail = {fid: v for fid, v in sorted(sw_by_fig.items())}
-    sets_equal = len({tuple(v) for v in sw_by_fig.values()}) <= 1
-    off_spec = [v for v in uniq_sw
-                if not any(abs(v - s) <= 0.05 for s in sw_universe)] \
-        if sw_universe else []
-    checks.record("stroke_widths_consistent", sets_equal and not off_spec,
-                  {"per_figure": c5_detail, "distinct": uniq_sw,
-                   "style_spec_allowed": sw_universe, "not_in_spec": off_spec},
-                  "各图线宽集合必须相同，且只能取样式单声明过的档位")
-    if not sets_equal:
-        per = {f: tuple(v) for f, v in sw_by_fig.items()}
-        tally = {}
-        for f, v in per.items():
-            tally.setdefault(v, []).append(f)
-        base_f = sorted(tally.items(), key=lambda kv: (-len(kv[1]), kv[0]))[0][0]
-        base = sorted(tally[base_f])
-        for f, v in sorted(per.items()):
-            if v != base_f:
-                issues.hard(
-                    "stroke_width_inconsistent",
-                    "图 %s 的线宽集合 %s 与其余各图不一致（%s 是 %s）—— "
-                    "同一系列的线宽档位必须相同"
-                    % (f, list(v), base, list(base_f)),
-                    {"figure": f, "this_figure": list(v),
-                     "consensus": list(base_f), "consensus_in": base,
-                     "distinct": uniq_sw})
-    for v in off_spec:
+    c5_details = []
+    if sw_universe:
+        for fid, vals in sorted(sw_by_fig.items()):
+            off = [v for v in vals
+                   if not any(abs(v - s) <= 0.05 for s in sw_universe)]
+            if off:
+                c5_details.append({"figure": fid, "off_spec": off,
+                                   "this_figure": vals,
+                                   "style_spec_allowed": sw_universe})
+    checks.record("stroke_widths_consistent", not c5_details,
+                  {"per_figure": sw_by_fig, "distinct": uniq_sw,
+                   "style_spec_allowed": sw_universe, "off_spec": c5_details},
+                  "各图线宽必须取自样式单声明过的档位"
+                  "（允许只用到其中几档；同类对象线宽由 C7 单独核）")
+    for d in c5_details:
         issues.hard(
-            "stroke_width_not_in_spec",
-            "线宽 %s 不在样式单声明的档位 %s 里 —— 图上出现了样式单之外的线宽"
-            % (v, sw_universe),
-            {"found": v, "allowed": sw_universe, "per_figure": sw_by_fig})
+            "stroke_width_inconsistent",
+            "图 %s 的线宽 %s 不在样式单声明的档位 %s 里（本图全部线宽 %s）"
+            "—— 同一系列只能使用声明的线宽档位"
+            % (d["figure"], d["off_spec"], d["style_spec_allowed"],
+               d["this_figure"]), d)
 
-    # --- C6 画布
+    # --- C6 画布：方向一致 + 尺寸与系列画布相差 ≤10%
+    #     参考画布优先取样式单声明的 canvas；但若所有输出图因内容排布一致
+    #     扩了画布，则输出图自身的一致画布才是参考（不能拿输入画布硬卡输出）。
+    #     判据是聚类一致：多数图落在同一画布簇（±10%）即可，个别偏离的图
+    #     才报不一致；不再要求 viewBox 逐位相等。
     cv_by_fig = {fid: [round(v, 3) for v in ir["viewbox"]]
                  for fid, ir in sorted(irs.items())}
-    uniq_cv = sorted({tuple(v) for v in cv_by_fig.values()})
-    checks.record("canvas_consistent", len(uniq_cv) <= 1,
-                  {"per_figure": cv_by_fig, "distinct": [list(x) for x in uniq_cv]},
-                  "同系列画布尺寸必须一致")
-    if len(uniq_cv) > 1:
+
+    def _canvas_orientation(w, h):
+        ar = (w / h) if h else 1.0
+        return ("landscape" if ar > 1.08 else
+                "portrait" if ar < 0.92 else "square")
+
+    def _cv_close(a, b, tol):
+        return (abs(a[0] - b[0]) / max(abs(b[0]), 1e-9) <= tol
+                and abs(a[1] - b[1]) / max(abs(b[1]), 1e-9) <= tol)
+
+    cv_tol = 0.10
+    cv_doc = style_doc.get("canvas") or {}
+    style_w = float(cv_doc.get("width") or 0) or None
+    style_h = float(cv_doc.get("height") or 0) or None
+    fig_cvs = {fid: (float(cv[2]), float(cv[3]))
+               for fid, cv in cv_by_fig.items()}
+    candidates = []
+    for fid, c in sorted(fig_cvs.items()):
+        if c not in candidates:
+            candidates.append(c)
+    if style_w and style_h and (style_w, style_h) not in candidates:
+        candidates.append((style_w, style_h))
+    ref_w, ref_h = style_w, style_h
+    if candidates:
+        def _score(c):
+            o = _canvas_orientation(c[0], c[1])
+            return sum(1 for _f, x in fig_cvs.items()
+                       if _cv_close(x, c, cv_tol)
+                       and _canvas_orientation(x[0], x[1]) == o)
+
+        def _rank(c):
+            is_style = (style_w and style_h
+                        and _cv_close(c, (style_w, style_h), cv_tol))
+            return (_score(c), 1 if is_style else 0, -c[0], -c[1])
+        best = max(candidates, key=_rank)
+        ref_w, ref_h = best
+    ref_orient = _canvas_orientation(ref_w, ref_h) if ref_w and ref_h else None
+    c6_details = []
+    for fid, cv in sorted(cv_by_fig.items()):
+        vw, vh = float(cv[2]), float(cv[3])
+        reasons = []
+        orient = _canvas_orientation(vw, vh)
+        if ref_orient and orient != ref_orient:
+            reasons.append("方向 %s ≠ 系列参考 %s" % (orient, ref_orient))
+        if ref_w and ref_h and not _cv_close((vw, vh), (ref_w, ref_h), cv_tol):
+            dw = abs(vw - ref_w) / ref_w
+            dh = abs(vh - ref_h) / ref_h
+            reasons.append("尺寸相对系列画布 %.1fx%.1f 偏差 %.1f%%/%.1f%%"
+                           "（容差 %.0f%%）"
+                           % (ref_w, ref_h, dw * 100, dh * 100,
+                              cv_tol * 100))
+        if reasons:
+            c6_details.append({"figure": fid, "viewbox": cv,
+                               "reference": [ref_w, ref_h], "reasons": reasons})
+    checks.record("canvas_consistent", not c6_details,
+                  {"per_figure": cv_by_fig,
+                   "reference": [ref_w, ref_h],
+                   "reference_orientation": ref_orient,
+                   "tolerance": cv_tol,
+                   "mismatches": c6_details},
+                  "各图画布方向一致，且尺寸与系列一致画布（多数输出图 / 样式单声明）"
+                  "相差不超过 10%")
+    for d in c6_details:
         issues.hard("canvas_inconsistent",
-                    "各图画布尺寸不一致：%s（按图：%s）"
-                    % ([list(x) for x in uniq_cv], cv_by_fig),
-                    {"per_figure": cv_by_fig})
+                    "图 %s 的画布 %s 与系列画布 %s 不一致（%s）"
+                    % (d["figure"], d["viewbox"], d["reference"],
+                       "；".join(d["reasons"])), d)
 
     # --- C7 同类对象画法（形状签名 + 线宽 + 线色）
     #
@@ -672,10 +796,15 @@ def run_checks(work, out, png_min_px=None):
     # --- C9 每张图实测值 vs 样式单声明（反抽比对的正向版）
     #     "越界"的判据是**样式单声明的颜色/线宽/字号全集**，不是单一类别色 ——
     #     样式单自己声明的墨色、细线、图标线宽都算合规。
+    #     图标（<use> 展开自给定素材）内部的原始文字不计入字号/字体核对：
+    #     那是素材自带字节（声明素材的文字卫生），不是本系列的排版文字。
     c9 = []
     for fid, ir in sorted(irs.items()):
         bad = {}
-        extra_sizes = [v for v in ir["font_sizes"]
+        page_texts = [t for t in R.texts(ir) if not t.get("use_from")]
+        used_sizes = sorted({round(float(t["font_size"]), 3)
+                             for t in page_texts if t.get("font_size")})
+        extra_sizes = [v for v in used_sizes
                        if style_sizes and not any(
                            abs(v - s) <= max(TH["font_rel_tol"] * s, 0.05)
                            for s in style_sizes)]
@@ -696,7 +825,7 @@ def run_checks(work, out, png_min_px=None):
                 bad["stroke_widths_not_in_spec"] = {
                     "found": off_sw, "spec": sw_universe}
         if style_family:
-            off_fam = sorted({t.get("font_family") for t in R.texts(ir)
+            off_fam = sorted({t.get("font_family") for t in page_texts
                               if t.get("font_family")
                               and t["font_family"] != style_family})
             if off_fam:
@@ -913,7 +1042,10 @@ def run_checks(work, out, png_min_px=None):
     unchanged = inv_doc.get("unchanged_text") or []
     all_text = {}
     for fid, ir in irs.items():
-        all_text[fid] = [t.get("text") or "" for t in R.texts(ir)]
+        # 只把**页面文字**算进来：图标（<use> 展开自给定素材）内部的原始
+        # 文字是素材自带的字节，不能拿来顶替/冒充本图的保留文字（素材文字卫生）。
+        all_text[fid] = [t.get("text") or "" for t in R.texts(ir)
+                         if not t.get("use_from")]
 
     e1_fail = []
     for it in inv:
@@ -1011,16 +1143,31 @@ def run_checks(work, out, png_min_px=None):
                        d.get("kind")),
                     d)
 
+    # 换行会把一个标签拆成多个 <text>（"Sample" + "A"），逐个节点精确匹配
+    # 会误报丢失。这里按**整张图的文字节点空白归一化后拼接**再找子串：
+    # 仍要求原文字连续、逐字出现（不删不改），只是容忍被换行拆开。
+    def _norm_ws(s):
+        return " ".join(str(s or "").split())
+
+    concat_by_fig = {fid: _norm_ws(" ".join(_norm_ws(t) for t in ts))
+                     for fid, ts in all_text.items()}
+    all_concat = _norm_ws(" ".join(concat_by_fig.values()))
     e2_fail = []
     for u in unchanged:
         fid = u.get("figure")
-        pool = all_text.get(fid) or [t for cs in all_text.values() for t in cs]
-        if u.get("text") not in pool:
+        target = _norm_ws(u.get("text"))
+        source = concat_by_fig.get(fid)
+        if source is None:
+            source = all_concat
+        if not target or target not in source:
             e2_fail.append({"figure": fid, "slot": u.get("slot"),
                             "text": u.get("text"), "where": u.get("where")})
     checks.record("existing_text_preserved", not e2_fail,
-                  {"n_checked": len(unchanged), "missing": e2_fail},
-                  "参考图里已有的每一段文字，生成图里都要原样在（不删不改）")
+                  {"n_checked": len(unchanged), "missing": e2_fail,
+                   "matching": "whitespace-normalized substring of figure text "
+                               "nodes (tolerates wrapped labels)"},
+                  "参考图里已有的每一段文字，生成图里都要原样在（不删不改；"
+                  "容忍换行拆成多个 <text>）")
     for d in e2_fail:
         issues.hard("text_lost_or_altered",
                     "原有文字被丢失或改写：图 %s 的 %s 槽位「%s」"
@@ -1032,7 +1179,9 @@ def run_checks(work, out, png_min_px=None):
     for fid, ir in sorted(irs.items()):
         vx, vy, vw, vh = ir["viewbox"]
         tol = TH["text_bbox_uncertainty"]
-        for t in R.texts(ir):
+        # 图标（素材直通）内部的原始文字不属于本图排版文字，不参与可读性判据
+        ts = [t for t in R.texts(ir) if not t.get("use_from")]
+        for t in ts:
             b = t["bbox"]
             if (b[0] < vx - tol * vw or b[1] < vy - tol * vh
                     or b[0] + b[2] > vx + vw + tol * vw
@@ -1042,7 +1191,6 @@ def run_checks(work, out, png_min_px=None):
             if (t.get("font_size") or 0) < TH["min_font_pt"]:
                 f3.append({"figure": fid, "text": t.get("text"),
                            "font_size": t.get("font_size")})
-        ts = R.texts(ir)
         for i in range(len(ts)):
             for j in range(i + 1, len(ts)):
                 _inter, ratio = R.bbox_overlap(ts[i]["bbox"], ts[j]["bbox"])
@@ -1051,7 +1199,9 @@ def run_checks(work, out, png_min_px=None):
                                     "a": ts[i].get("text"), "b": ts[j].get("text"),
                                     "overlap_ratio": round(ratio, 4)})
     checks.record("text_inside_canvas", not f1_fail,
-                  {"n_checked": sum(len(R.texts(ir)) for ir in irs.values()),
+                  {"n_checked": sum(len([t for t in R.texts(ir)
+                                         if not t.get("use_from")])
+                                    for ir in irs.values()),
                    "outside": f1_fail,
                    "tolerance": TH["text_bbox_uncertainty"]},
                   "所有文字必须在画布内（文字包围盒为估算，容差 %.0f%%）"
@@ -1071,7 +1221,8 @@ def run_checks(work, out, png_min_px=None):
     checks.record("min_font_size", not f3,
                   {"violations": f3, "threshold": TH["min_font_pt"],
                    "min_seen": min([t.get("font_size") or 99
-                                    for ir in irs.values() for t in R.texts(ir)]
+                                    for ir in irs.values() for t in R.texts(ir)
+                                    if not t.get("use_from")]
                                    or [None])},
                   "最小字号不得低于 %.1f" % TH["min_font_pt"])
     for d in f3:
@@ -1154,13 +1305,17 @@ def run_checks(work, out, png_min_px=None):
     bad_text = []
     for fid, ir in irs.items():
         for t in R.texts(ir):
+            if t.get("use_from"):
+                continue  # 素材内部原始文字不参与页面文字卫生检查
             s = t.get("text") or ""
             if "\ufffd" in s or "••" in s or s.strip().lower() in ("none", "nan",
                                                                   "null"):
                 bad_text.append({"figure": fid, "text": s})
     checks.record("text_sanity", not bad_text,
                   {"violations": bad_text,
-                   "n_text": sum(len(R.texts(ir)) for ir in irs.values())},
+                   "n_text": sum(len([t for t in R.texts(ir)
+                                      if not t.get("use_from")])
+                                 for ir in irs.values())},
                   "文字里不能有替换字符、连写标点或 None/nan 占位串")
 
     # ================= G. 诚实性 =======================================

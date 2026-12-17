@@ -19,16 +19,24 @@ python scripts/stats_assemble.py --work /app/work --out /app/output
 | 优先级 | 形态 |
 |---|---|
 | 1 | `case.json` 内嵌 `rows` / `table` |
-| 2 | `case.json` 的 `data_file` / `db` / `sqlite` / `database` 指路径 |
-| 3 | `.db` / `.sqlite` / `.sqlite3`，或文件头 `SQLite format 3`（**列库内所有表 → 选数据表 → 读列**） |
-| 4 | `materials/` 或 `/input` 下的 `.csv` / `.tsv` / `.txt` / `.data` |
+| 2 | **`case.json` 声明的 `datasets` / `data` / `data_file` / `db` / `sqlite` / `database` 路径**（SQLite 条目的 `table` 作指定表） |
+| 3 | `.db` / `.sqlite` / `.sqlite3`，或文件头 `SQLite format 3`（**列库内所有表 → 跳过 notes/readme/provenance 说明表选数据表 → 读列**） |
+| 4 | `materials/` 或 `/input` 下的 `.csv` / `.tsv` / `.txt` / `.data`（跳过 readme/task/notes 说明文件） |
 
 另有 `/input/task.md`（同义名 `task.txt` / `requirement.md` / `instructions.md`）会被读取并记
 sha256 与命中的约束句式；**没读到就如实记"找过哪里"**。
 
-SQLite 选表：`case.json:table_name` 优先 → 含数值列且行数最多的 → 退化取行数最多的并写明理由。
+SQLite 选表：`case.json:table_name` / `data.*.table` 优先 → 跳过 readme/notes/metadata/provenance 等说明表后，
+含数值列且行数最多的 → 退化取行数最多的并写明理由。
 选了哪张表、用什么理由、库里还有哪些表，全部写进 `plan.json` / `result.json` 的
 `provenance.trace`（含库文件 sha256），可复核。
+
+**目标列 / 分组列自动选择**（`plan.column_resolution` 逐项写明来源）：case.json 显式键（
+`target/target_column/value_key`、`group_by/group_key/group`，支持中英文与大小写/空格/下划线归一化）最高优先 →
+`task`/`task.md` 提及（多个数值列按原文出现顺序）→ 低基数数值编码分组列（如 Wine 的 `class=1/2/3`，
+**仅当任务明确写"按…分组/比较…类别"** 时才可当分组列）→ 默认单变量描述。
+**任何情况下分组列都不会被默认成目标列**；case 标识兼容 `case_id/caseId/caseID/case_identifier`；
+`output_contract` 兼容 dict / list / JSON-Schema `properties`+`required` / `fields` / JSON 字符串。
 
 **表头判定**：真实 UCI `iris.data` / `wine.data` 没有表头。本包按整列类型一致性判定，
 判为无表头就**保留首行**（150 行不是 149 行），列名用 `column_N`（或来源目录登记的同列宽名），
@@ -38,10 +46,12 @@ SQLite 选表：`case.json:table_name` 优先 → 含数值列且行数最多的
 
 | 文件 | 内容 |
 |---|---|
-| `analysis.md` | 来源行 + 描述统计表 + 前提检查 + **P 值口径** + 假设门禁 + 结论表述 |
+| `analysis.md` | 来源行 + 描述统计表 + 前提检查 + **P 值口径** + 假设门禁 + 重复/异常值/方差齐性/图表摘要 + 结论表述 |
 | `results-table.csv` | 分组描述统计（n/均值/标准差/中位数/四分位/极值） |
+| `cleaned-table.csv` | 分析用清洗表（仅按分析列做完整案例筛选；不改写值、不插补、不去重、不剔除异常值） |
+| `figures/*.svg` | 纯标准库确定性 SVG：分组箱线图 + 直方图（附 `chart_choice` 图表选择理由） |
 | `recompute.json` | **复算明细**：统计量 / **P 值** / 效应量 / CI 的报告值 vs 复算值 + SQLite 库表列 |
-| `result.json` | 结果 + **真正填好的合同字段**（与规范根键同名也不覆盖）+ `provenance` + `notation` + `task` + `assumption_gate` + `rubric_coverage` |
+| `result.json` | 结果 + **真正填好的合同字段**（与规范根键同名也不覆盖）+ `sources` + `uncertainty` + `change_records` + `cleaned_table` + `figures` + `chart_choice` + `outlier_scan` + `duplicate_report` + `variance_homogeneity` + `column_resolution` + `provenance` + `notation` + `task` + `assumption_gate` + `rubric_coverage` |
 | `verification.json` | 逐条核验明细与合同字段填充报告 |
 | `report.md` | 核验报告（状态 + 不确定性） |
 
@@ -67,6 +77,7 @@ SQLite 选表：`case.json:table_name` 优先 → 含数值列且行数最多的
 | `welch_t` / `student_t` | t **双侧** | Cohen's d | 均值差区间 |
 | `mann_whitney_u` | 穷举精确 / 含并列校正的正态近似 | rank-biserial / r | 秩检验无均值差区间 |
 | `anova_oneway` | F **上尾** | η² / partial η² / ω² | 多组均值差的同时区间 |
+| `kruskal_wallis` | **卡方上尾** Q(df/2, H/2)（含并列校正，df=k−1） | ε²（rank）/ η² | 多组秩和检验无均值差区间 |
 | `chi_square` | 卡方**上尾** Q(df/2, χ²/2) | Cramér's V / φ / OR | 无均值差区间 |
 | `pearson_r` | t **双侧** | r / r² | 相关系数区间（Fisher z） |
 | `spearman_rho` | t **双侧**（对秩） | ρ / rank-biserial | 相关系数区间 |
@@ -78,8 +89,12 @@ SQLite 选表：`case.json:table_name` 优先 → 含数值列且行数最多的
 | 报了个"看起来对"的统计量 | `statistic_recomputes`（用原始数据重算） |
 | 报了个"看起来对"的 P 值 | `p_value_recomputes`（P 值也复算） |
 | **卡方 P 值套了 t 的公式** | `p_value_recomputes`（卡方是上尾，差 1852 倍那种错） |
-| 换个检验名绕过复算 | `recompute_covers_all_tests`（7 种检验全有复算实现） |
+| 换个检验名绕过复算 | `recompute_covers_all_tests`（8 种推断检验全有复算实现） |
 | 组内 2 例照样上 t 检验 | `assumption_gate`（门禁真的读 `ok` 的值） |
+| **多组比较但方差不齐还用 ANOVA** | `assumption_gate`（Brown-Forsythe p<0.05 只拦等方差检验；改 `kruskal_wallis` 或 `welch_t`） |
+| P 值下溢为 0 被误判 / 报告 P 与复算矛盾 | `p_value_recomputes`（绝对 ≤1e-12 或相对 ≤0.10；0 对 0 通过，0 对 0.05 仍硬伤） |
+| 分组列被当成目标列 / 列名大小写空格不一致选不中 | `column_resolution` + 别名归一化；分组列永不默认成目标列 |
+| 真实无表头 `.data` 带前导小数点 `.28` 被当非数值 | 数值解析接受 `.28` / `-.5` / `1.`；无表头保留首行 |
 | **某组只有 1 例** | `single_member_group_handled`（sd 未定义 → 降级；不崩、不留误导性产物） |
 | 合同字段用同一坨数据糊住所有字段名 | `contract_fields_present`（**不同语义类**内容重复即判失败；同义字段名不误杀） |
 | 合同字段名撞上 `case_id`/`status` 把根字段覆盖掉 | 根键保护（值改放 `contract_field_values`，冲突落盘） |
@@ -92,7 +107,7 @@ SQLite 选表：`case.json:table_name` 优先 → 含数值列且行数最多的
 ## 自检与演示
 
 ```bash
-python tests/selftest.py --json tests/selftest-report.json   # 103 项
+python tests/selftest.py --json tests/selftest-report.json   # 120 项
 python demos/fail_demo.py                                    # 30 秒抓错演示
 ```
 
@@ -106,10 +121,12 @@ python demos/fail_demo.py                                    # 30 秒抓错演�
 
 ## 边界
 
-- **P 值不用正态近似兜底**：t / F / 卡方都用分布函数精确求；只有 Mann-Whitney U
+- **P 值不用正态近似兜底**：t / F / 卡方（含 Kruskal-Wallis）都用分布函数精确求；只有 Mann-Whitney U
   在样本较大时用含并列校正的正态近似（该检验的既定做法，`p_method` 写明）
-- **不产图、不选图型**（不含绘图依赖）；合同要图表字段时如实标 missing
-- **不做异常值剔除 / 稳健估计 / 离群点检验**，只摆出 min/max/分位数
+- **图表用纯标准库确定性 SVG**（箱线图 / 直方图 + `chart_choice` 选择理由），不依赖 matplotlib，不做交互图
+- **异常值只标记不删除**（每列 IQR(1.5) + MAD 修正 z>3.5，行号进 `outlier_scan`），不做剔除/替换/稳健估计
+- **重复记录只报告不删除**（`data_quality.duplicate_row_indices`）
+- **方差齐性用 Brown-Forsythe**（中位数中心化 Levene，F 分布精确 p）；不做正式 Shapiro-Wilk（避免引入 scipy）
 - **不判断已登记单位对不对**（猜单位等于伪造来源信息），只拦越界声明
 - 不做多重插补 / Bootstrap / 混合效应模型
 - 不做逐值真值比对（包内不含真值副本）

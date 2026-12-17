@@ -118,7 +118,7 @@
     {
       "check": "E1 字典读到：markdown 表格解析出 6 个指标",
       "status": "pass",
-      "detail": "rc=0 found=True n=6 path=examples\\faulty\\dictionary.md"
+      "detail": "rc=0 found=True n=6 path=D:\\肥鱼工作区\\波尔比赛\\bohrium\\tmp\\round1-2026-12-17\\dataclean-test\\pkg\\examples\\faulty\\dictionary.md"
     },
     {
       "check": "E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
@@ -349,10 +349,70 @@
       "check": "V11b 跨行字段写进交付表仍是合法 CSV（无 CR，且能被重读回 2 行）",
       "status": "pass",
       "detail": "delivered_eol_lf"
+    },
+    {
+      "check": "K1 unit_info 认出 mg/L 与 µg/mL（µ U+00B5 / μ U+03BC 同规范单位、同量纲）",
+      "status": "pass",
+      "detail": "mg/L=('mg/L', 'mass_conc', 0.001, 0.0) micro=('µg/mL', 'mass_conc', 0.001, 0.0) greek=('µg/mL', 'mass_conc', 0.001, 0.0)"
+    },
+    {
+      "check": "K2 常用单位（ng/mL、ng/L、pg/mL、mmol/L、L、mL、µL、‰）与换算量纲正确",
+      "status": "pass",
+      "detail": "bad=[] mg/L→g/L=(0.005, '(5.0 * 0.001 ) / 1.0') µg/mL→g/L=(0.25, '(250.0 * 0.001 ) / 1.0') ‰→fraction=(0.002, '(2.0 * 0.001 ) / 1.0')"
+    },
+    {
+      "check": "K3 parse_number 区分千分位与小数逗号（1,234=1234；23,4=23.4；区间不串）",
+      "status": "pass",
+      "detail": "{'1,234': 1234.0, '1,234.5': 1234.5, '1,234,567': 1234567.0, '23,4': 23.4, '0,85': 0.85, '1,234-1,800': 1234.0}"
+    },
+    {
+      "check": "K4 契约字段列表/list-of-dicts/别名（outputContract、required_fields、result_contract）归一且去空白",
+      "status": "pass",
+      "detail": "list=['status', 'clean_csv', 'sources'] lod=['status', 'clean_csv', 'uncertainty'] aliases=['case_id', 'status']/['status', 'rows_out']/['status', 'change_records']"
+    },
+    {
+      "check": "K5 JSON Schema 契约：properties 无 required 也能读出字段；required 只补缺不丢 properties",
+      "status": "pass",
+      "detail": "schema1=['case_id', 'sources', 'uncertainty'] schema2=['status', 'clean_csv']"
+    },
+    {
+      "check": "K6 output_contract: null 视为未声明（端到端不 blocked）；有别名时回退到别名",
+      "status": "pass",
+      "detail": "null=False null+alias=['status', 'sources'] e2e status=ok contract_present=False"
+    },
+    {
+      "check": "K7 mg/L + μg/mL 临时案例：units_allowed 通过，换算到 g/L（5 mg/L→0.005；250 µg/mL→0.25）",
+      "status": "pass",
+      "detail": "rc=0/0 status=ok units_allowed=pass std=[0.005, 0.25, 0.0025, 1.2]"
+    },
+    {
+      "check": "K8 QC 单位等价（µg/mL↔μg/mL↔mg/L 同倍率）不误报；1200 mg/L 越界只报告不改值",
+      "status": "pass",
+      "detail": "qc_status=['ok', 'ok', 'ok', 'out_of_range_above_max'] qc={'unit_violations': 0, 'qc_violations': 1, 'values_modified': 0}"
+    },
+    {
+      "check": "K9 契约语义字段全部镜像（非 null）+ 根层 sources/uncertainty/change_records + verification.json 入清单",
+      "status": "pass",
+      "detail": "unresolved=[] files=['clean.csv', 'clean.json', 'change_log.json', 'pending.json', 'report.md', 'faults.json', 'workorder_report.json', 'verification.json']"
+    },
+    {
+      "check": "K10 损坏的 decisions.json 不再静默当 {}：记入 declaration_problems，且不执行任何修复",
+      "status": "pass",
+      "detail": "rc=0 status=ok problems=['malformed_decisions_json']"
+    },
+    {
+      "check": "K11 嵌套 materials[].raw_bytes_b64 能定位为数据源（跳过同列表里的 dictionary）",
+      "status": "pass",
+      "detail": "rc=0 source=case.json:materials[1].raw_bytes_b64(decoded utf-8-sig) rows=2"
+    },
+    {
+      "check": "K12 扫描文本输入时跳过字典/工单/散文（.txt），只选带数据表头的表",
+      "status": "pass",
+      "detail": "rc=0 source=file:materials\\z_data.txt rows=1"
     }
   ],
-  "total": 70,
-  "passed": 70,
+  "total": 82,
+  "passed": 82,
   "failed": 0,
   "ok": true
 }

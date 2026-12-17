@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from mda_stats import describe, pearson, quantile
@@ -32,14 +33,65 @@ from mda_stats import describe, pearson, quantile
 MAX_GROUP_LEVELS = 12
 MAX_BAR_LEVELS = 20
 
+# 数值编码的类别/分组列（如 Wine 的 class=1/2/3）不能按连续变量画直方图/散点/热力图
+GROUP_LIKE_TOKENS = {
+    "class", "classes", "species", "cultivar", "cultivars", "variety", "varieties",
+    "category", "categories", "label", "labels", "group", "groups", "cluster",
+    "clusters", "grade", "type", "code", "编码", "类别", "分组", "组别", "品种",
+    "物种", "分类", "标签",
+}
+
+
+def is_encoded_group_column(name: str, group_cols: Sequence[str] = ()) -> bool:
+    """判断列名是否为分组列或数值编码类别列（class/species/group/类别…）。"""
+    low = (name or "").strip().lower()
+    if low in {str(g).strip().lower() for g in (group_cols or [])}:
+        return True
+    tokens = set(t for t in re.split(r"[^0-9a-z\u4e00-\u9fff]+", low) if t)
+    if tokens & GROUP_LIKE_TOKENS:
+        return True
+    if low.endswith(("_class", "_classes", "_label", "_group", "_category",
+                     "_cluster", "_code", "_grade")):
+        return True
+    try:
+        import mda_schema
+        sem = mda_schema.semantic_key(low)
+        if sem in ("species", "cultivar_class"):
+            return True
+    except Exception:
+        pass
+    return False
+
 
 def select_charts(table, plan: dict, numeric_cols: Sequence[str],
                   group_cols: Sequence[str], max_scatter_pairs: int = 3) -> List[dict]:
-    specs: List[dict] = []
-    usable_numeric = [c for c in numeric_cols if table.column(c) and table.column(c).kind == "numeric"]
-    target = plan.get("target")
+    """按数据角色选图：目标/预测数值列、分组列、数值编码类别列分开对待。
 
-    # 1) 主要数值列的直方图（优先目标列）
+    - 分组列与数值编码类别列（如 class）不进入直方图/散点/相关热力图；
+    - 每张图带 role（target_distribution / predictor_distribution /
+      group_comparison / correlation_overview / group_composition /
+      relationship_with_target），供报告与证据链引用。
+    """
+    specs: List[dict] = []
+    target = plan.get("target")
+    plan_groups = [g for g in (plan.get("groups") or []) if g]
+    group_list = list(dict.fromkeys(
+        [g for g in (group_cols or []) if g] + plan_groups))
+    group_set = set(group_list)
+    usable_numeric: List[str] = []
+    for c in numeric_cols:
+        col = table.column(c)
+        if col is None or col.kind != "numeric":
+            continue
+        if c in group_set:
+            continue
+        if is_encoded_group_column(c, group_set) and c != target:
+            continue
+        if c not in usable_numeric:
+            usable_numeric.append(c)
+    effective_groups = [g for g in group_list if table.column(g)]
+
+    # 1) 主要数值列的直方图（优先目标列，其次预测变量；不含分组/编码列）
     focus = []
     if target and target in usable_numeric:
         focus.append(target)
@@ -48,60 +100,68 @@ def select_charts(table, plan: dict, numeric_cols: Sequence[str],
             focus.append(c)
     for col in focus:
         unit = (table.column(col).unit or "")
+        is_target = (col == target)
         specs.append({
             "chart_id": f"hist__{col}",
             "type": "histogram",
+            "role": "target_distribution" if is_target else "predictor_distribution",
             "title": f"{col} 分布（n={table.n_rows}）",
-            "reason": "单变量分布：均值/中位数会掩盖双峰与长尾，直方图能直接看见形状",
+            "reason": ("目标变量单变量分布：均值/中位数会掩盖双峰与长尾，直方图能直接看见形状"
+                       if is_target else
+                       "预测变量单变量分布：均值/中位数会掩盖双峰与长尾，直方图能直接看见形状"),
             "params": {"column": col, "unit": unit, "bins": "sturges"},
         })
 
-    # 2) 分组箱线图
-    for g in group_cols:
+    # 2) 分组箱线图（类别 × 数值；数值编码分组列也会按类别处理）
+    for g in effective_groups:
         for col in focus[:3]:
             if col == g:
                 continue
             specs.append({
                 "chart_id": f"box__{col}__by__{g}",
                 "type": "boxplot_by_group",
+                "role": "group_comparison",
                 "title": f"{col} 按 {g} 分组的箱线图",
                 "reason": ("类别 × 数值：箱线图同屏给出中位数、四分位距与离群点，"
                            "比条形图更不易放大组间差异"),
                 "params": {"column": col, "group": g},
             })
 
-    # 3) 散点 + 趋势（目标 vs 前几个数值列）
+    # 3) 相关热力图（仅真实数值变量，排除分组/编码类别列）
+    if len(usable_numeric) >= 3:
+        specs.append({
+            "chart_id": "corr_heatmap",
+            "type": "heatmap_corr",
+            "role": "correlation_overview",
+            "title": f"数值变量相关矩阵（{len(usable_numeric)} 列）",
+            "reason": "多变量全景：一次看清冗余与共线，避免逐对散点的选择偏差",
+            "params": {"columns": usable_numeric[:12]},
+        })
+
+    # 4) 类别构成条形图（分组列；数值编码类别列也在此按类别展示）
+    for g in effective_groups[:2]:
+        col = table.column(g)
+        if col and col.n_distinct <= MAX_BAR_LEVELS:
+            specs.append({
+                "chart_id": f"bar__{g}",
+                "type": "bar_counts",
+                "role": "group_composition",
+                "title": f"{g} 的样本构成",
+                "reason": "类别构成决定分组比较的样本量是否均衡，条形图最直接",
+                "params": {"column": g},
+            })
+
+    # 5) 散点 + 趋势（目标 vs 真实数值预测列；分组/编码列不参与）
     if target in usable_numeric:
         others = [c for c in usable_numeric if c != target][:max_scatter_pairs]
         for c in others:
             specs.append({
                 "chart_id": f"scatter__{c}__vs__{target}",
                 "type": "scatter_fit",
+                "role": "relationship_with_target",
                 "title": f"{c} vs {target}（含线性趋势）",
                 "reason": "两个数值变量之间的关系强度与方向，散点不会像拟合系数那样丢掉离群与非线性",
                 "params": {"x": c, "y": target},
-            })
-
-    # 4) 相关热力图
-    if len(usable_numeric) >= 3:
-        specs.append({
-            "chart_id": "corr_heatmap",
-            "type": "heatmap_corr",
-            "title": f"数值变量相关矩阵（{len(usable_numeric)} 列）",
-            "reason": "多变量全景：一次看清冗余与共线，避免逐对散点的选择偏差",
-            "params": {"columns": usable_numeric[:12]},
-        })
-
-    # 5) 类别构成条形图
-    for g in group_cols[:2]:
-        col = table.column(g)
-        if col and col.n_distinct <= MAX_BAR_LEVELS:
-            specs.append({
-                "chart_id": f"bar__{g}",
-                "type": "bar_counts",
-                "title": f"{g} 的样本构成",
-                "reason": "类别构成决定分组比较的样本量是否均衡，条形图最直接",
-                "params": {"column": g},
             })
     return specs
 

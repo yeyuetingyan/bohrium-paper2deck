@@ -307,8 +307,8 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 | `asset_count_mismatch`（hard） | 可用素材数 ≠ 案例声明数。`measured` 里点名缺了/多了哪个文件 |
 | `asset_usage_mismatch`（hard） | 有素材没被用在图稿里。该素材要么用上，要么说明为什么不用 |
 | `type_colour_inconsistent`（hard） | 同类对象跨图不同色。**根因通常是手改了单张 SVG**；回到 `series_render.py` 重画，不要单独修那一张 |
-| `font_size_inconsistent`（hard） | 某张图多/少了一个字号档。同上，重画而不是补丁 |
-| `stroke_width_inconsistent` / `stroke_width_not_in_spec`（hard） | 线宽集合不一致或出现样式单外的档位。检查是否有人手写了 `stroke-width` |
+| `font_size_inconsistent`（hard） | 某张图用了样式单未声明的字号，或同名角色（图题/节点标签/图注等）的字号跨图不一致。同上，重画而不是补丁 |
+| `stroke_width_inconsistent`（hard） | 某张图出现了样式单未声明的线宽档位。检查是否有人手写了 `stroke-width` |
 | `figure_differs_from_style_spec`（hard） | 某张图的实测字号/配色/线宽超出样式单声明。先看 `measured.found` 与 `measured.spec` |
 | `objects_match_plan` 失败（hard） | 图上对象（id/类型/标签/素材）与计划不符。`measured.diff` 给出 missing/extra |
 | `invariant_violated`（hard） | 案例声明要保留的数值/编号/文字被改了。`measured` 里带原值与所在图 |
@@ -333,7 +333,7 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 ## 自检
 
 ```bash
-python tests/selftest.py          # 199 条断言，rc=0 即全过
+python tests/selftest.py          # 246 条断言，rc=0 即全过
 python tests/check_skill_md.py    # SKILL.md 的断言与本包代码对齐
 ```
 

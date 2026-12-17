@@ -85,6 +85,37 @@ def json_default(o):
     return str(o)
 
 
+def _pick_main_table(tables, case: dict):
+    """选主表：primary 声明 > 显式声明 > SQLite > 行数/列数；说明类文件降权。
+
+    修复"按 n_rows 取最大"会把 readme/notes/附送 CSV 当主表的问题，同时不改变
+    单表/同源表的选择顺序。
+    """
+    specs = {}
+    for spec in case.get("datasets") or []:
+        p = spec.get("path")
+        if p:
+            specs[os.path.normcase(os.path.abspath(p))] = spec
+
+    def key(t):
+        spec = specs.get(os.path.normcase(os.path.abspath(t.path or "")), {})
+        role = str(spec.get("role") or "").strip().lower()
+        score = 0.0
+        if role in ("primary", "main", "target", "主表", "主要", "核心"):
+            score += 1000.0
+        elif spec.get("declared"):
+            score += 500.0
+        if t.source_kind == "sqlite":
+            score += 200.0
+        if mda_io.is_documentation_file(t.path or ""):
+            score -= 2000.0
+        score += min(t.n_rows, 200000) * 0.01
+        score += min(t.n_cols, 100) * 0.5
+        return score
+
+    return max(tables, key=key)
+
+
 # --------------------------------------------------------------------------- #
 # 主流程
 # --------------------------------------------------------------------------- #
@@ -217,9 +248,16 @@ def run(input_dir: str, output_dir: str, work_dir: str,
                         figures_dir, evidence_dir, work_dir, input_paths, logs,
                         stage_times, t0, dataset_records)
 
-    # 主表：行数最多且读入成功的表
-    main = max(tables, key=lambda t: t.n_rows)
+    # 主表：优先显式 primary > 显式声明 > SQLite > 行数/列数；说明/元数据文件降权
+    main = _pick_main_table(tables, case)
     ctx["main_table_name"] = main.name
+    ctx["main_table_path"] = main.path
+    ctx["main_selection"] = {
+        "name": main.name, "path": main.path, "source_kind": main.source_kind,
+        "rows": main.n_rows, "cols": main.n_cols,
+        "reason": ("按 primary 声明 > 显式声明 > SQLite > 行数/列数评分选择；"
+                   "readme/task/notes 等说明文件不作为主表"),
+    }
     ctx["table_summaries"] = [dict(t.summary(), evidence=(t.evidence or {}))
                               for t in tables]
     mda_guard.detect_type_issues(main, guard)
@@ -240,22 +278,44 @@ def run(input_dir: str, output_dir: str, work_dir: str,
         if not declared_target:
             dt = case["constraints"].get("target") if isinstance(case["constraints"], dict) else None
             declared_target = dt if isinstance(dt, str) else None
-        plan = mda_schema.infer_analysis_plan(main, declared_target, declared_groups)
+        plan = mda_schema.infer_analysis_plan(main, declared_target, declared_groups,
+                                              task_text=case["task_text"])
         # 任务说明点名了哪些列？优先按它来定目标/分组，比"猜最后一列"更贴近意图
-        focus = mda_schema.focus_columns(case["task_text"], main)
+        focus = list(plan.get("task_focus") or
+                     mda_schema.focus_columns(case["task_text"], main))
         plan["task_focus"] = focus
+        group_names = set(plan.get("groups") or [])
         numeric_focus = [f for f in focus if main.column(f) and
                          main.column(f).kind == "numeric" and not _is_identifier(f)
-                         and f not in (plan.get("groups") or [])]
+                         and f not in group_names]
         text_focus = [f for f in focus if main.column(f) and
                       main.column(f).kind == "text"]
         if plan.get("target_method") != "declared" and numeric_focus:
             plan["target"] = numeric_focus[0]
             plan["target_method"] = "task_text"
             plan["target_confidence"] = 0.9
-        if not plan.get("groups") and text_focus:
-            plan["groups"] = [g for g in text_focus
-                              if 2 <= main.column(g).n_distinct <= 12][:1]
+        if not plan.get("groups") and not declared_groups:
+            cand = [g for g in text_focus
+                    if 2 <= main.column(g).n_distinct <= 12][:1]
+            if cand:
+                plan["groups"] = cand
+                plan["group_method"] = "task_focus"
+        # 分组列默认不能同时充当目标（显式声明的 target 除外）
+        if plan.get("target") in (plan.get("groups") or []) \
+                and plan.get("target_method") != "declared":
+            alt = [c["column"] for c in plan.get("target_candidates", [])
+                   if c["column"] not in plan["groups"]]
+            if alt:
+                plan["target"] = alt[0]
+                plan["target_method"] = "inferred"
+                plan["target_confidence"] = 0.7
+            else:
+                alt_num = [c.name for c in main.columns if c.kind == "numeric"
+                           and c.name not in plan["groups"]]
+                if alt_num:
+                    plan["target"] = alt_num[-1]
+                    plan["target_method"] = "fallback_last_numeric"
+                    plan["target_confidence"] = 0.4
         required = case["contract"]["required_fields"]
         # case 若用 task/constraints 点名了必需列，就在这里做列缺失检测与同义救援
         required_columns = []
@@ -465,13 +525,14 @@ def run(input_dir: str, output_dir: str, work_dir: str,
             # 避免把已被 P5/P6 丢弃的列仍选进图表。
             view = _TableView(main.name, main.path, columns, rows,
                               main.source_kind, main.evidence)
-            cleaned_numeric = [c.name for c in columns
-                               if c.kind == "numeric" and not _is_identifier(c.name)]
             cleaned_groups = [g for g in (ctx["plan"].get("groups") or [])
                               if g in col_names]
+            cleaned_numeric = [c.name for c in columns
+                               if c.kind == "numeric" and not _is_identifier(c.name)
+                               and c.name not in cleaned_groups]
             specs = mda_viz.select_charts(view, ctx["plan"], cleaned_numeric,
                                           cleaned_groups)
-            for spec in specs[:8]:
+            for spec in specs[:10]:
                 rec = mda_viz.render(spec, view, figures_dir)
                 if rec["status"] != "ok":
                     guard.record("chart_failed", f"图表 {spec['chart_id']} 渲染失败: "
@@ -767,6 +828,104 @@ def _change_records(ctx: dict, guard) -> List[dict]:
 # --------------------------------------------------------------------------- #
 # 收尾：manifest + result.json
 # --------------------------------------------------------------------------- #
+def _build_sources(dataset_records: List[dict], case: dict, ctx: dict) -> List[dict]:
+    """顶层 sources：每个输入数据源的路径、哈希、行数、列名与 SQLite 选表依据。"""
+    specs = {}
+    for spec in case.get("datasets") or []:
+        p = spec.get("path")
+        if p:
+            specs[os.path.normcase(os.path.abspath(p))] = spec
+    summaries = {}
+    for ts in ctx.get("table_summaries") or []:
+        p = ts.get("path")
+        if p:
+            summaries[os.path.normcase(os.path.abspath(p))] = ts
+    out: List[dict] = []
+    for rec in dataset_records:
+        p = rec.get("path") or ""
+        key = os.path.normcase(os.path.abspath(p)) if p else ""
+        spec = specs.get(key, {})
+        ts = summaries.get(key, {})
+        item: Dict[str, Any] = {
+            "name": rec.get("name"),
+            "path": p,
+            "source_kind": rec.get("source_kind"),
+            "status": rec.get("status"),
+            "declared": rec.get("declared", spec.get("declared", False)),
+            "declared_role": spec.get("role"),
+            "rows": rec.get("rows"),
+            "cols": rec.get("cols"),
+            "sha256": rec.get("sha256"),
+            "bytes": rec.get("bytes"),
+        }
+        if rec.get("encoding"):
+            item["encoding"] = rec.get("encoding")
+        if rec.get("delimiter"):
+            item["delimiter"] = rec.get("delimiter")
+        if ts:
+            item["columns"] = [c.get("name") for c in (ts.get("columns") or [])]
+            if ts.get("header_line_no") is not None:
+                item["header_line_no"] = ts.get("header_line_no")
+            if ts.get("notes"):
+                item["notes"] = ts.get("notes")
+            sm = ts.get("sqlite_meta") or {}
+            if sm:
+                item["sqlite"] = {
+                    "selected_table": sm.get("target"),
+                    "tables": [t.get("name") for t in (sm.get("tables") or [])],
+                    "sql": sm.get("sql"),
+                    "table_selection": sm.get("table_selection"),
+                }
+        if spec:
+            if spec.get("table"):
+                item["declared_table"] = spec.get("table")
+            if spec.get("query"):
+                item["declared_query"] = spec.get("query")
+            if spec.get("target"):
+                item["declared_target"] = spec.get("target")
+            if spec.get("group_by"):
+                item["declared_group_by"] = spec.get("group_by")
+        if rec.get("error"):
+            item["error"] = rec.get("error")
+        out.append(item)
+    return out
+
+
+def _relative_output_files(output_dir: str, extra: Sequence[str] = ()) -> List[str]:
+    found = set(extra or ())
+    for root, dirs, files in os.walk(output_dir):
+        dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".git"))
+        for fn in sorted(files):
+            if fn.startswith("."):
+                continue
+            p = os.path.join(root, fn)
+            try:
+                rel = os.path.relpath(p, output_dir).replace("\\", "/")
+            except ValueError:
+                continue
+            found.add(rel)
+    return sorted(found)
+
+
+def _quality_report(status: str, verification: Optional[dict], row_counts: dict,
+                    anomalies: List[dict], limitations: List[str]) -> dict:
+    checks = (verification or {}).get("checks") or []
+    return {
+        "status": status,
+        "verification_ok": (verification or {}).get("ok"),
+        "n_checks": len(checks),
+        "n_fail": sum(1 for c in checks if c.get("status") == "fail"),
+        "checks": checks,
+        "row_counts": row_counts,
+        "anomalies_total": len(anomalies or []),
+        "anomalies_by_severity": {
+            sev: sum(1 for a in (anomalies or []) if a.get("severity") == sev)
+            for sev in ("blocking", "degrading", "informational")
+        },
+        "limitations": limitations or [],
+    }
+
+
 def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_dir,
              evidence_dir, work_dir, input_paths, logs, stage_times, t0,
              dataset_records, strict: bool = False) -> dict:
@@ -825,6 +984,18 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
     verification: Dict[str, Any] = {"ok": None, "checks": [],
                                     "note": "自检将在 result.json 落盘后执行并回填"}
     summary = _summary(ctx, status)
+    row_counts = {
+        "input_rows": (ledger.stages[0]["rows_in"] if ledger.stages else 0),
+        "output_rows": ctx.get("n_final_rows"),
+        "dropped_rows": ledger.total_dropped(),
+        "conserved": ledger.conserved,
+        "ledger_stages": len(ledger.stages),
+    }
+    sources = _build_sources(dataset_records, case, ctx)
+    output_files = _relative_output_files(output_dir, extra=("result.json",))
+    anomalies_now = guard.to_list()
+    quality_report = _quality_report(status, verification, row_counts,
+                                     anomalies_now, ctx.get("limitations") or [])
     result = {
         "case_id": ctx.get("case_id"),
         "status": status,
@@ -835,6 +1006,9 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "target_method": (ctx.get("plan") or {}).get("target_method"),
             "target_confidence": (ctx.get("plan") or {}).get("target_confidence"),
             "groups": (ctx.get("plan") or {}).get("groups"),
+            "group_method": (ctx.get("plan") or {}).get("group_method"),
+            "task_focus": (ctx.get("plan") or {}).get("task_focus", []),
+            "main_table": ctx.get("main_table_name"),
             "candidates": (ctx.get("plan") or {}).get("target_candidates", [])[:5],
         },
         "input": {
@@ -845,6 +1019,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "warnings": case["warnings"],
         },
         "datasets": dataset_records,
+        "sources": sources,
         "cleaned_table": {
             "path": ctx.get("cleaned_rel"),
             "rows": ctx.get("n_final_rows"),
@@ -855,6 +1030,9 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         },
         "statistics": ctx.get("stats") or {},
         "figures": figures_rel,
+        "output_files": output_files,
+        "artifacts": output_files,
+        "quality_report": quality_report,
         "report": {"path": "report.md",
                    "numbers_path": "results/numbers.json",
                    "n_numbers": len((ctx.get("numbers") or
@@ -871,19 +1049,13 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "verification": verification,
             "checkpoints": ckpt.summary(),
         },
-        "anomalies": guard.to_list(),
+        "anomalies": anomalies_now,
         "uncertainty": {
             "limitations": ctx.get("limitations") or [],
             "target_inference_confidence": (ctx.get("plan") or {}).get("target_confidence"),
             "assumption_checks": "见 statistics.comparisons[].assumptions（偏度/峰度启发式 + Brown-Forsythe）",
         },
-        "row_counts": {
-            "input_rows": (ledger.stages[0]["rows_in"] if ledger.stages else 0),
-            "output_rows": ctx.get("n_final_rows"),
-            "dropped_rows": ledger.total_dropped(),
-            "conserved": ledger.conserved,
-            "ledger_stages": len(ledger.stages),
-        },
+        "row_counts": row_counts,
         "field_dictionary": ctx.get("field_dictionary") or [],
         "alignment": ctx.get("alignment"),
         "change_records": _change_records(ctx, guard),
@@ -901,7 +1073,12 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
     }
 
     bundle = dict(result)
-    bundle.update({"results": ctx.get("stats"), "charts": figures_rel})
+    bundle.update({
+        "results": ctx.get("stats"), "charts": figures_rel,
+        "cleaned_data": result["cleaned_table"], "stats": result["statistics"],
+        "sources": sources, "output_files": output_files,
+        "artifacts": output_files, "quality_report": quality_report,
+    })
     resolved = mda_case.resolve_contract(bundle, case["contract"]["required_fields"])
     result["contract"].update({
         "fields": resolved["fields"],
@@ -975,6 +1152,29 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
     result["change_records"] = _change_records(ctx, guard)
     result["report"]["n_numbers"] = len(
         (ctx.get("numbers") or mda_report.NumberRegistry()).items)
+    result["quality_report"] = _quality_report(
+        status, verification, result["row_counts"], result["anomalies"],
+        result["uncertainty"]["limitations"])
+    out_files = _relative_output_files(output_dir, extra=("result.json",))
+    result["output_files"] = out_files
+    result["artifacts"] = out_files
+    # 用最终产物重解一次契约（checks / quality_report / status 等已更新）
+    bundle2 = dict(result)
+    bundle2.update({
+        "results": ctx.get("stats"), "charts": figures_rel,
+        "cleaned_data": result["cleaned_table"], "stats": result["statistics"],
+        "sources": result["sources"], "output_files": out_files,
+        "artifacts": out_files, "quality_report": result["quality_report"],
+    })
+    resolved2 = mda_case.resolve_contract(bundle2, case["contract"]["required_fields"])
+    result["contract"].update({
+        "fields": resolved2["fields"], "resolved": resolved2["resolved"],
+        "unresolved": resolved2["unresolved"], "resolution": resolved2["resolution"],
+        "note": resolved2["note"],
+    })
+    for k, v in resolved2["fields"].items():
+        if v is not None and k not in result:
+            result[k] = v
 
     # manifest 在最终报告重写之后重建，保证 outputs 里 report.md 的哈希是最新版本
     manifest = mda_manifest.build_manifest(

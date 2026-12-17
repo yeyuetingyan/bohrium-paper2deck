@@ -15,11 +15,13 @@
     "notes": ["notes", "note", "remark", "备注"]
   },
   "allowed_units": {
-    "concentration": ["M", "mM", "µM", "uM", "nM", "pM", "mg/mL", "g/L", "µg/mL", "ug/mL"],
+    "concentration": ["M", "mM", "µM", "uM", "nM", "pM", "mmol/L", "mg/mL", "g/L", "µg/mL", "ug/mL"],
+    "mass_conc": ["mg/mL", "g/L", "g/dL", "mg/dL", "µg/mL", "ug/mL", "mg/L", "µg/L", "ug/L", "ng/mL", "ng/L", "pg/mL", "pg/L"],
+    "volume": ["L", "dL", "mL", "µL", "uL", "nL"],
     "time": ["s", "ms", "µs", "us", "ns", "min", "h"],
     "temperature": ["°C", "℃", "K"],
     "pressure": ["Pa", "kPa", "MPa"],
-    "ratio": ["%", "fraction", "wt%", "vol%"],
+    "ratio": ["%", "‰", "fraction", "wt%", "vol%"],
     "mass": ["g", "mg", "µg", "ug", "kg"],
     "length": ["m", "mm", "µm", "um", "nm"],
     "voltage": ["V", "mV"],

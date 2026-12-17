@@ -1,6 +1,6 @@
-# Paper2Deck：论文转学术 PPT Skill
+# TemplateDeckAdapter：学术 PPT 模板与格式适配 Skill
 
-把一篇论文 PDF 转成可编辑、可核验、可放映的学术汇报幻灯：抽取论文主线与图表，按"一页一主张"组织页面，在给定模板中填充占位符，输出 PPTX、讲稿备注、页级证据映射、渲染预览与 `result.json`。
+把"给定模板 + 起始稿件 + 工单"适配成可编辑、可核验、可复跑的学术汇报幻灯：先解剖模板的母版/版式/占位符/主题，再在起始稿件上就地编辑（或从模板新建），按槽位落内容，输出 PPTX、讲稿备注、页级证据映射、修改记录、渲染预览与 `result.json`。包内同时保留从 PDF 起手的抽取辅链（`extract_paper.py` → `plan_assist.py` → `verify_evidence.py`），用于没有预抽取材料、需要先做内容抽取与页计划骨架的场景。
 
 本仓库为玻尔 AI 产品周赛（北化分站赛）"学术 PPT 模板与格式适配"赛题（`ppt-710fbc72`，同族 `ppt-6ad93034` / `ppt-c7b80f0d`）的参赛作品，仅包含 Skill 本体与运行必需资源，不含任何预制案例答案或正式测试结果。
 
@@ -15,9 +15,12 @@
 │   ├── validate_plan.py        # 页计划校验 + 版式名与占位符 idx 是否真在模板里（硬错）
 │   ├── build_deck.py           # 就地编辑起始稿件（优先）/ 从模板新建；可**真执行**工单
 │   ├── check_deck.py           # 溢出、字号下限、占位符填充、等比、批量一致性
+│   ├── check_render.py         # 重开导出 PDF：页宽高比、字体内嵌、文字包围盒、图片裁切
 │   ├── check_inheritance.py    # 模板血缘证据（lineage：主题哈希+母版形状几何/填充/线色）
 │   ├── render_preview.py       # pptx → PDF + 逐页 PNG（LibreOffice 优先，WPS 回退）
-│   ├── make_result.py          # 汇总为 result.json（合同字段按 case.json 对齐在根层）
+│   ├── make_result.py          # 汇总为 result.json（合同字段按 case.json 对齐；工单未落地条目进 exceptions）
+│   ├── audit_numbers.py        # 页面数字对源材料逐条溯源（numeric_verified / high / medium）
+│   ├── _deps.py                # 可选依赖软导入与降级登记（PyMuPDF 缺失时记 not_available）
 │   ├── extract_paper.py        # PDF → paper.json + 裁剪图（从 PDF 起手时才用）
 │   ├── plan_assist.py          # paper.json → 可核验的 plan.json 骨架
 │   ├── verify_evidence.py      # 引文逐字核验（有源 PDF 时）
@@ -36,12 +39,12 @@
 > 所以自检不依赖任何预置 `.pptx`：它在临时目录里**现场造模板**（内置模板 + 改一个主题色），
 > 起始稿件与工单同样是现造的。
 
-（当前包体：22 个文件 / 337,396 B（约 330 KiB）/ 单个最大 63,460 B（`scripts/build_deck.py`） —— **全是文本**。）
+（当前包体：25 个文件 / 414,271 B（约 405 KiB）/ 单个最大 63,460 B（`scripts/build_deck.py`） —— **全是文本**。）
 
 ## 1. 适用条件
 
-- 输入为文本型论文 PDF；需要产出学术汇报（组会、答辩、会议）幻灯；
-- 可选给定 PPTX/POTX 模板、页数上限、受众与时长；
+- 输入为文本型论文 PDF（走抽取辅链）或已有抽取材料 `paper.json`；需要产出学术汇报（组会、答辩、会议）幻灯；
+- 可选给定 PPTX/POTX 模板、起始稿件（`edit/adapt`）、幻灯片工单、固定页数 `slide_count` 或上限 `max_slides`、受众与时长；
 - 不适用：扫描件（需先 OCR）、以科研绘图设计为目的的任务、论文语言润色。
 
 ## 2. 依赖与安装
@@ -53,7 +56,7 @@
 | `lxml` | ≥ 4.9 | PPTX XML 字体、占位符处理 | 无法生成 |
 | `Pillow` | ≥ 9.0 | 图片裁剪、表格渲染、文字度量 | 图片页降级为要点页 |
 | `matplotlib`（仅取字体文件） | — | 提供 DejaVu 字体用于文字宽度度量 | 回退系统 Arial |
-| `PyMuPDF`（`fitz`） | ≥ 1.23 | PDF 文本、图表、表格抽取与预览栅格化 | 抽取失败，`status=failed` |
+| `PyMuPDF`（`pymupdf` / `fitz`） | ≥ 1.23 | PDF 文本、图表、表格抽取与预览栅格化；`check_render.py` 重开导出 PDF 复核 | 抽取失败；`check_render` 降级为 `not_available`（记未核，不崩） |
 | LibreOffice（`soffice`）或 Windows WPS | 任意近期版本 | PPTX → PDF → PNG 预览 | 预览缺失，`render.status=no_renderer` |
 | 字体 | Arial（拉丁）、Noto Sans CJK SC（中日韩） | 版面度量与渲染一致 | 换机打开可能替换字体 |
 
@@ -76,12 +79,12 @@ python -m pip install python-pptx lxml pillow pymupdf matplotlib
 SKILL=/path/to/this/repo
 # ① 解剖模板（后面所有"选哪个版式"都只认这份地图）
 python "$SKILL/scripts/template_autopsy.py" target-template.pptx --out work/template_map.json
-# ② 读工单（有 artifacts/slide-workorder.json 时）
-python "$SKILL/scripts/workorder_run.py" --case /input/case.json \
-    --workorder /input/artifacts/slide-workorder.json --slide-count 12 --out work/workorder_report.json
+# ② 读工单（有工单时）：--case 自动发现工单并从 case 读 slide_count，不写死路径/页数
+python "$SKILL/scripts/workorder_run.py" --case /input/case.json --out work/workorder_report.json
 # —— 此步由模型写 work/slot_plan.json（选版式、填占位符、补 claim/notes）——
 #    版式名与占位符 idx 必须抄自 template_map.json，不许自己发明
-python "$SKILL/scripts/validate_plan.py" work/slot_plan.json --template-map work/template_map.json
+python "$SKILL/scripts/validate_plan.py" work/slot_plan.json --case /input/case.json \
+    --template-map work/template_map.json --json work/plan_check.json
 # ③ 就地编辑起始稿件（优先）+ 真执行工单
 python "$SKILL/scripts/build_deck.py" work/slot_plan.json --out out/presentation.pptx \
     --starting-deck "editing/adaptation starting-deck.pptx" \
@@ -92,17 +95,31 @@ python "$SKILL/scripts/check_deck.py" out/presentation.pptx --plan work/slot_pla
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template target-template.pptx \
     --json out/inherit.json
 python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
+python "$SKILL/scripts/check_render.py" out/presentation.pptx --render out/render.json \
+    --json out/render_check.json
+python "$SKILL/scripts/audit_numbers.py" work/slot_plan.json --paper work/paper.json \
+    --deck out/presentation.pptx --json out/numbers_check.json
 python "$SKILL/scripts/make_result.py" --case-id CASE --case /input/case.json \
     --deck out/presentation.pptx --plan work/slot_plan.json --check out/check.json \
     --render out/render.json --inherit out/inherit.json \
-    --content-map out/content_map.json --template target-template.pptx --out out/result.json
+    --render-check out/render_check.json --numbers out/numbers_check.json \
+    --content-map out/content_map.json --workorder-report work/workorder_report.json \
+    --template target-template.pptx --out out/result.json
 ```
+
+`validate_plan.py --case` 会把 case 的 `slide_count` 当**精确页数**核对（不等即硬错）；
+`make_result.py` 不给 `--workorder-report` 时也会先找 `slot_plan.json` 同目录的
+`workorder_report.json`，再找当前目录；未执行/被拒条目逐条落进 `result.json.exceptions`。
+`check_render.py` 在缺 PyMuPDF 时输出 `status=not_available`（未核，rc=3），
+`audit_numbers.py` 在缺源材料（未给或文件不存在）时输出 `status=not_checked`（未核，rc=3），两者都会让
+`make_result.py` 把对应判据记为未核而不是通过。
 
 **论文抽取链**（`extract_paper.py` / `plan_assist.py`，用于从 PDF 起手时）：
 
 ```bash
 python "$SKILL/scripts/extract_paper.py" paper.pdf --out work/paper.json --figdir work/figures
 python "$SKILL/scripts/plan_assist.py" work/paper.json --out work/plan.json --max-slides 10
+# 有 case.json 时：--case /input/case.json（读其 slide_count 作为目标页数）
 ```
 
 **不想先读文档，就想确认它能不能跑？** 一条命令（离线、不需要论文与模板）：
@@ -120,7 +137,7 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 
 ## 4. 输入与输出
 
-输入（`case.json` 常见字段，缺失时的默认取值见 `SKILL.md`）：`paper_path`、`template_path`、`max_slides`（默认 10–12）、`audience`、`duration_min`、`output_contract`。
+输入（`case.json` 常见字段，缺失时的默认取值见 `SKILL.md`）：`paper_path`、`template_path`、`slide_count`（固定页数，`validate_plan --case` 精确核对）、`max_slides`（只作上限）、`audience`、`duration_min`、`output_contract`。
 
 输出：
 
@@ -129,8 +146,9 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 | `presentation.pptx` | 可逐页编辑的演示文件 | 交付主结果 |
 | `preview/`（`render.json` 记录的 PDF/PNG） | 渲染件；无渲染器时如实 `no_renderer`，不伪造 | 放映与版式复核 |
 | `content_map.json` | 页级内容→版式→占位符映射 + 构建 `change_log`（逐页 before/after） | 核对"每页内容放在哪个槽"与修改记录 |
-| `check.json`、`inherit.json`、`render.json`、`evidence_check.json` | 版面体检、血缘证据、渲染状态、引文核验 | 复核方自己就能重跑 |
-| `result.json` | 根层合同字段（按 `case.json` 的 `output_contract` 对齐：`case_id`、`status`、`editable_source`、`export_artifact`、`content_map`、`compliance_checks`、`exceptions`）+ 诊断字段（`claims`、`evidence_map`、`artifacts`、`uncertainty`、`change_log`） | 结构化结果，供复核与统计 |
+| `check.json`、`inherit.json`、`render.json`、`render_check.json`、`numbers_check.json`、`evidence_check.json` | 版面体检、血缘证据、渲染状态、导出 PDF 复核、数字溯源、引文核验 | 复核方自己就能重跑 |
+| `work/workorder_report.json` | 工单逐条终态（`done` / `refused_by_policy` / `unreadable` / `not_applicable` 等） | `make_result.py` 落入 `result.json.workorder` 与逐条 `exceptions` |
+| `result.json` | 根层合同字段（按 `case.json` 的 `output_contract` 对齐：`case_id`、`status`、`editable_source`、`export_artifact`、`content_map`、`compliance_checks`、`exceptions`）+ 诊断字段（`claims`、`evidence_map`、`artifacts`、`uncertainty`、`change_log`、`workorder`） | 结构化结果，供复核与统计 |
 
 ## 5. 关键方法
 
@@ -145,7 +163,9 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 9. **讲稿与页面分离**：`notes` 写过渡、强调点与被追问时的补充证据，不复述页面文字（`validate_plan.py` 对"备注等于标题"给出警告，`check_deck.py` 对缺讲稿给出警告）。
 
 10. **证据可复核而非可宣称**：`verify_evidence.py` 在出片前重新打开源 PDF，逐条断言"页码在范围内、引文真的出现在该页（忽略空白与断词）、图/表标签存在且图片非空"，产出机器可读的 `evidence_check.json`；报告末尾固定写明它**不**判什么（引文是否真的支撑该主张、图像内容是否与图注一致）。把"每页可回溯"从自述变成别人能重跑的一步。
-11. **一键自测**：`selftest.py` 离线跑完整 8 个阶段（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** → 体检 → 继承证据 → **就地编辑不变量**），起始稿件与工单都是临时现造的，评审不需要任何外部论文或模板就能确认这套脚本在本机可用。
+11. **一键自测**：`selftest.py` 离线跑完整 8 个阶段（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** → 体检 → 继承证据 → **就地编辑不变量**），起始稿件、工单与 `case.json` 都是临时现造的，评审不需要任何外部论文或模板就能确认这套脚本在本机可用。
+12. **工单不藏在中间文件里**：`workorder_run.py --case` 自动发现工单并按 case 的 `slide_count` 判越界；`make_result.py` 自动/显式读 `workorder_report.json`，每条 `state != done` 都进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`，`refused_by_policy` / `unreadable` 判 hard fail；`exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
+13. **导出物与数字各有证人**：`check_render.py` 从磁盘重开导出 PDF，核页数/宽高比/文字包围盒/图片摆放框/字体是否内嵌（PyMuPDF 缺失时 `not_available` 软降级）；`audit_numbers.py` 逐条核页面上每个数字能否在源材料里找到同一个数，high/medium 进 `exceptions`（无源材料时 `not_checked`，不当 pass）。
 
 ### 关于"继承是否真实"的判据（重要）
 
@@ -188,6 +208,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 - 多栏排版、公式图片化时章节切分可能偏粗，需人工核对 `paper.json` 的 `sections`/`figures`；
 - 模板模式依赖占位符语义（标题/正文/图片），非标准模板会回退内置版式并记录 warning；
 - 4:3 模板拉伸为 16:9 时占位符坐标不会自动换算，属模板自身问题，脚本按母版原坐标填充；
+- `check_render.py` 的 PDF 复核依赖 PyMuPDF（缺库时 `status=not_available`，记未核不崩）；`audit_numbers.py` 没有源材料时 `status=not_checked`，不把"未核"写成通过；
 - 不判断论文结论的科学正确性，只保证"转写忠实、可回溯、可复核"；
 - 渲染一致性曾在 **Windows + WPS COM** 上实测（11 页、0 溢出，历史记录）；LibreOffice 分支在同一套脚本内实现但未在容器环境实测，字体缺失时 PDF 可能替换字形，需按 `preview/slide-*.png` 复核。
 
@@ -199,15 +220,18 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 | 图形抽不出 | 该页降级为要点页，`uncertainty` 记录影响页 | `check.json` 与 `uncertainty` |
 | 表格解析错列 | 改用表格渲染图，不重排数字 | 对照 `paper.json.tables[].image` |
 | 占位符不足 | 回退内置版式 + warning | `warnings` 字段 |
-| 页数超限 | `validate_plan` 报错（硬门）；`build_deck` 仅作兜底截断并记 warning，应在计划阶段按页数上限合并次要页 | `validate_plan` 的 `max_slides` 校验 |
+| 页数与案例指定值不符 | `validate_plan.py --case` 按 case 的 `slide_count` 精确核对（硬错）；`build_deck` 仅对超过 `max_slides` 作兜底截断并记 warning | `validate_plan` 的 `slide_count_matches_case` / `max_slides` 校验 |
 | 无渲染器 | `render.status=no_renderer`，不伪造预览 | `render.json` |
 | 文字溢出 | 缩字号至下限后报 warning，不静默截断 | `check.json.per_slide[].overflow` |
+| 导出 PDF 字体未内嵌 / 出界 / 图被裁 | `check_render` 记 hard fail，逐条进 `exceptions` | `render_check.json.compliance_checks` |
+| 数字对不上源材料 | `audit_numbers` 记 high/medium，逐条进 `exceptions`；无源材料记 `not_checked`（未核） | `numbers_check.json.by_number` |
+| 缺 PyMuPDF | `check_render` 输出 `status=not_available`（rc=3，未核），不崩 | `render_check.json.degraded` |
 
 自查顺序固定为：`validate_plan` → `build_deck` → `render_preview` → `check_deck` → `make_result`；任一步 `fail`/`error` 先修再继续，预算内先落一版可打开的 8 页再增量改进。
 
 ## 9. 版本与维护
 
-- 版本：v0.1（2026-11-24）；已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass。
+- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
 - 变更记录随 `result.json.change_log` 输出；脚本接口保持"一个脚本一件事"，新增版式在 `build_deck.py` 内按 `type` 扩展，不改调用方式。
 - 外部工具出处：字体度量用 matplotlib 自带 DejaVu；渲染走 LibreOffice 命令行或 Windows WPS COM（`Kwpp.Application`）；PDF 解析用 PyMuPDF（`fitz`）。以上均为通用开源组件或本机已装软件，无私有依赖、无网络调用。
 
@@ -217,4 +241,4 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 
 ---
 
-最后更新：2026-12-13（模板适配链改造：就地编辑、模板解剖、工单真执行、血缘核对、文档与代码同步）。
+最后更新：2026-12-17（工单结果对账、`--case` 精确页数、空 `exceptions` 合法、自动发现工单报告、`check_render` 导出 PDF 复核、`audit_numbers` 数字溯源、README 正名为模板适配 Skill）。

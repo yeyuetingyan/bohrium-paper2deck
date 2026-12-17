@@ -34,7 +34,7 @@ python "$SKILL/tests/selftest.py"          # 现场造样例，跑完整链 + �
 python "$SKILL/tests/selftest.py" --keep   # 保留现场目录便于逐文件核对
 ```
 
-全绿返回 0（当前 46 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
+全绿返回 0（当前 88 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
 一份 `case.json`，**包内不含任何二进制文件**。命令一律加 `PYTHONDONTWRITEBYTECODE=1`，
 包目录里出现 `__pycache__` 会让平台预检失败。
 
@@ -42,10 +42,16 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场目录便于逐文件�
 
 | 路径（按序探测） | 是什么 | 读不到怎么办 |
 |---|---|---|
-| `/input/case.json` | `case_id` / `output_contract` / 页数 / 受众 / 模板名 | 记"没找到"，不再声称契约与页数已核 |
+| `/input/case.json` | `case_id` / `output_contract` / 页数 / 受众 / 模板与起始稿件名 / workorder | 记"没找到"，不再声称契约与页数已核 |
 | `/input/task.md` | 任务说明 | 记下找过哪些位置 |
 | 案例给的论文 PDF | **唯一内容来源** | `pdf_no_text_layer`（扫描件）→ 先 OCR，**绝不编造正文** |
 | 模板 pptx / 起始稿件 | 主题、版式、占位符 | 无模板 → 内置 16:9 + `exceptions` 写明，**不自称套用** |
+
+模板与起始稿件**不要求命令行显式传**：`run_all.py` / `build_deck.py` 会按
+`--template` → `plan.deck.template` → `case.json` 的 `template/template_path` →
+案例目录 `template.pptx` → `/input/target-template.pptx` 依次找模板（`--starting-deck`
+同理，见 §6）；`build.json` 记 `template_used` / `template_source`，找不到或打不开就
+如实记 `template_missing` / `template_open`，不假装套用。
 
 ### 2. 抽取论文面 → `$W/paper_model.json`
 
@@ -74,6 +80,10 @@ python "$SKILL/scripts/paper_extract.py" "$PAPER" --out "$W/paper_model.json"
 读 `references/mainline-rules.md` 的判据：**先找论文自己的贡献句**（摘要末句 / 引言
 贡献列表 / 结论首句），再排四拍。字段与闸门见 `references/plan-schema.md`。
 
+不想从白纸开始：`python "$SKILL/scripts/plan_assist.py" "$W/paper_model.json" --case /input/case.json --out "$W/deck_plan.json"`
+会从真实句子与图注生成一版确定性骨架（引文逐字落地、角色顺序与页数照 case），
+再由模型按脚本报告里的 `next_steps` 改写 claim / bullets / notes。
+
 铁律：
 - 一页一个主张，标题是**主张句**不是标签（`性能表征` ✗ / `钝化不改变体相结构` ✓）；
 - 要点是短语 + 出处，**每条都要有 `evidence`**，没出处的要点不上页；
@@ -88,7 +98,9 @@ python "$SKILL/scripts/validate_plan.py" "$W/deck_plan.json" \
     --json "$W/plan_check.json"
 ```
 
-`status=fail` 就改计划再继续。这一步会在计划层就拦下"引用了不存在的图"。
+`status=fail` 时单独跑会返回非零，建议改计划再继续；这一步会在计划层就拦下
+"引用了不存在的图"。注意 `run_all.py` 默认**不因计划闸门失败而停**（见 §5），
+会把违规逐条记账后照样构建并降级 `partial`。
 
 ### 5. 证据闸门 + 页级映射 → `$O/evidence_map.json`
 
@@ -101,12 +113,17 @@ python "$SKILL/scripts/evidence_check.py" "$W/deck_plan.json" \
 五道 hard 闸门：编号存在性、引文落地、数值溯源、单位一致、示意图不当数据。
 口径与改法见 `references/evidence-rules.md`。
 
-**闸门红不等于交白卷**：`run_all.py` 在计划/证据闸门见红时**照样构建**，把每一条
-违规写进 `exceptions` 与 `compliance_checks`，`result.json` 降级为 `partial`。
-理由是"有瑕疵的产物 + 如实记账"远好过空手而归 —— 评分方至少能打开一份能讲、
-并自己点名哪一页证据没核住的册子。只有"论文读不出来"这类**根断了**的情况才停
-（`status=failed`）。要旧的"见红就停"语义（评测台做负向注入时才需要）加
-`--stop-on-gate-failure`。
+**闸门红不等于交白卷**：`run_all.py` 默认在计划/证据闸门见红时**照样构建**，把每一条
+违规写进 `exceptions` 与 `compliance_checks`。状态口径是：
+
+- 只有 **hard 失败**或**主产物缺失**才把 `result.json` 降为 `partial`（例如缺 PDF、渲染
+  退化为 `degraded_model_render`、图/表没嵌上、起始稿件页数对不上、workorder 被拒/不可读）；
+- **soft 失败不降档**：超 56 加权字符的要点、备注里存疑的数字、过宽表格截行等只进
+  `compliance_checks`（`severity=soft`）与 `exceptions`，`status` 仍为 `ok`；
+- 只有"论文读不出来"这类**根断了**的情况才停（`status=failed`）。
+
+要旧的"闸门见红就停"语义（评测台做负向注入时才需要）加 `--stop-on-gate-failure`。
+`--skip-render` 只用于调试：没有 PDF 会被 `render:pdf_exported` 正确降为 `partial`。
 
 ### 6. 构建 + 体检 + 导出 + 结果
 
@@ -115,6 +132,9 @@ python "$SKILL/scripts/build_deck.py" "$W/deck_plan.json" --out "$O/presentation
     --paper-model "$W/paper_model.json" --template "$TEMPLATE" \
     --figure-dir "$INPUT/figures" \
     --max-body 24 --json "$W/build.json"
+# `--template` 可省：自动按 plan.deck.template → case.json → 案例目录 → /input/target-template.pptx 找
+# 若现场给了起始稿件：加 --starting-deck <deck.pptx>（或在 case/plan 里写 starting_deck）
+# 若现场给了工单：加 --workorder-report <work/workorder_report.json>（见下）
 
 python "$SKILL/scripts/check_deck.py" "$O/presentation.pptx" --plan "$W/deck_plan.json" \
     --evidence-map "$O/evidence_map.json" --json "$O/check.json"
@@ -141,7 +161,24 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
 一张图都贴不上时，`result.json` 会记一条 `deck:figure_embedded` 的 exception 并降级
 `partial` —— 页面上写着「图未提供」，JSON 里也必须承认。
 
-上面六步可以一条命令跑完：
+**可选：起始稿件（in-place）**。给了起始稿件就**不新建页面**，而是打开它、把计划逐页
+填进现有占位符（标题 / 正文 / 图片 / 表格），不改页数、不改版式名；`build.json` 的
+`starting_deck` 记 `used / pages / plan_pages / mode / unmatched_plan_slides / edited`
+（每页 before/after）。页数不等是 hard（`deck:starting_deck_page_mismatch` → `partial`），
+打不开则回退普通构建并记 `starting_deck_open`，**绝不静默丢页**。起始稿件发现顺序：
+`--starting-deck` → `plan.deck.starting_deck` → `case.json` 的 `starting_deck` →
+案例目录 `starting-deck.pptx` → `/input/starting-deck.pptx`。
+
+**可选：工单（workorder）**。`workorder_run.py` 会把工单里的每条要求分类成
+`executable / planned / needs_human / refused_by_policy / unreadable / not_applicable`
+并逐条给出依据（`workorder_report.json`）；可执行的文字覆盖（标题/备注/副标题/页脚）
+在计划闸门**之前**写入 `$W/deck_plan.effective.json` 的有效副本（原计划文件不动），
+再照常过两道闸门与构建，报告里记 before/after。`refused_by_policy` / `unreadable` 是 hard（`workorder:items_resolved`
+→ `partial`）；其余未执行项逐条进 `exceptions`，**不静默丢项**。工单来源：
+`--workorder` → `case.json` 的 `workorder/slide_workorder/...`（可为路径或内联对象）→
+案例目录 `artifacts/slide-workorder.json` → `/input/artifacts/slide-workorder.json`。
+
+上面六步可以一条命令跑完（`--template` 可省；`--starting-deck` / `--workorder` 也是可选的）：
 
 ```bash
 python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
@@ -149,8 +186,10 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
     --work "$W" --out "$O" --json "$W/pipeline.json"
 ```
 
-`run_all.py` 在计划/证据闸门失败时**停下**（不会做出决定要错的册子），
-渲染器缺失时**降级并如实说明**。
+`run_all.py` **默认不会因为计划/证据闸门失败而停下**：它照样构建，把违规逐条写进
+`exceptions` 与 `compliance_checks`，让 `result.json` 如实降级 `partial`（见 §5）；
+只有加 `--stop-on-gate-failure` 才恢复旧的"见红就停"语义。渲染器缺失时降级并如实
+说明（`degraded_model_render` → `partial`）。
 
 ---
 
@@ -170,6 +209,9 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
 | 8 | **字体确实嵌入** | `render_deck.py` 在导出的 PDF 上逐个字体 `extract_font` 看有没有字体程序（自检断言 `font_embedding_ok`） | 有未嵌入字体就报 `fonts_not_embedded` 并让 `result.json` 降级；别只说"导出成功" |
 | 9 | **可复跑** | `record_rerun.py --mode verify --record rerun.json --deck <新册>` 比 `layout_fingerprint` | 不一致就核对 `build_parameters.json`（pptx 字节不可复现，版式可复现） |
 | 10 | **契约字段不空** | `make_result.py` 的 `contract_report`：`contract_fields_missing` / `hollow` / `unmapped` | 任一非空 → `status=partial` 并写进 `exceptions` |
+| 11 | **软失败只记账不降档** | `make_result.py`：soft fail 进 `compliance_checks`（`severity=soft`）与 `exceptions`，`status` 仍 `ok`（自检：长要点、截行表格）；缺 PDF / 降级渲染则 hard → `partial` | 先修 soft；修不完也如实列出，别把 soft 写成 hard 或硬报 `partial` |
+| 12 | **起始稿件就地编辑** | `build_deck.py --starting-deck`：自检断言页数、版式名、标题、图表都保留；页数不等 → `deck:starting_deck_page_mismatch` | 页数不等如实 `partial` 并列出 `unmatched_plan_slides`；打不开记 `starting_deck_open` 回退普通构建 |
+| 13 | **workorder 不静默丢项** | `workorder_run.py` → `build_deck.py --workorder-report` → `make_result.py --workorder-report`；自检覆盖 executable 应用与 refused 拒绝 | refused/unreadable 是 hard → `partial`；其余未执行项逐条进 `exceptions`，执行项有 before/after |
 
 ---
 
@@ -186,6 +228,10 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
 | 版面溢出 | 减要点 → 改短语 → 降层级 → 降字号到 14pt 下限；仍溢出如实报，**不静默截断、不靠 auto-fit** |
 | 模板损坏/打不开 | 走内置 16:9 + `exceptions` 写明；**不假装套了模板** |
 | 模板里没有同名版式 | 用最接近的版式并报 `layout_match=fallback`，写明替代关系 |
+| 起始稿件页数与计划不等 | 只填现有页，`starting_deck.unmatched_plan_slides` 列出被落下/多余的页，`deck:starting_deck_page_mismatch` 降 `partial`；**不悄悄加页也不悄悄删页** |
+| 起始稿件打不开 | 记 `starting_deck_open`，回退普通构建（`starting_deck_used=false`）；不假装就地编辑过 |
+| workorder 有 refused / unreadable | 不执行，`workorder:items_resolved` hard → `partial`，逐条点名；其余 needs_human 也进 `exceptions`，不静默丢 |
+| 只有 soft 失败（超长要点/备注数字/表格截行） | `status` 保持 `ok`，soft 项在 `compliance_checks` 与 `exceptions` 里可查 |
 | 字体缺失 | 回退 Arial/SimHei 并记 `found: missing`；此时溢出判定降为 `estimate_no_font`（**未核，不是通过**） |
 | 无 LibreOffice | 依次试 WPS COM / PowerPoint COM；都不行则几何重放，标 `degraded_model_render`，写明"不是 Office 导出" |
 | 现场没给图片文件 | 先用 `paper_extract.py` 从 PDF 本体裁；仍裁不到才标「图未提供」+ 记 exception；**不伪造图** |
@@ -204,7 +250,12 @@ $O/evidence_report.json  五道证据闸门的判定与违规点名
 $O/check.json            版面体检（溢出/字号/备注重叠/定位可见性）
 $O/render.json           渲染记录 + 字体嵌入实测
 $O/rerun.json            命令序列 + 输入哈希 + layout_fingerprint
-$O/result.json           合同字段在根层 + compliance_checks + exceptions
+$O/result.json           合同字段在根层 + compliance_checks + exceptions + change_log
+$W/build_parameters.json 构建参数（模板、正文号、页数；复跑核对的依据）
+$W/workorder_report.json 可选：工单分类、执行 before/after、未执行项
 ```
+`build.json` 还记录 `template_used / template_source`、`starting_deck_used` 与
+`starting_deck` 的逐页处置；`result.json` 的 `change_log` 给出 plan→build 的模板、
+逐页映射与例外。
 
 **包内没有任何二进制文件**：样例论文是 `.txt`，模板与 PDF 都在自检里现场合成。

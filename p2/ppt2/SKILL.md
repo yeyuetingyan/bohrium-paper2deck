@@ -13,7 +13,7 @@ description: 把论文或研究材料组织成**可编辑、证据可追溯**的
 |---|---|
 | ① 研究问题/方法/结果/限制 → 主线 | `validate_narrative.py`：`deck.mainline` 四要素 + 页级 `role` 覆盖 |
 | ② 页级主张、图表引用、讲解顺序 | `validate_narrative.py`：claim 长度与断言性、role 顺序、图注编号一致 |
-| ③ 按模板生成可编辑文件 + 讲稿/备注 | `template_autopsy.py` → `validate_plan.py` → `build_deck.py` |
+| ③ 按模板生成可编辑文件 + 讲稿/备注 | `template_autopsy.py` → `workorder_run.py` → `validate_plan.py` → `build_deck.py` |
 | ④ 每页保留材料定位 + 检查导出渲染 | `verify_evidence.py` / `audit_numbers.py` / `check_render.py` |
 
 **明确不做**：不做论文精读与文献综述，不做科研绘图的数据可视化算法，不做语言润色，不做 PPT 软件本身。
@@ -23,15 +23,49 @@ description: 把论文或研究材料组织成**可编辑、证据可追溯**的
 
 ## 一、先读现场（不要凭字段名猜）
 
-| 路径（按序探测） | 是什么 | 读不到怎么办 |
+| 路径（按序探测，以实际探针结果为准） | 是什么 | 读不到怎么办 |
 |---|---|---|
-| `/input/case.json` | `case_id` / `output_contract` / 页数 / 受众 / 时长 | 记"没找到"，页数与时长进 `exceptions`，不编 |
+| `/input/case.json` | `case_id` / `output_contract` / 固定页数 `slide_count` / 受众 / 时长 | 记"没找到"，页数与时长进 `exceptions`，不编 |
 | `/input/task.md` | 任务说明与约束 | 记"找过哪些位置" |
-| `/input/material.json` | 素材清单 | 退而在 `/input` 下按扩展名找 |
+| `/input/material.json` | 素材清单（可能已含 `page_text` / `sections` / `figures`，可直接当 `paper.json`） | 退而在 `/input` 下按扩展名找 |
+| `/input/artifacts/slide-workorder.json` | 逐条修改要求（工单） | 没有就跳过工单步骤，如实说明 |
+| `/input/target-template.pptx`（或 `template.pptx`） | 母版/版式/主题的权威来源 | 无模板 → 内置版式 + `exceptions` 写明 |
+| `/input/editing/starting-deck.pptx`（或 `starting-deck.pptx`） | **要在它上面改**的起始稿件 | 无则从模板新建 |
 | 论文 PDF / 纯文本材料 | 内容与数字的唯一事实来源 | 没有源材料 → 数字与引文**一律 `not_checked`** |
-| `target-template.pptx` / `template.pptx` | 母版/版式/主题的权威来源 | 无模板 → 内置版式 + `exceptions` 写明 |
-| `starting-deck.pptx` | **要在它上面改**的起始稿件 | 无则从模板新建 |
-| `slide-workorder.json` | 逐条修改要求 | 没有就跳过工单步骤，如实说明 |
+
+先跑一次探针，把 `/input` 的公开路径实际列出来（找不到的不要假装在）：
+
+```bash
+python - <<'PY'
+import json, os
+paths = ["/input/case.json", "/input/task.md", "/input/material.json",
+         "/input/artifacts/slide-workorder.json",
+         "/input/target-template.pptx", "/input/template.pptx",
+         "/input/editing/starting-deck.pptx", "/input/starting-deck.pptx"]
+for p in paths:
+    print(("FOUND   " if os.path.exists(p) else "missing ") + p)
+for d in ("/input", "/input/artifacts", "/input/editing"):
+    if os.path.isdir(d):
+        print(d, "->", sorted(os.listdir(d))[:30])
+if os.path.exists("/input/material.json"):
+    try:
+        m = json.load(open("/input/material.json", encoding="utf-8"))
+    except Exception as e:
+        m = None
+        print("material.json unreadable:", e)
+    if isinstance(m, dict):
+        print("material.json keys:", sorted(m.keys())[:24])
+        if any(k in m for k in ("page_text", "sections", "figures")):
+            print("HINT: material.json 已含 page_text/sections/figures —— 可直接当 paper.json 用")
+PY
+```
+
+**`/input/material.json` 回退（仅当简单可用时）**：若探针显示它含 `page_text` / `sections` / `figures`
+（至少要有可引用的页文本或章节正文），直接把它当 `paper.json`（复制到 `$W/paper.json` 或直接传给后续脚本），
+跳过第 1 步的 PDF 抽取；缺 `meta.pages` / `figures[].image` 等字段时按实际缺什么记什么，**不编**。
+若 `page_text` 是 list，按页序转成 `{"1": "...", "2": "..."}` 再用（`extract_paper.py` 的 dict 形态）。
+若只有 `sections` 没有 `page_text`，先用 `sections[].text` 判断能否支撑引文，不够就走 PDF 抽取；
+没有 PDF 也没有可用的 `material.json` 时，数字与引文一律 `not_checked`。
 
 两条只读原则：**只读你真正打开过的文件**；`case.json` 里的领域标签**不是**内容证据。
 
@@ -49,13 +83,17 @@ python "$SKILL/scripts/extract_paper.py" "$PAPER_PDF" --out "$W/paper.json" --fi
 
 产出逐页 `page_text`、图表清单（标签 / 页码 / 图片文件）。**这是后面所有"证据"的坐标系**：
 页码一律是 PDF 物理页序。源材料是纯文本时，用换页符 `\f` 分页即可直接给 `audit_numbers.py --source`。
+若上面探针发现 `/input/material.json` 已含 `page_text` / `sections` / `figures`，**直接把它当 `paper.json`**，跳过本步。
 
 ### 2. 起草页计划 → `slot_plan.json`
 
 ```bash
 python "$SKILL/scripts/plan_assist.py" "$W/paper.json" --case /input/case.json \
-  --max-slides 10 --out "$W/plan_draft.json"
+  --out "$W/plan_draft.json"
 ```
+
+`--case` 会读取固定页数（`slide_count` 等）并写进 `deck.slide_count` / 页数预算；**不要硬编码
+`--max-slides 10`**。确实要临时覆盖才加 `--max-slides N`（`validate_plan --case` 仍按 case 页数精确核对）。
 
 `plan_assist` 出的是**骨架**（页序 + 抽取到的证据锚点），不是成稿。必须由模型补三样，
 缺一样叙事链就是断的：
@@ -72,18 +110,34 @@ python "$SKILL/scripts/template_autopsy.py" "$TEMPLATE" --out "$W/template_map.j
 
 得到母版/版式/占位符（`idx` + 几何）/主题字体与主题色/画布尺寸。**后面选版式只认这份文件里的名字。**
 
-### 4. 校验计划（构建之前，两道硬错）
+### 4. 读工单 → `workorder_report.json`
+
+```bash
+python "$SKILL/scripts/workorder_run.py" --case /input/case.json \
+  --out "$W/workorder_report.json"
+```
+
+`--case` 会自己找工单（`/input/artifacts/slide-workorder.json` 等候选位置）并读固定页数
+（`case.slide_count`），不用手传 `--workorder` / `--slide-count`。找不到工单时写 `status=absent`
+并列出搜过的路径，**不假装执行过**。报告里 `executable` 的条目要在第 7 步构建时由
+`build_deck.py --workorder-report` **真正执行**并回填 `before`/`after`；未落地条目由第 9 步
+`make_result.py` 逐条写进 `result.json.exceptions`（`workorder:<id>`）。
+
+### 5. 校验计划（构建之前，三类硬错）
 
 ```bash
 python "$SKILL/scripts/validate_plan.py" "$W/slot_plan.json" \
-  --template-map "$W/template_map.json" --json "$W/plan_check.json"
+  --template-map "$W/template_map.json" --case /input/case.json \
+  --json "$W/plan_check.json"
 ```
 
-硬错两类：`layout` 不在模板里；`placeholders` 的 idx 不在该版式里。
+硬错三类：`layout` 不在模板里；`placeholders` 的 idx 不在该版式里；**固定页数**——
+给了 `--case` 时计划页数必须与 case 的 `slide_count` **精确相等**（`deck.slide_count` 若声明也精确核对，
+`max_slides` 仍是上限）。
 另有图表诚实性硬错：figure 页必须**二选一** —— 有真实图片 `path`，或写明 `unavailable_reason`；
 声称 `redrawn` 必须给 `data_source`。`status=fail` 必须改完再往下走。
 
-### 5. 校验叙事链 → `narrative_check.json`
+### 6. 校验叙事链 → `narrative_check.json`
 
 ```bash
 python "$SKILL/scripts/validate_narrative.py" "$W/slot_plan.json" --json "$W/narrative_check.json"
@@ -92,7 +146,7 @@ python "$SKILL/scripts/validate_narrative.py" "$W/slot_plan.json" --json "$W/nar
 查主线四要素是否各有页面承担、问题→方法→结果→局限的顺序、单页字数密度、页级主张长度、
 讲稿是否缺失/过短/只是在念稿、备注总量与"固定时长"是否匹配、图注编号与 `figure.label` 是否一致。
 
-### 6. 落内容 → `$O/presentation.pptx`
+### 7. 落内容 → `$O/presentation.pptx`
 
 ```bash
 # 有起始稿件：就地编辑（优先）
@@ -102,14 +156,20 @@ python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation
 
 # 无起始稿件：从模板新建
 python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation.pptx" \
-  --template "$TEMPLATE" --template-map "$W/template_map.json" --map-out "$O/content_map.json"
+  --template "$TEMPLATE" --template-map "$W/template_map.json" \
+  --workorder-report "$W/workorder_report.json" --map-out "$O/content_map.json"
 ```
 
+**两个分支都要传 `--workorder-report "$W/workorder_report.json"`**（工单在构建阶段真执行，
+`executable → done` 并回填 `before`/`after`）。
+`--map-out` 写出的 `content_map.json` 含 `change_log`（就地编辑逐页逐占位符 `before`/`after`；
+新建模式记 `mode` / `output_pages` / `planned_pages`），第 9 步由 `make_result.py --content-map` 并入
+`result.json.change_log`。
 就地编辑只动文本与备注：不删页、不加页、不换 layout，每条改动记 `before`/`after` 进 `change_log`。
 页数不变量分别报 `slides` / `output_pages` / `pages_match_plan`；起始稿件比计划长时尾部残留会被
 `surplus_deck_pages` 点名，**不静默删页**。
 
-### 7. 六道核验（顺序无关，但一条都不能跳过）
+### 8. 六道核验（顺序无关，但一条都不能跳过）
 
 ```bash
 python "$SKILL/scripts/check_deck.py"        "$O/presentation.pptx" --plan "$W/slot_plan.json" \
@@ -126,17 +186,24 @@ python "$SKILL/scripts/check_render.py"      "$O/presentation.pptx" --render "$O
   --json "$O/render_check.json"
 ```
 
-### 8. 组装结果 → `result.json`
+### 9. 组装结果 → `result.json`
 
 ```bash
-python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" \
+python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.json \
   --deck "$O/presentation.pptx" --plan "$W/slot_plan.json" \
   --check "$O/check.json" --numbers "$O/numbers_check.json" \
   --narrative "$W/narrative_check.json" --evidence-check "$O/evidence_check.json" \
   --inherit "$O/inherit.json" --render "$O/render.json" --render-check "$O/render_check.json" \
-  --workorder-report "$W/workorder_report.json" \
+  --workorder-report "$W/workorder_report.json" --content-map "$O/content_map.json" \
   --template "$TEMPLATE" --out "$O/result.json"
 ```
+
+- `--case /input/case.json`：按 `output_contract` 的字段清单对齐 `result.json` 根层字段；
+  缺的字段显式写 `null`，由合同自检记入 `summary.contract_fields_missing` / `contract_fields_hollow`
+  并把 `status` 降为 `partial`（`summary.contract_fields_source` 记来源；未给 `--case` 但
+  `/input/case.json` 存在时自动读取，都读不到才退回内置 7 字段）。
+- `--content-map "$O/content_map.json"`：把 `content_map.json.change_log` 的逐页 `before`/`after`
+  并入 `result.json.change_log`；给了 `--content-map` 但其中没有 `change_log` 会记一条 exception，不静默。
 
 任一 hard 检查没过，`status` 自动降为 `partial` 并写进 `exceptions`。**这是功能，不是失败**：
 一份声称 `ok` 却带 hard 违约的 result.json 才是真的该被扣分。
@@ -157,10 +224,13 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" \
 ### V1 计划能不能落地（`validate_plan.py`）
 
 - **查**：`layout` 是否真在模板里；`placeholders` 的 `idx` 是否属于该版式；figure 页有没有诚实声明；
-  `max_slides` 与页数；claim/evidence/notes 字段是否齐。
-- **怎么查**：把页计划与 `template_map.json` 对表，只认模板里出现过的版式名与 idx。
+  `--case` 的固定 `slide_count` 与计划页数是否**精确相等**（`deck.slide_count` 若声明也精确核对，
+  `max_slides` 仍是上限）；claim/evidence/notes 字段是否齐。
+- **怎么查**：把页计划与 `template_map.json` 对表，只认模板里出现过的版式名与 idx；
+  页数与 `case.json` 的固定页数逐数比对，不等即 `status=fail`。
 - **不过怎么办**：改计划，不改模板。版式名抄错就抄回模板里的名字；idx 不对就换成该版式真实拥有的
-  槽位；拿不到图就写 `unavailable_reason`。`status=fail` 不许带进构建。
+  槽位；拿不到图就写 `unavailable_reason`；页数不等就加页/并页到 case 要求的页数。
+  `status=fail` 不许带进构建。
 
 ### V2 叙事链成不成立（`validate_narrative.py`）
 
@@ -256,6 +326,7 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 | 起始稿件打不开 | 退到"从模板新建"并写明退路原因 |
 | 起始稿件比计划长（尾部残留） | 报 `surplus_deck_pages`，回计划或换稿件；**不擅自删页** |
 | 计划页数 > 起始稿件页数 | 报 `unmatched_plan_slides`；合并次要页（背景→方法）保主线 |
+| case.json 要求固定 N 页，计划/产物不是 N 页 | `validate_plan --case` 报 `case slide_count`；`check_deck`/`make_result` 报页数不符；加页或并页到 N，**不偷偷删页** |
 | 模板里没有合适的版式 | 用同母版下更宽松的版式，并在 `exceptions` 写明替代关系与理由 |
 | 占位符不够放 | 换版式；仍不行如实报 `placeholder_filled` fail |
 | 文本框溢出 | 删要点/改短句 → 降层级 → 降字号（有下限）→ 仍溢出就报 |
@@ -279,7 +350,8 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 
 ## 五、输出合同
 
-`result.json` 根层必须有 `output_contract` 列出的每个字段（实际键名以 `case.json` 为准）：
+`result.json` 根层必须有 `output_contract` 列出的每个字段（实际键名以 `case.json` 为准；
+`make_result.py --case /input/case.json` 按该清单逐字段核对，没产出的字段显式写 `null`）：
 
 ```json
 {"case_id": "...", "status": "ok|partial|failed",
@@ -300,7 +372,7 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 ├── presentation.pptx   # 可编辑演示文件（必需）
 ├── presentation.pdf    # 真实导出（有渲染器时必需；没有就如实标）
 ├── preview/slide-*.png
-├── content_map.json    # 页级主张 + 来源
+├── content_map.json    # 页级主张 + 来源 + change_log（逐页 before/after）
 ├── check.json          # 版面体检
 ├── numbers_check.json  # 数字溯源
 ├── narrative_check.json# 主线/页序/讲稿
@@ -308,11 +380,13 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 ├── inherit.json        # 母版血缘
 ├── render.json         # 渲染记录
 ├── render_check.json   # 重开 PDF 的核对
-└── result.json         # 合同字段在根层
+└── result.json         # 合同字段在根层 + change_log（含 content_map 的逐页 before/after）
 ```
 
-`make_result.py` 自带两条防呆：`contract_fields_missing`（键不存在）与 `contract_field_hollow`
-（键在但值为 `null`/空容器/缺子键）。两者任一非空，这份结果就不该交。
+`make_result.py` 自带两条防呆：`summary.contract_fields_missing`（键不存在）与
+`summary.contract_fields_hollow`（键在但值为 `null`/空容器/缺子键）；合同字段清单来自
+`case.json`（`summary.contract_fields_source` 记来源）。任一非空或字段撞车，`status` 自动降为
+`partial`，这份结果就不该声称 `ok`。
 
 ---
 

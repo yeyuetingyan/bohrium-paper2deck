@@ -56,6 +56,11 @@ def main():
     ap.add_argument("--paper-model", default=None, help="reuse an existing extraction")
     ap.add_argument("--case", default=None)
     ap.add_argument("--template", default=None)
+    ap.add_argument("--starting-deck", dest="starting_deck", default=None,
+                    help="optional starting deck: edit it in place (preserve layout/page count)")
+    ap.add_argument("--workorder", default=None,
+                    help="optional slide workorder (JSON); executable items are applied "
+                         "to an effective plan copy before the gates")
     ap.add_argument("--work", default="work")
     ap.add_argument("--out", default="output")
     ap.add_argument("--figure-dir", default=None)
@@ -74,12 +79,71 @@ def main():
     gate_red = False
 
     case_id = args.case_id
+    case_obj, case_path_used = None, None
     if args.case and os.path.exists(args.case):
-        case, _ = C.read_json(args.case)
-        if isinstance(case, dict):
-            case_id = case_id or case.get("case_id") or case.get("id")
+        case_obj, _ = C.read_json(args.case)
+        case_path_used = args.case
+    elif os.path.isfile("/input/case.json"):
+        case_obj, _ = C.read_json("/input/case.json")
+        case_path_used = "/input/case.json"
+    if isinstance(case_obj, dict):
+        case_id = case_id or case_obj.get("case_id") or case_obj.get("id")
     case_id = case_id or "unknown-case"
     report["case_id"] = case_id
+
+    # template / starting deck: explicit arg → plan.deck.* → case.json → /input/*
+    plan_obj, _ = C.read_json(args.plan)
+    template_path, template_source = C.discover_template(
+        args.template, plan=plan_obj, case=case_obj, case_path=case_path_used,
+        plan_path=args.plan)
+    start_path, start_source = C.discover_starting_deck(
+        args.starting_deck, plan=plan_obj, case=case_obj, case_path=case_path_used,
+        plan_path=args.plan)
+    report["template"] = {
+        "path": os.path.basename(template_path) if template_path else None,
+        "source": template_source}
+    report["starting_deck"] = {
+        "path": os.path.basename(start_path) if start_path else None,
+        "source": start_source}
+
+    # ---- 0b workorder (optional): classify, apply executable overrides to an
+    # effective plan copy, and keep the report for make_result.
+    plan_path_used = args.plan
+    wo_report = None
+    wo_path, wo_source = C.discover_workorder(args.workorder, case=case_obj,
+                                              case_path=case_path_used)
+    wo_inline, wo_key = C.inline_workorder(case_obj)
+    if args.workorder or wo_path or wo_inline is not None:
+        wo_input = None
+        if wo_path and os.path.exists(wo_path):
+            wo_input = wo_path
+        elif args.workorder:
+            report["exceptions"].append({"item": "workorder_missing",
+                                         "reason": args.workorder,
+                                         "impact": "workorder not applied"})
+        if wo_inline is not None and wo_input is None:
+            wo_input = os.path.join(W, "workorder_input.json")
+            C.write_json(wo_input, wo_inline)
+            wo_source = "case.%s:inline" % wo_key
+        if wo_input:
+            wo_report = os.path.join(W, "workorder_report.json")
+            wo_cmd = [os.path.join(HERE, "workorder_run.py"), "--workorder", wo_input,
+                      "--out", wo_report]
+            if case_path_used:
+                wo_cmd += ["--case", case_path_used]
+            if isinstance(plan_obj, dict) and plan_obj.get("slides"):
+                wo_cmd += ["--slide-count", str(len(plan_obj["slides"]))]
+            run("workorder_run", wo_cmd, report, hard=False)
+            wrep, _ = C.read_json(wo_report)
+            if isinstance(wrep, dict) and isinstance(plan_obj, dict):
+                applied, unresolved = C.apply_workorder(plan_obj, wrep)
+                C.write_json(wo_report, wrep)
+                plan_path_used = os.path.join(W, "deck_plan.effective.json")
+                C.write_json(plan_path_used, plan_obj)
+                report["workorder"] = {
+                    "source": wo_source, "report": os.path.basename(wo_report),
+                    "applied": len(applied), "unresolved": len(unresolved),
+                    "status": wrep.get("status")}
 
     # ---- 1 paper model
     model_path = os.path.join(W, "paper_model.json")
@@ -106,10 +170,11 @@ def main():
 
     # ---- 2 plan gate
     plan_check = os.path.join(W, "plan_check.json")
-    ok, _ = run("validate_plan", [os.path.join(HERE, "validate_plan.py"), args.plan,
+    ok, _ = run("validate_plan", [os.path.join(HERE, "validate_plan.py"), plan_path_used,
                                   "--paper-model", model_path,
                                   "--json", plan_check] + (
-                                     ["--case", args.case] if args.case else []), report)
+                                     ["--case", case_path_used] if case_path_used else []),
+                report)
     if not ok:
         # 闸门红 ≠ 不交产物。用户定的原则是「宁可产出有瑕疵也别交白卷」：
         # 计划结构有毛病时**照样构建**，把违规逐条记进 exceptions 并降级成
@@ -129,7 +194,7 @@ def main():
     # ---- 3 evidence gate + map
     emap = os.path.join(O, "evidence_map.json")
     erep = os.path.join(O, "evidence_report.json")
-    ok, _ = run("evidence_check", [os.path.join(HERE, "evidence_check.py"), args.plan,
+    ok, _ = run("evidence_check", [os.path.join(HERE, "evidence_check.py"), plan_path_used,
                                    "--paper-model", model_path, "--out", emap,
                                    "--json", erep], report)
     if not ok:
@@ -148,11 +213,17 @@ def main():
     # ---- 4 build
     deck = os.path.join(O, "presentation.pptx")
     build = os.path.join(W, "build.json")
-    cmd = [os.path.join(HERE, "build_deck.py"), args.plan, "--out", deck,
+    cmd = [os.path.join(HERE, "build_deck.py"), plan_path_used, "--out", deck,
            "--paper-model", model_path, "--json", build,
            "--max-body", str(args.max_body)]
-    if args.template:
-        cmd += ["--template", args.template]
+    if template_path:
+        cmd += ["--template", template_path]
+    if case_path_used:
+        cmd += ["--case", case_path_used]
+    if start_path:
+        cmd += ["--starting-deck", start_path]
+    if wo_report and os.path.exists(wo_report):
+        cmd += ["--workorder-report", wo_report]
     if args.figure_dir:
         cmd += ["--figure-dir", args.figure_dir]
     ok, _ = run("build_deck", cmd, report)
@@ -163,9 +234,9 @@ def main():
     # ---- 5 artifact checks
     chk = os.path.join(O, "check.json")
     ok, _ = run("check_deck", [os.path.join(HERE, "check_deck.py"), deck,
-                               "--plan", args.plan, "--evidence-map", emap,
+                               "--plan", plan_path_used, "--evidence-map", emap,
                                "--json", chk] + (
-                                  ["--template", args.template] if args.template else []),
+                                  ["--template", template_path] if template_path else []),
                 report)
 
     # ---- 6 render
@@ -185,15 +256,26 @@ def main():
     C.write_json(params_path, {
         "max_body_pt": args.max_body, "min_body_pt": 14.0, "max_bullets": 5,
         "font": None,
-        "template": os.path.basename(args.template) if args.template else None,
-        "slide_count": len(((C.read_json(args.plan)[0] or {}).get("slides") or [])),
+        "template": os.path.basename(template_path) if template_path else None,
+        "template_source": template_source,
+        "starting_deck": os.path.basename(start_path) if start_path else None,
+        "starting_deck_source": start_source,
+        "slide_count": len(((C.read_json(plan_path_used)[0] or {}).get("slides") or [])),
+        "workorder_report": os.path.basename(wo_report) if wo_report else None,
         "rerun_hint": "rebuild with: build_deck.py <plan> --out <deck> "
                       f"--paper-model <paper_model.json> --max-body {args.max_body}"
-                      + (" --template <template.pptx>" if args.template else ""),
+                      + (" --template <template.pptx>" if template_path else "")
+                      + (" --starting-deck <starting-deck.pptx>" if start_path else ""),
     })
-    inputs = ["paper=" + (args.paper or model_path), "plan=" + args.plan]
-    if args.template:
-        inputs.append("template=" + args.template)
+    inputs = ["paper=" + (args.paper or model_path), "plan=" + plan_path_used]
+    if plan_path_used != args.plan:
+        inputs.append("original_plan=" + args.plan)
+    if wo_report:
+        inputs.append("workorder_report=" + wo_report)
+    if template_path:
+        inputs.append("template=" + template_path)
+    if start_path:
+        inputs.append("starting_deck=" + start_path)
     outs = ["deck=" + deck]
     pdf = os.path.join(O, "presentation.pdf")
     if os.path.exists(pdf):
@@ -213,22 +295,33 @@ def main():
     # ---- 8 result.json
     result = os.path.join(O, "result.json")
     cmd = [os.path.join(HERE, "make_result.py"), "--case-id", case_id, "--out", result,
-           "--plan", args.plan, "--paper-model", model_path, "--evidence-map", emap,
+           "--plan", plan_path_used, "--paper-model", model_path, "--evidence-map", emap,
            "--evidence-report", erep, "--plan-check", plan_check, "--deck", deck,
            "--check", chk, "--build", build, "--rerun", rr]
-    if args.case:
-        cmd += ["--case", args.case]
+    if wo_report and os.path.exists(wo_report):
+        cmd += ["--workorder-report", wo_report]
+    if case_path_used:
+        cmd += ["--case", case_path_used]
     if os.path.exists(render):
         cmd += ["--render", render]
     run("make_result", cmd, report, hard=False)
 
-    report["outputs"] = {k: (os.path.basename(v) if os.path.exists(v) else None)
+    if os.path.exists(build):
+        bobj, _ = C.read_json(build)
+        if isinstance(bobj, dict):
+            report["template_used"] = bobj.get("template_used")
+            report["template_source"] = bobj.get("template_source") or template_source
+            report["starting_deck_used"] = bobj.get("starting_deck_used")
+            sd = bobj.get("starting_deck") or {}
+            report["starting_deck_pages"] = sd.get("pages")
+            report["starting_deck_plan_pages"] = sd.get("plan_pages")
+
+    report["outputs"] = {k: (os.path.basename(v) if v and os.path.exists(v) else None)
                         for k, v in (("deck", deck), ("pdf", pdf),
                                      ("evidence_map", emap), ("check", chk),
                                      ("render", render), ("result", result),
-                                     ("rerun", rr))}
-    for f in ("paper_model", ):
-        pass
+                                     ("rerun", rr), ("build_parameters", params_path),
+                                     ("workorder_report", wo_report))}
     if os.path.exists(result):
         res, _ = C.read_json(result)
         report["result_status"] = (res or {}).get("status")

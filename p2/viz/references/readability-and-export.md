@@ -82,10 +82,13 @@ matplotlib 显示坐标与像素坐标的方向差。
 |---|---|---|
 | `png_resolution` | 读 PNG 头部（IHDR 像素尺寸 + pHYs 的 dpi） | 像素 = `round(宽in × dpi)`（±1），且 pHYs dpi ≥ 声明值 |
 | `pdf_fonts_embedded` | 在 PDF 字节里数 `/FontFile`、`/FontFile2`、`/FontFile3` | ≥ 1（matplotlib 用 `pdf.fonttype = 42` 嵌入 TrueType 子集） |
-| `pdf_no_fullpage_raster` | 数 `/Subtype /Image` 对象 | = 0 记 pass；热图由 `imshow` 生成时必有 1 个位图对象 → **如实标注**并记软伤，不声称纯矢量 |
+| `pdf_no_fullpage_raster` | 数 `/Subtype /Image` 对象 | = 0 记 pass。热图走 `pcolormesh` 矢量网格、色条 solids 也显式关闭 rasterized → 0 个位图对象；只有 numpy 不可用退回 `imshow` 位图时才会 > 0，并如实记 advisory、不声称纯矢量 |
 | `svg_text_preserved` | 数 `<text` 元素 | ≥ 1（`svg.fonttype = "none"`：文字保持可编辑，不转路径） |
 
 默认导出：`3.4 in × 2.6 in`（单栏），`300 dpi`，同时出 `svg + pdf + png`。
+标签/轴标目长或热图列数多时会自动放大画布（长标签最多到 7.2 in；热图按列数放大但封顶 ~7.2 in，
+列名 ≥ 6 列时竖排 90°、超长列名截断加 `…`），并把实际 `width_in`/`height_in` 写回 `spec.export`
+（`drawn.canvas_adjusted` 记 true，warning 写明从多少改到多少）。
 `result.json` 里给出每个文件的相对路径、字节数与 sha256。
 
 **不声称做的事**：本包只在真实生成的字节上读这些量，**不声称在任何外部软件（Illustrator、

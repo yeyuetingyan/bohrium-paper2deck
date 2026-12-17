@@ -148,22 +148,52 @@ def resolve_style(raw, overrides=None):
     st = deep_merge(DEFAULT_STYLE, raw or {})
     if overrides:
         st = deep_merge(st, overrides)
-    pal = st.get("palette") or {}
+    # palette 允许三种写法：对象 {"colors": [...]}、裸列表 [...]、预设名 "verified4"
+    raw_pal = st.get("palette")
+    if isinstance(raw_pal, (list, tuple)):
+        pal = {"colors": list(raw_pal)}
+    elif isinstance(raw_pal, str):
+        pal = {"id": raw_pal}
+    elif isinstance(raw_pal, dict):
+        pal = dict(raw_pal)
+    else:
+        pal = {}
     if not pal.get("colors"):
         preset = PALETTE_PRESETS.get(str(pal.get("id") or "").strip())
         pal["colors"] = list(preset or PALETTE_PRESETS["verified8"])
+    if isinstance(pal.get("colors"), str):
+        pal["colors"] = [pal["colors"]]
     pal["colors"] = [K.norm_hex(c) or "#000000" for c in pal["colors"]]
     pal["background"] = K.norm_hex(pal.get("background")) or "#ffffff"
     st["palette"] = pal
+    # 字号别名：title/label/panel 归一成规范层级名（显式规范名优先）
+    typo = st.get("typography")
+    if isinstance(typo, dict):
+        lv = typo.get("levels")
+        if isinstance(lv, dict):
+            alias = {"title": "figure_title", "label": "node_label",
+                     "panel": "panel_label"}
+            canon = {k: v for k, v in lv.items() if k not in alias}
+            for k, v in lv.items():
+                if k in alias and alias[k] not in canon:
+                    canon[alias[k]] = v
+            typo = dict(typo)
+            typo["levels"] = canon
+            st["typography"] = typo
     st.setdefault("roles", {})
     for rk, rv in list(st["roles"].items()):
         st["roles"][rk] = K.norm_hex(rv) or rv
+    raw_pal_present = (raw or {}).get("palette")
+    raw_pal_colors = None
+    if isinstance(raw_pal_present, dict):
+        raw_pal_colors = raw_pal_present.get("colors")
+    elif isinstance(raw_pal_present, (list, tuple)):
+        raw_pal_colors = raw_pal_present
     st["resolved_from"] = {
-        "had_palette": bool((raw or {}).get("palette")),
+        "had_palette": bool(raw_pal_present),
         "had_typography": bool((raw or {}).get("typography")),
         "had_object": bool((raw or {}).get("object")),
-        "preset_used": (None if (raw or {}).get("palette", {}).get("colors")
-                        else pal.get("id")),
+        "preset_used": (None if raw_pal_colors else pal.get("id")),
     }
     return st
 
@@ -750,6 +780,11 @@ def render_scene(scene: Scene, style) -> dict:
     if scene.annotations:
         ann_body = []
         asz_default = font_size(style, "annotation")
+        # 字号只允许落在样式单声明的层级上：输入注释的字号若不是声明层级里的
+        # 值（真实导出常有 10 / 12 这种裸字号），吸附到最近的声明档位；
+        # 没有声明层级时才退回原字号并夹在 [6, figure_title] 内。
+        decl_sizes = sorted({float(v) for v in (ty.get("levels") or {}).values()
+                             if isinstance(v, (int, float))})
         band_h = max(content_bottom - top, 1.0)
         for an in scene.annotations:
             txt = (an.get("text") or "").strip()
@@ -758,8 +793,13 @@ def render_scene(scene: Scene, style) -> dict:
             rel = an.get("rel") or [0.5, 0.5]
             rx = min(max(float(rel[0]), 0.0), 1.0)
             ry = min(max(float(rel[1]), 0.0), 1.0)
-            size = float(an.get("font_size") or 0) or asz_default
-            size = max(min(size, font_size(style, "figure_title")), 6.0)
+            raw_sz = float(an.get("font_size") or 0)
+            if raw_sz > 0 and decl_sizes:
+                size = min(decl_sizes, key=lambda s: (abs(s - raw_sz), s))
+            elif raw_sz > 0:
+                size = max(min(raw_sz, font_size(style, "figure_title")), 6.0)
+            else:
+                size = asz_default
             rotated = bool(an.get("rotated"))
             if rotated:
                 # 轴标题：贴左边缘竖排，绕自身锚点转 -90°

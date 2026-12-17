@@ -59,8 +59,15 @@ export PYTHONDONTWRITEBYTECODE=1     # bash
 
 ## 输入材料
 
-- 工单（可选）：`slide-workorder.json`；`workorder_run.py` 产出 `workorder_report.json`。
-  **该报告要传给 `make_result.py --workorder-report`**（不给也会就地自动查找），
+- `case.json`：`case_id` / `output_contract`（合同字段清单，`make_result.py --case` 读取）/
+  **固定页数 `slide_count`**（`validate_plan.py --case` 要求计划页数精确相等，`plan_assist.py`
+  读作页数预算并写进 `deck.slide_count`）/ 受众 / 时长。
+- `/input/material.json`：若已含 `page_text` / `sections` / `figures`（至少要有可引用的页文本或
+  章节正文），可直接当 `paper.json` 用，跳过 PDF 抽取；缺的字段按实际缺什么记什么，不编。
+- 工单（可选）：`/input/artifacts/slide-workorder.json`；`workorder_run.py --case /input/case.json
+  --out work/workorder_report.json` 会按 case 所在目录自动发现工单与 `slide_count`（也可显式
+  `--workorder` / `--slide-count`）。**该报告要传给 `build_deck.py --workorder-report` 与
+  `make_result.py --workorder-report`**（make_result 不给也会就地自动查找），
   否则工单里未执行/被拒的条目不会出现在 `result.json` 里 —— 对外报告会看起来"工单全做了"。
 
 - PDF 需要有**文字层**（`get_text` 能取到字）。扫描件请先 OCR；未 OCR 时数字与引文一律
@@ -78,8 +85,11 @@ export PYTHONDONTWRITEBYTECODE=1     # bash
 
 | 路径 | 用途 |
 |---|---|
-| `/input/case.json` `/input/task.md` | 案例输入与任务说明 |
-| `/input/artifacts/slide-workorder.json` | 幻灯片工单（可选） |
+| `/input/case.json` `/input/task.md` | 案例输入与任务说明（`case.json` 的 `output_contract` 与 `slide_count` 是合同/固定页数依据） |
+| `/input/material.json` | 素材清单；含 `page_text`/`sections`/`figures` 时可直接当 `paper.json` |
+| `/input/artifacts/slide-workorder.json` | 幻灯片工单（可选；`workorder_run.py --case` 自动发现） |
+| `/input/target-template.pptx` | 目标模板（正式案例提供） |
+| `/input/editing/starting-deck.pptx` | 起始稿件（正式案例需要编辑/适配时提供） |
 | `/app/work` | 中间产物 |
 | `/app/output` | 交付产物（含 `result.json`） |
 
@@ -96,7 +106,7 @@ export PYTHONDONTWRITEBYTECODE=1     # bash
 
 | 组件 | 版本/来源 |
 |---|---|
-| 本包 | v2.1（2026-12-15），自 `p2/ppt` 的模板适配链演化，新增数字审计 / 叙事链校验 / 导出物反读 / 内容反读 / 可选依赖降级 |
+| 本包 | v2.2（2026-12-17），自 `p2/ppt` 的模板适配链演化，新增数字审计 / 叙事链校验 / 导出物反读 / 内容反读 / 可选依赖降级；round-1 补齐：合同字段按 `case.json` 对齐、`content_map.change_log` 并入 `result.json`、固定页数精确核对、工单步骤进 Workflow |
 | `python-pptx` | 官方 PyPI 1.0.2 |
 | `PyMuPDF` | 官方 PyPI 2.1（`import pymupdf`；`fitz` 是已弃用别名） |
 | 模板 | 运行时由组织方提供；自检用 `python-pptx` 内置模板改一个主题色现造 |

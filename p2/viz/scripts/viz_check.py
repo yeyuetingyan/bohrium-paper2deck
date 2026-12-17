@@ -31,8 +31,8 @@ sys.path.insert(0, HERE)
 import viz_kit as K  # noqa: E402
 
 # ------------------------------------------------------------------ 硬 / 软
-# **计分事实**：最终分 = 三个案例各打一个整数分再平均，一个案例交白卷 ≈ 直接掉 33 分。
-# 所以"能画但有瑕疵"一律出图 + 如实标注（进 warnings），**只在这两种情形才 blocked**：
+# **交付原则**：一张带标注的可用图远好于没有图；所以"能画但有瑕疵"一律出图 + 如实标注
+# （进 warnings），**只在这两种情形才 blocked**：
 #   (1) 真的没有产物：数据读不出、一行都画不出、导出文件不存在；
 #   (2) 图在撒谎：图上的数值与源数据对不上（复算不一致）、行数账不平、图注自相矛盾。
 # 其余（图型不是最优、单位没证据、标签挤、字号小、配色不达标、分辨率不够……）
@@ -1164,15 +1164,16 @@ def run(work, out, case=None):
                 f"/FontFile* 对象 {pm['fontfile_objects']} 个、/FontDescriptor "
                 f"{pm['font_descriptors']} 个",
                 measured=pm)
-        # 热图由 imshow 生成，PDF 里必然有 1 个位图对象；这不叫"矢量图"，
-        # 但它是**图型本身**带来的、且被如实记录 —— 按声明放行，其余一律算软伤。
-        raster_explained = (pm["image_xobjects"] > 0 and chart == "heatmap")
-        v.check("pdf_no_fullpage_raster", pm["image_xobjects"] == 0 or raster_explained,
+        # 热图用 pcolormesh 矢量绘制，PDF 里不应再有位图 XObject；
+        # 只有 numpy 不可用退回 imshow 时才会出现（此时如实记 advisory，不声称纯矢量）。
+        raster_note = ("（热图应走 pcolormesh 矢量路径；出现位图说明退回了 imshow 位图渲染）"
+                       if (pm["image_xobjects"] > 0 and chart == "heatmap") else "")
+        v.check("pdf_no_fullpage_raster", pm["image_xobjects"] == 0,
                 (f"内嵌位图 XObject {pm['image_xobjects']} 个"
-                 + ("（热图由 imshow 生成，已如实记录，不声称纯矢量）" if raster_explained
-                    else "（0 = 纯矢量）")),
+                 + (raster_note or "（0 = 纯矢量）")),
                 measured={"image_xobjects": pm["image_xobjects"], "bytes": pm["bytes"],
-                          "chart_type": chart, "explained_by_chart_type": raster_explained},
+                          "chart_type": chart,
+                          "vector": pm["image_xobjects"] == 0},
                 hard=False)
     else:
         v.skip("pdf_fonts_embedded", "未要求 PDF")

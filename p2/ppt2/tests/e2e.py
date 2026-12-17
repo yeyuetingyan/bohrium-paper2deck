@@ -92,7 +92,7 @@ def main(argv=None):
     stage("A2.extract_paper", os.path.join(SCRIPTS, "extract_paper.py"),
           ["paper.pdf", "--out", "paper_auto.json", "--figdir", "fig_auto"])
     stage("A3.plan_assist", os.path.join(SCRIPTS, "plan_assist.py"),
-          ["paper_auto.json", "--case", "case.json", "--max-slides", 7,
+          ["paper_auto.json", "--case", "case.json",
            "--out", "plan_draft.json"])
 
     # ---------------- 段 B：成稿与核验
@@ -114,11 +114,10 @@ def main(argv=None):
     stage("B1.template_autopsy", os.path.join(SCRIPTS, "template_autopsy.py"),
           ["template.pptx", "--out", "template_map.json"])
     stage("B2.workorder_run", os.path.join(SCRIPTS, "workorder_run.py"),
-          ["--case", "case.json", "--workorder", "slide-workorder.json",
-           "--slide-count", 7, "--out", "workorder_report.json"])
+          ["--case", "case.json", "--out", "workorder_report.json"])
     stage("B3.validate_plan", os.path.join(SCRIPTS, "validate_plan.py"),
           ["slot_plan_final.json", "--template-map", "template_map.json",
-           "--json", "plan_check.json"])
+           "--case", "case.json", "--json", "plan_check.json"])
     stage("B4.validate_narrative", os.path.join(SCRIPTS, "validate_narrative.py"),
           ["slot_plan_final.json", "--json", "narrative.json"])
     stage("B5.audit_numbers", os.path.join(SCRIPTS, "audit_numbers.py"),
@@ -147,7 +146,8 @@ def main(argv=None):
           ["../output/presentation.pptx", "--render", "../output/render.json",
            "--json", "../output/render_check.json"], allow=(0, 3))
     stage("B13.make_result", os.path.join(SCRIPTS, "make_result.py"),
-          ["--case-id", "e2e-synthetic", "--deck", "../output/presentation.pptx",
+          ["--case-id", "e2e-synthetic", "--case", "case.json",
+           "--deck", "../output/presentation.pptx",
            "--plan", "slot_plan_final.json", "--check", "../output/check.json",
            "--numbers", "../output/numbers_deck.json", "--narrative", "narrative.json",
            "--evidence-check", "../output/evidence_check.json",
@@ -156,6 +156,7 @@ def main(argv=None):
            # ★ 工单报告必须传：未执行/被拒的条目要进 result.json 的 exceptions，
            #   否则 result 读起来像"工单全做了"（评测台点名的那处盲区）。
            "--workorder-report", "workorder_report.json",
+           "--content-map", "../output/content_map.json",
            "--template", "template.pptx", "--out", "../output/result.json"])
 
     R = {s["stage"]: s["report"] for s in stages}

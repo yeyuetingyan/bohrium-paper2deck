@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import series_kit as K  # noqa: E402
 import svg_reader as R  # noqa: E402
+import svg_objects as O  # noqa: E402
 import svg_writer as W  # noqa: E402
 
 #: 字号层级从大到小对应的语义名（按"标题 > 面板 > 节点 > 注释 > 图例 > 图注"）
@@ -218,8 +219,25 @@ def derive_style(figure_irs, declared=None, issues=None):
                 })
 
     # ---- 对象尺寸 ------------------------------------------------------
+    # 只量**对象主体**（与量类别色同一套 pick_body_shape）：早先直接把 node-*
+    # 组里每个形状（含盒内的白色图标图元）都算进来，中位数会被图标的小尺寸
+    # 拉低，部分声明的样式单会因此把盒子量成十几像素宽。
     node_bboxes = []
     for ir in figure_irs:
+        cf = O.canvas_fill_of(ir)
+        body_boxes = []
+        try:
+            for _nid, _t, shapes in O.shapes_by_object(ir):
+                body = O.pick_body_shape(shapes, cf)
+                if body and body.get("bbox"):
+                    body_boxes.append((float(body["bbox"][2]),
+                                       float(body["bbox"][3])))
+        except Exception:
+            body_boxes = []
+        if body_boxes:
+            node_bboxes.extend(body_boxes)
+            continue
+        # 无 node-* 标记（几何推断输入）时退回旧口径
         for e in ir["elements"]:
             for g in (e.get("group_path") or []):
                 if g.startswith("node-") and e["kind"] in ("rect", "path",

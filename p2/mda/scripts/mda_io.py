@@ -24,11 +24,36 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+# 自动发现只扫描"表格型"扩展名；.txt/.json 仅在被 case.json 显式声明时才读入，
+# 避免把 README.txt / task 说明 / 数据字典 JSON 当成第二张数据表。
 DATA_EXTS = {
-    ".csv", ".tsv", ".txt", ".dat", ".data", ".tab",
-    ".json", ".jsonl", ".sqlite", ".sqlite3", ".db", ".xls", ".xlsx",
+    ".csv", ".tsv", ".dat", ".data", ".tab", ".jsonl",
+    ".sqlite", ".sqlite3", ".db", ".xls", ".xlsx",
 }
+EXPLICIT_DATA_EXTS = DATA_EXTS | {".txt", ".json"}
 SQLITE_EXTS = {".sqlite", ".sqlite3", ".db", ".sqlite3-journal"}
+
+# 说明/元数据类文件名（自动发现与主表选择都跳过；显式声明的路径仍按声明读取）
+_DOC_NAME_TOKENS = {
+    "readme", "read", "license", "licence", "citation", "cite", "index", "names",
+    "notes", "note", "metadata", "meta", "manifest", "dictionary", "codebook",
+    "schema", "description", "about", "instruction", "instructions", "guide",
+    "manual", "changelog", "task", "tasks", "prompt", "config", "settings",
+}
+
+
+def is_documentation_file(path: str) -> bool:
+    """按文件名判断是否说明/元数据类文件（readme/task/notes/数据字典…）。"""
+    base = os.path.basename(path or "").lower()
+    ext = os.path.splitext(base)[1].lower()
+    if ext in (".md", ".names", ".yaml", ".yml", ".toml", ".log", ".py", ".sh",
+               ".rst", ".ini", ".cfg"):
+        return True
+    stem = os.path.splitext(base)[0]
+    tokens = [t for t in re.split(r"[^0-9a-z\u4e00-\u9fff]+", stem) if t]
+    if not tokens:
+        return False
+    return any(t in _DOC_NAME_TOKENS for t in tokens)
 
 NA_TOKENS = {
     "", "na", "n/a", "n.a.", "nan", "null", "none", "nil", "missing",
@@ -288,58 +313,184 @@ def sniff_delimiter(sample_lines: Sequence[str]) -> Tuple[str, dict]:
 # --------------------------------------------------------------------------- #
 _HEADER_HINT = re.compile(r"[A-Za-z_\u4e00-\u9fff]")
 
+# 已知 UCI 无表头快照的列名（仅当列数 + 数据画像同时吻合时启用，避免误命名普通无表头表）
+UCI_IRIS_COLUMNS = ["sepal_length", "sepal_width", "petal_length", "petal_width", "species"]
+UCI_WINE_COLUMNS = [
+    "class", "alcohol", "malic_acid", "ash", "alcalinity_of_ash", "magnesium",
+    "total_phenols", "flavanoids", "nonflavanoid_phenols", "proanthocyanins",
+    "color_intensity", "hue", "od280_od315_of_diluted_wines", "proline",
+]
+UCI_CONCRETE_COLUMNS = [
+    "cement", "blast_furnace_slag", "fly_ash", "water", "superplasticizer",
+    "coarse_aggregate", "fine_aggregate", "age", "compressive_strength",
+]
+_CONCRETE_AGES = {1.0, 3.0, 7.0, 14.0, 28.0, 56.0, 90.0, 91.0, 100.0, 120.0,
+                  180.0, 270.0, 360.0, 365.0}
 
-def find_header_line(lines: Sequence[str]) -> int:
-    """跳过前导空行/注释/说明行，返回 0-based 表头行号。
 
-    判据：候选行按分隔符切出的字段数 >= 2，且与随后若干数据行的常见字段数一致，
-    并且至少一半字段不是纯数字。这样 "Iris dataset (bezdek variant), UCI archive"
-    这类前导说明行（2 列）不会被当成 5 列表格的表头。最多向下找 20 个非空行；
-    找不到就返回 0（把第一行当表头，并在 notes 里说明）。
+def _csv_cells(line: str, delim: str) -> List[str]:
+    try:
+        return [str(c).strip() for c in next(csv.reader([line], delimiter=delim))]
+    except Exception:
+        return []
+
+
+def _modal_width(rows: Sequence[Sequence[str]]) -> int:
+    counts: Dict[int, int] = {}
+    for r in rows:
+        w = len(r)
+        if w >= 2:
+            counts[w] = counts.get(w, 0) + 1
+    if not counts:
+        return 0
+    return max(counts, key=lambda k: (counts[k], -k))
+
+
+def _numeric_counts(cells: Sequence[str]) -> Tuple[int, int]:
+    non_empty = [c for c in cells if c is not None and str(c).strip() != ""]
+    ok = 0
+    for c in non_empty:
+        _, status = parse_number(c)
+        if status == "ok":
+            ok += 1
+    return ok, len(non_empty)
+
+
+def _profile_iris(rows: Sequence[Sequence[str]]) -> bool:
+    sample = rows[:400]
+    if len(sample) < 10 or any(len(r) != 5 for r in sample[:50]):
+        return False
+    first4_ok = last_text = 0
+    for r in sample:
+        good = all(_numeric_counts([r[i]])[0] == 1 for i in range(4))
+        if good:
+            first4_ok += 1
+        ok5, total5 = _numeric_counts([r[4]])
+        if total5 == 1 and ok5 == 0:
+            last_text += 1
+    return first4_ok >= 0.9 * len(sample) and last_text >= 0.9 * len(sample)
+
+
+def _profile_wine(rows: Sequence[Sequence[str]]) -> bool:
+    sample = rows[:400]
+    if len(sample) < 10 or any(len(r) != 14 for r in sample[:50]):
+        return False
+    ok_rows = 0
+    cls = set()
+    for r in sample:
+        vals = []
+        for cell in r:
+            v, status = parse_number(cell)
+            if status != "ok":
+                break
+            vals.append(v)
+        if len(vals) == 14:
+            ok_rows += 1
+            cls.add(vals[0])
+    return (ok_rows >= 0.95 * len(sample) and 2 <= len(cls) <= 3
+            and all(abs(x - round(x)) < 1e-9 and 1 <= x <= 3 for x in cls))
+
+
+def _profile_concrete(rows: Sequence[Sequence[str]], offset: int = 0) -> bool:
+    sample = rows[:400]
+    width = 9 + offset
+    if len(sample) < 10 or any(len(r) != width for r in sample[:50]):
+        return False
+    ok_rows = strength_ok = 0
+    ages = set()
+    ids = set()
+    for r in sample:
+        vals = []
+        for cell in r:
+            v, status = parse_number(cell)
+            if status != "ok":
+                break
+            vals.append(v)
+        if len(vals) == width:
+            ok_rows += 1
+            ages.add(vals[7 + offset])
+            if vals[8 + offset] > 0:
+                strength_ok += 1
+            if offset:
+                ids.add(vals[0])
+    if ok_rows < 0.95 * len(sample) or strength_ok < 0.9 * len(sample):
+        return False
+    if not ages or not ages <= _CONCRETE_AGES or len(ages) < 3:
+        return False
+    if offset:
+        if len(ids) < 0.9 * ok_rows or any(x < 0 or abs(x - round(x)) > 1e-9 for x in ids):
+            return False
+    return True
+
+
+def make_synthetic_header(width: int, rows: Sequence[Sequence[str]]) -> Tuple[List[str], str]:
+    """为无表头文件生成列名：先按已知 UCI 数据画像匹配，否则 col_1..col_N。"""
+    if width == 5 and _profile_iris(rows):
+        return list(UCI_IRIS_COLUMNS), "known_uci_iris"
+    if width == 14 and _profile_wine(rows):
+        return list(UCI_WINE_COLUMNS), "known_uci_wine"
+    if width == 9 and _profile_concrete(rows, 0):
+        return list(UCI_CONCRETE_COLUMNS), "known_uci_concrete"
+    if width == 10 and _profile_concrete(rows, 1):
+        return ["sample_id"] + list(UCI_CONCRETE_COLUMNS), "known_uci_concrete_with_id"
+    return [f"col_{i + 1}" for i in range(width)], "generic_headerless"
+
+
+def detect_header(lines: Sequence[str]) -> dict:
+    """定位表头：带表头 / 前导说明行 / 无表头 .data（合成列名，首行即数据）。
+
+    判据：候选行按分隔符切出的字段数与后续数据行众数一致；若其中至少一半字段
+    不是纯数字 -> 该行是表头；若字段数一致但以数字为主 -> 判为无表头，首行保留
+    为数据行。单列表格等无法按宽度判定的情况沿用"首个非空行当表头"。
     """
-    cands = [(idx, line) for idx, line in enumerate(lines[:20])
+    cands = [(idx, line) for idx, line in enumerate(lines[:30])
              if line.strip() and not line.lstrip().startswith("#")]
     if not cands:
-        return 0
+        return {"header_index": None, "data_start": 0, "synthetic": True,
+                "delimiter": ",", "width": 0, "source": "generic_headerless"}
     for pos, (idx, line) in enumerate(cands):
-        window = [ln for _, ln in cands[pos:pos + 6]]
+        window = [ln for _, ln in cands[pos:pos + 8]]
         try:
             delim, _ = sniff_delimiter(window)
         except Exception:
             delim = ","
-        if not delim:
-            delim = ","
-        try:
-            hdr = next(csv.reader([line], delimiter=delim))
-        except Exception:
-            continue
+        hdr = _csv_cells(line, delim)
         if len(hdr) < 2:
             continue
-        widths: List[int] = []
-        for ln in window[1:]:
-            try:
-                widths.append(len(next(csv.reader([ln], delimiter=delim))))
-            except Exception:
-                pass
-        if widths:
-            counts: Dict[int, int] = {}
-            for w in widths:
-                counts[w] = counts.get(w, 0) + 1
-            modal = max(counts, key=lambda k: (counts[k], -abs(k - len(hdr))))
-            if len(hdr) != modal:
-                continue
+        rows = [_csv_cells(ln, delim) for ln in window[1:]]
+        rows = [r for r in rows if any(c != "" for c in r)]
+        if not rows:
+            continue
+        modal = _modal_width(rows)
+        if modal and modal != len(hdr):
+            continue  # 列数对不上：前导说明行
         non_numeric = 0
         for cell in hdr:
-            c = (cell or "").strip()
-            if not c:
+            if cell == "":
                 continue
-            val, status = parse_number(c)
+            _, status = parse_number(cell)
             if status != "ok":
                 non_numeric += 1
-        if non_numeric < max(1, len(hdr) // 2):
-            continue
-        return idx
-    return 0
+        if non_numeric >= max(1, len(hdr) // 2):
+            return {"header_index": idx, "data_start": idx + 1, "synthetic": False,
+                    "delimiter": delim, "width": len(hdr), "source": "detected"}
+        # 字段数与数据行一致但以数字为主：无表头，首行即数据（全部行保留）
+        return {"header_index": None, "data_start": idx, "synthetic": True,
+                "delimiter": delim, "width": len(hdr), "source": "auto"}
+    first_idx = cands[0][0]
+    return {"header_index": first_idx, "data_start": first_idx + 1,
+            "synthetic": False, "delimiter": ",", "width": 0, "source": "fallback"}
+
+
+def find_header_line(lines: Sequence[str]) -> int:
+    """返回 0-based 表头行号；无表头（如 UCI .data 快照）返回 -1。
+
+    带表头文件与前导注释的行为与旧版一致；无表头判定由 detect_header 完成。
+    """
+    det = detect_header(lines)
+    if det.get("synthetic"):
+        return -1
+    return int(det.get("header_index") or 0)
 
 
 # --------------------------------------------------------------------------- #
@@ -491,15 +642,52 @@ def read_delimited(path: str, name: Optional[str] = None, canon=None,
         raise SourceError("empty_table", f"文件只有空行: {os.path.basename(path)}",
                           {"path": path, "bytes": len(raw)})
 
-    hdr_idx = find_header_line(lines) if declared_header is None else None
-    if declared_header is not None:
-        hdr_idx = 0
-    delim, delim_meta = sniff_delimiter(lines[hdr_idx: hdr_idx + 5])
+    # 表头定位：带表头 / 前导注释 / 无表头 .data（合成列名并保留全部数据行）
+    declared_names: Optional[List[str]] = None
+    hdr_idx: Optional[int] = None
+    data_start = 0
+    header_source = "detected"
+    delim_hint: Optional[str] = None
+    if isinstance(declared_header, (list, tuple)) and declared_header and \
+            all(isinstance(x, str) for x in declared_header):
+        declared_names = [str(x).strip() for x in declared_header]
+        data_start = next((i for i, ln in enumerate(lines)
+                           if ln.strip() and not ln.lstrip().startswith("#")), 0)
+        header_source = "declared_names"
+    elif declared_header is False:
+        data_start = next((i for i, ln in enumerate(lines)
+                           if ln.strip() and not ln.lstrip().startswith("#")), 0)
+        header_source = "declared_headerless"
+    elif declared_header is not None and not isinstance(declared_header, str):
+        hdr_idx = next((i for i, ln in enumerate(lines)
+                        if ln.strip() and not ln.lstrip().startswith("#")), 0)
+        data_start = hdr_idx + 1
+        header_source = "declared_headered"
+    elif isinstance(declared_header, str) and declared_header.strip():
+        declared_names = [x.strip() for x in declared_header.split(",") if x.strip()]
+        data_start = next((i for i, ln in enumerate(lines)
+                           if ln.strip() and not ln.lstrip().startswith("#")), 0)
+        header_source = "declared_names"
+    else:
+        det = detect_header(lines)
+        delim_hint = det.get("delimiter")
+        if det.get("synthetic"):
+            data_start = int(det.get("data_start") or 0)
+            header_source = "synthetic"
+        else:
+            hdr_idx = int(det.get("header_index") or 0)
+            data_start = hdr_idx + 1
+            header_source = "detected"
+
+    parse_start = hdr_idx if (hdr_idx is not None and not header_source.startswith(("declared_names", "declared_headerless"))) else data_start
+    delim, delim_meta = sniff_delimiter(lines[parse_start:parse_start + 5])
+    if delim_hint:
+        delim = delim_hint
     if forced_delimiter:
         delim = forced_delimiter
 
     # 用 csv 模块解析（支持引号内换行）
-    buf = io.StringIO("\n".join(lines[hdr_idx:]))
+    buf = io.StringIO("\n".join(lines[parse_start:]))
     try:
         records = list(csv.reader(buf, delimiter=delim))
     except csv.Error as exc:
@@ -510,8 +698,29 @@ def read_delimited(path: str, name: Optional[str] = None, canon=None,
         raise SourceError("empty_table", f"没有可解析的行: {os.path.basename(path)}",
                           {"path": path})
 
-    header = [str(c).strip() for c in records[0]]
-    body = records[1:]
+    records = [r for r in records if any(str(c).strip() != "" for c in r)]
+    if not records:
+        raise SourceError("empty_table", f"没有可解析的行: {os.path.basename(path)}",
+                          {"path": path})
+
+    synthetic = False
+    if header_source in ("synthetic", "declared_headerless"):
+        synthetic = True
+        width = max(2, len(records[0]))
+        header, origin = make_synthetic_header(width, records[:400])
+        header_source = origin
+        body = records
+    elif declared_names is not None:
+        synthetic = True
+        header = list(declared_names)
+        body = records
+        width = max([len(header)] + [len(r) for r in body[:200]])
+        while len(header) < width:
+            header.append(f"col_{len(header) + 1}")
+    else:
+        header = [str(c).strip() for c in records[0]]
+        body = records[1:]
+
     # 去掉整行为空的记录与尾部全空列
     body = [r for r in body if any(str(c).strip() != "" for c in r)]
     while header and header[-1] == "":
@@ -532,8 +741,8 @@ def read_delimited(path: str, name: Optional[str] = None, canon=None,
         rows=rows,
         encoding=encoding,
         delimiter=delim,
-        header_line_no=hdr_idx + 1,
-        skipped_preamble=hdr_idx,
+        header_line_no=(hdr_idx + 1) if (hdr_idx is not None and not synthetic) else None,
+        skipped_preamble=data_start if synthetic else (hdr_idx or 0),
         evidence=file_evidence(path),
     )
     table.notes.extend(
@@ -541,8 +750,21 @@ def read_delimited(path: str, name: Optional[str] = None, canon=None,
     )
     table.evidence["read_issues"] = issues
     table.evidence["parse"] = {**enc_meta, **delim_meta}
-    if hdr_idx:
+    table.evidence["header"] = {
+        "synthesized": synthetic,
+        "source": header_source,
+        "width": len(header),
+        "header_line_no": table.header_line_no,
+        "data_start_line": data_start + 1,
+    }
+    if synthetic:
+        table.notes.append(
+            f"未检测到表头行：已为 {len(header)} 列合成字段名（来源 {header_source}），"
+            f"全部 {len(body)} 行数据保留（原始文件未改动）")
+    if hdr_idx and not synthetic:
         table.notes.append(f"跳过 {hdr_idx} 行前导注释后定位表头（第 {hdr_idx + 1} 行）")
+    if synthetic and data_start:
+        table.notes.append(f"跳过 {data_start} 行前导说明后按无表头数据读取（第 {data_start + 1} 行起）")
     if encoding == "latin-1":
         table.notes.append("以 latin-1 兜底解码，非 ASCII 字符可能失真（已在编码链中记录）")
     return table
@@ -655,29 +877,116 @@ def sqlite_list_tables(path: str) -> List[dict]:
         conn.close()
 
 
+_SQLITE_META_TOKENS = {
+    "notes", "note", "readme", "metadata", "meta", "description", "desc",
+    "comment", "comments", "log", "logs", "changelog", "schema", "info",
+    "about", "sqlite_sequence", "version",
+}
+
+
+def _sqlite_table_info(conn: sqlite3.Connection, t: dict, stem: str) -> dict:
+    """给 SQLite 候选表打分：数值列数 ×10 + 行数 + 表名匹配，说明/元数据表降权。"""
+    name = str(t.get("name") or "")
+    rows = int(t.get("rows") or 0)
+    low = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "_", name.lower()).strip("_")
+    tokens = {x for x in low.split("_") if x}
+    reasons: List[str] = []
+    score = 0.0
+    skipped = False
+    if low in _SQLITE_META_TOKENS or (tokens & _SQLITE_META_TOKENS):
+        skipped = True
+        score -= 1000.0
+        reasons.append("表名属于说明/元数据类（notes/readme/metadata 等），不作为主数据表")
+    try:
+        cols = conn.execute(f'PRAGMA table_info("{name}")').fetchall()
+    except sqlite3.Error:
+        cols = []
+    n_cols = len(cols)
+    n_numeric = 0
+    if n_cols:
+        try:
+            sample = conn.execute(f'SELECT * FROM "{name}" LIMIT 100').fetchall()
+        except sqlite3.Error:
+            sample = []
+        for idx in range(n_cols):
+            vals = [rec[idx] for rec in sample]
+            non_empty = [v for v in vals if v is not None and str(v).strip() != ""]
+            if not non_empty:
+                continue
+            ok = sum(1 for v in non_empty if parse_number(v)[1] == "ok")
+            if ok / len(non_empty) >= 0.6:
+                n_numeric += 1
+    score += n_numeric * 10.0
+    if n_numeric:
+        reasons.append(f"{n_numeric} 个数值列")
+    score += min(max(rows, 0), 2000) * 0.05
+    reasons.append(f"{rows} 行")
+    if rows <= 0:
+        score -= 200.0
+        reasons.append("空表")
+    if n_cols <= 2 and rows <= 5:
+        score -= 50.0
+        reasons.append("小型键值表，更像说明/元数据")
+    stem_l = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "_", (stem or "").lower()).strip("_")
+    if stem_l and (low == stem_l or low == stem_l.rstrip("s")
+                   or stem_l in low or low in stem_l):
+        score += 30.0
+        reasons.append(f"表名与文件名 {stem} 匹配")
+    if low in ("data", "main", "dataset", "table", "records", "observations", "samples"):
+        score += 10.0
+        reasons.append("通用数据表名")
+    return {"name": name, "type": t.get("type", "table"), "rows": rows,
+            "n_cols": n_cols, "numeric_cols": n_numeric,
+            "score": round(score, 2), "reasons": reasons, "skipped": skipped}
+
+
 def read_sqlite(path: str, table: Optional[str] = None, query: Optional[str] = None,
                 name: Optional[str] = None, canon=None) -> Table:
-    """读取 SQLite 表或查询结果。连接失败/权限不足都转成 SourceError。"""
+    """读取 SQLite 表或查询结果。连接失败/权限不足都转成 SourceError。
+
+    表选择优先级：显式 query > 显式 table > 自动评分（数值列数、行数、表名匹配；
+    notes/readme/metadata 等说明表降权）。选择理由写入 sqlite_meta.table_selection。
+    """
     import mda_schema
     canon = canon or mda_schema.canonical_name
     conn = sqlite_connect(path)
     try:
         tables = sqlite_list_tables(path)
         meta = {"tables": tables, "mode": "query" if query else "table"}
+        selection: dict = {}
         if query:
             sql = query
             target = "query"
+            selection = {"strategy": "explicit_query", "chosen": "query",
+                         "reason": "case 显式提供了 SQL 查询，按查询结果读取"}
         else:
             if table is None:
-                usable = [t for t in tables if (t["rows"] or 0) > 0]
-                if not usable:
+                stem = os.path.splitext(os.path.basename(path))[0]
+                infos = [_sqlite_table_info(conn, t, stem) for t in tables]
+                usable = [i for i in infos if (i["rows"] or 0) > 0]
+                ranked = [i for i in usable if not i["skipped"]] or usable
+                if not ranked:
                     raise SourceError("empty_table",
                                       f"数据库 {os.path.basename(path)} 中没有非空表",
                                       {"path": path, "tables": tables})
-                table = usable[0]["name"]
+                best = max(ranked, key=lambda i: (i["score"], i["rows"] or 0, i["name"]))
+                table = best["name"]
+                skipped_names = [i["name"] for i in infos if i["skipped"]]
+                reason = (f"自动选表 {table}（得分 {best['score']}）："
+                          + "；".join(best["reasons"]))
+                if skipped_names:
+                    reason += "；跳过说明/元数据表 " + ",".join(skipped_names)
+                selection = {"strategy": "scored", "chosen": table,
+                             "reason": reason, "candidates": infos}
+            else:
+                selection = {"strategy": "explicit_table", "chosen": table,
+                             "reason": f"case 显式指定表名 {table}，优先于自动评分"}
             sql = f'SELECT * FROM "{table}"'
             target = table
         meta["target"] = target
+        meta["table_selection"] = selection
+        if selection.get("strategy") == "scored":
+            meta["selection_reason"] = selection["reason"]
         try:
             cur = conn.execute(sql)
         except sqlite3.Error as exc:
@@ -706,6 +1015,8 @@ def read_sqlite(path: str, table: Optional[str] = None, query: Optional[str] = N
         t.sqlite_meta["sql"] = sql[:1000]
         t.evidence["read_issues"] = issues
         t.notes.extend([i["message"] for i in issues if i.get("message")])
+        if selection.get("strategy") == "scored":
+            t.notes.append("SQLite " + selection["reason"])
         return t
     finally:
         conn.close()
@@ -715,7 +1026,11 @@ def read_sqlite(path: str, table: Optional[str] = None, query: Optional[str] = N
 # 输入发现
 # --------------------------------------------------------------------------- #
 def discover_inputs(input_dir: str) -> List[str]:
-    """递归列出 input_dir 下的候选数据文件（按路径排序，跳过隐藏文件）。"""
+    """递归列出候选数据文件（表格型扩展名；跳过隐藏/说明/元数据文件）。
+
+    .txt/.json 不参与自动发现（避免 README/task/数据字典被当表）；若 case.json
+    显式声明，仍可由 load_any 按扩展名读取。
+    """
     found: List[str] = []
     if not os.path.isdir(input_dir):
         return found
@@ -725,7 +1040,7 @@ def discover_inputs(input_dir: str) -> List[str]:
             if fn.startswith("."):
                 continue
             ext = os.path.splitext(fn)[1].lower()
-            if ext in DATA_EXTS:
+            if ext in DATA_EXTS and not is_documentation_file(fn):
                 found.append(os.path.join(root, fn))
     return found
 

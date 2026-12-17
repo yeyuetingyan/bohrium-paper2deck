@@ -1,4 +1,4 @@
-"""statkit.py —— 统计分析与结果解读的原语（确定性，仅用标准库 + numpy）。
+"""statkit.py —— 统计分析与结果解读的原语（确定性；纯标准库，numpy 可选仅记录版本）。
 
 设计原则
 --------
@@ -24,8 +24,8 @@ import statsmath as _M
 
 VERSION = "statkit/1.1"
 
-TESTS = ["welch_t", "student_t", "mann_whitney_u", "anova_oneway", "chi_square",
-         "pearson_r", "spearman_rho", "descriptive_only"]
+TESTS = ["welch_t", "student_t", "mann_whitney_u", "anova_oneway", "kruskal_wallis",
+         "chi_square", "pearson_r", "spearman_rho", "descriptive_only"]
 CAUSAL_WORDS = ["导致", "引起", "使得", "因为", "由于", "造成", "疗效", "证明有效", "causes", "leads to"]
 ASSOC_WORDS = ["相关", "关联", "伴随", "观察到的差异", "association", "correlat"]
 DESIGN_CAUSAL_OK = ["randomized", "rct", "随机对照", "随机化", "intervention"]
@@ -45,7 +45,8 @@ def num(v):
     if isinstance(v, (int, float)):
         return float(v)
     s = unicodedata.normalize("NFKC", str(v)).strip().replace(",", "")
-    m = re.match(r"^[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$", s)
+    # 接受 .28 / -.5 / 1. 这类常见写法（UCI Wine 原件与 SQLite 文本列里大量出现 .28）
+    m = re.match(r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$", s)
     return float(s) if m else None
 
 
@@ -142,7 +143,7 @@ def fisher_ci_for_p(p, n):
 # 取不到就返回 (None, 缺失原因) —— 由调用方判为硬伤，而不是放行。
 
 SUPPORTED_INFERENCE = ("welch_t", "student_t", "mann_whitney_u", "anova_oneway",
-                       "chi_square", "pearson_r", "spearman_rho")
+                       "kruskal_wallis", "chi_square", "pearson_r", "spearman_rho")
 
 
 def _buckets(rows, gk, vk):
@@ -253,6 +254,25 @@ def recompute_statistic(tname: str, rows, gk, vk, test=None):
                 "effect_size": r["eta_squared"], "ci": None, "groups": use,
                 "n_groups": [len(b[g]) for g in use],
                 "aux": {"df1": r["df1"], "df2": r["df2"], "eta_squared": r["eta_squared"]},
+                "columns_used": {"group_key": gk, "value_key": vk},
+                "method_note": r["note"]}, None
+
+    if tname == "kruskal_wallis":
+        if not (gk and vk):
+            return None, "缺少分组列或数值列（group_key=%r value_key=%r）" % (gk, vk)
+        b = _buckets(rows, gk, vk)
+        use = [g for g in (groups or sorted(b)) if g in b]
+        if len(use) < 2:
+            return None, ("Kruskal-Wallis 至少需要两组（数据里分组=%s）" % sorted(b))
+        r = _M.kruskal_wallis([b[g] for g in use])
+        if not r:
+            return None, "Kruskal-Wallis 无定义（样本不足）"
+        return {"statistic_key": "H", "statistic": r["H"], "df": r["df"],
+                "p_two_sided": r["p_two_sided"], "p_normal_approx": None,
+                "effect_size": r["epsilon_squared"], "ci": None, "groups": use,
+                "n_groups": r["n_groups"],
+                "aux": {"df": r["df"], "epsilon_squared": r["epsilon_squared"],
+                        "tie_correction": r["tie_correction"]},
                 "columns_used": {"group_key": gk, "value_key": vk},
                 "method_note": r["note"]}, None
 

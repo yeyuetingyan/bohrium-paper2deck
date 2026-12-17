@@ -30,7 +30,7 @@
 
 | 输入 | 产出 |
 |---|---|
-| `/input/case.json`（`case_id`、`output_contract`、页数上限、模板/起始稿件/工单路径、受众与时长）、模板 PPTX、起始稿件、可选 `slide-workorder.json`、论文 PDF / 素材 | 可编辑 `presentation.pptx`；`content_map.json`（页级版式/占位符映射 + 逐页 before/after `change_log`）；`check.json` / `inherit.json` / `render.json` / `evidence_check.json`；`result.json`（根层按 `output_contract` 对齐合同字段 + `claims`/`evidence_map`/`artifacts`/`uncertainty`/`change_log`）；有渲染器时 `preview/` |
+| `/input/case.json`（`case_id`、`output_contract`、`slide_count` 固定页数、模板/起始稿件/工单路径、受众与时长）、模板 PPTX、起始稿件、可选 `slide-workorder.json`、论文 PDF / 素材 | 可编辑 `presentation.pptx`；`content_map.json`（页级版式/占位符映射 + 逐页 before/after `change_log`）；`check.json` / `inherit.json` / `render.json` / `render_check.json` / `numbers_check.json` / `evidence_check.json`；`result.json`（根层按 `output_contract` 对齐合同字段 + `claims`/`evidence_map`/`artifacts`/`uncertainty`/`change_log`/`workorder`）；有渲染器时 `preview/` |
 
 ### 明确不处理的情况
 
@@ -48,15 +48,18 @@
 SKILL.md                    入口：六步流程（①解剖模板→②读工单→③计划校验→④就地编辑/新建→⑤整册体检→⑥导出/继承/引文/组装）
 scripts/
   template_autopsy.py       模板解剖 → template_map.json（母版/版式/占位符/主题）
-  workorder_run.py          工单逐条判定终态（executable/done/planned/needs_human/refused_by_policy/not_applicable/failed）
-  validate_plan.py          页计划硬门：版式名与占位符 idx 必须真在模板里
+  workorder_run.py          --case 自动发现工单并从 case 读 slide_count；逐条判定终态
+  validate_plan.py          页计划硬门：版式名与占位符 idx 真在模板里 + --case 精确 slide_count
   build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；产出 content_map.change_log
   check_deck.py             溢出/字号下限/占位符填充/等比/按版式分组的一致性
+  check_render.py           重开导出 PDF：页宽高比/字体内嵌/文字包围盒/图片裁切（PyMuPDF 软降级）
   check_inheritance.py      模板血缘：主题语义哈希 + 母版形状几何/填充/线色（模板 ⊆ 产物）
   render_preview.py         LibreOffice 优先、WPS 回退；缺渲染器如实 no_renderer
-  make_result.py            按 case.json 的 output_contract 对齐根层字段；hard fail/缺件自动降 partial
+  make_result.py            case 合同字段对齐；工单未落地条目进 exceptions/workorder；数字与导出复核进 compliance_checks
+  audit_numbers.py          页面数字对源材料逐条溯源（无源材料记 not_checked）
+  _deps.py                  可选依赖软导入与降级登记
   extract_paper.py / plan_assist.py / verify_evidence.py   论文抽取、计划骨架、引文逐字核验（从 PDF 起手时）
-  selftest.py               离线一键自检：现场造模板/起始稿件/工单，跑完整 8 个阶段
+  selftest.py               离线一键自检：现场造模板/起始稿件/工单/case，跑完整 8 个阶段
 references/                 plan-schema / outline-patterns / evidence-rules / scoring-map
 examples/                   示意 plan 与 paper（示例数据，非正式案例结果）
 ```
@@ -70,13 +73,21 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 3. **血缘判据经历四轮负向注入**：只比版式名/几何/形状名/主题字节哈希都被实测推翻；
    现判据为主题语义哈希（`clrScheme` 12 色 + `fontScheme`）+ 母版形状几何/填充/线色（不含形状名，模板 ⊆ 产物），
    无法区分时只报 `insufficient_evidence`，不声称套用。
-4. **工单真执行**：`workorder_run.py` 只判可执行性，`build_deck.py` 在保存前执行并把状态回填 `done` + before/after；
-   零命中不当作成功。
+4. **工单真执行 + 落账**：`workorder_run.py --case` 自动发现工单并按 case `slide_count` 判越界；
+   `build_deck.py` 在保存前执行并把状态回填 `done` + before/after；`make_result.py` 把每条
+   `state != done` 写进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`，
+   `refused_by_policy` / `unreadable` 判 hard fail。
 5. **修改记录落盘**：`build_deck.py --map-out` 写出的 `content_map.json` 带逐页 `change_log`（占位符 before/after、
    要点/备注/插图、`bullets_stripped`）；`make_result.py --content-map` 将其并入 `result.json.change_log`。
 6. **合同字段按实际 case 对齐**：`make_result.py --case` 读取 `case.json.output_contract` 的字段清单，
-   缺字段显式 null 并记 `missing/hollow`，`status` 自动降为 `partial`；不拿同一坨数据冒充多个字段。
-7. **诚实降级**：起始稿件/模板打不开、无渲染器、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
+   缺字段显式 null 并记 `missing/hollow`，`status` 自动降为 `partial`；不拿同一坨数据冒充多个字段；
+   `exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
+7. **固定页数硬核对**：`validate_plan.py --case` 按 `case.json.slide_count` 做精确页数核对（不等即硬错），
+   `plan_assist.py --case` 也读 `slide_count` 作目标页数；`max_slides` 只作上限。
+8. **导出与数字各有证人**：`check_render.py` 重开导出 PDF 核页宽高比/字体内嵌/文字出界/图片裁切；
+   `audit_numbers.py` 逐条核页面数字能否在源材料中找到同一个数；两者结果进 `result.json.compliance_checks`
+   与 `exceptions`，缺库/缺源材料时如实记未核（`not_available` / `not_checked`）。
+9. **诚实降级**：起始稿件/模板打不开、无渲染器、PyMuPDF 缺失、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
    与 `status` 联动，不静默成功。
 
 ## 好效果
@@ -85,11 +96,12 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 
 | 验证 | 结果 |
 |---|---|
-| `python scripts/selftest.py --json ...` | **rc=0，status=pass，8/8 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants） |
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，8/8 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants）；起始稿件、工单与 `case.json` 现场现造 |
+| 本轮回归探针（2026-12-17，隔离副本） | 工单 refused 条目进 `result.exceptions`（显式 + plan 同目录自动发现）；自定义合同 `extra_field` 显式 null/hollow；`slide_count` 不匹配 `validate_plan --case` rc=1；空 `exceptions=[]` 合法且 `status=ok`；`check_render` 真 PDF rc=0 / 无 PDF `not_rendered` / 缺 PyMuPDF `not_available`；`audit_numbers` rc=0 |
 | 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
 | 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
-| 包体预检 | 22 个文件全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
-| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；本地产物与仓库副本逐字节一致 |
+| 包体预检 | 25 个文件全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；提交前把本包同步到仓库副本（本轮只改本地包，未触碰 repo-sync） |
 
 ### 仍会失败 / 已知限制（诚实栏）
 

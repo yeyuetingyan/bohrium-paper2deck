@@ -12,17 +12,17 @@
 ## 一次真实运行会产生什么（用样例跑出来的形态）
 
 ```text
-work/paper_model.json     论文面：11 章节 / 图1–4 / 表1(4 行) / 23 句 / 13 数字
-work/plan_check.json      21 条结构检查
+work/paper_model.json     论文面：11–12 章节（文本 11 / PDF 路径 12）/ 图1–4 / 表1(4 行) / 28 句 / 32 数字
+work/plan_check.json      22 条结构检查
 out/evidence_map.json     9 页 / 18 条要点 / 18 条证据，定位覆盖 S1..S10、图1–4、表1
-out/evidence_report.json  引用 3 处、数字 12 个，五道闸门全 pass
+out/evidence_report.json  引用 3 处、数字 24 个，五道 hard 闸门全 pass
 out/presentation.pptx     9 页可编辑演示
-out/check.json            44 个文本框，0 溢出，最大备注重叠 0.146，最小字号 10pt
+out/check.json            44 个文本框，0 溢出，最大备注重叠 0.083，最小字号 10pt
 out/preview/slide-01..09.png
 out/presentation.pdf      真实渲染器导出的 9 页 PDF
 out/render.json           字体嵌入实测（全部嵌入）
 out/rerun.json            6 条命令 + 3 个输入哈希 + 4 个产物哈希 + layout_fingerprint
-out/result.json           status=ok，41 条 compliance_checks
+out/result.json           status=ok，41 条 compliance_checks，exceptions=[]，change_log 非空
 ```
 
 > 上面这些数字是**用 `examples/sample_paper_zh.txt` 跑出来的形态**，
@@ -37,7 +37,9 @@ out/result.json           status=ok，41 条 compliance_checks
 python scripts/paper_extract.py /input/paper.pdf --out work/paper_model.json
 
 # 2) 照着 plan-schema.md 写 deck_plan.json（章节 id/图号从上面那份 JSON 里抄）
-#    然后一条命令跑完
+#    可选：python scripts/plan_assist.py work/paper_model.json --case /input/case.json \
+#              --out work/deck_plan.json       # 先出确定性骨架，再人工改写
+#    模板/起始稿件/workorder 都可自动发现；下面显式写 --template 只是最直白的用法
 python scripts/run_all.py --plan work/deck_plan.json --paper /input/paper.pdf \
     --case /input/case.json --template /input/template.pptx \
     --work work --out out

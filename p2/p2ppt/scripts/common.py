@@ -37,9 +37,9 @@ def read_text(path):
 
 
 def read_json(path):
-    """Read JSON; return (obj_or_None, error_or_None)."""
+    """Read JSON; return (obj_or_None, error_or_None).  Tolerates a UTF-8 BOM."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             return json.load(f), None
     except FileNotFoundError:
         return None, "not_found"
@@ -81,6 +81,178 @@ def file_facts(path):
         "bytes": os.path.getsize(path),
         "sha256": sha256_file(path),
     }
+
+
+# ---------------------------------------------------------------- discovery
+
+#: Container paths the platform may hand over without naming them in case.json.
+DEFAULT_TEMPLATE_PATHS = (
+    "/input/target-template.pptx",
+    "/input/template.pptx",
+    "/input/target_template.pptx",
+)
+DEFAULT_STARTING_PATHS = (
+    "/input/starting-deck.pptx",
+    "/input/starting_deck.pptx",
+    "/input/starting.pptx",
+    "/input/base-deck.pptx",
+)
+_LOCAL_TEMPLATE_NAMES = ("target-template.pptx", "template.pptx")
+_LOCAL_STARTING_NAMES = ("starting-deck.pptx", "starting_deck.pptx", "starting.pptx")
+DEFAULT_WORKORDER_PATHS = (
+    "/input/artifacts/slide-workorder.json",
+    "/input/slide-workorder.json",
+    "/input/workorder.json",
+)
+_WORKORDER_LOCAL_NAMES = ("slide-workorder.json", "slide_workorder.json", "workorder.json")
+_WORKORDER_CASE_KEYS = ("slide_workorder", "workorder", "work_order",
+                        "slide-workorder", "工单")
+
+
+def _as_str(v):
+    if isinstance(v, str) and v.strip():
+        return v.strip()
+    if isinstance(v, dict):
+        for k in ("path", "file", "filename", "name"):
+            if isinstance(v.get(k), str) and v[k].strip():
+                return v[k].strip()
+    return None
+
+
+def resolve_first(candidates, base_dirs=()):
+    """Return (absolute_path, source) for the first existing candidate.
+
+    `candidates` is [(raw_path, source_label), ...].  A relative path is tried
+    as given (cwd) and then against each base dir (case.json dir, plan dir, ...).
+    Missing candidates are skipped; (None, None) means nothing was found.
+    """
+    for raw, src in candidates:
+        p = os.path.expanduser(raw)
+        if not p:
+            continue
+        if os.path.isabs(p):
+            tries = [p]
+        elif src == "arg":
+            tries = [p] + [os.path.join(b, p) for b in base_dirs if b]
+        else:
+            # a path named inside case.json / plan.json belongs next to that file
+            tries = [os.path.join(b, p) for b in base_dirs if b] + [p]
+        for t in tries:
+            if os.path.isfile(t):
+                return os.path.abspath(t), src
+    return None, None
+
+
+def _base_dirs(case_path=None, plan_path=None):
+    out = []
+    for p in (case_path, plan_path):
+        if p:
+            d = os.path.dirname(os.path.abspath(p))
+            if d and d not in out:
+                out.append(d)
+    return out
+
+
+def discover_template(explicit=None, plan=None, case=None, case_path=None,
+                      plan_path=None, default_paths=DEFAULT_TEMPLATE_PATHS):
+    """Find the template pptx without requiring --template.
+
+    Order: explicit --template → plan.deck.template → case.json
+    template/template_path/template_file → /input/target-template.pptx.
+    Returns (path_or_None, source_label_or_None).  An explicit path is returned
+    even when it does not exist (source='arg'), so the builder can report
+    `template_missing` honestly instead of silently using another file.
+    """
+    base = _base_dirs(case_path, plan_path)
+    if explicit:
+        got, src = resolve_first([(explicit, "arg")], base)
+        return (got, src) if got else (explicit, "arg")
+
+    cands = []
+    deck = (plan or {}).get("deck") if isinstance(plan, dict) else None
+    if isinstance(deck, dict):
+        for k in ("template", "template_path", "template_file"):
+            v = _as_str(deck.get(k))
+            if v:
+                cands.append((v, "plan.deck." + k))
+    if isinstance(case, dict):
+        for k in ("template", "template_path", "template_file",
+                  "template_pptx", "target_template"):
+            v = _as_str(case.get(k))
+            if v:
+                cands.append((v, "case." + k))
+    for name in _LOCAL_TEMPLATE_NAMES:
+        cands.append((name, "case_dir:" + name))
+    for d in default_paths:
+        cands.append((d, "default:" + d))
+    return resolve_first(cands, base)
+
+
+def discover_starting_deck(explicit=None, plan=None, case=None, case_path=None,
+                           plan_path=None, default_paths=DEFAULT_STARTING_PATHS):
+    """Optional starting deck: explicit → plan.deck.* → case.* → /input/*.
+
+    Returns (path_or_None, source_label_or_None).  An explicit missing path is
+    returned with source='arg' so the caller can record `starting_deck_missing`.
+    """
+    base = _base_dirs(case_path, plan_path)
+    if explicit:
+        got, src = resolve_first([(explicit, "arg")], base)
+        return (got, src) if got else (explicit, "arg")
+
+    cands = []
+    deck = (plan or {}).get("deck") if isinstance(plan, dict) else None
+    if isinstance(deck, dict):
+        for k in ("starting_deck", "starting_deck_path", "starting_pptx", "base_deck"):
+            v = _as_str(deck.get(k))
+            if v:
+                cands.append((v, "plan.deck." + k))
+    if isinstance(case, dict):
+        for k in ("starting_deck", "starting_deck_path", "starting-deck",
+                  "starting_pptx", "base_deck"):
+            v = _as_str(case.get(k))
+            if v:
+                cands.append((v, "case." + k))
+    for name in _LOCAL_STARTING_NAMES:
+        cands.append((name, "case_dir:" + name))
+    for d in default_paths:
+        cands.append((d, "default:" + d))
+    return resolve_first(cands, base)
+
+
+def inline_workorder(case):
+    """Return (obj, key) when case.json embeds the workorder instead of a path."""
+    if not isinstance(case, dict):
+        return None, None
+    for k in _WORKORDER_CASE_KEYS:
+        v = case.get(k)
+        if isinstance(v, (dict, list)):
+            return v, k
+    return None, None
+
+
+def discover_workorder(explicit=None, case=None, case_path=None,
+                       default_paths=DEFAULT_WORKORDER_PATHS):
+    """Find a slide workorder file: explicit → case path → case_dir → /input/*."""
+    base = _base_dirs(case_path, None)
+    if explicit:
+        got, src = resolve_first([(explicit, "arg")], base)
+        return (got, src) if got else (explicit, "arg")
+    if isinstance(case, dict):
+        for k in _WORKORDER_CASE_KEYS:
+            v = case.get(k)
+            if isinstance(v, str) and v.strip():
+                got, src = resolve_first([(v.strip(), "case." + k)], base)
+                if got:
+                    return got, src
+    cands = []
+    for d in ("artifacts", "."):
+        for name in _WORKORDER_LOCAL_NAMES:
+            cands.append((os.path.join(d, name),
+                          "case_dir:" + os.path.join(d, name)))
+    for d in default_paths:
+        cands.append((d, "default:" + d))
+    return resolve_first(cands, base)
 
 
 # ---------------------------------------------------------------- text helpers
@@ -362,6 +534,88 @@ def verdict(checks):
     if soft:
         return "warn", [], [c.get("check") for c in soft]
     return "pass", [], []
+
+
+def apply_workorder(plan, rep):
+    """Apply deterministic executable workorder items to `plan` in memory.
+
+    Supported actions: set_title / set_notes / set_subtitle / set_footer, and
+    set_slide_count when the requested count already matches the plan.  Every
+    executed item becomes `done` with before/after; an executable item that
+    cannot be applied is downgraded to `needs_human` with the reason recorded.
+    Returns (applied, unresolved).
+    """
+    if not isinstance(plan, dict) or not isinstance(rep, dict):
+        return [], []
+    slides = plan.get("slides") or []
+    by_n = {s.get("n"): s for s in slides if isinstance(s, dict)}
+    applied, unresolved = [], []
+    for it in rep.get("items") or []:
+        st = it.get("state")
+        if st != "executable":
+            if st not in ("done", "not_applicable"):
+                unresolved.append(it)
+            continue
+        act = it.get("action")
+        ev = it.get("evidence") or {}
+        done = False
+        before = after = None
+        if act == "set_footer" and ev.get("footer") is not None:
+            deck = plan.setdefault("deck", {})
+            before = deck.get("footer")
+            deck["footer"] = str(ev.get("footer"))
+            after = deck["footer"]
+            done = True
+        elif act == "set_subtitle" and ev.get("subtitle") is not None:
+            sl = by_n.get(int(ev.get("page") or 1))
+            if sl is not None:
+                before = sl.get("subtitle")
+                sl["subtitle"] = str(ev.get("subtitle"))
+                after = sl["subtitle"]
+                done = True
+        elif act in ("set_title", "set_notes") and ev.get("page") and ev.get("value") is not None:
+            sl = by_n.get(int(ev["page"]))
+            key = "claim" if act == "set_title" else "notes"
+            if sl is not None:
+                before = sl.get(key)
+                sl[key] = str(ev.get("value"))
+                after = sl[key]
+                done = True
+        elif act == "set_slide_count" and ev.get("value") is not None:
+            try:
+                want = int(ev["value"])
+            except Exception:
+                want = None
+            if want is not None and want == len(slides):
+                before = after = len(slides)
+                done = True
+        if done:
+            it["state"] = "done"
+            it["before"] = str(before)[:200] if before is not None else None
+            it["after"] = str(after)[:200] if after is not None else None
+            it["applied_by"] = "workorder_apply"
+            applied.append({"id": it.get("id"), "action": act,
+                            "before": it.get("before"), "after": it.get("after")})
+        else:
+            it["state"] = "needs_human"
+            it["reason"] = ((it.get("reason") or "") +
+                            " [apply: action could not be applied to the plan "
+                            "(page/key missing or unsupported)]").strip()
+            unresolved.append(it)
+    counts = {}
+    for it in rep.get("items") or []:
+        counts[it.get("state")] = counts.get(it.get("state"), 0) + 1
+    for k in ("executable", "done", "planned", "needs_human", "refused_by_policy",
+              "unreadable", "not_applicable", "failed"):
+        counts.setdefault(k, 0)
+    unresolved_n = sum(counts[k] for k in ("executable", "planned", "needs_human",
+                                           "refused_by_policy", "unreadable", "failed"))
+    counts["_unresolved_total"] = unresolved_n
+    rep["summary"] = counts
+    rep["unresolved_count"] = unresolved_n
+    rep["status"] = "ok" if unresolved_n == 0 else "partial"
+    rep["applied_by_build"] = applied
+    return applied, unresolved
 
 
 def emit(obj, json_path=None):

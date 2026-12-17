@@ -1,6 +1,6 @@
 ---
 name: research-figure-forge
-description: 把一份科研数据表做成**可直接进报告/投稿的图件**，并同时交付可复跑的绘图代码、图注与逐元素核验证据。流程：读 /input 的 case.json、task.md 与 CSV/TSV/JSON/SQLite 材料 → 数据口径体检（缺失/重复/常数列/类别过多/单位证据） → 按「数据类型 × 分析目的」规则表选图型并写出被拒备选的理由 → 出图（bar/box/violin/hist/line/scatter/heatmap）→ 三层核验：①柱高·误差线·箱统计·直方箱计数·散点坐标·相关矩阵与源数据逐元素复算 ②像素与几何层（字体缺字形、标签重叠、文字出界、最小字号、绘图区真有墨、系列色真的画了出来、色盲与灰度可分辨） ③导出层（PDF 字体是否嵌入、PNG 分辨率与物理尺寸、SVG 文字是否被转成路径）→ result.json 镜像 output_contract 全部字段并带 case_id。当任务要求「把数据做成科研图」「画图/出图/可视化」「复现某图型」「统一图表样式·配色·字号」「发表级导出（300 dpi / 矢量 / 字体嵌入）」「核对图上元素与源数据是否一致」时使用。
+description: 把一份科研数据表做成**可直接进报告/投稿的图件**，并同时交付可复跑的绘图代码、图注与逐元素核验证据。流程：读 /input 的 case.json、task.md 与 CSV/TSV/JSON/SQLite 材料 → 数据口径体检（缺失/重复/常数列/类别过多/单位证据） → 按「数据类型 × 分析目的」规则表选图型并写出被拒备选的理由 → 出图（12 种规范图型：bar/grouped_bar/stacked_bar/horizontal_bar/box/violin/hist/line/scatter/heatmap/pie/dual_axis，含常见别名）→ 三层核验：①柱高·误差线·箱统计·直方箱计数·散点坐标·相关矩阵与源数据逐元素复算 ②像素与几何层（字体缺字形、标签重叠、文字出界、最小字号、绘图区真有墨、系列色真的画了出来、色盲与灰度可分辨） ③导出层（PDF 字体是否嵌入、PNG 分辨率与物理尺寸、SVG 文字是否被转成路径）→ result.json 镜像 output_contract 全部字段并带 case_id。当任务要求「把数据做成科研图」「画图/出图/可视化」「复现某图型」「统一图表样式·配色·字号」「发表级导出（300 dpi / 矢量 / 字体嵌入）」「核对图上元素与源数据是否一致」时使用。
 ---
 
 # research-figure-forge
@@ -12,9 +12,9 @@ description: 把一份科研数据表做成**可直接进报告/投稿的图件*
    的逐点值，全部从 matplotlib 的 artist 上读回来写进 `work/drawn.json`，
    再由核验脚本用 `work/data.json` **独立重算**一遍对账（差 > 1e-6 即硬伤）。
    不靠"我画的时候是这么想的"。
-2. **案例点名要的图型，一律画出来；画得不完美，就如实标注 —— 但不交白卷。**
-   计分事实：最终分 = 三个案例各打一个整数分再平均，**一个案例没图 ≈ 直接掉 33 分**，
-   所以"我们觉得这图型不合适"从来不是不出图的理由。
+2. **案例点名要的图型，一律画出来；画得不完美，就如实标注 —— 绝不白卷。**
+   本包不替调用方决定"这图型不值得画"：任务明确要求的图型优先于本包的审美偏好，
+   而"看不出毛病、但其实画错了/数据对不上"才是必须拦住的问题。
    本包的处置是三档：
    - **能画就画**：饼图、横向柱、堆叠柱、分组柱、双纵轴、折线落在无序分类上、
      连续 x 画柱没声明分箱 —— 全部出图，并把代价写进 `result.json.warnings`
@@ -44,18 +44,33 @@ description: 把一份科研数据表做成**可直接进报告/投稿的图件*
 
 ## 输入
 
-- `/input/case.json`：可为空对象。识别这些键（同义名都支持）：
+- `/input/case.json`：可为空对象。识别这些键（同义名都支持，大小写/空格/下划线不敏感）：
   - 内嵌数据：`rows` / `data` / `records` / `items` / `table`
-  - 数据文件：`data_file` / `csv` / `path` / `file` / `dataset` / `db` / `sqlite` / `database`
-  - 角色指定：`x_key` / `y_key` / `group_key`（也给 `x_index` 位置解析的退化路径）
+  - 数据文件：`datasets: [{path, role, target, group_by}]`、`data: {"文件名": {role, table, group_by}}`，
+    以及 `data_file` / `csv` / `path` / `file` / `dataset` / `db` / `sqlite` / `database`
+    （**声明的路径优先于目录扫描**；SQLite 可用 `table_name` / `table` 指定表）
+  - 角色指定：`x_key` / `x_column` / `x`，`y_key` / `y_column` / `value_key` / `target` / `response` / `outcome` / `y`，
+    `group_key` / `group_column` / `group_by` / `group`（也支持 `datasets[].target`、`datasets[].group_by`
+    与 `data` 映射里的同名键；显式键**原样保留**）
+  - 案例编号：`case_id` / `caseId` / `caseID`
   - 图型强制：`chart` / `chart_type`（**强制覆盖时仍要写 `chart.override_reason`，否则硬伤**）
-  - `output_contract` / `contract` / `output_spec`：列出的字段必须出现在 `result.json` 根层
+  - `output_contract` / `contract` / `output_spec` / `result_contract` / `required_fields`：
+    支持**映射**（`{"caption": null}`）、**规格**（`{"caption": {"required": true}}`）、
+    **字符串列表**（`["case_id", ...]`）、**JSON Schema**（`properties` / `required`，含嵌套对象）
+    与嵌套包装（`fields` / 嵌套 `properties`）；列出的字段（含嵌套路径，如 `chart.type`）
+    都必须出现在 `result.json` 根层；原生根值（`case_id`/`sources`/`status`/`changes`/
+    `change_records`/`verification`/`evidence` 等）按真内容镜像，不塞空壳。
 - `/input/task.md`（同义名 `task.txt` / `requirement.md` / `requirements.md` / `instructions.md`）：
-  读不到就如实记录"找过哪里"，不假装读过。
+  读不到就记录找过哪里，并尝试 `case.json` 的 `task`/`question` 文本；两者都没有就如实标 `found=false`，不假装读过。
 - 数据文件：`.csv` / `.tsv` / `.txt` / `.data` / `.json`（对象数组、数组的数组、`{列:[...]}`）/ `.db` / `.sqlite`。
-  搜索顺序：`case.json` 内嵌 → `case.json` 指路径 → `case.json` 同目录 → `materials/` → `data/`。
-- 分隔符与表头：嗅探 `, ; tab | 空白`，**平手时取解析更宽的**（防止含逗号的 CSV 被当成单列）；
-  表头按"首行是否为数值格"判定，不猜。
+  搜索顺序：`case.json` 内嵌 → `case.json` 声明的路径 → `case.json` 同目录 → `materials/` → `data/`；
+  目录扫描跳过 `readme` / `notes` / `names` / `metadata` / `task` 等说明文件，优先含数值列、行数多的文件。
+- 分隔符与表头：嗅探 `, ; tab | 空白`，打分依次看「列数 ≥ 2 → 不稳定行比例 → 列数 → 数值占比 → 行数」
+  （防止含逗号的 CSV 被当成单列）；表头按「首行数值格占比 < 0.6」判定，不猜；
+  表头格数多于/少于数据列时按括号配平合并或补齐。
+  无表头或表头全是 `column_N` 占位时，若列数/行数/类型与已知 UCI 目录（Iris 5 列 / Wine 14 列 /
+  Concrete 9 列）吻合，按目录命名（Wine 首列为 `Class`，Iris 末列为 `species`），并在
+  `plan.data.notation.catalog` 如实记录用了哪个目录。
 
 ## 流程（四步，第一/三/四步确定性）
 
@@ -87,7 +102,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 | trend（时间/有序趋势） | `line` | `scatter` | `bar`、`dual_axis` |
 | relationship（两连续量关系） | `scatter` | `line` | `dual_axis` |
 
-硬约束（**全部只记 warning，不拒绝出图**；理由：案例要求 > 我们的偏好，而案例交白卷 = 掉 33 分）：
+硬约束（**全部只记 warning，不拒绝出图**；理由：任务明确要求的图型优先于本包的审美偏好）：
 
 - **折线的 x 最好有内在顺序**（time / ordinal / numeric）。无序分类列画折线 → **照画**，
   按类别出现顺序连线，并在 `warnings` 写 `line_on_unordered_x` 说明"连线会让人以为相邻类别之间还有中间值"；
@@ -96,6 +111,20 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 - **柱图基线不许截断**：y 轴（横向柱为 x 轴）下界 ≠ 0 且没有 `encoding.y.truncate_baseline.reason`
   → `baseline_not_truncated` 进 `warnings`；写了理由就放行（**不是"一截断就死"**）。
 - **log 轴**要么不用，要么用且数据全为正 → 否则 `log_scale_declared` 进 `warnings`。
+
+目标 / 分组 / 角色怎么定（`plan.target`、`plan.group`、`plan.roles` 如实落盘）：
+
+- 目标列 = 显式提示（`value_key` / `target` / `y_key` / `datasets[].target`）→ 否则任务文本点名的测量列
+  （列名与任务做 NFKC/大小写/空白/下划线归一匹配 + 有限中英别名表，如「花瓣长度」对上 `petal_length`）。
+- 分组列 = 显式提示 → 否则任务点名的分类/有序列 → 否则低基数类别列；`Class={1,2,3}` 这类
+  **低基数编码分组列**可作分组轴，但不作测量量（不进相关矩阵/热图，也不默认当 y）。
+- 角色：`correlation` / `relationship` 的目标列当 y、x 取另一个测量列（`relationship` 且 x 连续 → `scatter`）；
+  `distribution` 任务点名单个指标 → 单变量 `hist`（x=目标列，y=None）；有分组键 → `box`；
+  `compare` 有分组/类别 → x=分组、y=目标；显式 `x_key`/`y_key`/`group_key` 原样保留。
+- 热图：只取连续测量列，最多 13 列（超出的列写进 `heatmap_coverage` 与图注，不静默丢）；
+  画布随列数放大但封顶 ~7.2 in；`pcolormesh` 矢量渲染（PDF 内无位图 XObject）；
+  色标以 0 为中心对称 `[-vmax, +vmax]`（`vmax = max|r|`，数据驱动，不写死 ±1），
+  图注写明取值范围与 `±max|r|`、覆盖列数 N/M、被排除的编码列。
 
 `work/spec.json` 的最小写法（照抄改数即可）：
 
@@ -183,8 +212,8 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 其余（只降 `partial`，不判死）：`caption_numbers_traceable`（图注数字追不到来源）、
 `significance_declared`（显著性标记缺检验名或 p）、`palette_declared`（调色板未记录/发生回退）、
-`pdf_no_fullpage_raster`（PDF 含位图对象；热图由 `imshow` 生成时如实标注，不声称纯矢量）、
-`svg_text_preserved`（SVG 里 `<text>` 数为 0，即文字被转成路径）。
+`pdf_no_fullpage_raster`（PDF 含位图对象；热图已改走 `pcolormesh` 矢量路径，只有 numpy
+缺失退回 `imshow` 位图时才会触发并如实写明）、`svg_text_preserved`（SVG 里 `<text>` 数为 0，即文字被转成路径）。
 
 ## 三个状态怎么读
 
@@ -206,7 +235,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 | `reason=dependency_missing`（rc2） | 缺 matplotlib；`environment` 里有依赖体检结果 |
 | `reason=render_failed`（rc2） | 见 detail：`no_complete_rows` / `no_aggregatable_groups` / `pie_has_no_positive_values` / `dual_axis_no_paired_rows` |
 | `reason=missing_data`（rc2） | 没先跑 prep |
-| 图型被要求但本包不认 | **不会白卷**：退到 line/bar/scatter，`warnings` 里有 `chart_unsupported` 说明请求与实际 |
+| 图型被要求但本包不认 | **仍然出图**：退到 line/bar/scatter，`warnings` 里有 `chart_unsupported` 说明请求与实际 |
 | `chart_fallback` 出现在 warnings | 请求的图型画不了（缺第二数值列/缺列/非正值），已换成能说明数据的图 |
 | `bar_heights_recompute` 失败（blocked） | 图不是从这份数据画的，或聚合口径写错 |
 | `units_scope_honest` 进 warnings | 轴上的单位没有来源证据，或来源有单位但轴上没写 |
@@ -216,8 +245,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 ## 边界（明确不做的事）
 
-- **不做**地图、网络图、3D 图、桑基图 —— 不在支持集合内，请求会**退到能说明数据的 2D 图并写明**，
-  不交白卷。
+- **不做**地图、网络图、3D 图、桑基图 —— 不在支持集合内，请求会**退到能说明数据的 2D 图并写明**。
 - **饼图/双轴会画，但会写明代价**：扇区角度不如长度准、双轴交叉不代表相关。这是取舍，不是沉默。
 - **不复算显著性检验的 p 值**：`annotation.significance` 里的 p 由调用方给出，包内只核"有检验名与合法 p"，
   并在 `uncertainty` 里写明未复算。
@@ -229,17 +257,18 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 ## 自检
 
 ```bash
-python tests/selftest.py                     # 94 条断言，rc=0 即全过（不落盘，包内不留测试输出）
-python tests/check_skill_md.py               # 13 条：SKILL.md 的断言与代码对齐
+python tests/selftest.py                     # 107 条断言，rc=0 即全过（不落盘，包内不留测试输出）
+python tests/check_skill_md.py               # 14 条：SKILL.md 与代码/文档口径对齐
 ```
 
 > **自检报告不留在包里**：`--json` 若指向包内路径，脚本会自动改写到系统临时目录 ——
 > 题面明令不许交正式测试输出。
 
-覆盖 A 预处理（12）/ B 正常路径（12）/ C 元素级负向注入（10，含把柱高、误差线、箱统计、
-直方箱计数、相关矩阵、散点坐标、系列配色、图注分别改坏，证明核验会真的失败）/
-D spec 负向注入（13，含饼图、截断基线、假单位、编造 n；**以及"截断但写了理由必须放行"的反向断言**）/
-E 降级路径（9）/ F 字形·配色·几何的原语真值（含 4 个常见配色被判不合格的反证）/ G 诚实性（7）。
+覆盖 A 预处理 / B 正常路径 / C 元素级负向注入（把柱高、误差线、箱统计、直方箱计数、
+相关矩阵、散点坐标、系列配色、图注分别改坏，证明核验会真的失败）/ D spec 负向注入
+（含饼图、截断基线、假单位、编造 n；**以及"截断但写了理由必须放行"的反向断言**）/
+E 降级路径 / F 字形·配色·几何的原语真值 / G 诚实性 / H 显式图型与覆盖率 /
+I 第一轮回归（分隔符/无表头目录/任务感知目标与分组/热图矢量与尺寸/合同写法，13 条）。
 负向注入失败的期望是 `rc=2` 且**指名的那条检查**出现在 `failed_hard`（或软伤）里 —— 不是"随便报点错"。
 
 ## 预算与边界

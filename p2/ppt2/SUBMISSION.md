@@ -29,43 +29,48 @@
 
 ### 怎么用
 
-`SKILL.md` 里是 8 步可照抄的命令；一句话版本（设 `SKILL` 为本目录）：
+`SKILL.md` 里是 9 步可照抄的命令；一句话版本（设 `SKILL` 为本目录）：
 
 ```bash
-# 1 抽材料 → 2 起草 → 3 解剖模板 → 4 校验计划 → 5 校验叙事
+# 1 抽材料 → 2 起草 → 3 解剖模板 → 4 读工单 → 5 校验计划 → 6 校验叙事
 python "$SKILL/scripts/extract_paper.py" paper.pdf --out work/paper.json --figdir work/figures
 python "$SKILL/scripts/plan_assist.py"   work/paper.json --case /input/case.json --out work/plan_draft.json
 python "$SKILL/scripts/template_autopsy.py" template.pptx --out work/template_map.json
-python "$SKILL/scripts/validate_plan.py" work/plan.json --template-map work/template_map.json --json work/plan_check.json
+python "$SKILL/scripts/workorder_run.py" --case /input/case.json --out work/workorder_report.json
+python "$SKILL/scripts/validate_plan.py" work/plan.json --template-map work/template_map.json \
+  --case /input/case.json --json work/plan_check.json
 python "$SKILL/scripts/validate_narrative.py" work/plan.json --json work/narrative_check.json
-# 6 落内容（有起始稿件就就地编辑）
+# 7 落内容（有起始稿件就就地编辑；两个分支都传 --workorder-report）
 python "$SKILL/scripts/build_deck.py" work/plan.json --out out/presentation.pptx \
-  --starting-deck starting-deck.pptx --template-map work/template_map.json --map-out out/content_map.json
-# 7 六道核验
+  --starting-deck starting-deck.pptx --template-map work/template_map.json \
+  --workorder-report work/workorder_report.json --map-out out/content_map.json
+# 8 六道核验
 python "$SKILL/scripts/check_deck.py"     out/presentation.pptx --plan work/plan.json --json out/check.json
 python "$SKILL/scripts/audit_numbers.py"  work/plan.json --paper work/paper.json --deck out/presentation.pptx --json out/numbers_check.json
 python "$SKILL/scripts/verify_evidence.py" work/plan.json --paper work/paper.json --json out/evidence_check.json
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template template.pptx --json out/inherit.json
 python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
 python "$SKILL/scripts/check_render.py"   out/presentation.pptx --render out/render.json --json out/render_check.json
-# 8 组装（任一 hard 没过 → status 自动降 partial）
-python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation.pptx --plan work/plan.json \
+# 9 组装（合同字段按 case.json 对齐；content_map.change_log 并入；任一 hard 没过 → partial）
+python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json \
+  --deck out/presentation.pptx --plan work/plan.json \
   --check out/check.json --numbers out/numbers_check.json --narrative work/narrative_check.json \
   --evidence-check out/evidence_check.json --inherit out/inherit.json --render out/render.json \
   --render-check out/render_check.json --workorder-report work/workorder_report.json \
-  --out out/result.json
+  --content-map out/content_map.json --out out/result.json
 ```
 
 > `--workorder-report` 不给也不会漏：`make_result.py` 会按「当前目录 → 计划文件所在目录」找
 > `workorder_report.json` 并标 `report_source=auto-discovered`（评测台的 recipe 就不传这个参数）。
+> `make_result.py --case` 未给且 `/input/case.json` 存在时也会自动读取合同字段清单。
 
 ### 输入 / 输出
 
 | | 内容 |
 |---|---|
-| 输入 | `case.json`（页数/受众/时长/`output_contract`）、论文 PDF 或纯文本材料、目标模板或起始稿件、可选工单 |
+| 输入 | `case.json`（固定页数 `slide_count` / 受众 / 时长 / `output_contract`）、论文 PDF 或纯文本材料（`/input/material.json` 若含 `page_text`/`sections`/`figures` 可直接当 `paper.json`）、目标模板或起始稿件、可选工单 |
 | 中间产物 | `paper.json`、`slot_plan.json`、`template_map.json`、`workorder_report.json` |
-| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源）、六份检查报告、`result.json`（7 个合同字段在根层） |
+| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源+`change_log`）、六份检查报告、`result.json`（按 `case.json` 的 `output_contract` 对齐的合同字段在根层 + `change_log`） |
 
 ### 关键流程（每步都能独立跑、都带退出码）
 
@@ -73,12 +78,13 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation
 
 | 判据 | 它回答的问题 | 为什么不用更简单的办法 |
 |---|---|---|
-| `validate_plan` | 版式名/占位符 idx 真的在模板里吗 | 抄错名字在 pptx 里可能仍能打开，只有对表才看得出来 |
+| `validate_plan` | 版式名/占位符 idx 真的在模板里吗；页数是否等于 case 固定页数 | 抄错名字在 pptx 里可能仍能打开，只有对表才看得出来；`--case` 按 `slide_count` 精确相等核对，不只看 `max_slides` 上限 |
 | `validate_narrative` | 主线四要素齐吗、顺序对吗、讲稿讲得完吗 | 页序与叙事角色是**判断**，只能靠显式词表 + 不变量 |
 | `audit_numbers` | 页面上每个数字都能回原文找到吗 | 整句引文核验抓不到"引文对、数字改" |
 | `verify_evidence` | 引文真在那页吗、图表标签真存在吗 | 不重开 PDF 就只能信计划的自述 |
 | `check_inheritance` | 母版血缘是真的吗 | 只比版式名会假阳性（内置模板也有同名版式）；只比主题**字节**哈希会被"另存一次"误伤 |
 | `check_render` | 导出物到底是什么样 | 它是**从磁盘重开 PDF** 读字体表/包围盒/图片框，不看"我们打算导成什么" |
+| `make_result` | 合同字段齐吗、改动可回退吗 | 合同清单取自 `case.json.output_contract`（缺的写 `null` 并降 `partial`）；`content_map.change_log` 逐页 `before`/`after` 并入 `result.change_log` |
 
 ### 适用 / 不适用
 
@@ -95,7 +101,7 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --deck out/presentation
 
 ```bash
 python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，16 步
-python tests/selftest.py                    # 63 条成对断言（好产物 pass / 坏产物 fail）
+python tests/selftest.py                    # 67 条成对断言（好产物 pass / 坏产物 fail）
 ```
 
 `tests/e2e.py` 实测（2026-12-15 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
@@ -114,7 +120,7 @@ python tests/selftest.py                    # 63 条成对断言（好产物 pas
 | | 渲染 | `wps-com`，7 页 |
 | | 重开 PDF 实测 | 页面 720×540 pt，宽高比 1.3333 == 画布；字体 `SimSun`/`Calibri`/`ArialMT` **全部已内嵌**；**文字出界 0 处、图片被裁 0 张** |
 | | `result.json` | **`status=partial`**，29 条 `compliance_checks`，hard 失败 **1**（`workorder_items_resolved`），`exceptions` **4** 条 —— **全部是工单条目，条目数 == 工单未落地数** |
-| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 19,726 B |
+| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 27,262 B（含 `change_log` 24 条：1 条组装 + 1 条 deck build + 22 条逐页 before/after） |
 
 > 为什么端到端是 `partial` 而不是 `ok`：这份自检工单里**故意**放了 1 条违规要求（把字号压到 9pt 以下）
 > 与 1 条读不懂的要求，本就是"不该执行"的条目 —— 如实拒绝/未执行，`status` 就该是 `partial`。
@@ -126,7 +132,7 @@ python tests/selftest.py                    # 63 条成对断言（好产物 pas
 
 ### 与基础 Agent 的对照（同输入同模板）
 
-本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 63 条成对断言里的代表项：
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 67 条成对断言里的代表项：
 左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
 
 | 注入的坏产物 | 判据 / 实测输出 |
@@ -240,6 +246,32 @@ python tests/selftest.py                    # 63 条成对断言（好产物 pas
 5. 顺手把"未核即 ok"的洞一并堵上：`numbers_traceable` 的 `not_checked` 与"审计未运行"、
    `narrative_chain_valid` 的"叙事校验未运行"都从 soft 改成 **hard** ——
    `ok` 的语义是"所有能做的都做了、能核的都核了"，不是"我没发现问题"。
+
+### 第四处（round-1）：合同字段 / 改动记录 / 固定页数 / 工单步骤的四个缺口
+
+对照公开契约（`/input/case.json`、`material.json`、`artifacts/slide-workorder.json`、
+`target-template.pptx`、`editing/starting-deck.pptx`）补齐的四处低风险缺口：
+
+1. **合同字段按 `case.json` 对齐**：`make_result.py` 新增 `--case`（未给且 `/input/case.json`
+   存在时自动读取），读 `output_contract` 的多种形态（list / dict / `fields` / `required`）得到字段清单；
+   根层缺的字段显式写 `null`，由合同自检记 `contract_fields_hollow` 并把 `status` 降为 `partial`；
+   `summary.contract_fields_source` 记来源（`case.json:output_contract` / `builtin_default`）。
+2. **`content_map.change_log` 并入 `result.json`**：`build_deck.py --map-out` 写出的
+   `content_map.json` 现在带 `change_log`（逐页逐占位符 `before`/`after`）；
+   `make_result.py --content-map` 把它展开进 `result.change_log`（给了但无 `change_log` 记 exception）。
+3. **固定页数精确核对**：`validate_plan.py --case` 按 `case.json` 的 `slide_count` 要求计划页数
+   **精确相等**（`deck.slide_count` 若声明也精确核对）；`plan_assist.py` 读 `slide_count` 写进
+   `deck.slide_count` 与页数预算，SKILL 不再硬编码 `--max-slides 10`。
+4. **工单步骤进 Workflow**：`SKILL.md` 新增「读工单」一步（`workorder_run.py --case /input/case.json
+   --out "$W/workorder_report.json"`，自动发现工单与 `slide_count`），并在就地编辑与从模板新建
+   **两个分支**都把 `--workorder-report` 传给 `build_deck.py`；未落地条目照旧逐条进
+   `result.json.exceptions`（`workorder:<id>`），`result.workorder` 账本与 `content_map.change_log`
+   的 `workorder_applied` 一起可核。
+   另加 `/input` 公开路径探针与 `material.json` 回退说明（含 `page_text`/`sections`/`figures` 时可直接当
+   `paper.json`），并删除 `GITHUB_URL.txt` 第二行非文件路径的相对路径。
+
+以上每项都有成对断言钉住（selftest 63 → 67 条：case 固定页数不等、`plan_assist` 读 `slide_count`、
+自定义合同多字段→`null`+`partial`、`content_map` 无 `change_log` 记 exception）。
 
 ### 已知短板（如实列，不藏）
 

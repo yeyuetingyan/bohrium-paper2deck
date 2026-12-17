@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://example.invalid/academic-deck/result.schema.json",
-  "title": "result.json (output_contract 的 7 个根层字段)",
+  "title": "result.json（output_contract 合同字段在根层）",
   "description": "题面 runtime contract 要求的字段。实际键名以案例的 case.json.output_contract 为准；本文件描述的是常见形态。描述性文件，不是运行时依赖（组装与防呆在 scripts/make_result.py）。",
   "type": "object",
   "required": ["case_id", "status", "editable_source", "export_artifact",
@@ -91,7 +91,28 @@
       }
     },
     "uncertainty": {"type": "array"},
-    "change_log": {"type": "object"},
+    "change_log": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time": {"type": "string"},
+          "action": {"type": ["string", "null"]},
+          "slide": {"type": ["integer", "null"]},
+          "slide_id": {"type": ["string", "null"]},
+          "placeholder_idx": {"type": ["integer", "null"]},
+          "name": {"type": ["string", "null"]},
+          "kind": {"type": ["string", "null"]},
+          "before": {},
+          "after": {},
+          "changed": {"type": ["boolean", "null"]},
+          "bullets_stripped": {"type": "boolean"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "workorder": {"type": ["object", "null"]},
+    "degraded": {"type": "array"},
     "summary": {"type": "object"}
   },
   "additionalProperties": true

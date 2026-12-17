@@ -28,7 +28,7 @@
     {
       "check": "A6 前提体检项齐全（组内 n / 缺失 / 正态性提示）",
       "status": "pass",
-      "detail": "['normality_hint[intervention]', 'normality_hint[control]', 'min_group_n', 'missing_rate']"
+      "detail": "['normality_hint[intervention]', 'normality_hint[control]', 'min_group_n', 'missing_rate', 'variance_homogeneity']"
     },
     {
       "check": "B1 正常路径 exit 0",
@@ -53,7 +53,7 @@
     {
       "check": "B5 统计量复算一致",
       "status": "pass",
-      "detail": "{'checked': True, 'test': 'welch_t', 'method': '用 work/data.json 的逐行原始值复算，与输入源是 CSV 还是 SQLite 无关', 'statistic_key': 't', 'recomputed': 5.806945, 'reported': 5.8069, 'delta': 4.5e-05, 'tolerance': 0.05, 'df': 33.606893912483635, 'groups': ['intervention', 'control'], 'n_groups': [20, 20], 'columns_used': {'group_key': '"
+      "detail": "{'checked': True, 'test': 'welch_t', 'method': '用 work/data.json 的逐行原始值复算，与输入源是 CSV 还是 SQLite 无关', 'statistic_key': 't', 'recomputed': 5.806945, 'reported': 5.8069, 'delta': 4.5e-05, 'tolerance': 0.05, 'tolerance_used': 0.05, 'tolerance_rel': 0.002, 'df': 33.606893912483635, 'groups': ['intervention', 'control'], 'n_gr"
     },
     {
       "check": "B6 结果表两行（两组）",
@@ -128,7 +128,7 @@
     {
       "check": "E2 SQLite：plan 写明用了哪个库文件 / 哪张表 / 哪些列",
       "status": "pass",
-      "detail": "{'db_file': 'materials/measure.db', 'sha256': 'e36a31eb49e6', 'table': 'measurements', 'columns': ['subject', 'grp', 'glucose_drop', 'weight_drop'], 'reason': '含数值列的候选里行数最多：table=measurements rows=41 numeric_columns=2 （并列时取列数最多，再取名字序）'}"
+      "detail": "{'db_file': 'materials/measure.db', 'sha256': 'e36a31eb49e6', 'table': 'measurements', 'columns': ['subject', 'grp', 'glucose_drop', 'weight_drop'], 'reason': '含数值列的候选里行数最多：table=measurements rows=41 numeric_columns=2 （已跳过 readme/notes/metadata 等说明表；并列时取列数最多，再取名字序）'}"
     },
     {
       "check": "E3 SQLite：读到的行与列与 CSV 输入一致（41 行）",
@@ -138,7 +138,7 @@
     {
       "check": "E4 SQLite：复算核验同样成立，且与 CSV 输入的复算值相同",
       "status": "pass",
-      "detail": "{'sqlite': {'checked': True, 'test': 'welch_t', 'method': '用 work/data.json 的逐行原始值复算，与输入源是 CSV 还是 SQLite 无关', 'statistic_key': 't', 'recomputed': 5.806945, 'reported': 5.8069, 'delta': 4.5e-05, 'tolerance': 0.05, 'df': 33.606893912483635, 'groups': ['intervention', 'control'], 'n_groups': [20, 20], 'columns_used': {'gr"
+      "detail": "{'sqlite': {'checked': True, 'test': 'welch_t', 'method': '用 work/data.json 的逐行原始值复算，与输入源是 CSV 还是 SQLite 无关', 'statistic_key': 't', 'recomputed': 5.806945, 'reported': 5.8069, 'delta': 4.5e-05, 'tolerance': 0.05, 'tolerance_used': 0.05, 'tolerance_rel': 0.002, 'df': 33.606893912483635, 'groups': ['intervention', 'contr"
     },
     {
       "check": "E5 SQLite：result.json 根上带库/表/列溯源",
@@ -218,7 +218,7 @@
     {
       "check": "G3 占位符 + 降级 descriptive_only + 声明策略 → 允许（rc0），并把限制写进不确定性",
       "status": "pass",
-      "detail": "{'rc': 0, 'status': 'ok', 'uncertainties': [\"没有读到 task.md（任务说明）：已列出找过的位置 ['task.md', 'materials/task.md', 'TASK.md', 'materials/TASK.md', 'task.txt', 'materials/task.txt']；本次只依据 case.json 的若干键，未假装读过任务说明\", '输入疑似重复三行占位符：行数 3 ≤ 3（旧案例的重复三行占位符即 3 行）；全部 3 行取值完全相同（distinct_row_tuples=1）；已如实报告，不得据此计算推断统计量']}"
+      "detail": "{'rc': 0, 'status': 'ok', 'uncertainties': [\"没有读到 task.md（任务说明）：已列出找过的位置 ['task.md', 'materials/task.md', 'TASK.md', 'materials/TASK.md', 'task.txt', 'materials/task.txt']；本次只依据 case.json 的若干键，未假装读过任务说明\", '输入疑似重复三行占位符：行数 3 ≤ 3（旧案例的重复三行占位符即 3 行）；全部 3 行取值完全相同（distinct_row_tuples=1）；已如实报告，不得据此计算推断统计量', '完全重复记录：2 行（仅报告、未删除"
     },
     {
       "check": "G4 同为 3 行但值不同 → 仍判为疑似（按行数判据），同样拒绝推断",
@@ -246,9 +246,9 @@
       "detail": "{'dataset_family': 'iris', 'version': 'bezdek variant (corrected iris data)', 'row_count_match': True}"
     },
     {
-      "check": "H5 给不出内容的字段如实标 missing（不冒充）：figures → 软伤 partial，仍是可用结果",
+      "check": "H5 给不出内容的字段如实标 missing（非 SQLite 的 database_fields），可得的 figures 真填上；仍是可用结果",
       "status": "pass",
-      "detail": "{'status': 'partial', 'figures': {'missing': True, 'reason': '本包只产出文本类文件（results-table.csv / analysis.md / report.md）；未生成图片或图表文件，故不给图表字段'}, 'soft': ['contract_fields_resolved']}"
+      "detail": "{'status': 'partial', 'figures': ['figures/histogram__compressive_strength.svg'], 'database_fields': {'missing': True, 'reason': '本次输入不是 SQLite 数据库，无库表列可报'}, 'soft': ['contract_fields_resolved']}"
     },
     {
       "check": "H6 合同字段名无法映射或给不出内容时不许顶替：未登记语义的字段名 → 如实标 missing",
@@ -258,17 +258,17 @@
     {
       "check": "K1 合同字段覆盖入口：Agent 显式提供的字段被原样采用，且不再是 missing",
       "status": "pass",
-      "detail": "{'status': 'ok', 'figures': [{'file': 'figures/descriptives.png', 'type': 'boxplot', 'note': '由 Agent 附加产出；本包自身不产图'}], 'soft': [], 'filled': ['figures', 'results_table', 'data_source', 'units']}"
+      "detail": "{'status': 'ok', 'figures': [{'file': 'figures/descriptives.png', 'type': 'boxplot', 'note': '由 Agent 显式覆盖（output_contract_values 优先级高于本包默认 SVG 图）'}], 'soft': [], 'filled': ['figures', 'results_table', 'data_source', 'units']}"
     },
     {
       "check": "L1 七类情形逐条给出覆盖状态（covered/partial/not_covered/not_applicable）",
       "status": "pass",
-      "detail": "{'缺失值': 'covered', '异常值': 'partial', '重复记录': 'covered', '统计假设': 'covered', '图表选择': 'not_covered', '代码运行': 'covered', '数据库字段': 'not_applicable'}"
+      "detail": "{'缺失值': 'covered', '异常值': 'covered', '重复记录': 'covered', '统计假设': 'covered', '图表选择': 'covered', '代码运行': 'covered', '数据库字段': 'not_applicable'}"
     },
     {
-      "check": "L2 图表选择如实标 not_covered（不声称做了图）",
+      "check": "L2 图表选择如实标 covered：boxplot/histogram SVG 文件真实生成 + 记录选择理由",
       "status": "pass",
-      "detail": "{'status': 'not_covered', 'handled_by': [], 'evidence': {'reason': '本包只产出文本类文件，不生成图片或图表'}, 'note': '**明确不做**：包内不含绘图依赖，也不选图型；若 output_contract 要求图表字段，本包会在该字段如实标 missing 并把 contract_fields_resolved 判为软伤，而不是塞一坨无关数据充数', 'open_uncertainty': True}"
+      "detail": "{'status': 'covered', 'handled_by': ['figures_generated', 'chart_choice_recorded'], 'evidence': {'files': ['figures/boxplot__glucose_drop__by__group.svg', 'figures/histogram__glucose_drop.svg'], 'types': ['boxplot', 'histogram'], 'recommended': ['boxplot', 'histogram'], 'rationale': ['分组比较（glucose_drop 按 group，2 组）：箱线图"
     },
     {
       "check": "L3 SQLite 输入下「数据库字段」标 covered 并附库/表/列证据",
@@ -318,7 +318,7 @@
     {
       "check": "V2 P 值纳入复算：示例的 P 值（1.5978e-06）通过独立复算",
       "status": "pass",
-      "detail": "{'reported': 1.5978e-06, 'recomputed': 1.597804604269867e-06, 'recomputed_normal_approx': 6.3623201447070545e-09, 'method': 't_distribution_exact', 'delta_abs': 4.604269866998416e-12, 'delta_rel': 2.8816226056016304e-06, 'tolerance_rel': 0.1, 'checked': True}"
+      "detail": "{'reported': 1.5978e-06, 'recomputed': 1.597804604269867e-06, 'recomputed_normal_approx': 6.3623201447070545e-09, 'method': 't_distribution_exact', 'delta_abs': 4.604269866998416e-12, 'delta_rel': 2.8816226056016304e-06, 'tolerance_rel': 0.1, 'tolerance_abs': 1e-12, 'within_tolerance': True, 'checked': True}"
     },
     {
       "check": "V2b 错的 P 值（旧的 2.2e-06）被判硬伤 + rc2（这就是原示例的缺陷）",
@@ -383,7 +383,7 @@
     {
       "check": "V6b 受控词表里每一种推断检验都有复算实现（没有留下后门）",
       "status": "pass",
-      "detail": "{'supported': ['anova_oneway', 'chi_square', 'mann_whitney_u', 'pearson_r', 'spearman_rho', 'student_t', 'welch_t'], 'TESTS': ['anova_oneway', 'chi_square', 'descriptive_only', 'mann_whitney_u', 'pearson_r', 'spearman_rho', 'student_t', 'welch_t']}"
+      "detail": "{'supported': ['anova_oneway', 'chi_square', 'kruskal_wallis', 'mann_whitney_u', 'pearson_r', 'spearman_rho', 'student_t', 'welch_t'], 'TESTS': ['anova_oneway', 'chi_square', 'descriptive_only', 'kruskal_wallis', 'mann_whitney_u', 'pearson_r', 'spearman_rho', 'student_t', 'welch_t']}"
     },
     {
       "check": "V6c 卡方也真的复算：报 12.0 与数据算出的卡方不符 → 硬伤 + rc2",
@@ -408,7 +408,7 @@
     {
       "check": "V7d 无表头 + API 风格列指示（group_index/value_index）按列位置解析成功",
       "status": "pass",
-      "detail": "{'group': 'class', 'value': 'petal_length', 'resolution': {'group_key': 'class', 'value_key': 'petal_length', 'how': '按 case.json 的 group_key/value_key 或 *index 解析'}, 'groups': {'Iris-setosa': 50, 'Iris-versicolor': 50, 'Iris-virginica': 50}}"
+      "detail": "{'group': 'class', 'value': 'petal_length', 'resolution': {'group_key': 'class', 'value_key': 'petal_length', 'group_source': 'case.json:group_index', 'value_source': 'case.json:value_index', 'target_candidates': ['petal_length'], 'group_candidates': [{'column': 'class', 'score': 14.97, 'cardinality': 3, 'kind': 'categ"
     },
     {
       "check": "V7e 有表头的普通文件不受影响（未误判为无表头）",
@@ -418,7 +418,7 @@
     {
       "check": "V8 同义字段名（results_table/summary_table 等）不再被误杀：合同字段核验通过、rc0",
       "status": "pass",
-      "detail": "{'rc': 0, 'status': 'ok', 'detail': \"合同字段 6 个：已填 6，如实标缺失 0；识别为同义/显式重复字段（不算造假）：{'results_table': ['results_table', 'summary_table'], 'p_recompute': ['p_recompute', 'p_value_recompute']}\"}"
+      "detail": "{'rc': 0, 'status': 'ok', 'detail': \"合同字段 6 个：已填 6，如实标缺失 0；识别为同义/显式重复字段（不算造假）：{'results_table': ['results_table', 'summary_table']}\"}"
     },
     {
       "check": "V8b 同义字段各自都被如实填上（结果表 / 缺失策略 / P 值复算），来源正确",
@@ -443,7 +443,7 @@
     {
       "check": "V9 单例组不崩溃：rc=2（不是 rc=1 的 TypeError），且六个产物齐全、analysis.md 生成",
       "status": "pass",
-      "detail": "{'rc': 2, 'stderr': '(空)', 'products': ['analysis.md', 'recompute.json', 'report.md', 'result.json', 'results-table.csv', 'verification.json'], 'plan_A_n': 1, 'plan_A_sd': None}"
+      "detail": "{'rc': 2, 'stderr': '(空)', 'products': ['analysis.md', 'cleaned-table.csv', 'figures', 'recompute.json', 'report.md', 'result.json', 'results-table.csv', 'verification.json'], 'plan_A_n': 1, 'plan_A_sd': None}"
     },
     {
       "check": "V9b 单例组如实降级：single_member_group_handled 硬伤 + 门禁写明 sd 未定义",
@@ -478,12 +478,12 @@
     {
       "check": "V10b 报【正确】卡方 P 值 → 放行（rc0、p_value_recomputes 通过）",
       "status": "pass",
-      "detail": "{'rc': 0, 'status': 'ok', 'hard': [], 'p_recompute': {'reported': 8.568298010910473e-05, 'recomputed': 8.56829801091046e-05, 'recomputed_normal_approx': None, 'method': 'chi2_upper_tail_exact', 'delta_abs': 1.2197274440461925e-19, 'delta_rel': 1.4235352721077745e-15, 'tolerance_rel': 0.1, 'checked': True}, 'p_note': 'P"
+      "detail": "{'rc': 0, 'status': 'ok', 'hard': [], 'p_recompute': {'reported': 8.568298010910473e-05, 'recomputed': 8.56829801091046e-05, 'recomputed_normal_approx': None, 'method': 'chi2_upper_tail_exact', 'delta_abs': 1.2197274440461925e-19, 'delta_rel': 1.4235352721077745e-15, 'tolerance_rel': 0.1, 'tolerance_abs': 1e-12, 'withi"
     },
     {
       "check": "V10c 报【旧代码那个错误】卡方 P 值 → 判死（rc2 + p_value_recomputes 硬伤）",
       "status": "pass",
-      "detail": "{'rc': 2, 'hard': ['p_value_recomputes'], 'p_recompute': {'reported': 0.15870400252087716, 'recomputed': 8.56829801091046e-05, 'recomputed_normal_approx': None, 'method': 'chi2_upper_tail_exact', 'delta_abs': 0.15861831954076805, 'delta_rel': 1851.223187368029, 'tolerance_rel': 0.1, 'checked': True}}"
+      "detail": "{'rc': 2, 'hard': ['p_value_recomputes'], 'p_recompute': {'reported': 0.15870400252087716, 'recomputed': 8.56829801091046e-05, 'recomputed_normal_approx': None, 'method': 'chi2_upper_tail_exact', 'delta_abs': 0.15861831954076805, 'delta_rel': 1851.223187368029, 'tolerance_rel': 0.1, 'tolerance_abs': 1e-12, 'within_tole"
     },
     {
       "check": "V10d 七种检验的 p 分布逐一对账（t 双侧 / F 上尾 / 卡方上尾 / 穷举或正态近似）",
@@ -514,10 +514,95 @@
       "check": "NB5 假设门禁也读 analysis 自报的 normality_hint=false",
       "status": "pass",
       "detail": "{'hard': ['assumption_gate'], 'gate': ['analysis 把 normality_hint 判为不通过（自报强偏态，不宜用参数检验）']}"
+    },
+    {
+      "check": "R1 真实形态 case.json：datasets 别名选对 target/group、caseId 生效、list 合同归一化并全部落到根上",
+      "status": "pass",
+      "detail": "{'case_id': 'iris-real-like', 'group': 'species', 'value': 'petal_length', 'rc': (0, 0), 'status': 'ok', 'root_missing': [], 'sources': 3, 'figures': ['figures/boxplot__petal_length__by__species.svg', 'figures/histogram__petal_length.svg'], 'hard': [], 'soft': []}"
+    },
+    {
+      "check": "R1b Concrete 真实形态：datasets.target 选 compressive_strength，无分组线索不硬造分组列",
+      "status": "pass",
+      "detail": "{'value': 'compressive_strength', 'group': None, 'source': 'case.json:datasets[materials/concrete.csv]#target'}"
+    },
+    {
+      "check": "R1c 数值编码分组列（Wine class=1/2/3）：任务写“按 class 分组”时可作分组列，目标取任务首个数值列 alcohol",
+      "status": "pass",
+      "detail": "{'group': 'class', 'value': 'alcohol', 'group_source': \"task/task.md 分组线索 '按 class 分组'\", 'target_candidates': ['alcohol', 'flavanoids']}"
+    },
+    {
+      "check": "R1d 默认目标列绝不取分组列：只写“按 class 分组”时 value 回退到组外数值列（不是 class）",
+      "status": "pass",
+      "detail": "{'group': 'class', 'value': 'proline'}"
+    },
+    {
+      "check": "R2 无表头 Wine（.data + 前导小数点 .28）：不丢首行 178 行、按目录命名、class 作分组、alcohol 作目标、缺失=0",
+      "status": "pass",
+      "detail": "{'rows': 178, 'notation': 'no_header', 'columns': ['class', 'alcohol', 'malic_acid', 'ash', 'alcalinity_of_ash', 'magnesium', 'total_phenols', 'flavanoids', 'nonflavanoid_phenols', 'proanthocyanins', 'color_intensity', 'hue', 'od280_od315', 'proline'], 'group': 'class', 'value': 'alcohol', 'missing_nonflav': 0, 'rc': 0"
+    },
+    {
+      "check": "R3 SQLite 真实形态：跳过 notes 说明表、按 data.table 选 wine_samples、list 合同归一化；选表避开 notes/readme",
+      "status": "pass",
+      "detail": "{'rc': (0, 0), 'table': 'wine_samples', 'tables': ['provenance_notes', 'wine_samples'], 'group': 'class', 'value': 'alcohol', 'chosen_profiles': ('wine', '含数值列的候选里行数最多：table=wine rows=178 numeric_columns=2 （已跳过 readme/notes/metadata 等说明表；并列时取列数最多，再取名字序）'), 'hard': []}"
+    },
+    {
+      "check": "R4 数据源解析：优先 case.datasets 声明路径；readme/task.txt 不当数据（候选跳过；仅说明文件时如实 no_data）",
+      "status": "pass",
+      "detail": "{'source': 'good.csv', 'rows': 4, 'candidates': ['other.csv', 'good.csv'], 'readme_only_rc': 2, 'readme_only_reason': 'no_data'}"
+    },
+    {
+      "check": "R5 合同归一化单一入口：list / JSON-Schema properties+required / fields / JSON 字符串均转成字段映射",
+      "status": "pass",
+      "detail": "{'list': {'case_id': None, 'figures': None}, 'schema': {'figures': 'charts', 'report': {'type': 'string'}, 'extra': None}, 'fields': {'a': None, 'b': None, 'c': None}, 'json_str': {'x': None, 'y': None}}"
+    },
+    {
+      "check": "R6 根层运行契约：sources / uncertainty / change_records 齐备；清洗表按分析列完整案例输出且行数口径一致",
+      "status": "pass",
+      "detail": "{'sources': 3, 'change_records': 5, 'cleaned_table': {'file': 'cleaned-table.csv', 'rows_in': 41, 'rows_out': 40, 'rows_excluded_missing': 1, 'rows_deleted': 0, 'rows_imputed': 0, 'rows_deduplicated': 0, 'rows_outlier_removed': 0, 'columns': ['subject', 'group', 'glucose_drop', 'weight_drop'], 'missing_policy': 'comple"
+    },
+    {
+      "check": "R7 复算 p 下溢为 0 时不再因 delta_rel=None 硬失败：按绝对容差 1e-12 判定 p_value_recomputes 通过",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'ok', 'p_recompute': {'reported': 0.0, 'recomputed': 0.0, 'recomputed_normal_approx': 0.0, 'method': 't_distribution_exact', 'delta_abs': 0.0, 'delta_rel': None, 'tolerance_rel': 0.1, 'tolerance_abs': 1e-12, 'within_tolerance': True, 'checked': True}, 'hard': [], 'recompute_err': None}"
+    },
+    {
+      "check": "R7b 复算 p=0 但报告 p=0.05 → 绝对差 0.05 > 1e-12，仍判 p_value_recomputes 硬伤（放宽不等于放弃）",
+      "status": "pass",
+      "detail": "{'rc': 2, 'hard': ['p_value_recomputes'], 'p_recompute': {'reported': 0.05, 'recomputed': 0.0, 'recomputed_normal_approx': 0.0, 'method': 't_distribution_exact', 'delta_abs': 0.05, 'delta_rel': None, 'tolerance_rel': 0.1, 'tolerance_abs': 1e-12, 'within_tolerance': False, 'checked': True}}"
+    },
+    {
+      "check": "R8 大尺度 CI 容差：端点差 0.015 > 旧绝对容差 0.01，但在 1% 相对容差内 → secondary_numbers_recomputes 通过",
+      "status": "pass",
+      "detail": "{'ci_reported_low': 2.4153, 'ci_recomputed_low': 2.4003407944358237, 'delta': 0.01495920556417607, 'secondary': {'check': 'secondary_numbers_recomputes', 'status': 'pass', 'detail': '效应量 报告 0.8562 vs 复算 0.856202（绝对差 2.492e-06 / 相对偏差 2.91e-06，容差 abs 0.001 或 rel 0.02）；CI 报告 [2.4153, 7.599659205564176] vs 复算 [2.40034, 7.5"
+    },
+    {
+      "check": "R9 analysis 指定分析列（value_key=weight_drop）优先于 prep 猜测：复算与结果都用实际使用的列",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'ok', 'columns_used': {'group_key': 'group', 'value_key': 'weight_drop'}, 'result_value_key': 'weight_drop', 'hard': []}"
+    },
+    {
+      "check": "R9b chi_square 不再被“组内 n≥2”误伤：分组列含 1 例稀有类别仍可复算（单例门禁只管 t/U/ANOVA）",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'ok', 'hard': [], 'soft': [], 'recompute': {'checked': True, 'recomputed': 1.118112, 'ref': 1.118111837327524}}"
+    },
+    {
+      "check": "R9d 列覆盖后刷新依赖列的体检（Wine 改看 flavanoids）：方差齐性 p 与描述统计按实际列重算，不再沿用旧列",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'partial', 'vh': {'check': 'variance_homogeneity', 'method': 'brown_forsythe', 'statistic': 0.381024, 'df1': 2, 'df2': 175, 'p_value': 0.683727, 'ok': True, 'note': 'Brown-Forsythe 方差齐性检验（|x-组中位数| 的方差分析，F 分布精确 p）；p < 0.05 提示方差不齐，等方差检验（Student t / ANOVA）应改用 Welch t 或非参数'}, 'plan_vh': {'p_value': 0.68"
+    },
+    {
+      "check": "R9c 新增 Kruskal-Wallis（多组秩和，χ² 上尾 + 并列校正）：方差不齐时给多组检验一条诚实出路",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'ok', 'hard': [], 'soft': [], 'ref': 131.49634731327453, 'H': 131.496347, 'p': 2.792100109764214e-29}"
+    },
+    {
+      "check": "R10 异常值 IQR+MAD 只标记不删除、重复记录行号报告、Brown-Forsythe 方差齐性检查都真的实现并进产物",
+      "status": "pass",
+      "detail": "{'outlier_scan_summary': {'method': 'IQR(1.5) + MAD(modified z>3.5)', 'flagged_total': 1, 'action': 'flag_only_no_deletion', 'columns_with_flags': 1, 'checked': True}, 'variance': {'check': 'variance_homogeneity', 'method': 'brown_forsythe', 'statistic': 2.584993, 'df1': 1, 'df2': 38, 'p_value': 0.116159, 'ok': True, '"
     }
   ],
-  "total": 103,
-  "passed": 103,
+  "total": 120,
+  "passed": 120,
   "failed": 0,
   "ok": true
 }

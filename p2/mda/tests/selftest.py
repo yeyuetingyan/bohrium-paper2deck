@@ -11,12 +11,14 @@
   C 负向注入（11）：行数守恒被破坏能被抓 / 报告数字被改能被抓 /
                     空表 / 空文件 / 列缺失(可救援+不可救援) / 类型不符 / 除零 /
                     GBK 编码与编码链失败 / 数据库连接失败与查询失败 / 权限不足
-  E 修复回归（P0，>=20）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
+  E 修复回归（P0 + 第 1 轮，31）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
                     自检失败状态一致 / Mann-Whitney 统计量 / 效应量 0.0 /
                     浮点边界 / 丢弃列不选图 / 超阈值类型不符降级 / 前导说明行 /
                     重复列名 / 空表报告与契约 / 反向数值审计 / JSONL+inf /
                     离群配置 / datasets 与 change_records 契约 / 中文两字列名 /
-                    Holm 结论 / result.json 写失败退出码 / 检查点字段诚实
+                    Holm 结论 / result.json 写失败退出码 / 检查点字段诚实 /
+                    无表头 .data / SQLite 选表 / 任务解析(英中) / sources 与契约别名 /
+                    图表排除编码分组列 / 端到端 Wine SQLite
   D 包体（4）：文件数、单文件体积、总体积、纯文本 + 无 __pycache__
 
 说明：本包**不含数据文件**，默认用 examples/make_demo_data.py 合成同结构数据；
@@ -31,6 +33,7 @@ import importlib.util
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import time
@@ -53,6 +56,7 @@ import mda_report         # noqa: E402
 import mda_schema         # noqa: E402
 import mda_stats          # noqa: E402
 import mda_verify         # noqa: E402
+import mda_viz            # noqa: E402
 import run_analysis       # noqa: E402
 
 
@@ -776,6 +780,183 @@ def group_e(root: str) -> None:
     # E25 自检进程禁止写字节码（否则 D4/平台预检会失败）
     check("E25 自检不写 __pycache__", bool(sys.dont_write_bytecode),
           f"sys.dont_write_bytecode={sys.dont_write_bytecode}")
+
+    # E26 无表头 UCI .data（Iris 5 / Wine 14 / Concrete 9）：保留全部行并合成列名；带表头不变
+    e26 = os.path.join(inj, "headerless")
+    iris_rows = [
+        f"{5.0 + i * 0.01:.2f},{3.0 + (i % 5) * 0.1:.2f},1.4,0.2,"
+        f"{'Iris-setosa' if i < 15 else ('Iris-versicolor' if i < 30 else 'Iris-virginica')}"
+        for i in range(45)]
+    p_iris = os.path.join(e26, "bezdekIris.data")
+    write_text(p_iris, "\n".join(iris_rows) + "\n")
+    t_iris = mda_io.read_delimited(p_iris)
+    wine_rows = [
+        f"{(i % 3) + 1},{13.0 + (i % 4) * 0.1:.2f},1.5,2.4,15.6,100,2.8,3.0,"
+        f"0.28,2.2,5.0,1.0,3.2,{1000 + i}"
+        for i in range(30)]
+    p_wine = os.path.join(e26, "wine.data")
+    write_text(p_wine, "\n".join(wine_rows) + "\n")
+    t_wine = mda_io.read_delimited(p_wine)
+    ages = [1, 3, 7, 14, 28, 56, 90, 100, 180, 270, 360, 365]
+    conc_rows = [
+        f"{300 + i},0,0,{160 + i % 20},3.0,1000,700,{ages[i % len(ages)]},{20 + i * 0.7:.2f}"
+        for i in range(30)]
+    p_conc = os.path.join(e26, "concrete.data")
+    write_text(p_conc, "\n".join(conc_rows) + "\n")
+    t_conc = mda_io.read_delimited(p_conc)
+    p_headed = os.path.join(e26, "headed.csv")
+    write_text(p_headed, "sepal_length,sepal_width,species\n5.0,3.4,setosa\n4.9,3.0,setosa\n")
+    t_headed = mda_io.read_delimited(p_headed)
+    ok26 = (t_iris.n_rows == 45 and t_iris.names() == mda_io.UCI_IRIS_COLUMNS
+            and t_wine.n_rows == 30 and t_wine.names() == mda_io.UCI_WINE_COLUMNS
+            and t_conc.n_rows == 30 and t_conc.names() == mda_io.UCI_CONCRETE_COLUMNS
+            and t_headed.n_rows == 2
+            and t_headed.names() == ["sepal_length", "sepal_width", "species"])
+    check("E26 无表头 .data 保留全部行并合成列名", ok26,
+          f"iris={t_iris.n_rows}行/{t_iris.names()[:2]}…；wine={t_wine.n_rows}行/首列={t_wine.names()[0]}；"
+          f"concrete={t_conc.n_rows}行/末列={t_conc.names()[-1]}；headed={t_headed.n_rows}行")
+
+    # E27 SQLite 自动选表：notes(1 行) vs wine(数值列多、行多) → wine；显式 table/query 仍优先
+    e27 = os.path.join(inj, "sqlite_select")
+    os.makedirs(e27, exist_ok=True)
+    db27 = os.path.join(e27, "wine.sqlite")
+    if os.path.exists(db27):
+        os.remove(db27)
+    conn = sqlite3.connect(db27)
+    try:
+        conn.execute("CREATE TABLE notes (k TEXT, v TEXT)")
+        conn.execute("INSERT INTO notes VALUES ('dataset', 'uci')")
+        conn.execute('CREATE TABLE wine ("class" INT, "alcohol" REAL, "flavanoids" REAL)')
+        for i in range(24):
+            conn.execute("INSERT INTO wine VALUES (?,?,?)",
+                         ((i % 3) + 1, 12.0 + i * 0.1, 2.0 + (i % 5) * 0.1))
+        conn.commit()
+    finally:
+        conn.close()
+    t27 = mda_io.read_sqlite(db27)
+    sel27 = (t27.sqlite_meta or {}).get("table_selection") or {}
+    t27b = mda_io.read_sqlite(db27, table="notes")
+    t27c = mda_io.read_sqlite(db27, query="SELECT class, alcohol FROM wine WHERE class = 1")
+    ok27 = (t27.sqlite_meta.get("target") == "wine" and t27.n_rows == 24
+            and sel27.get("strategy") == "scored" and "notes" in (sel27.get("reason") or "")
+            and t27b.sqlite_meta.get("target") == "notes"
+            and t27c.sqlite_meta.get("target") == "query" and t27c.n_rows == 8)
+    check("E27 SQLite 自动选表跳过 notes、显式优先", ok27,
+          f"自动选={t27.sqlite_meta.get('target')} rows={t27.n_rows} "
+          f"strategy={sel27.get('strategy')}；显式 table={t27b.sqlite_meta.get('target')}；"
+          f"query rows={t27c.n_rows}")
+
+    # E28 Wine/Iris/Concrete 英文与中文任务字符串：focus 与计划（目标/分组）正确
+    ti28 = mda_io.read_delimited(os.path.join(root, "iris_like", "input", "iris.csv"))
+    tw28 = mda_io.read_sqlite(os.path.join(root, "wine_like", "input", "wine.sqlite"),
+                              table="wine")
+    tc28 = mda_io.read_delimited(os.path.join(root, "concrete_like", "input", "concrete.csv"))
+    p_iris_en = mda_schema.infer_analysis_plan(
+        ti28, task_text="Compare petal length across species and report differences.")
+    p_iris_zh = mda_schema.infer_analysis_plan(
+        ti28, task_text="比较三个物种在花瓣长度上的差异。")
+    p_wine_en = mda_schema.infer_analysis_plan(
+        tw28, task_text="Compare alcohol and flavanoids across class.")
+    p_wine_zh = mda_schema.infer_analysis_plan(
+        tw28, task_text="从 wine 表读取数据，比较三个 cultivar 类别在 alcohol 与 flavanoids 上的差异。")
+    p_wine_def = mda_schema.infer_analysis_plan(tw28)
+    p_conc_en = mda_schema.infer_analysis_plan(
+        tc28, task_text="Analyze compressive strength with cement and age.")
+    p_conc_zh = mda_schema.infer_analysis_plan(
+        tc28, task_text="分析混凝土配合比与抗压强度的关系。")
+    p_exp = mda_schema.infer_analysis_plan(
+        ti28, declared_target="petal_width", declared_groups=["species"],
+        task_text="petal length across species")
+    f_iris_en = mda_schema.focus_columns("Compare petal length across species", ti28)
+    f_wine_zh = mda_schema.focus_columns(
+        "比较三个 cultivar 类别在 alcohol 与 flavanoids 上的差异", tw28)
+    ok28 = (
+        "petal_length" in f_iris_en and "species" in f_iris_en
+        and "class" in f_wine_zh and "alcohol" in f_wine_zh and "flavanoids" in f_wine_zh
+        and p_iris_en["target"] == "petal_length" and p_iris_en["groups"] == ["species"]
+        and p_iris_zh["target"] == "petal_length" and p_iris_zh["groups"] == ["species"]
+        and p_wine_en["target"] == "alcohol" and p_wine_en["groups"] == ["class"]
+        and p_wine_zh["target"] == "alcohol" and p_wine_zh["groups"] == ["class"]
+        and p_wine_def["groups"] == ["class"] and p_wine_def["target"] != "class"
+        and p_conc_en["target"] == "compressive_strength"
+        and p_conc_zh["target"] == "compressive_strength"
+        and p_exp["target"] == "petal_width" and p_exp["target_method"] == "declared"
+        and p_exp["groups"] == ["species"])
+    check("E28 Wine/Iris/Concrete 任务解析（英/中）", ok28,
+          f"iris EN={p_iris_en['target']}/{p_iris_en['groups']}，ZH={p_iris_zh['target']}/{p_iris_zh['groups']}；"
+          f"wine EN={p_wine_en['target']}/{p_wine_en['groups']}，ZH={p_wine_zh['target']}/{p_wine_zh['groups']}，"
+          f"默认={p_wine_def['target']}/{p_wine_def['groups']}；concrete={p_conc_en['target']}/{p_conc_zh['target']}；"
+          f"显式保留={p_exp['target']}/{p_exp['groups']}")
+
+    # E29 sources 根字段 + 契约别名 + data 字典字符串值 + readme/notes 跳过
+    csv29 = "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(1, 21)) + "\n"
+    d29, res29 = mk("sources_alias",
+                    {"case_id": "src-alias",
+                     "data": {"t.csv": "primary"},
+                     "output_contract": ["sources", "cleaned_data", "stats", "charts",
+                                         "output_files", "artifacts", "quality_report",
+                                         "status", "summary"]},
+                    {"t.csv": csv29, "README.txt": "readme noise\n",
+                     "notes.json": '{"note": "meta"}\n'})
+    rj29 = res29["result"]
+    c29 = rj29["contract"]
+    ds_paths = [os.path.basename(x["path"]) for x in rj29["datasets"]]
+    ok29 = (ds_paths == ["t.csv"]
+            and isinstance(rj29.get("sources"), list) and len(rj29["sources"]) == 1
+            and rj29["sources"][0].get("rows") == 20
+            and bool(rj29["sources"][0].get("sha256"))
+            and not c29["unresolved"]
+            and isinstance(c29["fields"].get("sources"), list)
+            and isinstance(c29["fields"].get("cleaned_data"), dict)
+            and isinstance(c29["fields"].get("stats"), dict)
+            and isinstance(c29["fields"].get("charts"), list)
+            and isinstance(c29["fields"].get("output_files"), list)
+            and bool(c29["fields"].get("output_files"))
+            and isinstance(c29["fields"].get("artifacts"), list)
+            and isinstance(c29["fields"].get("quality_report"), dict)
+            and rj29.get("status") == "ok")
+    check("E29 sources 根字段与契约别名", ok29,
+          f"datasets={ds_paths}；sources={len(rj29.get('sources') or [])}；"
+          f"resolved={c29['resolved']}；unresolved={c29['unresolved']}")
+
+    # E30 图表排除分组/数值编码类别列（class），并给出图表角色
+    p30 = os.path.join(inj, "charts_role", "wine.csv")
+    csv30 = "class,alcohol,malic_acid,ash,flavanoids\n" + "\n".join(
+        f"{(i % 3) + 1},{12 + i * 0.1:.1f},{1 + (i % 4) * 0.2:.1f},"
+        f"{2 + (i % 3) * 0.1:.1f},{2 + (i % 5) * 0.1:.1f}" for i in range(30)) + "\n"
+    write_text(p30, csv30)
+    t30 = mda_io.read_delimited(p30)
+    specs30 = mda_viz.select_charts(t30, {"target": "alcohol", "groups": ["class"]},
+                                    t30.numeric_columns(), ["class"])
+    ids30 = [s["chart_id"] for s in specs30]
+    heat30 = next((s for s in specs30 if s["type"] == "heatmap_corr"), None)
+    roles30 = {s.get("role") for s in specs30}
+    ok30 = (any(i == "hist__alcohol" for i in ids30)
+            and not any(i == "hist__class" for i in ids30)
+            and not any(i.startswith("scatter__class") for i in ids30)
+            and not any(i.startswith("box__class") for i in ids30)
+            and any(i == "bar__class" for i in ids30)
+            and heat30 is not None and "class" not in heat30["params"]["columns"]
+            and {"target_distribution", "group_comparison", "correlation_overview",
+                 "group_composition", "relationship_with_target"} <= roles30)
+    check("E30 图表排除分组/编码列并带角色", ok30,
+          f"charts={ids30}；heatmap列={heat30['params']['columns'] if heat30 else None}；"
+          f"roles={sorted(x for x in roles30 if x)}")
+
+    # E31 端到端 Wine SQLite：默认分组 class、target 非 class、无 class 连续图、sources 记录选表
+    wine_rj = load_json(os.path.join(root, "_out", "wine_like", "result.json"))
+    fig_ids31 = [f["chart_id"] for f in wine_rj["figures"]]
+    ok31 = (wine_rj["status"] == "ok"
+            and wine_rj["analysis_goal"]["groups"] == ["class"]
+            and wine_rj["analysis_goal"]["target"] != "class"
+            and all(i != "hist__class" and not i.startswith("scatter__class")
+                    for i in fig_ids31)
+            and any(i == "bar__class" for i in fig_ids31)
+            and wine_rj["sources"][0].get("sqlite", {}).get("selected_table") == "wine")
+    check("E31 端到端 Wine SQLite 分组与选表", ok31,
+          f"status={wine_rj['status']} target={wine_rj['analysis_goal']['target']} "
+          f"groups={wine_rj['analysis_goal']['groups']} figs={fig_ids31[:5]}… "
+          f"selected={wine_rj['sources'][0].get('sqlite', {}).get('selected_table')}")
 
 
 # --------------------------------------------------------------------------- #

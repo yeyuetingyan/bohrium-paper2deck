@@ -15,6 +15,8 @@
   F 字形与版式（缺字形的字符 → 必须被抓；连写符号 → 必须被抓；标签挤压 → 必须被抓）
   G 诚实性（每条检查都有 measured；图注只有一个来源；报告与产物一致）
   H 覆盖率（检查项清单与声明一致，防"悄悄少发一条硬检查"）
+  I 回归（第一轮修复：分隔符/表头/无表头目录、任务感知的目标与分组、
+            热图矢量与尺寸、合同写法归一与 caseId/根值镜像）
 """
 
 from __future__ import annotations
@@ -665,7 +667,7 @@ def main() -> int:
         f"exists={os.path.exists(figure_code_p)}")
 
     # ================= H 案例显式要求「照画」=================
-    # 计分事实：一案例交白卷 ≈ 掉 33 分。所以**案例点名要什么图型就必须画出来**，
+    # 案例点名要什么图型就必须画出来（交付一张可用图优先于没有图），
     # 这些断言的关键是"产物真的落盘了 + 元素可回读 + 该条判据进 warnings"，
     # 不是"rc=0 就算了"。
     def forced_case(chart_name, extra=None, in_dir=DEMO):
@@ -738,7 +740,7 @@ def main() -> int:
         and files_ok(oA),
         f"chart_type={ctxA['drawn'].get('chart_type')} rc={rc['render'][0]}")
 
-    # 认不出的图型：不交白卷，退到能说明数据的图 + 明确写"请求了什么/实际画了什么"
+    # 认不出的图型：仍然出图，退到能说明数据的图 + 明确写"请求了什么/实际画了什么"
     fin_unknown = forced_case("sankey_diagram")
     rc, wU, oU, ctxU = chain(fin_unknown, case_path=os.path.join(fin_unknown, "case.json"))
     warn_txt = " ".join(str(x.get("what", "")) for x in (ctxU["res"].get("warnings") or []))
@@ -870,6 +872,307 @@ def main() -> int:
     add('H11 依赖缺失（numpy/PIL）→ 像素层三条检查显式 skip，不静默 pass、不判 blocked',
         len(_skipped) == 3 and _vd.status() != 'blocked',
         'skipped=%s status=%s' % (_skipped, _vd.status()))
+
+    # ================= I 回归（第一轮修复：解析 / 角色 / 热图 / 合同） =================
+    # I1 无引号长表头含逗号：表头 11 格 vs 数据 10 列 → 合并未闭合括号的两格，仍按 comma 解析
+    d_i1 = fresh("vz-i1-")
+    jdump(os.path.join(d_i1, "case.json"),
+          {"case_id": "i1-unquoted-header", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    hdr1 = ("Sample ID,Cement (kg),Blast Furnace Slag (kg),Fly Ash (kg),Water (kg),"
+            "Superplasticizer (kg),Coarse Aggregate (kg),Fine Aggregate (kg),Age (day),"
+            "Concrete compressive strength(MPa, megapascals)")
+    rows1 = [hdr1]
+    for i in range(30):
+        rows1.append(",".join([str(i), str(180 + i), str(i % 7), str(i % 5), "162",
+                               "3.5", str(900 + i), str(760 + i),
+                               str([1, 3, 7, 28][i % 4]), f"{20 + (i % 40) * 0.7:.1f}"]))
+    mk_csv(d_i1, "d.csv", "\n".join(rows1) + "\n")
+    rc1i, _, _, ctx1i = chain(d_i1, case_path=os.path.join(d_i1, "case.json"))
+    p1i = ctx1i["plan"]
+    n1i = p1i.get("data", {}).get("notation", {})
+    cols1i = p1i.get("data", {}).get("column_names") or []
+    add("I1 无引号长表头（格数多于数据列）按 comma 解析并合并括号内逗号",
+        rc1i["prep"][0] == 0 and p1i.get("data", {}).get("n_rows") == 30
+        and p1i.get("data", {}).get("n_cols") == 10
+        and n1i.get("delimiter") == "comma"
+        and cols1i[-1] == "Concrete compressive strength(MPa, megapascals)",
+        f"rc={rc1i['prep'][0]} rows={p1i.get('data', {}).get('n_rows')} "
+        f"cols={p1i.get('data', {}).get('n_cols')} delim={n1i.get('delimiter')} "
+        f"last={cols1i[-1:]}")
+
+    # I2 无表头 Iris（首行 4/5 数值）不丢首行，按已知目录命名
+    d_i2 = fresh("vz-i2-")
+    jdump(os.path.join(d_i2, "case.json"),
+          {"case_id": "i2-iris-bezdek", "data_file": "iris.data",
+           "output_contract": {"caption": None}})
+    sp = ["Iris-setosa", "Iris-versicolor", "Iris-virginica"]
+    rows2 = []
+    for i in range(150):
+        rows2.append(f"{4.3 + 0.011 * (i % 25) + 0.003 * (i // 25):.2f},"
+                     f"{2.9 + 0.007 * (i % 25) + 0.004 * (i // 25):.2f},"
+                     f"{1.0 + 0.017 * (i % 40) + 0.005 * (i // 40):.2f},"
+                     f"{0.1 + 0.009 * (i % 30) + 0.003 * (i // 30):.2f},{sp[i % 3]}")
+    mk_csv(d_i2, "iris.data", "\n".join(rows2) + "\n")
+    plan2i = chain(d_i2, no_assemble=True)[3]["plan"]
+    cols2i = plan2i.get("data", {}).get("column_names") or []
+    add("I2 无表头 Iris（首行 4/5 数值）不丢首行，按 5 列目录命名",
+        plan2i.get("data", {}).get("n_rows") == 150 and len(cols2i) == 5
+        and cols2i == ["sepal_length", "sepal_width", "petal_length", "petal_width", "species"]
+        and plan2i.get("data", {}).get("notation", {}).get("catalog") == "iris",
+        f"rows={plan2i.get('data', {}).get('n_rows')} cols={cols2i} catalog="
+        f"{plan2i.get('data', {}).get('notation', {}).get('catalog')}")
+
+    # I3 无表头 Wine（全数值 14 列）→ 目录命名（含 Class），目标/分组由任务点名
+    d_i3 = fresh("vz-i3-")
+    jdump(os.path.join(d_i3, "case.json"),
+          {"case_id": "i3-wine-headerless", "data_file": "wine.data",
+           "output_contract": {"caption": None}})
+    mk_csv(d_i3, "task.md", "比较不同类别葡萄酒的酒精含量差异。\n")
+    rows3 = []
+    for i in range(178):
+        vals3 = [i % 3 + 1, 11.0 + (i % 30) * 0.2, 1.0 + (i % 9) * 0.1,
+                 2.0 + (i % 5) * 0.1, 14.0 + (i % 20) * 0.3, 80 + i % 50,
+                 2.0 + (i % 7) * 0.1, 2.5 + (i % 11) * 0.1, 0.2 + (i % 6) * 0.03,
+                 1.5 + (i % 4) * 0.1, 4.0 + (i % 13) * 0.2, 0.9 + (i % 8) * 0.03,
+                 2.8 + (i % 9) * 0.1, 600 + (i % 60) * 12]
+        rows3.append(",".join(f"{v:.2f}" for v in vals3))
+    mk_csv(d_i3, "wine.data", "\n".join(rows3) + "\n")
+    plan3i = chain(d_i3, no_assemble=True)[3]["plan"]
+    cols3i = plan3i.get("data", {}).get("column_names") or []
+    roles3i = plan3i.get("roles") or {}
+    add("I3 无表头 Wine 全数值 14 列 → 按目录命名（含 Class）且目标/分组由任务点名",
+        plan3i.get("data", {}).get("n_rows") == 178 and len(cols3i) == 14
+        and cols3i[0] == "Class" and cols3i[-1] == "Proline"
+        and plan3i.get("data", {}).get("notation", {}).get("catalog") == "wine"
+        and plan3i.get("task", {}).get("goal") == "compare"
+        and roles3i.get("x") == "Class" and roles3i.get("y") == "Alcohol",
+        f"rows={plan3i.get('data', {}).get('n_rows')} cols={len(cols3i)} "
+        f"first={cols3i[:1]} goal={plan3i.get('task', {}).get('goal')} roles={roles3i}")
+
+    # I4 任务点名单个指标的「分布」→ 单变量直方图，不硬拉一个分类列当 x
+    d_i4 = fresh("vz-i4-")
+    jdump(os.path.join(d_i4, "case.json"),
+          {"case_id": "i4-dist", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    mk_csv(d_i4, "task.md", "展示花瓣长度的分布情况。\n")
+    sp4 = ["setosa", "versicolor", "virginica"]
+    rows4 = ["species,sepal_length,petal_length"]
+    for i in range(45):
+        rows4.append(f"{sp4[i % 3]},{4.5 + (i % 15) * 0.1:.1f},{1.0 + (i % 20) * 0.2:.1f}")
+    mk_csv(d_i4, "d.csv", "\n".join(rows4) + "\n")
+    plan4i = chain(d_i4, no_assemble=True)[3]["plan"]
+    add("I4 任务点名单个指标的「分布」→ 单变量直方图（x=目标列，y=None）",
+        plan4i.get("task", {}).get("goal") == "distribution"
+        and plan4i.get("chart_proposal", {}).get("chart") == "hist"
+        and (plan4i.get("roles") or {}).get("x") == "petal_length"
+        and (plan4i.get("roles") or {}).get("y") is None,
+        f"goal={plan4i.get('task', {}).get('goal')} chart="
+        f"{plan4i.get('chart_proposal', {}).get('chart')} roles={plan4i.get('roles')}")
+
+    # I5 「关系」任务：目标列当 y（不放到 x），x 取另一个测量列，图型 scatter
+    d_i5 = fresh("vz-i5-")
+    jdump(os.path.join(d_i5, "case.json"),
+          {"case_id": "i5-rel", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    mk_csv(d_i5, "task.md", "研究水泥用量与抗压强度的关系。\n")
+    rows5 = ["Cement,Age,Strength"]
+    for i in range(30):
+        rows5.append(f"{200 + (i * 17) % 60},{1 + (i % 6) * 7:.0f},{20 + (i % 13) * 2.3:.1f}")
+    mk_csv(d_i5, "d.csv", "\n".join(rows5) + "\n")
+    plan5i = chain(d_i5, no_assemble=True)[3]["plan"]
+    add("I5 「关系」任务：目标列当 y（不被放到 x），x 取另一个测量列，图型 scatter",
+        plan5i.get("task", {}).get("goal") == "relationship"
+        and (plan5i.get("roles") or {}).get("y") == "Strength"
+        and (plan5i.get("roles") or {}).get("x") == "Cement"
+        and plan5i.get("chart_proposal", {}).get("chart") == "scatter",
+        f"goal={plan5i.get('task', {}).get('goal')} roles={plan5i.get('roles')} "
+        f"chart={plan5i.get('chart_proposal', {}).get('chart')}")
+
+    # I6 热图列排除低基数编码分组列（Class={1,2,3}），不静默丢真测量列
+    d_i6 = fresh("vz-i6-")
+    jdump(os.path.join(d_i6, "case.json"),
+          {"case_id": "i6-hm-group", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    mk_csv(d_i6, "task.md", "分析各化学成分之间的相关关系。\n")
+    rows6 = ["Class,Alcohol,Ash,Flavanoids"]
+    for i in range(60):
+        rows6.append(f"{i % 3 + 1},{11 + (i % 17) * 0.3:.2f},{2 + (i % 9) * 0.1:.2f},"
+                     f"{2.5 + (i % 11) * 0.15:.2f}")
+    mk_csv(d_i6, "d.csv", "\n".join(rows6) + "\n")
+    plan6i = chain(d_i6, no_assemble=True)[3]["plan"]
+    spec6i = plan6i.get("proposed_spec") or {}
+    hmcols6i = (spec6i.get("encoding") or {}).get("columns") or []
+    add("I6 热图列排除低基数编码分组列（Class={1,2,3}），不静默丢真测量列",
+        plan6i.get("chart_proposal", {}).get("chart") == "heatmap"
+        and hmcols6i == ["Alcohol", "Ash", "Flavanoids"]
+        and (spec6i.get("encoding") or {}).get("columns_total") == 3,
+        f"chart={plan6i.get('chart_proposal', {}).get('chart')} hmcols={hmcols6i} "
+        f"total={(spec6i.get('encoding') or {}).get('columns_total')}")
+
+    # I7 热图走 pcolormesh 矢量 PDF、画布 ≤7.2 in、图注写对称 ±max|r| 而非固定 ±1
+    d_i7 = fresh("vz-i7-")
+    jdump(os.path.join(d_i7, "case.json"),
+          {"case_id": "i7-hm-vector", "data_file": "d.csv",
+           "output_contract": {"caption": None}})
+    mk_csv(d_i7, "task.md", "分析各指标之间的相关关系。\n")
+    names7i = [f"c{i}" for i in range(8)]
+    rows7i = [",".join(names7i)]
+    for i in range(60):
+        rows7i.append(",".join(f"{((i * (j + 3)) % 23) * 0.4:.2f}" for j in range(8)))
+    mk_csv(d_i7, "d.csv", "\n".join(rows7i) + "\n")
+    rc7i, w7i, out7i, ctx7i = chain(d_i7, case_path=os.path.join(d_i7, "case.json"))
+    dr7i = ctx7i["drawn"]
+    it_pdf7i = next((it for it in (ctx7i["ver"].get("items") or [])
+                     if it["check"] == "pdf_no_fullpage_raster"), {})
+    exp7i = (jload(os.path.join(w7i, "figure_spec.json"), {}).get("export") or {})
+    cap7i = dr7i.get("caption") or ""
+    add("I7 热图走 pcolormesh 矢量 PDF、画布 ≤7.2 in、图注写对称 ±max|r| 而非固定 ±1",
+        rc7i["check"][0] == 0 and dr7i.get("chart_type") == "heatmap"
+        and (dr7i.get("heatmap") or {}).get("render") == "pcolormesh"
+        and it_pdf7i.get("result") == "pass"
+        and (it_pdf7i.get("measured") or {}).get("image_xobjects") == 0
+        and float(exp7i.get("width_in") or 99) <= 7.2 + 1e-6
+        and float(exp7i.get("height_in") or 99) <= 7.2 + 1e-6
+        and "±max|r|" in cap7i and "对称" in cap7i,
+        f"check_rc={rc7i['check'][0]} chart={dr7i.get('chart_type')} "
+        f"render={(dr7i.get('heatmap') or {}).get('render')} "
+        f"xobj={(it_pdf7i.get('measured') or {}).get('image_xobjects')} "
+        f"exp={exp7i.get('width_in')}x{exp7i.get('height_in')} cap={cap7i[:80]}")
+
+    # I8 列表式合同 + caseId：case_id 取原生值，sources/status/change_records 等逐项镜像到根层
+    d_i8 = fresh("vz-i8-")
+    shutil.copy(os.path.join(DEMO, "data.csv"), os.path.join(d_i8, "data.csv"))
+    shutil.copy(os.path.join(DEMO, "task.md"), os.path.join(d_i8, "task.md"))
+    c8i = {"caseId": "i8-contract-list",
+           "output_contract": ["case_id", "sources", "status", "change_records", "chart",
+                               "cleaned_table", "report", "rules", "missing_information"]}
+    jdump(os.path.join(d_i8, "case.json"), c8i)
+    rc8i, w8i, o8i, ctx8i = chain(d_i8, case_path=os.path.join(d_i8, "case.json"))
+    r8i = ctx8i["res"]
+    cf8i = r8i.get("contract_fields") or []
+    add("I8 列表式合同 + caseId：case_id 取原生值，sources/status/change_records 等逐项镜像到根层",
+        rc8i["assemble"][0] == 0 and r8i.get("case_id") == "i8-contract-list"
+        and all(k in r8i for k in c8i["output_contract"])
+        and len(cf8i) == len(c8i["output_contract"])
+        and all(c.get("filled") for c in cf8i)
+        and not (r8i.get("missing_information") or [])
+        and r8i.get("change_records") == r8i.get("changes")
+        and isinstance(r8i.get("sources"), list) and bool(r8i.get("sources"))
+        and (r8i.get("report") or {}).get("path") == "report.md"
+        and os.path.exists(os.path.join(o8i, "report.md")),
+        f"rc={rc8i['assemble'][0]} case_id={r8i.get('case_id')} "
+        f"root_missing={[k for k in c8i['output_contract'] if k not in r8i]} "
+        f"unfilled={[c.get('field') for c in cf8i if not c.get('filled')]} "
+        f"missing_info={r8i.get('missing_information')}")
+
+    # I9 JSON Schema 式合同（properties/required/嵌套对象）归一并镜像嵌套路径
+    d_i9 = fresh("vz-i9-")
+    shutil.copy(os.path.join(DEMO, "data.csv"), os.path.join(d_i9, "data.csv"))
+    shutil.copy(os.path.join(DEMO, "task.md"), os.path.join(d_i9, "task.md"))
+    c9i = {"case_id": "i9-schema",
+           "output_contract": {"type": "object",
+                               "properties": {
+                                   "caption": {"type": "string"},
+                                   "chart": {"type": "object", "required": ["type"],
+                                             "properties": {"type": {"type": "string"},
+                                                            "reason": {"type": "string"}}},
+                                   "verification": {"type": "object",
+                                                    "properties": {"status": {"type": "string"}}}},
+                               "required": ["caption", "chart"]}}
+    jdump(os.path.join(d_i9, "case.json"), c9i)
+    rc9i, w9i, o9i, ctx9i = chain(d_i9, case_path=os.path.join(d_i9, "case.json"))
+    r9i = ctx9i["res"]
+    f9i = {c.get("field"): c for c in (r9i.get("contract_fields") or [])}
+    add("I9 JSON Schema 式合同（properties/required/嵌套对象）归一成字段并镜像嵌套路径",
+        rc9i["assemble"][0] == 0
+        and {"caption", "chart", "chart.type", "verification.status"} <= set(f9i)
+        and all(c.get("filled") for c in f9i.values())
+        and r9i.get("chart.type") == (r9i.get("chart") or {}).get("type")
+        and r9i.get("verification.status") == r9i.get("status")
+        and not (r9i.get("missing_information") or []),
+        f"rc={rc9i['assemble'][0]} fields={sorted(f9i)} "
+        f"chart.type={r9i.get('chart.type')} root_chart={(r9i.get('chart') or {}).get('type')} "
+        f"missing={r9i.get('missing_information')}")
+
+    # I10 声明的 SQLite 路径优先于目录里的 CSV，并按 table 指定选表
+    d_i10 = fresh("vz-i10-")
+    import sqlite3
+    dbp = os.path.join(d_i10, "wine.sqlite")
+    con = sqlite3.connect(dbp)
+    try:
+        con.execute("create table notes (k text, v text)")
+        con.execute("create table wine (class int, alcohol real, ash real)")
+        con.executemany("insert into notes values (?,?)",
+                        [(f"n{i}", f"txt{i}") for i in range(60)])
+        con.executemany("insert into wine values (?,?,?)",
+                        [(i % 3 + 1, 11 + (i % 20) * 0.2, 2 + (i % 9) * 0.1)
+                         for i in range(30)])
+        con.commit()
+    finally:
+        con.close()
+    mk_csv(d_i10, "data.csv", "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(20)) + "\n")
+    jdump(os.path.join(d_i10, "case.json"),
+          {"case_id": "i10-sqlite", "data": {"wine.sqlite": {"role": "data", "table": "wine"}},
+           "output_contract": {"caption": None}})
+    plan10i = chain(d_i10, no_assemble=True)[3]["plan"]
+    src10i = ((plan10i.get("data") or {}).get("source") or {})
+    add("I10 case.json 声明的 SQLite 路径优先于目录里的 CSV，并按 table 指定选表",
+        os.path.basename(str(src10i.get("path") or "")) == "wine.sqlite"
+        and src10i.get("table") == "wine"
+        and plan10i.get("data", {}).get("n_rows") == 30
+        and plan10i.get("data", {}).get("n_cols") == 3,
+        f"path={src10i.get('path')} table={src10i.get('table')} "
+        f"rows={plan10i.get('data', {}).get('n_rows')} "
+        f"cols={plan10i.get('data', {}).get('n_cols')}")
+
+    # I11 目录扫描跳过 notes/readme 之类的说明文件（选真正的数据文件）
+    d_i11 = fresh("vz-i11-")
+    jdump(os.path.join(d_i11, "case.json"),
+          {"case_id": "i11-notes-skip", "output_contract": {"caption": None}})
+    mk_csv(d_i11, "notes.csv", "a,b\n" + "\n".join(f"{i},{i * 2}" for i in range(120)) + "\n")
+    mk_csv(d_i11, "data.csv", "x,y\n" + "\n".join(f"{i * 0.5},{i * 1.5}" for i in range(20)) + "\n")
+    plan11i = chain(d_i11, no_assemble=True)[3]["plan"]
+    src11i = ((plan11i.get("data") or {}).get("source") or {})
+    add("I11 目录扫描跳过 notes/readme 之类的说明文件（选真正的数据文件）",
+        os.path.basename(str(src11i.get("path") or "")) == "data.csv"
+        and plan11i.get("data", {}).get("n_rows") == 20,
+        f"path={src11i.get('path')} rows={plan11i.get('data', {}).get('n_rows')}")
+
+    # I12 无表头 1030 行 Concrete（9 个数值列）→ 按目录命名（Cement…Concrete compressive strength）
+    d_i12 = fresh("vz-i12-")
+    jdump(os.path.join(d_i12, "case.json"),
+          {"case_id": "i12-concrete-headerless", "data_file": "concrete.csv",
+           "output_contract": {"caption": None}})
+    rows12 = []
+    for i in range(1030):
+        rows12.append(f"{180 + i % 300},{0 + i % 100},{0 + i % 80},{140 + i % 50},"
+                      f"{0 + i % 15},{800 + i % 200},{700 + i % 150},"
+                      f"{[1, 3, 7, 14, 28, 56, 90, 180][i % 8]},{20 + (i % 50) * 0.7:.1f}")
+    mk_csv(d_i12, "concrete.csv", "\n".join(rows12) + "\n")
+    plan12i = chain(d_i12, no_assemble=True)[3]["plan"]
+    cols12i = plan12i.get("data", {}).get("column_names") or []
+    add("I12 无表头 1030 行 Concrete（9 个数值列）→ 按目录命名",
+        plan12i.get("data", {}).get("n_rows") == 1030 and len(cols12i) == 9
+        and cols12i[0] == "Cement" and cols12i[-1] == "Concrete compressive strength"
+        and plan12i.get("data", {}).get("notation", {}).get("catalog") == "concrete",
+        f"rows={plan12i.get('data', {}).get('n_rows')} cols={cols12i} catalog="
+        f"{plan12i.get('data', {}).get('notation', {}).get('catalog')}")
+
+    # I13 显式 case 键（x_key/y_key/group_key）原样保留，即使 group 列是 identifier（batch）
+    d_i13 = fresh("vz-i13-")
+    shutil.copy(os.path.join(DEMO, "data.csv"), os.path.join(d_i13, "data.csv"))
+    shutil.copy(os.path.join(DEMO, "task.md"), os.path.join(d_i13, "task.md"))
+    jdump(os.path.join(d_i13, "case.json"),
+          {"case_id": "i13-explicit-keys", "x_key": "process",
+           "y_key": "strength (MPa)", "group_key": "batch",
+           "output_contract": {"caption": None}})
+    plan13i = chain(d_i13, no_assemble=True)[3]["plan"]
+    roles13i = plan13i.get("roles") or {}
+    add("I13 显式 case 键（x_key/y_key/group_key）原样保留（含 identifier 分组列 batch）",
+        roles13i.get("x") == "process" and roles13i.get("y") == "strength (MPa)"
+        and roles13i.get("group") == "batch",
+        f"roles={roles13i}")
 
     # ================= H 汇总 ===============
     npass = sum(1 for c in checks if c["status"] == "pass")

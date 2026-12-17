@@ -15,6 +15,9 @@ instead of being invented.
 Usage:
   python plan_assist.py paper.json --out plan.json [--case case.json]
                                    [--max-slides 10] [--json assist.json]
+
+  --case case.json 里的固定页数（slide_count / num_slides / page_count / slides / 页数，
+  或 dict.count）会被读作页数预算，并写入 deck.slide_count（题面 fixed slide count 是硬约束）。
 """
 from __future__ import annotations
 
@@ -57,6 +60,21 @@ def load_json(path):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     return {}
+
+
+def case_slide_count(case):
+    """Read the fixed slide count from case.json (never guesses)."""
+    if not isinstance(case, dict):
+        return None
+    for k in ("slide_count", "num_slides", "page_count", "slides", "页数"):
+        v = case.get(k)
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v
+        if isinstance(v, dict):
+            c = v.get("count")
+            if isinstance(c, int) and not isinstance(c, bool):
+                return c
+    return None
 
 
 def page_index(paper):
@@ -289,6 +307,7 @@ def build(paper, case, max_slides, want_figures, want_tables):
     figures = paper.get("figures", [])
     tables = paper.get("tables", [])
     title = meta.get("title") or meta.get("pdf_title") or "未命名论文"
+    fixed_count = case_slide_count(case)
 
     by_tag = best_by_tag(useful_sections(sections))
 
@@ -479,6 +498,18 @@ def build(paper, case, max_slides, want_figures, want_tables):
             slides = slides[:max_slides - 1] + tail
         warnings.append("按 max_slides=%d 截断，已保留标题/正文/图/结论页" % max_slides)
 
+    if fixed_count is not None:
+        if len(slides) < fixed_count:
+            warnings.append(
+                "case 要求固定 %d 页，骨架只有 %d 页 —— 模型需补足 %d 页"
+                "（fixed slide count 是硬约束，不许改页数约束）"
+                % (fixed_count, len(slides), fixed_count - len(slides)))
+        if max_slides and max_slides != fixed_count:
+            warnings.append(
+                "case 要求固定 %d 页，但页数预算为 %d（--max-slides 覆盖了 case 页数）——"
+                " validate_plan --case 会按 %d 页精确核对"
+                % (fixed_count, max_slides, fixed_count))
+
     deck = {
         "short_title": shorten(title, 56),
         "kicker": case.get("kicker") or "论文汇报",
@@ -488,9 +519,12 @@ def build(paper, case, max_slides, want_figures, want_tables):
         "duration_min": case.get("duration_min") or 12,
         "source_paper": os.path.basename(meta.get("path", "")),
     }
+    if fixed_count is not None:
+        deck["slide_count"] = fixed_count
     report = {
         "schema": "plan-assist/v1",
         "slides": len(slides),
+        "case_slide_count": fixed_count,
         "sections_seen": len(sections),
         "figures_available": len(figures), "figures_used": len(figs),
         "tables_available": len(tables), "tables_used": len(tabs),
@@ -501,7 +535,7 @@ def build(paper, case, max_slides, want_figures, want_tables):
             "逐页把 bullets 改写成可讲述的短语（每条 ≤60 字），保留论文里的数字与单位",
             "逐页把 notes 改写成过渡 + 强调 + 追问预案（不要复述页面文字）",
             "确认每页 evidence 的页码与图/表编号，删掉与本页无关的锚点",
-            "python scripts/validate_plan.py plan.json --paper paper.json 必须 status=pass",
+            "python scripts/validate_plan.py plan.json --paper paper.json --case case.json 必须 status=pass",
         ],
     }
     return {"deck": deck, "slides": slides}, report
@@ -524,7 +558,8 @@ def main():
                           "path": args.paper}, ensure_ascii=False))
         return 2
     case = load_json(args.case) if args.case else {}
-    max_slides = args.max_slides or int(case.get("max_slides") or 0)
+    fixed_count = case_slide_count(case)
+    max_slides = args.max_slides or fixed_count or int(case.get("max_slides") or 0)
     plan, report = build(paper, case, max_slides, args.figures, args.tables)
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(plan, f, ensure_ascii=False, indent=1)

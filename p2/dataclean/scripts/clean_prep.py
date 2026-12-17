@@ -24,6 +24,7 @@ import base64
 import glob
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +36,7 @@ import clean_spec as SPEC  # noqa: E402
 TARGET_UNITS = {
     "concentration": "mM",
     "mass_conc": "g/L",
+    "volume": "mL",
     "time": "h",
     "temperature": "K",
     "pressure": "kPa",
@@ -88,10 +90,139 @@ def _decode(raw: bytes, declared: str = None):
     return replaced, "utf-8(replace)", True
 
 
-def resolve_source(case, case_path):
-    """定输入来源，返回 (kind, text, raw_bytes, encoding, declared, label)。
+AUX_NAME_RE = re.compile(
+    r"(dictionary|data[_-]?dict|codebook|glossary|work[_-]?order|workorder|"
+    r"clean(?:ing)?[_-]?plan|instruction|readme|task\.(?:md|txt|json|ya?ml)|"
+    r"skill|contract|output[_-]?spec|manifest|schema|字典|工单|说明|任务|清单)", re.I)
+SOURCE_SCOPE_KEYS = ("materials", "inputs", "input", "files", "resources",
+                     "attachments", "artifacts", "dataset", "data_source",
+                     "source_data", "raw_data")
+NESTED_TEXT_KEYS = ("table", "csv", "tsv", "raw_table", "raw_csv",
+                    "content", "text", "raw", "inline")
+NESTED_LIST_KEYS = ("rows", "records", "data", "items", "table_rows", "observations")
 
-    kind: "bytes" 原始字节（含 case 里的 b64）/ "text" 内联表格 / "list" 结构化数组。
+
+def _candidate_name(obj, path):
+    parts = [str(path or "")]
+    if isinstance(obj, dict):
+        for k in ("name", "filename", "file_name", "file", "path", "label",
+                  "role", "kind", "type", "id"):
+            v = obj.get(k)
+            if isinstance(v, str):
+                parts.append(v)
+    return " ".join(parts)
+
+
+def _is_aux_candidate(obj, path):
+    """字典 / 工单 / README / task / 契约 类材料不能当选数据表。"""
+    return bool(AUX_NAME_RE.search(_candidate_name(obj, path)))
+
+
+def _decode_candidate_bytes(obj, case):
+    """从一个候选 dict 的 *bytes_b64 字段解码，返回 (raw, text, enc, declared, bk)。"""
+    for bk in BYTE_KEYS:
+        b64 = obj.get(bk)
+        if not (isinstance(b64, str) and b64.strip()):
+            continue
+        try:
+            raw = base64.b64decode("".join(b64.split()))
+        except Exception:
+            continue
+        declared = None
+        for ek in ENC_KEYS:
+            if obj.get(ek):
+                declared = str(obj[ek])
+                break
+        if declared is None and isinstance(case, dict):
+            for ek in ENC_KEYS:
+                if case.get(ek):
+                    declared = str(case[ek])
+                    break
+        text, enc, _fb = _decode(raw, declared)
+        return raw, text, enc, declared, bk
+    return None
+
+
+def _nested_candidates(case):
+    """在 materials / inputs 等嵌套容器（含 list-of-dicts）里找内联来源候选。
+
+    返回 [(kind, obj, path)]，kind ∈ {"bytes", "text", "list"}；aux 材料（字典/工单/README）
+    与显式的 dictionary/workorder 键被跳过。
+    """
+    out = []
+
+    def walk(obj, path, depth=0):
+        if depth > 4 or obj is None:
+            return
+        if isinstance(obj, dict):
+            if _is_aux_candidate(obj, path):
+                return
+            for bk in BYTE_KEYS:
+                if isinstance(obj.get(bk), str) and obj.get(bk).strip():
+                    out.append(("bytes", obj, f"{path}.{bk}" if path else bk))
+                    return
+            for key in NESTED_TEXT_KEYS:
+                v = obj.get(key)
+                if not isinstance(v, str) or "\n" not in v:
+                    continue
+                # csv/tsv/table 字段本身就是表；content/text 之类可能是散文，要求表头像数据列
+                strict = key not in ("table", "csv", "tsv", "raw_table", "raw_csv")
+                if _looks_tabular(v, strict=strict):
+                    out.append(("text", {"key": key, "value": v},
+                                f"{path}.{key}" if path else key))
+                    return
+            for key in NESTED_LIST_KEYS:
+                v = obj.get(key)
+                if isinstance(v, list) and v and isinstance(v[0], dict):
+                    out.append(("list", {"rows": v}, f"{path}.{key}" if path else key))
+                    return
+            for k, v in obj.items():
+                if k in ("dictionary", "data_dictionary", "workorder", "work_order",
+                         "output_contract", "output_spec"):
+                    continue
+                if isinstance(v, (dict, list)):
+                    walk(v, f"{path}.{k}" if path else str(k), depth + 1)
+        elif isinstance(obj, list):
+            for i, it in enumerate(obj):
+                walk(it, f"{path}[{i}]", depth + 1)
+
+    if isinstance(case, dict):
+        for k in SOURCE_SCOPE_KEYS:
+            if k in case:
+                walk(case[k], k, 1)
+    return out
+
+
+def _looks_tabular(text, strict=False):
+    """文本是否是表格：前两行都有同一分隔符；strict 还要求表头像数据列。"""
+    lines = [ln for ln in (text or "").splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return False
+    first = lines[0]
+    if "\t" in first and first.count("\t") >= first.count(","):
+        delim = "\t"
+    elif "," in first:
+        delim = ","
+    else:
+        return False
+    cols = [c.strip().strip('"').strip("'").lower() for c in first.split(delim)]
+    if len(cols) < 2 or len(lines[1].split(delim)) < 2:
+        return False
+    if not strict:
+        return True
+    hints = ("material", "metric", "value", "unit", "sample", "compound", "indicator",
+             "property", "condition", "measurement", "analyte", "parameter", "variable",
+             "result", "材料", "指标", "数值", "单位", "样品")
+    return sum(1 for c in cols if any(h in c for h in hints)) >= 1
+
+
+def resolve_source(case, case_path):
+    """定输入来源，返回 (kind, text, raw_bytes, encoding, declared, label, payload)。
+
+    kind: "bytes" 原始字节（含 case 里的 b64）/ "text" 内联表格 / "list" 结构化数组
+    （payload 仅 kind=="list" 时是行列表）。
+    查找顺序：顶层字节 → 嵌套 materials/inputs 里的字节 → 顶层内联表 → 嵌套内联表 →
+    顶层结构化数组 → 嵌套结构化数组 → 文件扫描（跳过字典/工单/README/task 等辅助文件）。
     """
     if isinstance(case, dict):
         for bk in BYTE_KEYS:
@@ -100,24 +231,68 @@ def resolve_source(case, case_path):
                 try:
                     raw = base64.b64decode("".join(b64.split()))
                 except Exception:
-                    return "text", "", b"", None, None, f"case.json:{bk} (base64 解码失败)"
+                    return "text", "", b"", None, None, f"case.json:{bk} (base64 解码失败)", None
                 declared = None
                 for ek in ENC_KEYS:
                     if case.get(ek):
                         declared = str(case[ek])
                         break
                 text, enc, _fb = _decode(raw, declared)
-                return "bytes", text, raw, enc, declared, f"case.json:{bk}(decoded {enc})"
+                return "bytes", text, raw, enc, declared, f"case.json:{bk}(decoded {enc})", None
 
+    if isinstance(case, dict):
         for key in ("table", "csv", "tsv", "raw_table"):
             v = case.get(key)
             if isinstance(v, str) and ("\n" in v) and ("," in v or "\t" in v):
-                return "text", v, v.encode("utf-8"), "utf-8", None, f"case.json:{key}"
+                return "text", v, v.encode("utf-8"), "utf-8", None, f"case.json:{key}", None
 
         for key in ("rows", "records", "data", "items"):
             v = case.get(key)
             if isinstance(v, list) and v and isinstance(v[0], dict):
-                return "list", "", b"", None, None, f"case.json:{key}"
+                return "list", "", b"", None, None, f"case.json:{key}", v
+
+    # 嵌套 materials[].raw_bytes_b64 / inputs 等
+    nested = _nested_candidates(case)
+    chosen = None
+    for kind_c, obj, path in nested:
+        if kind_c != "bytes":
+            continue
+        dec = _decode_candidate_bytes(obj, case)
+        if dec is None:
+            continue
+        raw, text, enc, declared, _bk = dec
+        score = 0
+        if _looks_tabular(text, strict=False):
+            score += 2
+        if _looks_tabular(text, strict=True):
+            score += 1
+        if re.search(r"(table|csv|data|raw|aggregate|sheet|transcript|数值|表)",
+                     _candidate_name(obj, path), re.I):
+            score += 1
+        item = (score, "bytes", text, raw, enc, declared,
+                f"case.json:{path}(decoded {enc})", None)
+        if chosen is None or score > chosen[0]:
+            chosen = item
+    if chosen is not None:
+        return chosen[1:]
+    for kind_c, obj, path in nested:
+        if kind_c == "text":
+            v = obj["value"]
+            return "text", v, v.encode("utf-8"), "utf-8", None, f"case.json:{path}", None
+        if kind_c == "list":
+            return "list", "", b"", None, None, f"case.json:{path}", obj["rows"]
+
+    # 嵌套 inputs / materials 直接就是「行对象数组」的情形
+    if isinstance(case, dict):
+        data_cols = {"material", "metric", "value", "unit", "sample", "condition",
+                     "实验", "材料", "指标", "单位", "数值", "样品"}
+        for key in ("inputs", "input", "materials", "data"):
+            v = case.get(key)
+            if isinstance(v, list) and v and all(isinstance(it, dict) for it in v):
+                keys0 = set(v[0].keys())
+                if len(keys0) >= 2 and not (keys0 & set(BYTE_KEYS)) \
+                        and any(str(k).strip().lower() in data_cols for k in keys0):
+                    return "list", "", b"", None, None, f"case.json:{key}", v
 
     base = os.path.dirname(os.path.abspath(case_path))
     # 注意：`materials/` 必须相对 **case 所在目录** 解析。原来的写法用的是裸相对路径
@@ -127,21 +302,47 @@ def resolve_source(case, case_path):
         if d not in dirs:
             dirs.append(d)
     for d in dirs:
+        if not os.path.isdir(d):
+            continue
         for pat in ("*.csv", "*.tsv", "*.txt", "*.json"):
             for p in sorted(glob.glob(os.path.join(d, pat))):
                 if os.path.abspath(p) == os.path.abspath(case_path):
                     continue
-                with open(p, "rb") as f:
-                    raw = f.read()
-                if p.endswith(".json"):
+                fn = os.path.basename(p)
+                # 字典 / 工单 / README / task 之类的文本不是数据表：别把散文里的逗号当 CSV
+                if AUX_NAME_RE.search(fn):
+                    continue
+                try:
+                    with open(p, "rb") as f:
+                        raw = f.read()
+                except OSError:
+                    continue
+                ext = os.path.splitext(fn)[1].lower()
+                rel = f"file:{os.path.relpath(p, base)}"
+                if ext == ".json":
                     j = K.read_json(p, default=None)
                     if isinstance(j, list) and j and isinstance(j[0], dict):
-                        return "list", "", b"", None, None, f"file:{os.path.relpath(p, base)}"
+                        return "list", "", b"", None, None, rel, j
+                    if isinstance(j, dict):
+                        for rk in ("rows", "records", "data", "items"):
+                            rv = j.get(rk)
+                            if isinstance(rv, list) and rv and isinstance(rv[0], dict):
+                                return "list", "", b"", None, None, rel, rv
+                        for bk in BYTE_KEYS:
+                            b64 = j.get(bk)
+                            if isinstance(b64, str) and b64.strip():
+                                try:
+                                    raw2 = base64.b64decode("".join(b64.split()))
+                                except Exception:
+                                    break
+                                text2, enc2, _fb = _decode(raw2)
+                                return "bytes", text2, raw2, enc2, None, rel, None
                     continue
                 text, enc, _fb = _decode(raw)
-                if "," in text or "\t" in text:
-                    return "bytes", text, raw, enc, None, f"file:{os.path.relpath(p, base)}"
-    return "none", "", b"", None, None, ""
+                if not _looks_tabular(text, strict=(ext == ".txt")):
+                    continue
+                return "bytes", text, raw, enc, None, rel, None
+    return "none", "", b"", None, None, "", None
 
 
 # ---------------------------------------------------------------- R06 同义名建议
@@ -252,7 +453,7 @@ def main() -> int:
     s_pool = SPEC.sentinel_pool(dictionary)
 
     # ---------- 输入与取证
-    kind, text, raw, enc, declared, src = resolve_source(case, args.case)
+    kind, text, raw, enc, declared, src, payload = resolve_source(case, args.case)
     if kind == "none":
         K.write_json(os.path.join(args.out, "plan.json"),
                      {"status": "failed", "reason": "no_rows", "case_id": _cid(case, args.case)})
@@ -272,7 +473,8 @@ def main() -> int:
     # ---------- 解析表格（带物理行号）
     header, raw_rows = ([], [])
     if kind == "list":
-        recs = case.get("rows") or case.get("records") or case.get("data") or case.get("items")
+        recs = payload if isinstance(payload, list) and payload else (
+            case.get("rows") or case.get("records") or case.get("data") or case.get("items"))
         header = list(recs[0].keys())
         raw_rows = [{"line": i + 1, "cells": {k: K.text(v) for k, v in r.items()},
                      "cells_list": [K.text(v) for v in r.values()]} for i, r in enumerate(recs)]

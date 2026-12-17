@@ -243,11 +243,37 @@ def is_style_doc(obj):
                           or "typography" in obj)
 
 
+_LEVEL_ALIASES = {"title": "figure_title", "label": "node_label",
+                  "panel": "panel_label", "axis": "annotation"}
+_TYPE_COLOR_ALIASES = ("type_colors", "object_colors", "type_colours",
+                       "object_type_colours", "object_colors_by_type")
+
+
+def _rename_levels(d):
+    """字号别名归一：title→figure_title / label→node_label / panel→panel_label。
+
+    规范的层级名优先；只补别名里缺的键。不认识的键原样保留。
+    """
+    if not isinstance(d, dict):
+        return {}
+    out = {k: v for k, v in d.items() if k not in _LEVEL_ALIASES}
+    for k, v in d.items():
+        if k in _LEVEL_ALIASES:
+            out.setdefault(_LEVEL_ALIASES[k], v)
+    return out
+
+
 def normalize_style_doc(obj):
     """把案例给的样式单归一成我们认的键名。归一不动语义，只改名字。"""
     if not isinstance(obj, dict):
         return {}
     out = dict(obj)
+    # palette 允许裸列表（[ "#1b6ca8", ... ]）或预设名字符串
+    pal_raw = out.get("palette")
+    if isinstance(pal_raw, list):
+        out["palette"] = {"colors": list(pal_raw)}
+    elif isinstance(pal_raw, str):
+        out["palette"] = {"id": pal_raw}
     if "colors" in out and "palette" not in out:
         cols = out["colors"]
         if isinstance(cols, list):
@@ -265,18 +291,77 @@ def normalize_style_doc(obj):
             if roles:
                 out.setdefault("roles", {}).update(roles)
             out["palette"] = pal
+    elif "colors" in out:
+        cols = out["colors"]
+        pal = out.get("palette")
+        if isinstance(cols, list) and isinstance(pal, dict) and not pal.get("colors"):
+            pal = dict(pal)
+            pal["colors"] = cols
+            out["palette"] = pal
+    # typography 的字号别名（顶层 title/label/panel 与 levels 里的别名）
+    typo = out.get("typography")
+    if isinstance(typo, dict):
+        typo = dict(typo)
+        lv = _rename_levels(typo.get("levels") or {})
+        for k in list(typo.keys()):
+            if k in _LEVEL_ALIASES and isinstance(typo[k], (int, float)):
+                lv.setdefault(_LEVEL_ALIASES[k], typo.pop(k))
+        if lv:
+            typo["levels"] = lv
+        out["typography"] = typo
+    elif "fonts" not in out and isinstance(out.get("font_sizes"), dict):
+        # 也接受 font_sizes 这种别名块
+        lv = _rename_levels(out["font_sizes"])
+        if lv:
+            out["typography"] = {"levels": lv}
     if "fonts" in out and "typography" not in out:
         f = out["fonts"]
         typo = {}
         if isinstance(f, dict):
             if "family" in f:
                 typo["family"] = f["family"]
-            if "levels" in f:
-                typo["levels"] = f["levels"]
-            for k in ("title", "label", "node_label", "annotation", "caption"):
+            lv = {}
+            if isinstance(f.get("levels"), dict):
+                lv.update(_rename_levels(f["levels"]))
+            for k in ("title", "label", "panel", "axis", "node_label",
+                      "figure_title", "panel_label", "annotation", "legend",
+                      "caption"):
                 if k in f and isinstance(f[k], (int, float)):
-                    typo.setdefault("levels", {})[k] = f[k]
+                    lv.setdefault(_LEVEL_ALIASES.get(k, k), f[k])
+            if lv:
+                typo["levels"] = lv
         out["typography"] = typo
+    elif isinstance(out.get("fonts"), dict) and isinstance(out.get("typography"), dict):
+        # fonts 与 typography 同时出现：把 fonts 里多出来的 family/levels 补进去
+        f = out["fonts"]
+        typo = dict(out["typography"])
+        if "family" in f and not typo.get("family"):
+            typo["family"] = f["family"]
+        lv = _rename_levels(typo.get("levels") or {})
+        if isinstance(f.get("levels"), dict):
+            for k, v in _rename_levels(f["levels"]).items():
+                lv.setdefault(k, v)
+        for k in ("title", "label", "panel", "axis", "node_label",
+                  "figure_title", "panel_label", "annotation", "legend",
+                  "caption"):
+            if k in f and isinstance(f[k], (int, float)):
+                lv.setdefault(_LEVEL_ALIASES.get(k, k), f[k])
+        if lv:
+            typo["levels"] = lv
+        out["typography"] = typo
+    # 类型色别名 -> object_type_colors
+    if not isinstance(out.get("object_type_colors"), dict):
+        for a in _TYPE_COLOR_ALIASES:
+            v = out.get(a)
+            if isinstance(v, dict) and v:
+                out["object_type_colors"] = dict(v)
+                break
+    elif isinstance(out.get("object_type_colors"), dict):
+        for a in _TYPE_COLOR_ALIASES:
+            v = out.get(a)
+            if isinstance(v, dict):
+                for k, val in v.items():
+                    out["object_type_colors"].setdefault(k, val)
     if "stroke" in out and isinstance(out["stroke"], (int, float)):
         out["stroke"] = {"width": out["stroke"]}
     return out
@@ -776,6 +861,11 @@ def ingest(input_dir, issues: K.Issues, out_dir=None):
     # 案例给的调色板若只有名字，保留名字交给 resolve_style 解
     style = W.resolve_style(merged)
     result["style"] = style
+    # **原始声明**（已归一键名，但未经默认值填充）：prep 合并优先级时只把
+    # 这里真的写过的字段当 declared；用 resolve_style 之后的成品会把内置
+    # 默认值误标成"案例声明"，还会压过从参考图量出来的观察值。
+    result["declared_style"] = dict(style_raw) if isinstance(style_raw, dict) \
+        and style_origin != "absent" else {}
     result["style_source"] = {"origin": style_origin, "path": style_path,
                               "declared": bool(style_docs)}
     if style_origin == "absent":

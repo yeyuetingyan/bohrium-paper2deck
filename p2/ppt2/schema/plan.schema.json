@@ -15,6 +15,7 @@
         "short_title": {"type": "string"},
         "kicker": {"type": "string"},
         "max_slides": {"type": "integer", "minimum": 1},
+        "slide_count": {"type": "integer", "minimum": 1},
         "minutes": {"type": "number", "exclusiveMinimum": 0},
         "audience": {"type": "string"},
         "language": {"enum": ["zh", "en"]},

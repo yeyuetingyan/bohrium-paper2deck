@@ -20,20 +20,38 @@ VERSION = "clean-kit/1.1"
 
 # ---------------------------------------------------------------- 单位表
 # value_in_base = value * factor  (+ offset 用于温度)
+# 微符号注意：NFKC 会把 U+00B5(µ) 变成 U+03BC(μ)。`norm_unit_text()` 统一归一到
+# U+00B5(µ)，因此 `µg/mL` 与 `μg/mL` 两种写法命中同一条目（canonical 用 µ）。
 UNITS = {
     # 浓度（mol/L 为基准）
     "M": ("concentration", 1.0, 0.0),
     "mM": ("concentration", 1e-3, 0.0),
     "µM": ("concentration", 1e-6, 0.0),
     "uM": ("concentration", 1e-6, 0.0),
-    "μM": ("concentration", 1e-6, 0.0),
     "nM": ("concentration", 1e-9, 0.0),
     "pM": ("concentration", 1e-12, 0.0),
-    # 质量浓度：mg/mL = g/L
+    "mmol/L": ("concentration", 1e-3, 0.0),
+    # 质量浓度：基准 g/L（mg/mL = 1 g/L；mg/L = µg/mL = 1e-3 g/L；ng/mL = µg/L = 1e-6 g/L）
     "mg/mL": ("mass_conc", 1.0, 0.0),
     "g/L": ("mass_conc", 1.0, 0.0),
+    "g/dL": ("mass_conc", 10.0, 0.0),
+    "mg/dL": ("mass_conc", 1e-2, 0.0),
     "µg/mL": ("mass_conc", 1e-3, 0.0),
     "ug/mL": ("mass_conc", 1e-3, 0.0),
+    "mg/L": ("mass_conc", 1e-3, 0.0),
+    "µg/L": ("mass_conc", 1e-6, 0.0),
+    "ug/L": ("mass_conc", 1e-6, 0.0),
+    "ng/mL": ("mass_conc", 1e-6, 0.0),
+    "ng/L": ("mass_conc", 1e-9, 0.0),
+    "pg/mL": ("mass_conc", 1e-9, 0.0),
+    "pg/L": ("mass_conc", 1e-12, 0.0),
+    # 体积（升）
+    "L": ("volume", 1.0, 0.0),
+    "dL": ("volume", 1e-1, 0.0),
+    "mL": ("volume", 1e-3, 0.0),
+    "µL": ("volume", 1e-6, 0.0),
+    "uL": ("volume", 1e-6, 0.0),
+    "nL": ("volume", 1e-9, 0.0),
     # 时间（秒）
     "s": ("time", 1.0, 0.0),
     "min": ("time", 60.0, 0.0),
@@ -60,6 +78,7 @@ UNITS = {
     "nm": ("length", 1e-9, 0.0),
     # 比例
     "%": ("ratio", 0.01, 0.0),
+    "‰": ("ratio", 0.001, 0.0),
     "fraction": ("ratio", 1.0, 0.0),
     # 无量纲
     "dimensionless": ("dimensionless", 1.0, 0.0),
@@ -69,12 +88,17 @@ UNITS = {
 
 UNIT_ALIASES = {
     "mol/l": "M", "mol·l-1": "M", "mol l-1": "M", "mm": "mM",
-    "μm": "µM", "um": "µM", "micromolar": "µM", "nm": "nM",
+    "um": "µM", "micromolar": "µM", "nm": "nM",
     "mg/ml": "mg/mL", "g/l": "g/L", "ug/ml": "ug/mL",
+    "mg/l": "mg/L", "µg/ml": "µg/mL", "µg/l": "µg/L", "ug/l": "ug/L",
+    "ng/ml": "ng/mL", "ng/l": "ng/L", "pg/ml": "pg/mL", "pg/l": "pg/L",
+    "mmol/l": "mmol/L", "µmol/l": "µM", "umol/l": "µM",
+    "nmol/l": "nM", "pmol/l": "pM",
+    "ml": "mL", "l": "L", "dl": "dL", "µl": "µL", "ul": "uL", "nl": "nL",
     "hours": "h", "hr": "h", "hrs": "h", "minutes": "min", "seconds": "s",
     "c": "°C", "degc": "°C", "kelvin": "K",
     "mpa": "MPa", "kpa": "kPa",
-    "percent": "%", "pct": "%", "‰": "‰",
+    "percent": "%", "pct": "%", "permille": "‰",
 }
 
 RANGE_SEP = r"(?:–|—|-|~|to|至)"      # 区间分隔（en dash / em dash / 连字符 / ~ / to）
@@ -92,14 +116,23 @@ def norm_key(s: str) -> str:
     return s
 
 
+def norm_unit_text(u) -> str:
+    """单位文本归一：NFKC + 两种微符号（µ U+00B5 / μ U+03BC）统一到 µ(U+00B5)。
+
+    NFKC 会把 U+00B5(µ) 规范成 U+03BC(μ)，所以只做 NFKC 会让 UNITS 里的 `µg/mL`
+    永远匹配不上；这里把两种写法都归一成 U+00B5 再查表。
+    """
+    raw = unicodedata.normalize("NFKC", text(u)).strip()
+    return raw.replace("\u03bc", "\u00b5")
+
+
 def norm_unit(u: str):
     """返回 (canonical_unit, dimension, factor, offset) 或 (None, reason)。"""
     if u is None:
         return None, "missing_unit"
-    raw = unicodedata.normalize("NFKC", text(u)).strip()
-    if raw == "":
+    key = norm_unit_text(u).replace(" ", "")
+    if key == "":
         return None, "missing_unit"
-    key = raw.replace(" ", "")
     if key in UNITS:
         d, f, o = UNITS[key]
         return key, d, f, o
@@ -127,6 +160,32 @@ def unit_info(u):
     return r[0], r[1], r[2], r[3], None
 
 
+# 数值 token（把千分位与小数逗号按单个数字分别归一，避免把区间/± 的分隔符卷进来）
+_NUM_TOK_RE = re.compile(r"(\d+(?:[.,]\d+)*)([eE][-+]?\d+)?")
+
+
+def _fix_num_token(m):
+    mant, exp = m.group(1), m.group(2) or ""
+    if "," in mant and "." in mant:
+        if mant.rfind(",") < mant.rfind("."):
+            # 1,234.56（英文：逗号千分位、点小数）
+            if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?", mant):
+                return mant.replace(",", "") + exp
+            return mant + exp
+        # 1.234,56（欧式：点千分位、逗号小数）
+        if re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3})+,\d+", mant):
+            return mant.replace(".", "").replace(",", ".") + exp
+        return mant + exp
+    if "," in mant:
+        # 1,234 / 12,345,678 = 千分位；0,85 / 23,4 = 小数逗号
+        if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+", mant):
+            return mant.replace(",", "") + exp
+        if mant.count(",") == 1:
+            return mant.replace(",", ".") + exp
+        return mant + exp
+    return mant + exp
+
+
 def parse_number(v):
     """解析数值/区间/±。返回 dict：
     {kind: 'scalar'|'range'|'pm'|'missing'|'text', low, high, mid, raw, note}
@@ -135,7 +194,8 @@ def parse_number(v):
     if raw == "":
         return {"kind": "missing", "raw": raw}
     s = unicodedata.normalize("NFKC", raw)
-    s = s.replace(",", ".")
+    # 千分位 vs 小数逗号：逐个数字 token 归一（"1,234" -> 1234；"23,4" -> 23.4）
+    s = _NUM_TOK_RE.sub(_fix_num_token, s)
     m = re.match(rf"^\s*({NUM})\s*±\s*({NUM})\s*$", s)
     if m:
         c = float(m.group(1))
@@ -194,6 +254,25 @@ def read_json(path, default=None):
             return json.loads(f.read().decode("utf-8-sig", errors="replace"))
     except Exception:
         return default
+
+
+def read_json_checked(path):
+    """区分「文件不存在」与「文件存在但坏了」。返回 (obj, error)。
+
+    文件不存在 → (None, None)；存在但读不了/不是合法 JSON → (None, reason)。
+    调用方（如 decisions.json）据此把损坏的声明记进 declaration_problems，而不是静默当 {}。
+    """
+    if not os.path.exists(path):
+        return None, None
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except OSError as e:
+        return None, f"read_error:{type(e).__name__}"
+    try:
+        return json.loads(raw.decode("utf-8-sig", errors="replace")), None
+    except Exception as e:
+        return None, f"json_error:{e}"[:200]
 
 
 def write_json(path, obj):

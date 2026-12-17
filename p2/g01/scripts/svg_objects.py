@@ -490,7 +490,9 @@ def infer_objects(ir, known_types=None, issue_sink=None):
                             "n_shapes": len(grp)})
             continue
         otype_raw = match_known_type(label, known)
-        body = max(grp, key=lambda s: _area(s["bbox"]))
+        # 主体要与标记路径、检查器同一套挑法：先排除背景/白图标，再取面积最大
+        body = pick_body_shape(grp, canvas_fill_of(ir)) or \
+            max(grp, key=lambda s: _area(s["bbox"]))
         objects.append({
             "node_id": "i%d" % (gi + 1),
             "object_type": otype_raw or normalize_type_name(label),

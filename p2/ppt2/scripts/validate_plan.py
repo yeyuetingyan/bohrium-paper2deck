@@ -13,7 +13,11 @@ quality (notes must add information, not repeat the slide), and file paths.
 
 Usage:
   python validate_plan.py plan.json [--paper paper.json] [--template-map tmap.json]
-                                    [--json report.json] [--strict]
+                                    [--case case.json] [--json report.json] [--strict]
+
+  --case case.json：读其中的固定页数（slide_count / num_slides / page_count / slides /
+  页数，或 dict.count），要求计划页数**精确相等**（题面的 fixed slide count 是硬约束）；
+  deck.slide_count 若声明也按精确相等核对；max_slides 仍作为上限核对。
 """
 from __future__ import annotations
 
@@ -32,6 +36,8 @@ def main():
     ap.add_argument("--paper", default=None)
     ap.add_argument("--template-map", dest="template_map", default=None,
                     help="template_autopsy.py 的地图；给了就核对版式名与占位符 idx")
+    ap.add_argument("--case", default=None,
+                    help="case.json；给了就按其中的固定页数（slide_count 等）做精确相等核对")
     ap.add_argument("--json", default=None)
     ap.add_argument("--strict", action="store_true")
     args = ap.parse_args()
@@ -71,6 +77,42 @@ def main():
     max_slides = int(deck.get("max_slides", 0) or 0)
     if max_slides and len(slides) > max_slides:
         errors.append(f"{len(slides)} slides exceed max_slides={max_slides}")
+
+    # ---- 固定页数（题面 fixed slide count 是硬约束）：case.json 优先，精确相等
+    case = {}
+    if args.case:
+        if not os.path.exists(args.case):
+            warnings.append("case file not found: %s（固定页数未核）" % args.case)
+        else:
+            try:
+                with open(args.case, encoding="utf-8-sig") as f:
+                    case = json.load(f)
+            except Exception as e:
+                warnings.append("case file unreadable: %r（固定页数未核）" % e)
+                case = {}
+    case_declared = None
+    if isinstance(case, dict):
+        for k in ("slide_count", "num_slides", "page_count", "slides", "页数"):
+            v = case.get(k)
+            if isinstance(v, int) and not isinstance(v, bool):
+                case_declared = v
+                break
+            if isinstance(v, dict):
+                c = v.get("count")
+                if isinstance(c, int) and not isinstance(c, bool):
+                    case_declared = c
+                    break
+    deck_declared = deck.get("slide_count")
+    if isinstance(deck_declared, bool) or not isinstance(deck_declared, int):
+        deck_declared = None
+    if case_declared is not None and len(slides) != case_declared:
+        errors.append(
+            f"{len(slides)} slides != case slide_count={case_declared} "
+            f"（fixed slide count 是硬约束：计划必须恰好 {case_declared} 页）")
+    if deck_declared is not None and len(slides) != deck_declared:
+        errors.append(
+            f"{len(slides)} slides != deck.slide_count={deck_declared} "
+            f"（计划声明的固定页数必须精确相等）")
 
     pages = None
     if args.paper and os.path.exists(args.paper):
@@ -175,6 +217,9 @@ def main():
 
     result = {"schema": "plan-check/v1", "status": "fail" if errors else "pass",
               "slides": len(slides),
+              "case": os.path.basename(args.case) if args.case else None,
+              "case_slide_count": case_declared,
+              "deck_slide_count": deck_declared,
               "template_map_used": bool(layout_names),
               "template_layouts": sorted(set(layout_names)) if layout_names else None,
               "errors": errors, "warnings": warnings}

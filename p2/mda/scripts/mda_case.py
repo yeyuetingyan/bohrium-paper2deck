@@ -33,8 +33,210 @@ DICT_KEYS = ("data_dictionary", "dataDictionary", "field_dictionary", "fieldDict
              "schema", "columns")
 CONSTRAINT_KEYS = ("constraints", "rules", "cleaning", "config", "settings")
 
-_PATH_RE = re.compile(r"[^\s\"',;]+\.(?:csv|tsv|txt|dat|data|json|sqlite|sqlite3|db|xls|xlsx)\b",
+_PATH_RE = re.compile(r"[^\s\"',;]+\.(?:csv|tsv|txt|dat|data|tab|json|jsonl|sqlite|sqlite3|db|xls|xlsx)\b",
                       re.IGNORECASE)
+_DATA_PATH_RE = re.compile(
+    r"\.(?:csv|tsv|txt|dat|data|tab|json|jsonl|sqlite|sqlite3|db|xls|xlsx)(?:$|[?#])",
+    re.IGNORECASE)
+_ROLE_WORDS = {"primary", "main", "secondary", "aux", "auxiliary", "supplementary",
+               "supporting", "主表", "主要", "次要", "辅助"}
+
+
+def _looks_like_data_path(value: Any) -> bool:
+    s = str(value or "").strip()
+    if not s or "\n" in s or len(s) > 400:
+        return False
+    return bool(_DATA_PATH_RE.search(s))
+
+
+def _resolve_input_path(path_str: str, input_dir: str) -> Optional[str]:
+    """把 case 声明的路径解析到实际文件：绝对路径→相对 input_dir→basename→递归同名。"""
+    s = str(path_str or "").strip().strip('"').strip("'")
+    if not s:
+        return None
+    if os.path.isabs(s):
+        return os.path.abspath(s) if os.path.exists(s) else None
+    cand = os.path.join(input_dir, s)
+    if os.path.exists(cand):
+        return os.path.abspath(cand)
+    base = os.path.basename(s.replace("\\", "/"))
+    cand2 = os.path.join(input_dir, base)
+    if os.path.exists(cand2):
+        return os.path.abspath(cand2)
+    if os.path.isdir(input_dir):
+        for root, dirs, files in os.walk(input_dir):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            if base in files:
+                return os.path.abspath(os.path.join(root, base))
+    return None
+
+
+def _entry_from_mapping(k: Any, v: Any) -> List[dict]:
+    """把 data 字典里的单个键值对归一成候选 dataset 条目（支持字符串值）。"""
+    out: List[dict] = []
+    ks = str(k)
+    k_path = _looks_like_data_path(ks) or os.path.sep in ks or "/" in ks
+    if isinstance(v, dict):
+        inner = dict(v)
+        if k_path:
+            inner.setdefault("path", ks)
+        elif "path" not in inner and "file" not in inner and "uri" not in inner:
+            if not any(x in inner for x in ("path", "file", "filename", "uri", "name")):
+                return out
+        out.append(inner)
+    elif isinstance(v, str):
+        vv = v.strip()
+        if k_path:
+            item = {"path": ks}
+            if vv.lower() in _ROLE_WORDS:
+                item["role"] = vv.lower()
+            elif vv and len(vv) <= 240:
+                item["description"] = vv
+            out.append(item)
+        elif ks.lower() in ("path", "file", "filename", "uri", "url") and vv:
+            out.append({"path": vv})
+        elif _looks_like_data_path(vv):
+            item = {"path": vv}
+            if ks.lower() in _ROLE_WORDS:
+                item["role"] = ks.lower()
+            out.append(item)
+    elif isinstance(v, (list, tuple)):
+        if k_path:
+            out.append({"path": ks})
+        else:
+            for it in v:
+                if isinstance(it, str):
+                    out.append({"path": it})
+                elif isinstance(it, dict):
+                    out.append(dict(it))
+    return out
+
+
+def _entries_from_raw(raw: Any, input_dir: str, depth: int = 0) -> List[dict]:
+    """把任意形状的 datasets/data 声明归一成条目列表。"""
+    if depth > 4:
+        return []
+    entries: List[dict] = []
+    if isinstance(raw, str):
+        entries.append({"path": raw})
+    elif isinstance(raw, (list, tuple)):
+        for it in raw:
+            if isinstance(it, str):
+                entries.append({"path": it})
+            elif isinstance(it, dict):
+                if any(k in it for k in ("path", "file", "filename", "uri", "url")):
+                    entries.append(dict(it))
+                else:
+                    got = []
+                    for k, v in it.items():
+                        got.extend(_entry_from_mapping(k, v))
+                    entries.extend(got or [dict(it)])
+    elif isinstance(raw, dict):
+        # data 字典里显式用 path/file 等键：整体作为单个数据集 spec
+        if any(isinstance(raw.get(k), str) and raw.get(k).strip()
+               for k in ("path", "file", "filename", "uri", "url")):
+            entries.append(dict(raw))
+            return entries
+        for nk in ("datasets", "files", "tables", "inputs", "items", "data"):
+            if nk in raw and isinstance(raw[nk], (list, dict, tuple, str)):
+                entries.extend(_entries_from_raw(raw[nk], input_dir, depth + 1))
+                return entries
+        for k, v in raw.items():
+            entries.extend(_entry_from_mapping(k, v))
+    return entries
+
+
+def _extract_datasets(case: dict, input_dir: str, warnings: List[str],
+                      aux_names: Sequence[str] = ()) -> List[dict]:
+    """把 case.json 里的数据集登记与目录扫描结果合并成一个 uniform 列表。
+
+    支持多种形状：字符串、字符串列表、对象列表、{文件: {选项}}、
+    {标签: "文件路径"}、{文件: "primary"}、单条 spec（含 path/file/table…）。
+    """
+    raw = _find_first(case, DATASET_KEYS)
+    entries = _entries_from_raw(raw, input_dir) if raw is not None else []
+
+    out: List[dict] = []
+    seen = set()
+    for e in entries:
+        if isinstance(e, str):
+            e = {"path": e}
+        if not isinstance(e, dict):
+            continue
+        raw_path = (e.get("path") or e.get("file") or e.get("filename")
+                    or e.get("uri") or e.get("url"))
+        if isinstance(raw_path, str) and not _looks_like_data_path(raw_path) \
+                and not os.path.exists(os.path.join(input_dir, raw_path)):
+            nm = e.get("name")
+            if isinstance(nm, str) and _looks_like_data_path(nm):
+                raw_path = nm
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            nm = e.get("name")
+            if isinstance(nm, str) and nm.strip() and not _looks_like_data_path(nm):
+                hits = [p for p in mda_io.discover_inputs(input_dir)
+                        if os.path.splitext(os.path.basename(p))[0].lower() == nm.strip().lower()]
+                if len(hits) == 1:
+                    raw_path = hits[0]
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            continue
+        cand = _resolve_input_path(raw_path, input_dir)
+        if cand is None:
+            warnings.append(f"case.json 登记的数据文件不存在: {raw_path}")
+            continue
+        if mda_io.is_documentation_file(cand):
+            warnings.append(
+                f"跳过说明/元数据类文件（不作为数据表）: {os.path.basename(cand)}")
+            continue
+        nk = os.path.normcase(cand)
+        if nk in seen:
+            continue
+        seen.add(nk)
+        role = e.get("role") or e.get("kind")
+        table_v = e.get("table")
+        query_v = e.get("query") or e.get("sql")
+        target_v = e.get("target") or e.get("response") or e.get("y")
+        gb = e.get("group_by") or e.get("groups") or e.get("by") or e.get("group")
+        nm = e.get("name")
+        out.append({
+            "path": cand,
+            "declared_name": nm if (isinstance(nm, str) and nm.strip()
+                                    and not _looks_like_data_path(nm)) else None,
+            "role": role if isinstance(role, str) else None,
+            "table": table_v if isinstance(table_v, str) else None,
+            "query": query_v if isinstance(query_v, str) else None,
+            "target": target_v if isinstance(target_v, str) else None,
+            "group_by": gb,
+            "delimiter": e.get("delimiter") if isinstance(e.get("delimiter"), str) else None,
+            "header": e.get("header"),
+            "declared": True,
+            "description": e.get("description") or e.get("desc"),
+        })
+
+    # case.json 与辅助 JSON / task.md / readme/notes 等是元数据，不是数据表
+    meta_names = {"case.json", "task.md"} | {n.lower() for n in aux_names}
+
+    def _is_meta(path: str) -> bool:
+        base = os.path.basename(path).lower()
+        return base in meta_names or mda_io.is_documentation_file(path)
+
+    for p in mda_io.discover_inputs(input_dir):
+        ap = os.path.abspath(p)
+        if os.path.normcase(ap) in seen or _is_meta(p):
+            continue
+        seen.add(os.path.normcase(ap))
+        out.append({"path": ap, "declared": False})
+
+    # 排序：声明的优先，SQLite 次之，其余按体积降序（同体积按路径稳定排序）
+    def key(d):
+        try:
+            size = os.path.getsize(d["path"])
+        except OSError:
+            size = 0
+        return (0 if d.get("declared") else 1,
+                0 if d["path"].lower().endswith((".sqlite", ".db", ".sqlite3")) else 1,
+                -size, d["path"].lower())
+    out.sort(key=key)
+    return out
 
 
 def _read_json(path: str) -> Optional[dict]:
@@ -169,77 +371,6 @@ def load_case(input_dir: str, fallback_id: str = "case") -> dict:
     }
 
 
-def _extract_datasets(case: dict, input_dir: str, warnings: List[str],
-                      aux_names: Sequence[str] = ()) -> List[dict]:
-    """把 case.json 里的数据集登记与目录扫描结果合并成一个 uniform 列表。"""
-    out: List[dict] = []
-    raw = _find_first(case, DATASET_KEYS)
-    entries: List[Any] = []
-    if isinstance(raw, list):
-        entries = raw
-    elif isinstance(raw, dict):
-        entries = [{"path": k, **(v if isinstance(v, dict) else {})} for k, v in raw.items()]
-
-    for e in entries:
-        if isinstance(e, str):
-            e = {"path": e}
-        if not isinstance(e, dict):
-            continue
-        path = e.get("path") or e.get("file") or e.get("name") or e.get("uri")
-        if not isinstance(path, str):
-            continue
-        cand = path if os.path.isabs(path) else os.path.join(input_dir, path)
-        if not os.path.exists(cand):
-            alt = os.path.join(input_dir, os.path.basename(path))
-            if os.path.exists(alt):
-                cand = alt
-            else:
-                warnings.append(f"case.json 登记的数据文件不存在: {path}")
-                continue
-        out.append({
-            "path": cand,
-            "declared_name": e.get("name"),
-            "role": e.get("role") or e.get("kind"),
-            "table": e.get("table"),
-            "query": e.get("query") or e.get("sql"),
-            "target": e.get("target") or e.get("response") or e.get("y"),
-            "group_by": e.get("group_by") or e.get("groups") or e.get("by"),
-            "delimiter": e.get("delimiter"),
-            "header": e.get("header"),
-            "declared": True,
-        })
-
-    seen = {os.path.normcase(d["path"]) for d in out}
-    # case.json 与辅助 JSON 是元数据，不是数据表
-    meta_names = {"case.json"} | {n.lower() for n in aux_names}
-
-    def _is_meta(path: str) -> bool:
-        return os.path.basename(path).lower() in meta_names
-
-    if not out:
-        for p in mda_io.discover_inputs(input_dir):
-            if os.path.normcase(p) in seen or _is_meta(p):
-                continue
-            out.append({"path": p, "declared": False})
-    else:
-        # 补充：目录里还有别的数据文件时也登记（多表场景），但标记 declared=False
-        for p in mda_io.discover_inputs(input_dir):
-            if os.path.normcase(p) not in seen and not _is_meta(p):
-                out.append({"path": p, "declared": False})
-
-    # 排序：声明的优先，SQLite 次之，其余按体积降序（大数据更像主表）
-    def key(d):
-        try:
-            size = os.path.getsize(d["path"])
-        except OSError:
-            size = 0
-        return (0 if d.get("declared") else 1,
-                0 if d["path"].lower().endswith((".sqlite", ".db", ".sqlite3")) else 1,
-                -size)
-    out.sort(key=key)
-    return out
-
-
 # --------------------------------------------------------------------------- #
 # 契约字段抽取
 # --------------------------------------------------------------------------- #
@@ -277,11 +408,12 @@ _CONTRACT_ALIASES: Dict[str, Tuple[str, ...]] = {
     "case_id": ("caseid", "case", "taskid", "id", "案例", "编号"),
     "status": ("status", "state", "runstatus", "状态"),
     "summary": ("summary", "abstract", "conclusion", "mainresult", "结论", "摘要"),
-    "cleaned_table": ("cleaned", "clean", "cleanedtable", "cleaneddata", "清洗表",
-                      "cleaned_dataset", "processed", "table"),
-    "statistics": ("statistic", "stats", "analysis", "results", "descriptive", "inference",
-                   "统计", "结果", "分析"),
-    "figures": ("figure", "chart", "plot", "visual", "image", "图"),
+    "cleaned_table": ("cleaned", "clean", "cleanedtable", "cleaneddata", "cleaned_table",
+                      "cleandata", "清洗表", "cleaned_dataset", "清洗数据",
+                      "清洗后数据", "清洗后的表", "processed", "table"),
+    "statistics": ("statistic", "stats", "stat", "analysis", "results", "descriptive",
+                   "inference", "统计", "统计结果", "结果", "分析"),
+    "figures": ("figure", "chart", "charts", "figs", "plot", "visual", "image", "图", "图表"),
     "report": ("report", "markdown", "writeup", "narration", "报告"),
     "code": ("code", "script", "program", "source", "代码"),
     "rules": ("rule", "policy", "decision", "规则"),
@@ -294,10 +426,17 @@ _CONTRACT_ALIASES: Dict[str, Tuple[str, ...]] = {
     "versions": ("version", "env", "dependenc", "版本"),
     "field_dictionary": ("fielddictionary", "dictionary", "schemadict", "字段字典", "字段"),
     "datasets": ("dataset", "input", "source", "数据源", "输入"),
+    "sources": ("sources", "source", "datasource", "inputs", "provenance",
+                "数据来源", "来源", "数据源"),
     "contract": ("contract", "schema", "output", "契约"),
     "checks": ("check", "validation", "audit", "quality", "检查", "校验"),
     "change_records": ("changerecord", "changelog", "changes", "revision", "变更记录",
                        "变更", "修改记录"),
+    "output_files": ("outputfiles", "outputfile", "files", "outputs", "outputpath",
+                     "产物文件", "输出文件", "产物清单"),
+    "artifacts": ("artifacts", "artifact", "deliverables", "deliverable", "产物"),
+    "quality_report": ("qualityreport", "qualitycheck", "quality", "validationreport",
+                       "质量报告", "质量检查"),
 }
 
 

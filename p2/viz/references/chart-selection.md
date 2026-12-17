@@ -26,15 +26,16 @@
 2. `task.md` 里的关键词命中（正则见 `GOAL_PATTERNS`）：趋势 / 相关 / 构成 / 分布 / 对比 / 关系；
 3. 都没命中 → `unspecified`，走兜底：有分类列+数值列 → 按"分类间比较"；否则按"单变量分布"。
 
-`plan.task.goal_source` 会写明目标是从哪儿来的（`case` / `task.md` / `none`），
-命中片段记在 `goal_signals` 里 —— 判分方可以核对"这个目标是任务真的要求，还是脚本猜的"。
+`plan.task.goal_source` 会写明目标是从哪儿来的（`case` / `task.md` / `case.json:task` / `none` /
+`data_shape`），命中片段记在 `goal_signals` 里 —— 调用方可以核对"这个目标是任务真的要求，还是脚本从形状读出来的"。
 
 ## 3. 为什么禁掉那几种图
 
 `avoid` 表里的每条都会在触发时写进 `plan.chart_proposal.forbidden`，
 并由核验项 `chart_avoid_respected` 检查"选中的图型不在其中"。
-**注意这条只是 advisory**：案例显式要求 > 规则表偏好，命中 forbidden 会照画，
-只把「为什么不推荐」写进 `warnings`，不拒绝交付（案例没图 = 直接掉 33 分）。
+**注意这条只是 advisory**：任务显式要求 > 规则表偏好，命中 forbidden 会照画，
+只把「为什么不推荐」写进 `warnings`，不拒绝交付（交付一张带标注的可用图，
+比因为不完美而不出图更有用）。
 
 | 被禁图型 | 触发条件 | 理由 |
 |---|---|---|
@@ -58,9 +59,37 @@
 - `categorical`：非数值列。
 - `numeric`：其余数值列。
 
-`y` 的候选按"像不像测量量"排序（`rank_numeric`）：有小数的最像测量；名字命中任务文本再加分。
+`y` 的候选按"像不像测量量"排序（`rank_numeric`）：有小数的最像测量；
+名字与任务文本匹配再加分（NFKC + 小写 + 去掉空白/下划线/连字符/括号 后做包含/词元匹配，
+再加一张**有限**的中英对照表，如「花瓣」→`petal`、「抗压/强度」→`strength`、「水泥」→`cement`）。
 **`identifier`、常数列、缺失率 > 50% 的列不进可用列**；一个可用数值列都没有时直接拒答
 （`no_numeric_column`，并逐列说明为什么不可用）。
+
+**低基数编码分组列**（`viz_kit.is_group_encoded`）：数值 + `role=ordinal` + 取值 ≤ 4，
+且列名像 `class/species/group/label/category/.../类别/种类/品种/物种/分组/类型`（或取值 ≤ 3）。
+它**可以当分组轴**，但不进测量列：不进相关矩阵/热图、不默认当 y。
+典型：Wine 的 `Class={1,2,3}`。
+
+## 4b. 目标、分组与角色怎么定
+
+1. **目标列**：显式提示（`value_key` / `target` / `y_key` / `datasets[].target` / `data` 映射元数据）优先；
+   否则在测量列里取"任务文本匹配分 + `_y_score`"最高者；`plan.target` 记 `{column, source}`。
+2. **分组列**：显式提示（`group_key` / `group_by` / `datasets[].group_by`）优先；否则任务点名的
+   分类/有序列（含低基数 `time` 列，如 Age）；否则低基数类别列；`plan.group` 记 `{column}`。
+3. **角色**（`plan.roles`）：
+   - 显式同时给了 `x_key` 与 `y_key` → 原样保留（含 `group_key`）。
+   - `correlation` / `relationship`：目标列当 **y**，x 取另一个测量列；无目标时 x=第一、y=第二测量列。
+     `relationship` 且 x 连续 → `scatter` 优先（折线会按行序硬连不相邻的点）。
+   - `distribution`：任务点名单个指标且无分组 → 单变量 `hist`（x=目标列，y=None）；
+     有分组（显式或任务点名）→ `box`（x=分组，y=目标列）。
+   - `compare`：x=分组/类别列，y=目标列；有第二个低基数类别时可作 group。
+   - `trend`：x=时间列（或任务点名的 age/time 等自变量），y=目标列或另一测量列。
+   - `unspecified`：有分组+目标 → 分类比较（bar/box）；有类别+数值 → x=类别、y=目标/首测量列；
+     只有单个测量列 → 按单变量分布（hist）走。
+4. 被救回来的轴列（原判 identifier、实为单调序号轴）优先当 x；x 单调且逐行唯一的两数值列
+   会被形状启发式改判为 `trend`（计划里 `goal_source=data_shape`）。
+5. 热图只看**连续测量列**（排除 identifier 与编码分组列），最多 13 列；超出部分与排除列
+   写进 `drawn.heatmap_coverage` 与图注，不静默丢。
 
 ## 5. 扩展方式
 

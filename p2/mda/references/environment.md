@@ -28,7 +28,7 @@
 | 工作目录 | `/app/work` | `--work` 默认 `/app/work`；检查点写这里，不进交付物 |
 | 结果目录 | `/app/output` | `--output` 默认 `/app/output` |
 | 结果元数据 | `result.json` 含 `case_id` + `output_contract` 全字段 | `contract.fields` 逐项回填，并把解析成功的字段提升到顶层 |
-| 文本资源上限 | ≤50 个 UTF-8 文件、单文件 ≤500KB、总 ≤2MB、无符号链接 | 当前 29 个文件、约 300KB（`tests/selftest.py` D1–D4 每次验） |
+| 文本资源上限 | ≤50 个 UTF-8 文件、单文件 ≤500KB、总 ≤2MB、无符号链接 | 当前 30 个文件、约 456 KB（`tests/selftest.py` D1–D4 每次验） |
 | 执行预算 | 64 次模型请求、900 秒、单响应 ≤16384 tokens | 一条命令跑完（105 秒内的机器时间；实测单案例 1–3 秒） |
 | 真实性 | 如实说明状态、来源与限制 | `status`/`anomalies`/`uncertainty.limitations` 都来自实际运行 |
 

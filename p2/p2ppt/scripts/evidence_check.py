@@ -116,7 +116,8 @@ def ground_quote(quote, model, sent_index):
 def unit_after(quote, value, width=8):
     """The characters right after a numeric value inside a quote."""
     q = C.norm(quote)
-    m = re.search(r"(?<![\d.])" + re.escape(value) + r"(?![\d])", q)
+    # do not match the "2" inside an ASCII token such as SnO2 / CO2
+    m = re.search(r"(?<![A-Za-z0-9.])" + re.escape(value) + r"(?![\d])", q)
     if not m:
         return None
     return q[m.end():m.end() + width].strip()
@@ -287,7 +288,7 @@ def main():
             val, unit = nu["value"], nu["unit"]
             hit = None
             for q in quotes_here:
-                if re.search(r"(?<![\d.])" + re.escape(val) + r"(?![\d])", C.norm(q)):
+                if re.search(r"(?<![A-Za-z0-9.])" + re.escape(val) + r"(?![\d])", C.norm(q)):
                     hit = {"via": "quote", "quote": q[:80]}
                     break
             if not hit:
@@ -432,7 +433,7 @@ def main():
     notes_unmoored = []
     for s in plan.get("slides", []):
         for nu in C.numbers_with_units(strip_citations(C.norm(s.get("notes")))):
-            if not re.search(r"(?<![\d.])" + re.escape(nu["value"]) + r"(?![\d])",
+            if not re.search(r"(?<![A-Za-z0-9.])" + re.escape(nu["value"]) + r"(?![\d])",
                              paper_text):
                 notes_unmoored.append({"slide": s.get("n"), "value": nu["value"],
                                        "unit": nu["unit"]})

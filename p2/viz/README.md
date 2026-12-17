@@ -3,7 +3,7 @@
 把一份科研数据表做成**可直接进报告/投稿的图件**，并同时交付：可复跑的绘图代码、能独立读懂的图注、
 以及**逐元素**的核验证据（图上的每个视觉元素都能用源数据复算出来）。
 
-题目：玻尔 12 月赛「数据可视化」`challenge-9562cc8d`。
+题目：数据可视化 `challenge-9562cc8d`。
 
 ## 30 秒上手
 
@@ -18,7 +18,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 产物在 `out/`：`figure.svg` `figure.pdf` `figure.png` `figure_caption.md` `figure_code.py`
 `result.json`（合同字段镜像到根层、带 `case_id`）`verification.json` `report.md`。
 
-看它能不能跑：`python tests/selftest.py` —— **94 条断言，rc=0 即全过**。
+看它能不能跑：`python tests/selftest.py` —— **107 条断言，rc=0 即全过**。
 
 ## 目录
 
@@ -28,8 +28,10 @@ SUBMISSION.md                   提交说明（好任务 / 好作品 / 好效果
 GITHUB_URL.txt                  公开作品链接
 scripts/
   viz_prep.py                   第 1 步：读材料 → 剖面 → 单位证据 → 图型提议
-  viz_render.py                 第 2 步：出图（7 种）+ 元素回读 + 导出
-viz_check.py                  第 3 步：48 条核验（16 硬），读像素/PDF/SVG 字节
+  viz_render.py                 第 2 步：出图（12 种规范图型：bar/grouped_bar/stacked_bar/
+                                horizontal_bar/box/violin/hist/line/scatter/heatmap/pie/dual_axis）
+                                + 元素回读 + 导出
+  viz_check.py                  第 3 步：48 条核验（16 硬），读像素/PDF/SVG 字节
   viz_assemble.py               第 4 步：result.json + report.md + figure_code.py
   viz_kit.py                    共用原语（字形覆盖 / ΔE / 色觉模拟 / 几何 / 文本体检）
   palette_select.py             分类调色板选择器（带反证实测）
@@ -45,8 +47,8 @@ examples/
   wide/                         合成示例 2（60 行 7 列宽表）
   make_specs.py                 生成 6 个正例 + 4 个负例 spec
 tests/
-  selftest.py                   94 条断言（含逐元素负向注入、降级路径、案例强制图型、正向/反向断言）
-  check_skill_md.py             13 条断言：SKILL.md 点名的检查名必须在代码里真的存在
+  selftest.py                   107 条断言（含逐元素负向注入、降级路径、案例强制图型、回归组 I）
+  check_skill_md.py             14 条断言：SKILL.md 与代码/文档口径一致性检查
 ```
 
 > 自检**不往包里写报告**：`--json` 传包内路径时会自动改写到临时目录，
@@ -60,7 +62,8 @@ tests/
    在 PNG 像素上数绘图区的墨与系列色的像素、用 Machado 2009 模拟算色觉障碍与灰度的可辨距离。
 3. **先出图，再如实标注**：案例点名要的图型（含饼图 / 横柱 / 堆叠 / 双轴 / 无序分类折线 /
    连续 x 未分箱）一律画出来，代价写进 `warnings`；缺条件才退到能说明数据的图（写明请求与实际）。
-   **只有"没产物"与"图在撒谎"才 rc=2**，因为一个案例没图 ≈ 直接掉 33 分。
+   **只有"没产物"与"图在撒谎"才 rc=2**：交付一张带标注的可用图、并把瑕疵逐条说清楚，
+   比因为不完美而不出图更有用。
    不脑补单位、不编数字两条没有放松，只是改成"交图 + 进 warnings"。
 
 ## 状态读法

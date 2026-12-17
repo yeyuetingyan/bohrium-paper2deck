@@ -137,12 +137,26 @@ def extract_objects_from_figure(ir, known_types=None, issues=None):
     out = []
     for nid in order:
         rec = by_node[nid]
-        # 标签取字号最大的那一段（对象名），避免把单位/注释当标签
-        sized = [(t, e) for t, e in _texts_by_node(ir, nid)]
+        # 标签取字号最大的那一段（对象名），避免把单位/注释当标签；
+        # 同一字号的多行文字（换行标签被导出成多个 tspan/text）合并成主标签，
+        # 其余字号较小的行原样收进 `extra_labels` —— **一条节点文字都不许丢**。
+        sized = [(t, e) for t, e in _texts_by_node(ir, nid) if t]
+        extra_labels = []
         if sized:
-            rec["label"] = max(sized, key=lambda p: p[1].get("font_size") or 0)[0]
+            max_sz = max((e.get("font_size") or 0) for _t, e in sized)
+            main = [(e, t) for t, e in sized
+                    if abs((e.get("font_size") or 0) - max_sz) < 0.26]
+            rest = [(e, t) for t, e in sized
+                    if abs((e.get("font_size") or 0) - max_sz) >= 0.26]
+            main.sort(key=lambda p: ((p[0].get("bbox") or [0, 0, 0, 0])[1],
+                                     (p[0].get("bbox") or [0, 0, 0, 0])[0]))
+            rest.sort(key=lambda p: ((p[0].get("bbox") or [0, 0, 0, 0])[1],
+                                     (p[0].get("bbox") or [0, 0, 0, 0])[0]))
+            rec["label"] = " ".join(t for _e, t in main).strip()
+            extra_labels = [t for _e, t in rest]
         else:
             rec["label"] = " ".join(t for t in rec["texts"] if t).strip()
+        rec["extra_labels"] = extra_labels
         rec.pop("texts", None)
         out.append(rec)
     # 走标记这条路时，容器外的文字也要收进 "loose"，一样不许丢
@@ -221,26 +235,50 @@ def figure_roles(case, figures, prose=""):
     return roles
 
 
-def all_object_types(figures):
-    """全系列出现过的 object_type 集合（按 `node-<type>` 分组标记）。"""
+def all_object_types(figures, known_types=None):
+    """全系列出现过的 object_type 集合。
+
+    两条来路都算：
+    - 图稿带 `class="node node-<type>"` 标记 -> 直接从标记读；
+    - 没有标记（真实导出的图稿）-> 用与 `plan_figures` 同一套几何+文字推断，
+      把推断出的类型也收进来。早先只看标记，于是无标记输入的 `plan_types`
+      是空集，类型色永远落不到权威映射里。
+    """
     out = set()
     for f in figures:
+        marker_types = set()
         for e in f["elements"]:
             for g in (e.get("group_path") or []):
                 if isinstance(g, str) and g.startswith("node-"):
-                    out.add(g[5:])
+                    marker_types.add(g[5:])
                     break
+        out.update(marker_types)
+        if not marker_types:
+            try:
+                objs, _rep = O.infer_objects(
+                    f, known_types=known_types, issue_sink=None)
+            except Exception:
+                objs = []
+            for o in objs:
+                if o.get("object_type"):
+                    out.add(o["object_type"])
     return sorted(out)
 
 
-def type_color_table(figures):
+def type_color_table(figures, known_types=None):
     """从参考图里量出「对象类型 -> 填充色」。
 
     这是"同一系列里同类对象画法、配色一致"的**判据**，不是我们新定的规矩：
-    量的是输入图里实际画成什么色，先到先得，后来的不同色算分歧（由
-    series_style 的 divergence 报出来）。量不到就不给，交给渲染器按类型哈希定。
+    量的是输入图里实际画成什么色，同类多对象取**多数票**，后来的不同色算
+    分歧（由 series_style 的 divergence 报出来）。量不到就不给，交给渲染器
+    按类型哈希定（但同图内避撞）。
 
     量法必须和"人在图上看到的类别色"一致：**只认对象主体那块形状**。
+    两条来路都量：
+    - 有 `node-<type>` 标记 -> 按对象容器归组挑主体（`object_body_fill`）；
+    - 没有标记 -> 用几何+文字推断出对象，再取对象主体的填充色。
+      早先只走标记那条路，于是真实导出（无标记）的输入量不到任何类别色，
+      `type_colors={}`，渲染时退回哈希槽 —— 既画错色，又可能两类撞成一色。
 
     早先的实现按"形状类型白名单（rect/polygon/circle/ellipse）+ 第一个有填充的"
     来抽，遇到真实图稿里**最普通**的画法（彩色圆角块 + 里面一个白色图形符号）时，
@@ -256,18 +294,38 @@ def type_color_table(figures):
         if c:
             cf = c
             break
-    table = {}
-    conflicts = {}
+    counts = {}      # type -> {colour: count}
+    order = []
     for ir in figures:
-        for _nid, t, fill in O.object_body_fill(ir, cf):
+        fills = []
+        marker = O.object_body_fill(ir, cf)
+        if marker:
+            fills.extend((t, fill) for _nid, t, fill in marker)
+        else:
+            try:
+                objs, _rep = O.infer_objects(
+                    ir, known_types=known_types, issue_sink=None)
+            except Exception:
+                objs = []
+            fills.extend((o.get("object_type"), o.get("fill")) for o in objs)
+        for t, fill in fills:
             c = K.norm_hex(fill)
             if not t or not c:
                 continue
-            if t not in table:
-                table[t] = c
-            elif K.norm_hex(table[t]) != c:
-                conflicts.setdefault(t, set()).update({table[t], c})
-    return table, {k: sorted(v) for k, v in conflicts.items()}
+            if t not in counts:
+                counts[t] = {}
+                order.append(t)
+            counts[t][c] = counts[t].get(c, 0) + 1
+    table = {}
+    conflicts = {}
+    for t in order:
+        byc = counts[t]
+        cols = list(byc.items())
+        best_i = min(range(len(cols)), key=lambda i: (-cols[i][1], i))
+        table[t] = cols[best_i][0]
+        if len(byc) > 1:
+            conflicts[t] = sorted(byc.keys())
+    return table, conflicts
 
 
 def plan_figures(case, figures, style, asset_map, prose="", issues=None):

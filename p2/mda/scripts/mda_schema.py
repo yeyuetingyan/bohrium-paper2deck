@@ -99,36 +99,44 @@ SYNONYMS: Dict[str, Tuple[str, ...]] = {
     "target": ("target", "label", "y", "response", "outcome", "结果", "目标", "标签"),
     "compressive_strength": (
         "compressive_strength", "concrete_compressive_strength", "strength",
-        "concrete_strength", "抗压强度", "强度",
+        "concrete_strength", "compressive strength", "concrete compressive strength",
+        "抗压强度", "强度", "抗压",
     ),
     "cement": ("cement", "水泥"),
-    "slag": ("blast_furnace_slag", "slag", "矿渣", "高炉矿渣"),
-    "fly_ash": ("fly_ash", "flyash", "粉煤灰"),
+    "slag": ("blast_furnace_slag", "slag", "blast furnace slag", "矿渣", "高炉矿渣"),
+    "fly_ash": ("fly_ash", "flyash", "fly ash", "粉煤灰"),
     "water": ("water", "水"),
-    "superplasticizer": ("superplasticizer", "super_plasticizer", "减水剂"),
-    "coarse_aggregate": ("coarse_aggregate", "粗骨料"),
-    "fine_aggregate": ("fine_aggregate", "细骨料"),
-    "age": ("age", "龄期", "养护龄期"),
-    "species": ("species", "class", "variety", "品种", "类别", "种"),
-    "cultivar_class": ("class", "class_label", "wine_class", "cultivar", "酒类"),
-    "sepal_length": ("sepal_length", "sepal_length_cm", "花萼长度"),
-    "sepal_width": ("sepal_width", "sepal_width_cm", "花萼宽度"),
-    "petal_length": ("petal_length", "petal_length_cm", "花瓣长度"),
-    "petal_width": ("petal_width", "petal_width_cm", "花瓣宽度"),
-    "alcohol": ("alcohol", "乙醇", "酒精度"),
-    "malic_acid": ("malic_acid", "苹果酸"),
+    "superplasticizer": ("superplasticizer", "super_plasticizer", "super plasticizer", "减水剂"),
+    "coarse_aggregate": ("coarse_aggregate", "coarse aggregate", "粗骨料"),
+    "fine_aggregate": ("fine_aggregate", "fine aggregate", "细骨料"),
+    "age": ("age", "龄期", "养护龄期", "年龄"),
+    "species": ("species", "class", "classes", "variety", "cultivar", "cultivars",
+                "cultivar_class", "品种", "类别", "类别标签", "种", "物种", "栽培品种", "酒类"),
+    "cultivar_class": ("class", "classes", "class_label", "wine_class", "cultivar",
+                       "cultivars", "酒类", "栽培品种"),
+    "sepal_length": ("sepal_length", "sepal_length_cm", "sepal length",
+                     "sepal length cm", "花萼长度", "萼片长度", "花萼长"),
+    "sepal_width": ("sepal_width", "sepal_width_cm", "sepal width",
+                    "sepal width cm", "花萼宽度", "萼片宽度", "花萼宽"),
+    "petal_length": ("petal_length", "petal_length_cm", "petal length",
+                     "petal length cm", "花瓣长度", "花瓣长"),
+    "petal_width": ("petal_width", "petal_width_cm", "petal width",
+                    "petal width cm", "花瓣宽度", "花瓣宽"),
+    "alcohol": ("alcohol", "乙醇", "酒精度", "酒精", "酒精含量"),
+    "malic_acid": ("malic_acid", "malic acid", "苹果酸"),
     "ash": ("ash", "灰分"),
-    "alcalinity_of_ash": ("alcalinity_of_ash", "alcalinity", "灰分碱度"),
+    "alcalinity_of_ash": ("alcalinity_of_ash", "alcalinity", "alcalinity of ash", "灰分碱度"),
     "magnesium": ("magnesium", "镁"),
-    "total_phenols": ("total_phenols", "phenols", "总酚"),
-    "flavanoids": ("flavanoids", "黄酮类"),
-    "nonflavanoid_phenols": ("nonflavanoid_phenols", "非黄酮类酚"),
-    "proanthocyanins": ("proanthocyanins", "原花青素"),
-    "color_intensity": ("color_intensity", "色泽强度"),
-    "hue": ("hue", "od280_od315", "色调"),
-    "od280_od315": ("od280_od315_of_diluted_wines", "od280_od315", "稀释酒吸光度"),
+    "total_phenols": ("total_phenols", "phenols", "total phenols", "总酚"),
+    "flavanoids": ("flavanoids", "flavanoid", "黄酮类", "类黄酮", "黄酮"),
+    "nonflavanoid_phenols": ("nonflavanoid_phenols", "nonflavanoid phenols", "非黄酮类酚"),
+    "proanthocyanins": ("proanthocyanins", "proanthocyanin", "原花青素"),
+    "color_intensity": ("color_intensity", "color intensity", "色泽强度", "颜色强度"),
+    "hue": ("hue", "色调"),
+    "od280_od315": ("od280_od315_of_diluted_wines", "od280_od315", "od280 od315",
+                    "od280/od315", "稀释酒吸光度"),
     "proline": ("proline", "脯氨酸"),
-    "sample_id": ("sample_id", "id", "no", "index", "序号", "样本编号"),
+    "sample_id": ("sample_id", "id", "no", "index", "序号", "样本编号", "样本号"),
 }
 
 _ALIAS_TO_SEMANTIC: Dict[str, str] = {}
@@ -163,6 +171,18 @@ def alias_candidates(name: str) -> List[str]:
 TARGET_HINTS = ("target", "label", "y", "response", "outcome", "结果", "目标",
                 "strength", "强度", "class")
 NON_TARGET_HINTS = ("id", "index", "no", "序号", "key")
+_IDENTIFIER_NAMES = {"id", "sample_id", "key", "index", "no", "code", "序号", "编号",
+                     "样本", "样本号", "样本编号", "实验号", "记录号"}
+_GROUP_NAME_TOKENS = {
+    "class", "classes", "species", "cultivar", "cultivars", "variety", "varieties",
+    "category", "categories", "label", "labels", "group", "groups", "cluster",
+    "clusters", "grade", "type", "code", "编码", "类别", "分组", "组别", "品种",
+    "物种", "分类", "标签",
+}
+_GROUP_HINT_RE = re.compile(
+    r"(?<![a-z0-9])(across|by|group|groups|grouped|grouping|between|among|within|"
+    r"compare|comparison|difference|differences|split|stratified)(?![a-z0-9])", re.I)
+_GROUP_HINT_ZH = ("分组", "组间", "按", "组别", "类别", "品种", "各组", "比较", "差异", "分层")
 
 
 def _hint_hit(name_low: str, hint: str) -> bool:
@@ -174,40 +194,162 @@ def _hint_hit(name_low: str, hint: str) -> bool:
     return hint in name_low
 
 
-def focus_columns(task_text: str, table) -> List[str]:
-    """从 task.md 正文里识别"题目点名要分析的列"，按出现顺序返回。
+def _norm_phrase(text: str) -> str:
+    """任务文本/列名的匹配归一化：小写，空格/下划线/连字符/标点统一为单空格。"""
+    s = (text or "").lower()
+    s = re.sub(r"[^0-9a-z\u4e00-\u9fff]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
 
-    这是本包的"任务边界对齐"能力：案例的任务说明里常直接点名变量
-    （例如"比较 alcohol 与 flavanoids 的组间差异"），
-    把这句话里的列名挖出来，比按"最后一列"猜目标列更贴近真实意图。
+
+def column_match_terms(col: Any) -> List[str]:
+    """字段名的匹配候选：原名、去下划线、去括号单位，以及同义词/中文别名。"""
+    terms: List[str] = []
+    seen = set()
+
+    def add(x: Any) -> None:
+        p = _norm_phrase(str(x or ""))
+        if p and p not in seen:
+            seen.add(p)
+            terms.append(p)
+
+    name = getattr(col, "name", "") or ""
+    raw_name = getattr(col, "raw_name", "") or ""
+    for base in (name, raw_name):
+        if not base:
+            continue
+        add(base)
+        add(str(base).replace("_", " "))
+        add(re.sub(r"\([^)]*\)|（[^）]*）", " ", str(base)))
+    nk = normalize_key(name)
+    sem_keys = set()
+    if nk:
+        for syn, aliases in SYNONYMS.items():
+            if nk == syn or any(normalize_key(a) == nk for a in aliases):
+                sem_keys.add(syn)
+    for sk in sem_keys:
+        for alias in SYNONYMS.get(sk, ()):
+            add(alias)
+            add(str(alias).replace("_", " "))
+    return terms
+
+
+def _find_term_span(norm_text: str, term: str) -> Optional[Tuple[int, int]]:
+    """在归一化 task 文本里定位候选短语；中文 ≥2 字按子串，英文按整词边界。"""
+    if not term:
+        return None
+    if re.search(r"[\u4e00-\u9fff]", term):
+        if len(term) < 2:
+            return None
+        pos = norm_text.find(term)
+        return (pos, pos + len(term)) if pos >= 0 else None
+    if len(term) < 3:
+        return None
+    pat = r"(?<![a-z0-9])" + re.escape(term) + r"s?(?![a-z0-9])"
+    m = re.search(pat, norm_text)
+    return (m.start(), m.end()) if m else None
+
+
+def focus_columns(task_text: str, table) -> List[str]:
+    """从 task.md 正文里识别"题目点名要分析的列"，按首次出现位置返回。
+
+    支持：列名原样（petal_length）、自然语言写法（petal length / compressive
+    strength）、大小写与空格/下划线差异、中文别名（花瓣长度 / 抗压强度 / 物种 /
+    类别）与数值编码分组名（class / cultivar）。只返回确实存在于表里的列。
     """
     if not task_text:
         return []
-    low = task_text.lower()
+    norm = _norm_phrase(task_text)
+    if not norm:
+        return []
     hits = []
-    for c in table.columns:
-        for cand in (c.name, (c.raw_name or "").lower()):
-            cand_l = (cand or "").lower().strip()
-            if not cand_l:
-                continue
-            if re.search(r"[\u4e00-\u9fff]", cand_l):
-                # 中文列名常用 2 字（长度/分组/质量）；直接子串命中即可
-                if len(cand_l) < 2:
-                    continue
-                pos = low.find(cand_l)
-                if pos >= 0:
-                    hits.append((pos, c.name))
-                    break
-            else:
-                if len(cand_l) < 3:
-                    continue
-                pat = r"(?<![a-z0-9_])" + re.escape(cand_l) + r"(?![a-z0-9_])"
-                m = re.search(pat, low)
-                if m:
-                    hits.append((m.start(), c.name))
-                    break
+    for order, c in enumerate(table.columns):
+        best: Optional[Tuple[int, int]] = None
+        for term in column_match_terms(c):
+            span = _find_term_span(norm, term)
+            if span is not None and (best is None or span[0] < best[0]):
+                best = span
+        if best is not None:
+            hits.append((best[0], order, c.name))
     hits.sort()
-    return [n for _, n in hits]
+    return [name for _, _, name in hits]
+
+
+def _is_group_like_column(col: Any) -> bool:
+    """class / species / cultivar / 类别 / 分组 等像类别标签的列。"""
+    low = (getattr(col, "name", "") or "").lower()
+    tokens = set(t for t in re.split(r"[^0-9a-z\u4e00-\u9fff]+", low) if t)
+    if tokens & _GROUP_NAME_TOKENS:
+        return True
+    if low.endswith(("_class", "_classes", "_label", "_group", "_category",
+                     "_cluster", "_code", "_grade")):
+        return True
+    sem = semantic_key(low) or semantic_key(getattr(col, "raw_name", "") or "")
+    return sem in ("species", "cultivar_class")
+
+
+def _looks_like_identifier(name: str) -> bool:
+    low = (name or "").strip().lower()
+    if low in _IDENTIFIER_NAMES:
+        return True
+    return low.endswith(("_id", "_no")) or low.startswith("id_")
+
+
+def _task_mentions_grouping(task_text: str) -> bool:
+    if not task_text:
+        return False
+    norm = _norm_phrase(task_text)
+    if _GROUP_HINT_RE.search(norm):
+        return True
+    return any(w in norm for w in _GROUP_HINT_ZH)
+
+
+def _mentioned_as_group(task_norm: str, col: Any) -> bool:
+    """任务文本是否用 across/by/group/按…分组 等措辞点名该列为分组。"""
+    if not task_norm:
+        return False
+    for term in column_match_terms(col):
+        if re.search(r"[\u4e00-\u9fff]", term):
+            for pat in (f"按{term}", f"按 {term}", f"{term}分组", f"{term} 分组",
+                        f"{term}组", f"以{term}", f"{term}类别", f"{term} 类别"):
+                if pat in task_norm:
+                    return True
+        else:
+            esc = re.escape(term)
+            if re.search(r"(?<![a-z0-9])(?:by|across|within|between|among|group by|"
+                         r"grouped by)\s+" + esc + r"s?(?![a-z0-9])", task_norm):
+                return True
+            if re.search(r"按\s*" + esc + r"s?(?![a-z0-9])", task_norm):
+                return True
+            if re.search(r"(?<![a-z0-9])" + esc + r"s?\s*(?:分组|组)", task_norm):
+                return True
+            if re.search(r"(?<![a-z0-9])" + esc + r"s?\s+(?:group|groups|grouping|"
+                         r"band|bands|bins?)(?![a-z0-9])", task_norm):
+                return True
+    return False
+
+
+def resolve_column(table, name: Optional[str]):
+    """把 case/task 里的列名解析到实际 Column（精确→大小写→slug→唯一语义键）。"""
+    if name is None or not str(name).strip():
+        return None
+    raw = str(name).strip()
+    col = table.column(raw)
+    if col is not None:
+        return col
+    low = raw.lower()
+    for c in table.columns:
+        if (c.name or "").lower() == low or (c.raw_name or "").lower() == low:
+            return c
+    nk = normalize_key(raw)
+    for c in table.columns:
+        if normalize_key(c.name) == nk or normalize_key(c.raw_name or "") == nk:
+            return c
+    sem = semantic_key(raw)
+    if sem:
+        hits = [c for c in table.columns if semantic_key(c.name) == sem]
+        if len(hits) == 1:
+            return hits[0]
+    return None
 
 
 def rank_target_candidates(columns: Sequence[Any],
@@ -231,6 +373,9 @@ def rank_target_candidates(columns: Sequence[Any],
         if any(_hint_hit(low, n) for n in NON_TARGET_HINTS):
             score -= 40
             why.append("疑似标识列")
+        if _is_group_like_column(col):
+            score -= 25
+            why.append("疑似分组/类别标签列（默认不作目标）")
         if kind == "numeric":
             score += 8
             why.append("数值型")
@@ -270,6 +415,13 @@ def rank_group_candidates(columns: Sequence[Any],
         if nd <= 1:
             score -= 30
             why.append("只有一个水平，无法分组")
+        if kind == "numeric" and 2 <= nd <= 12:
+            if _is_group_like_column(col):
+                score += 22
+                why.append("低基数数值编码类别列（如 class=1/2/3），可作分组")
+            else:
+                score += 4
+                why.append("低基数数值列（需任务 across/by/group 明确要求才作分组）")
         if any(n in name.lower() for n in NON_TARGET_HINTS):
             score -= 25
             why.append("疑似标识列")
@@ -388,34 +540,106 @@ def build_field_dictionary(table, table_role: str = "primary") -> List[dict]:
 
 
 def infer_analysis_plan(table, declared_target: Optional[str] = None,
-                        declared_groups: Optional[Sequence[str]] = None) -> dict:
+                        declared_groups: Optional[Sequence[str]] = None,
+                        task_text: Optional[str] = None) -> dict:
     """推断分析计划：目标列、分组列、候选数值列，并给出依据与置信度。
 
-    绝不静默挑列：所有候选与其理由都进 evidence。
+    规则：
+    - 显式声明的 target / groups 永远保留（名称按精确→slug→语义键解析到实际列）；
+    - 分组列可为文本类别列，也可为低基数数值编码列（class/cultivar 等，或任务
+      用 across/by/group/按…分组 点名的低基数数值列）；
+    - 任务文本点名的数值列优先作目标；分组列默认不作为目标；
+    - 绝不静默挑列：所有候选与其理由都进 evidence。
     """
-    targets = rank_target_candidates(table.columns, [declared_target] if declared_target else [])
-    groups = rank_group_candidates(table.columns, list(declared_groups or []))
-    numeric = [c.name for c in table.columns if c.kind == "numeric"]
+    focus = focus_columns(task_text, table) if task_text else []
+    task_norm = _norm_phrase(task_text or "")
+    group_hint = _task_mentions_grouping(task_text or "")
+    targets = rank_target_candidates(table.columns, [])
+    groups = rank_group_candidates(table.columns, [])
 
-    chosen_target = None
-    method = "none"
-    if declared_target and table.column(declared_target):
-        chosen_target, method = declared_target, "declared"
-    elif targets and targets[0]["score"] >= 8:
-        chosen_target, method = targets[0]["column"], "inferred"
-    elif numeric:
-        chosen_target, method = numeric[-1], "fallback_last_numeric"
+    declared_target_col = resolve_column(table, declared_target) if declared_target else None
+    declared_group_cols: List[str] = []
+    for g in (declared_groups or []):
+        col = resolve_column(table, g)
+        if col is not None and col.name not in declared_group_cols:
+            declared_group_cols.append(col.name)
 
-    chosen_groups: List[str] = []
+    notes: List[str] = []
+    if declared_target and declared_target_col is None:
+        notes.append(f"case 声明的 target `{declared_target}` 未在表中找到，改由任务/数据推断")
     if declared_groups:
-        chosen_groups = [g for g in declared_groups if table.column(g)]
+        missing_g = [g for g in declared_groups
+                     if resolve_column(table, g) is None]
+        if missing_g:
+            notes.append("case 声明的 group_by 列未在表中找到：" + ", ".join(map(str, missing_g)))
+
+    # 1) 先定分组列：显式 > task focus 中的分组候选 > 排行中的类别/编码组列
+    chosen_groups: List[str] = list(declared_group_cols)
+    group_method = "declared" if chosen_groups else "none"
+
+    def _eligible_group(col) -> bool:
+        if col is None:
+            return False
+        if declared_target_col is not None and col.name == declared_target_col.name:
+            return False
+        nd = getattr(col, "n_distinct", 0)
+        if col.kind == "text":
+            return 2 <= nd <= 12
+        if col.kind == "numeric":
+            if not (2 <= nd <= 12):
+                return False
+            return (_is_group_like_column(col)
+                    or _mentioned_as_group(task_norm, col)
+                    or (group_hint and _is_group_like_column(col)))
+        return False
+
+    if not chosen_groups:
+        for f in focus:
+            col = resolve_column(table, f)
+            if _eligible_group(col):
+                chosen_groups = [col.name]
+                group_method = "task_focus"
+                break
     if not chosen_groups:
         for cand in groups:
-            if cand["kind"] == "text" and 2 <= cand["n_levels"] <= 12:
-                chosen_groups.append(cand["column"])
+            col = table.column(cand["column"])
+            if _eligible_group(col):
+                chosen_groups = [col.name]
+                group_method = "inferred"
                 break
 
-    confidence = {"declared": 1.0, "inferred": 0.7,
+    # 2) 再定目标列：显式 > 任务点名数值列（排除分组/标识列）> 候选排序 > 最后数值列
+    if declared_target_col is not None:
+        chosen_target, method = declared_target_col.name, "declared"
+    else:
+        numeric_focus = []
+        for f in focus:
+            col = resolve_column(table, f)
+            if col is None or col.name in chosen_groups:
+                continue
+            if col.kind == "numeric" and not _looks_like_identifier(col.name):
+                numeric_focus.append(col.name)
+        target_candidates = [c for c in targets if c["column"] not in chosen_groups]
+        numeric_left = [c.name for c in table.columns
+                        if c.kind == "numeric" and c.name not in chosen_groups]
+        if numeric_focus:
+            chosen_target, method = numeric_focus[0], "task_text"
+        elif target_candidates and target_candidates[0]["score"] >= 8:
+            chosen_target, method = target_candidates[0]["column"], "inferred"
+        elif numeric_left:
+            chosen_target, method = numeric_left[-1], "fallback_last_numeric"
+        else:
+            chosen_target, method = None, "none"
+
+    if method == "fallback_last_numeric":
+        notes.append("未识别到明确目标列，退回「最后一个数值列」，该选择不确定性较高")
+    for g in chosen_groups:
+        col = table.column(g)
+        if col is not None and col.kind == "numeric":
+            notes.append(f"分组列 {g} 为数值编码的类别标签（{col.n_distinct} 个水平），"
+                         "按分组类别处理而不作为连续变量")
+
+    confidence = {"declared": 1.0, "task_text": 0.9, "inferred": 0.7,
                   "fallback_last_numeric": 0.4, "none": 0.0}[method]
     return {
         "target": chosen_target,
@@ -423,9 +647,10 @@ def infer_analysis_plan(table, declared_target: Optional[str] = None,
         "target_confidence": confidence,
         "target_candidates": targets[:8],
         "groups": chosen_groups,
+        "group_method": group_method,
         "group_candidates": groups[:8],
-        "numeric_columns": numeric,
+        "numeric_columns": [c.name for c in table.columns if c.kind == "numeric"],
         "text_columns": [c.name for c in table.columns if c.kind == "text"],
-        "notes": ([] if method != "fallback_last_numeric"
-                  else ["未识别到明确目标列，退回「最后一个数值列」，该选择不确定性较高"]),
+        "task_focus": focus,
+        "notes": notes,
     }

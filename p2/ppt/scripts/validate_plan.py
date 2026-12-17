@@ -11,9 +11,15 @@ quality (notes must add information, not repeat the slide), and file paths.
   2. 每页声明的 `placeholders` 的 idx 是不是**该版式真实拥有的占位符**。
 这两条是「模板是否被真实套用」的可查证据链的第一环，所以放在构建之前。
 
+页数硬约束（--case）：
+题面里的 `fixed slide count` 是**精确页数**，不是上限。给 `--case case.json` 后，
+从 case 读 `slide_count`（或 `slides` / `num_slides` / `page_count` 的整数值）并与
+计划页数**逐一相等**核对；不相等是硬错。`deck.max_slides` 仍只作上限。
+
 Usage:
-  python validate_plan.py plan.json [--paper paper.json] [--template-map tmap.json]
-                                    [--json report.json] [--strict]
+  python validate_plan.py plan.json [--paper paper.json] [--case case.json]
+                                    [--template-map tmap.json] [--json report.json]
+                                    [--strict]
 """
 from __future__ import annotations
 
@@ -30,6 +36,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("plan")
     ap.add_argument("--paper", default=None)
+    ap.add_argument("--case", default=None,
+                    help="case.json；按其 slide_count 核对精确页数（不等即硬错）")
     ap.add_argument("--template-map", dest="template_map", default=None,
                     help="template_autopsy.py 的地图；给了就核对版式名与占位符 idx")
     ap.add_argument("--json", default=None)
@@ -71,6 +79,47 @@ def main():
     max_slides = int(deck.get("max_slides", 0) or 0)
     if max_slides and len(slides) > max_slides:
         errors.append(f"{len(slides)} slides exceed max_slides={max_slides}")
+
+    # ---- 案例固定页数：--case 给了就做 exact slide_count 核对（硬约束）
+    case = {}
+    if args.case:
+        if not os.path.exists(args.case):
+            errors.append("case file not found: %s" % args.case)
+        else:
+            try:
+                with open(args.case, "rb") as f:
+                    case = json.loads(f.read().decode("utf-8-sig", errors="replace")) or {}
+                if not isinstance(case, dict):
+                    errors.append("case file is not a JSON object: %s" % args.case)
+                    case = {}
+            except Exception as e:
+                errors.append("case file unreadable: %r" % e)
+
+    def _as_int(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+    case_slide_count = None
+    for k in ("slide_count", "slides", "num_slides", "page_count"):
+        v = case.get(k)
+        if _as_int(v) is not None:
+            case_slide_count = v
+            break
+        if isinstance(v, dict) and _as_int(v.get("count")) is not None:
+            case_slide_count = v["count"]
+            break
+    declared_slide_count = _as_int(deck.get("slide_count"))
+    if case_slide_count is not None:
+        if len(slides) != case_slide_count:
+            errors.append(
+                "plan has %d slides but case.json requires exactly %d "
+                "(slide_count is a fixed hard constraint)" % (len(slides), case_slide_count))
+    elif declared_slide_count is not None:
+        if len(slides) != declared_slide_count:
+            errors.append("plan has %d slides but deck.slide_count=%d"
+                          % (len(slides), declared_slide_count))
+    case_max_slides = _as_int(case.get("max_slides"))
+    if case_max_slides and len(slides) > case_max_slides:
+        errors.append(f"{len(slides)} slides exceed case.json max_slides={case_max_slides}")
 
     pages = None
     if args.paper and os.path.exists(args.paper):
@@ -153,6 +202,10 @@ def main():
 
     result = {"schema": "plan-check/v1", "status": "fail" if errors else "pass",
               "slides": len(slides),
+              "case_used": bool(args.case),
+              "case_slide_count": case_slide_count,
+              "slide_count_matches_case": (len(slides) == case_slide_count
+                                           if case_slide_count is not None else None),
               "template_map_used": bool(layout_names),
               "template_layouts": sorted(set(layout_names)) if layout_names else None,
               "errors": errors, "warnings": warnings}

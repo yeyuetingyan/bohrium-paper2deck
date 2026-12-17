@@ -6,7 +6,7 @@
   A 预处理（原）           B 正常路径（原）        C 故意做错（原）
   D 降级（原）             E SQLite 输入源         F UCI 快照识别
   G 重复三行占位符          H 合同字段真镜像        I 不插补 / 不推断总体
-  J 单位口径不越界
+  J 单位口径不越界          V/NB/M/O 盲验回归      R 第一轮评分修复回归（2026-12-17）
 
 原始 24 条断言的名称与断言语义保持不变（可改组织方式，不降覆盖面）。
 夹具由 examples/make_fixtures.py 在**运行时**生成（包内不携带任何数据文件，
@@ -36,10 +36,12 @@ EX = os.path.join(ROOT, "examples")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, EX)
 import contract as C  # noqa: E402
+import datasource as DS  # noqa: E402
 import make_fixtures as FX  # noqa: E402
 import statkit as K  # noqa: E402
 import stats_assemble as asmm  # noqa: E402
 import statsmath as _m  # noqa: E402
+import tabular as T  # noqa: E402
 
 
 def notany_num(columns):
@@ -542,15 +544,24 @@ def main() -> int:
          "row_count_match": ds.get("row_count_match")})
 
     wc3 = fresh()
-    rcc3, planc3 = prepare(wc3, input_dir=FIX["concrete"])
+    cdir = tempfile.mkdtemp(prefix="stats-h5-")
+    shutil.copytree(FIX["concrete"], cdir, dirs_exist_ok=True)
+    c3case = json.load(open(os.path.join(cdir, "case.json"), encoding="utf-8-sig"))
+    c3case["output_contract"] = {"data_source": None, "figures": None, "database_fields": None}
+    json.dump(c3case, open(os.path.join(cdir, "case.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcc3, planc3 = prepare(wc3, input_dir=cdir)
     json.dump(desc_only_analysis(), open(os.path.join(wc3, "analysis.json"), "w", encoding="utf-8"),
               ensure_ascii=False)
     rc3c, res3c = assemble(wc3, os.path.join(wc3, "out"))
-    fig = res3c.get("figures") or {}
-    add("H5 给不出内容的字段如实标 missing（不冒充）：figures → 软伤 partial，仍是可用结果",
-        rc3c == 0 and res3c["status"] == "partial" and fig.get("missing") is True
-        and bool(fig.get("reason")) and "contract_fields_resolved" in res3c["failed_soft"],
-        {"status": res3c["status"], "figures": fig, "soft": res3c["failed_soft"]})
+    fig3 = res3c.get("figures")
+    dbf3 = res3c.get("database_fields") or {}
+    add("H5 给不出内容的字段如实标 missing（非 SQLite 的 database_fields），可得的 figures 真填上；仍是可用结果",
+        rc3c == 0 and res3c["status"] == "partial" and isinstance(fig3, list) and bool(fig3)
+        and dbf3.get("missing") is True and bool(dbf3.get("reason"))
+        and "contract_fields_resolved" in res3c["failed_soft"],
+        {"status": res3c["status"], "figures": [f.get("file") for f in (fig3 or [])],
+         "database_fields": dbf3, "soft": res3c["failed_soft"]})
 
     wc4 = fresh()
     rcc4, planc4 = prepare(wc4, input_dir=FIX["unknown"])
@@ -575,7 +586,7 @@ def main() -> int:
     withopen = desc_only_analysis()
     withopen["output_contract_values"] = {
         "figures": [{"file": "figures/descriptives.png", "type": "boxplot",
-                     "note": "由 Agent 附加产出；本包自身不产图"}]}
+                     "note": "由 Agent 显式覆盖（output_contract_values 优先级高于本包默认 SVG 图）"}]}
     wk = fresh()
     rcwk, _pk = prepare(wk, input_dir=kdir)
     json.dump(withopen, open(os.path.join(wk, "analysis.json"), "w", encoding="utf-8"),
@@ -597,9 +608,12 @@ def main() -> int:
         and cov.get("缺失值", {}).get("status") == "covered"
         and cov.get("数据库字段", {}).get("status") == "not_applicable",
         {k: (cov.get(k) or {}).get("status") for k in C.rubric_classes()})
-    add("L2 图表选择如实标 not_covered（不声称做了图）",
-        cov.get("图表选择", {}).get("status") == "not_covered"
-        and cov.get("图表选择", {}).get("handled_by") == [],
+    add("L2 图表选择如实标 covered：boxplot/histogram SVG 文件真实生成 + 记录选择理由",
+        cov.get("图表选择", {}).get("status") == "covered"
+        and "figures_generated" in (cov.get("图表选择", {}).get("handled_by") or [])
+        and bool((cov.get("图表选择", {}).get("evidence") or {}).get("files"))
+        and all(os.path.exists(os.path.join(outb, f))
+                for f in (cov.get("图表选择", {}).get("evidence") or {}).get("files", [])),
         cov.get("图表选择"))
     covs = rsq.get("rubric_coverage") or {}
     add("L3 SQLite 输入下「数据库字段」标 covered 并附库/表/列证据",
@@ -1297,6 +1311,471 @@ def main() -> int:
                 (rnb5.get("assumption_gate", {}).get("reasons") or [])),
         {"hard": rnb5.get("failed_hard"),
          "gate": rnb5.get("assumption_gate", {}).get("reasons")})
+
+    # ============================ R 第一轮评分修复回归（2026-12-17） ============================
+    # R1 目标/分组选择：真实 case.json 形态（datasets/data 别名、caseId、task.md 线索）
+    r_iris_dir = tempfile.mkdtemp(prefix="stats-r-iris-")
+    shutil.copytree(FIX["iris"], r_iris_dir, dirs_exist_ok=True)
+    json.dump({
+        "caseId": "iris-real-like",
+        "task": "比较三个物种在花瓣长度上的差异",
+        "datasets": [{"name": "iris", "path": "materials/iris.csv", "role": "primary",
+                      "target": "petal_length", "group_by": "species"}],
+        "output_contract": ["case_id", "cleaned_table", "statistics", "figures", "report",
+                            "rules", "evidence", "anomalies", "uncertainty", "row_counts"],
+    }, open(os.path.join(r_iris_dir, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr1 = fresh()
+    rcr1, planr1 = prepare(wr1, input_dir=r_iris_dir)
+    json.dump(desc_only_analysis(), open(os.path.join(wr1, "analysis.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcr1a, resr1 = assemble(wr1, os.path.join(wr1, "out"))
+    r1_contract = ["case_id", "cleaned_table", "statistics", "figures", "report",
+                   "rules", "evidence", "anomalies", "uncertainty", "row_counts"]
+    r1_out = os.path.join(wr1, "out")
+    add("R1 真实形态 case.json：datasets 别名选对 target/group、caseId 生效、list 合同归一化并全部落到根上",
+        rcr1 == 0 and rcr1a == 0
+        and planr1.get("case_id") == "iris-real-like"
+        and planr1["data"]["guessed_group_key"] == "species"
+        and planr1["data"]["guessed_value_key"] == "petal_length"
+        and all(k in resr1 for k in r1_contract)
+        and isinstance(resr1.get("sources"), list) and len(resr1["sources"]) >= 2
+        and isinstance(resr1.get("uncertainty"), list)
+        and isinstance(resr1.get("change_records"), list) and len(resr1["change_records"]) >= 3
+        and isinstance(resr1.get("figures"), list) and len(resr1["figures"]) >= 1
+        and all(os.path.exists(os.path.join(r1_out, f.get("file"))) for f in resr1["figures"])
+        and isinstance(resr1.get("cleaned_table"), dict)
+        and resr1["cleaned_table"].get("rows_out") == 150
+        and os.path.exists(os.path.join(r1_out, "cleaned-table.csv"))
+        and any(r.get("stage") == "contract" for r in resr1["change_records"]),
+        {"case_id": planr1.get("case_id"), "group": planr1["data"]["guessed_group_key"],
+         "value": planr1["data"]["guessed_value_key"], "rc": (rcr1, rcr1a),
+         "status": resr1.get("status"),
+         "root_missing": [k for k in r1_contract if k not in resr1],
+         "sources": len(resr1.get("sources") or []),
+         "figures": [f.get("file") for f in (resr1.get("figures") or []) if isinstance(f, dict)],
+         "hard": resr1.get("failed_hard"), "soft": resr1.get("failed_soft")})
+
+    r_con_dir = tempfile.mkdtemp(prefix="stats-r-con-")
+    shutil.copytree(FIX["concrete"], r_con_dir, dirs_exist_ok=True)
+    json.dump({"caseId": "concrete-real-like",
+               "task": "对混凝土配合比与抗压强度的 1030 条记录做描述统计与相关性分析",
+               "datasets": [{"path": "materials/concrete.csv", "role": "primary",
+                             "target": "compressive_strength"}]},
+              open(os.path.join(r_con_dir, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr1c = fresh()
+    rcr1c, planr1c = prepare(wr1c, input_dir=r_con_dir)
+    add("R1b Concrete 真实形态：datasets.target 选 compressive_strength，无分组线索不硬造分组列",
+        rcr1c == 0 and planr1c.get("case_id") == "concrete-real-like"
+        and planr1c["data"]["guessed_value_key"] == "compressive_strength"
+        and planr1c["data"]["guessed_group_key"] is None,
+        {"value": planr1c["data"]["guessed_value_key"],
+         "group": planr1c["data"]["guessed_group_key"],
+         "source": planr1c["data"].get("value_source")})
+
+    r_wine_dir = tempfile.mkdtemp(prefix="stats-r-wine-")
+    shutil.copytree(FIX["wine"], r_wine_dir, dirs_exist_ok=True)
+    json.dump({"caseId": "wine-task-cue",
+               "task": "比较三个 cultivar 类别在 alcohol 与 flavanoids 上的差异"},
+              open(os.path.join(r_wine_dir, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    with open(os.path.join(r_wine_dir, "task.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("按 class 分组比较 alcohol 与 flavanoids。\n")
+    wr1w = fresh()
+    rcr1w, planr1w = prepare(wr1w, input_dir=r_wine_dir)
+    add("R1c 数值编码分组列（Wine class=1/2/3）：任务写“按 class 分组”时可作分组列，目标取任务首个数值列 alcohol",
+        rcr1w == 0 and planr1w["data"]["guessed_group_key"] == "class"
+        and planr1w["data"]["guessed_value_key"] == "alcohol"
+        and "task/task.md" in str(planr1w["data"].get("group_source"))
+        and planr1w["data"].get("target_candidates", [])[:2] == ["alcohol", "flavanoids"],
+        {"group": planr1w["data"]["guessed_group_key"],
+         "value": planr1w["data"]["guessed_value_key"],
+         "group_source": planr1w["data"].get("group_source"),
+         "target_candidates": planr1w["data"].get("target_candidates")})
+
+    r_wine2 = tempfile.mkdtemp(prefix="stats-r-wine2-")
+    shutil.copytree(FIX["wine"], r_wine2, dirs_exist_ok=True)
+    json.dump({"caseId": "wine-no-target", "task": "按 class 分组"},
+              open(os.path.join(r_wine2, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr1w2 = fresh()
+    rcr1w2, planr1w2 = prepare(wr1w2, input_dir=r_wine2)
+    add("R1d 默认目标列绝不取分组列：只写“按 class 分组”时 value 回退到组外数值列（不是 class）",
+        rcr1w2 == 0 and planr1w2["data"]["guessed_group_key"] == "class"
+        and planr1w2["data"]["guessed_value_key"] not in (None, "class")
+        and planr1w2["data"]["guessed_value_key"] == "proline",
+        {"group": planr1w2["data"]["guessed_group_key"],
+         "value": planr1w2["data"]["guessed_value_key"]})
+
+    # R2 无表头 Wine（.data + 前导小数点）
+    r_wl = tempfile.mkdtemp(prefix="stats-r-winehl-")
+    os.makedirs(os.path.join(r_wl, "materials"), exist_ok=True)
+    with open(os.path.join(r_wl, "materials", "wine.data"), "w", encoding="utf-8", newline="\n") as f:
+        for row in FX.wine_rows():
+            cells = []
+            for v in row:
+                s = str(v)
+                if s.startswith("0."):
+                    s = s[1:]
+                elif s.startswith("-0."):
+                    s = "-" + s[2:]
+                cells.append(s)
+            f.write(",".join(cells) + "\n")
+    json.dump({"caseId": "wine-headerless", "task": "按 class 分组比较 alcohol 与 flavanoids"},
+              open(os.path.join(r_wl, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr2 = fresh()
+    rcr2, planr2 = prepare(wr2, input_dir=r_wl)
+    n2 = planr2.get("notation") or {}
+    add("R2 无表头 Wine（.data + 前导小数点 .28）：不丢首行 178 行、按目录命名、class 作分组、alcohol 作目标、缺失=0",
+        rcr2 == 0 and n2.get("has_header") is False and planr2["data"]["rows"] == 178
+        and planr2["data"]["columns"] == FX.WINE_COLUMNS
+        and (planr2.get("provenance") or {}).get("dataset_family") == "wine"
+        and planr2["data"]["guessed_group_key"] == "class"
+        and planr2["data"]["guessed_value_key"] == "alcohol"
+        and planr2["data"]["missing_by_column"].get("nonflavanoid_phenols") == 0
+        and K.num(".28") == 0.28 and bool(T.NUM_RE.match(".28")),
+        {"rows": planr2["data"]["rows"], "notation": n2.get("notation"),
+         "columns": planr2["data"]["columns"],
+         "group": planr2["data"]["guessed_group_key"],
+         "value": planr2["data"]["guessed_value_key"],
+         "missing_nonflav": planr2["data"]["missing_by_column"].get("nonflavanoid_phenols"),
+         "rc": rcr2})
+
+    # R3 SQLite 真实形态 + 选表避开 notes
+    r_ws = tempfile.mkdtemp(prefix="stats-r-winesql-")
+    shutil.copytree(FIX["sqlite_wine"], r_ws, dirs_exist_ok=True)
+    json.dump({
+        "caseId": "wine-sqlite-real-like",
+        "task": "从 SQLite 读取 wine 表，比较三个 cultivar 类别在 alcohol 与 flavanoids 上的差异",
+        "data": {"materials/wine.db": {"role": "primary", "table": "wine_samples",
+                                        "group_by": ["class"]}},
+        "output_contract": ["case_id", "cleaned_table", "statistics", "figures", "report",
+                            "rules", "evidence", "anomalies", "uncertainty", "row_counts"],
+    }, open(os.path.join(r_ws, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr3 = fresh()
+    rcr3, planr3 = prepare(wr3, input_dir=r_ws)
+    json.dump(desc_only_analysis(), open(os.path.join(wr3, "analysis.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    rcr3a, resr3 = assemble(wr3, os.path.join(wr3, "out"))
+    prof_notes = {"name": "notes", "rows": 900, "columns": ["id", "body"], "columns_read": True,
+                  "numeric_columns": 1, "error": None}
+    prof_data = {"name": "wine", "rows": 178, "columns": ["class", "alcohol"], "columns_read": True,
+                 "numeric_columns": 2, "error": None}
+    chosen_tbl, why_tbl = DS.choose_sqlite_table([prof_notes, prof_data])
+    add("R3 SQLite 真实形态：跳过 notes 说明表、按 data.table 选 wine_samples、list 合同归一化；选表避开 notes/readme",
+        rcr3 == 0 and rcr3a == 0 and planr3["data"]["source_kind"] == "sqlite"
+        and (planr3.get("provenance") or {}).get("trace", {}).get("table") == "wine_samples"
+        and (planr3.get("provenance") or {}).get("trace", {}).get("tables_available")
+        == ["provenance_notes", "wine_samples"]
+        and planr3["data"]["guessed_group_key"] == "class"
+        and planr3["data"]["guessed_value_key"] == "alcohol"
+        and planr3["data"]["rows"] == 178
+        and all(k in resr3 for k in r1_contract)
+        and (resr3.get("sources") or [{}])[0].get("table") == "wine_samples"
+        and chosen_tbl == "wine" and DS.is_non_data_table("provenance_notes") is True,
+        {"rc": (rcr3, rcr3a),
+         "table": (planr3.get("provenance") or {}).get("trace", {}).get("table"),
+         "tables": (planr3.get("provenance") or {}).get("trace", {}).get("tables_available"),
+         "group": planr3["data"]["guessed_group_key"],
+         "value": planr3["data"]["guessed_value_key"],
+         "chosen_profiles": (chosen_tbl, why_tbl), "hard": resr3.get("failed_hard")})
+
+    # R4 数据源解析：声明路径优先；readme/task 不当数据
+    r_ds = tempfile.mkdtemp(prefix="stats-r-src-")
+    os.makedirs(os.path.join(r_ds, "materials"), exist_ok=True)
+    with open(os.path.join(r_ds, "good.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\nA,1\nA,2\nB,3\nB,4\n")
+    with open(os.path.join(r_ds, "materials", "other.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\nX,9\nX,8\nY,7\nY,6\n")
+    with open(os.path.join(r_ds, "materials", "readme.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\nREAD,999\nREAD,998\n")
+    json.dump({"caseId": "declared-pref", "group_key": "group", "value_key": "value",
+               "datasets": [{"path": "good.csv", "role": "primary"}]},
+              open(os.path.join(r_ds, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    wr4 = fresh()
+    rcr4, planr4 = prepare(wr4, input_dir=r_ds)
+    cand_names = [os.path.basename(p) for p in DS.candidate_files(r_ds)]
+    r_only = tempfile.mkdtemp(prefix="stats-r-nodata-")
+    os.makedirs(os.path.join(r_only, "materials"), exist_ok=True)
+    with open(os.path.join(r_only, "materials", "readme.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\nA,1\nB,2\n")
+    with open(os.path.join(r_only, "materials", "task.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("task notes only\n")
+    json.dump({"caseId": "readme-only"}, open(os.path.join(r_only, "case.json"), "w", encoding="utf-8"))
+    wr4b = fresh()
+    rcr4b, planr4b = prepare(wr4b, input_dir=r_only)
+    add("R4 数据源解析：优先 case.datasets 声明路径；readme/task.txt 不当数据（候选跳过；仅说明文件时如实 no_data）",
+        rcr4 == 0 and planr4["data"]["source"] == "good.csv"
+        and planr4["data"]["rows"] == 4
+        and "readme.txt" not in cand_names and "other.csv" in cand_names
+        and rcr4b == 2 and planr4b.get("reason") == "no_data",
+        {"source": planr4["data"]["source"], "rows": planr4["data"]["rows"],
+         "candidates": cand_names, "readme_only_rc": rcr4b,
+         "readme_only_reason": planr4b.get("reason")})
+
+    # R5 合同归一化单一入口
+    nc1 = C.normalize_contract(["case_id", "figures"])
+    nc2 = C.normalize_contract({"type": "object", "properties": {
+        "figures": {"type": "array", "description": "charts"},
+        "report": {"type": "string"}}, "required": ["report", "extra"]})
+    nc3 = C.normalize_contract({"fields": ["a", "b"], "required": ["c"]})
+    nc4 = C.normalize_contract('["x", "y"]')
+    add("R5 合同归一化单一入口：list / JSON-Schema properties+required / fields / JSON 字符串均转成字段映射",
+        set(nc1) == {"case_id", "figures"}
+        and set(nc2) == {"figures", "report", "extra"} and nc2.get("figures") == "charts"
+        and set(nc3) == {"a", "b", "c"}
+        and set(nc4) == {"x", "y"}
+        and C.normalize_contract({"a": "说明"}) == {"a": "说明"},
+        {"list": nc1, "schema": nc2, "fields": nc3, "json_str": nc4})
+
+    out_norm = os.path.join(w, "out")
+    cleaned_csv = os.path.join(out_norm, "cleaned-table.csv")
+    add("R6 根层运行契约：sources / uncertainty / change_records 齐备；清洗表按分析列完整案例输出且行数口径一致",
+        isinstance(res.get("sources"), list) and len(res["sources"]) >= 2
+        and isinstance(res.get("uncertainty"), list) and bool(res["uncertainty"])
+        and isinstance(res.get("change_records"), list) and len(res["change_records"]) >= 3
+        and isinstance(res.get("cleaned_table"), dict)
+        and res["cleaned_table"].get("rows_in") == 41
+        and res["cleaned_table"].get("rows_out") == 40
+        and res["cleaned_table"].get("rows_excluded_missing") == 1
+        and os.path.exists(cleaned_csv)
+        and len([x for x in open(cleaned_csv, encoding="utf-8").read().strip().splitlines() if x]) == 41,
+        {"sources": len(res.get("sources") or []),
+         "change_records": len(res.get("change_records") or []),
+         "cleaned_table": res.get("cleaned_table")})
+
+    # R7 复算 p 下溢为 0 的容差
+    r_p0 = tempfile.mkdtemp(prefix="stats-r-p0-")
+    os.makedirs(os.path.join(r_p0, "materials"), exist_ok=True)
+    with open(os.path.join(r_p0, "materials", "p0.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\n")
+        for i in range(100):
+            f.write("A,%s\n" % (0.0 if i % 2 == 0 else 0.02))
+            f.write("B,%s\n" % (10.0 if i % 2 == 0 else 10.02))
+    json.dump({"caseId": "p-underflow", "group_key": "group", "value_key": "value",
+               "design": "随机对照试验（randomized）"},
+              open(os.path.join(r_p0, "case.json"), "w", encoding="utf-8"))
+    wrp = fresh()
+    rcrp, _planrp = prepare(wrp, input_dir=r_p0)
+    rows_p = json.load(open(os.path.join(wrp, "data.json"), encoding="utf-8-sig"))["rows"]
+    refp, errp = K.recompute_statistic("welch_t", rows_p, "group", "value", {"groups": ["A", "B"]})
+    a_p0 = {"missing_policy": "none",
+            "test": {"name": "welch_t", "groups": ["A", "B"], "alpha": 0.05,
+                     "statistic": round(refp["statistic"], 6), "p_value": 0.0,
+                     "effect_size": {"name": "cohens_d", "value": round(refp["effect_size"], 6)},
+                     "ci": {"level": 0.95, "low": round(refp["ci"]["low"], 4),
+                            "high": round(refp["ci"]["high"], 4)},
+                     "multiple_comparison": {"corrected": False, "method": "none", "note": "两组"}},
+            "assumptions": [{"name": "min_group_n", "ok": True, "note": "100/100"},
+                            {"name": "missing_rate", "ok": True, "note": "无缺失"},
+                            {"name": "normality_hint", "ok": True, "note": "对称"}],
+            "conclusion": "两组观测值差异明显（关联性描述）"}
+    json.dump(a_p0, open(os.path.join(wrp, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rcrp0, resp0 = assemble(wrp, os.path.join(wrp, "out0"))
+    pv_p0 = resp0.get("p_recompute") or {}
+    add("R7 复算 p 下溢为 0 时不再因 delta_rel=None 硬失败：按绝对容差 1e-12 判定 p_value_recomputes 通过",
+        refp["p_two_sided"] == 0.0 and rcrp0 == 0
+        and pv_p0.get("recomputed") == 0.0 and pv_p0.get("delta_abs") == 0.0
+        and pv_p0.get("within_tolerance") is True
+        and "p_value_recomputes" not in (resp0.get("failed_hard") or []),
+        {"rc": rcrp0, "status": resp0.get("status"), "p_recompute": pv_p0,
+         "hard": resp0.get("failed_hard"), "recompute_err": errp})
+    a_p0_bad = copy.deepcopy(a_p0)
+    a_p0_bad["test"]["p_value"] = 0.05
+    json.dump(a_p0_bad, open(os.path.join(wrp, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rcrpb, respb = assemble(wrp, os.path.join(wrp, "out1"))
+    add("R7b 复算 p=0 但报告 p=0.05 → 绝对差 0.05 > 1e-12，仍判 p_value_recomputes 硬伤（放宽不等于放弃）",
+        rcrpb == 2 and "p_value_recomputes" in (respb.get("failed_hard") or []),
+        {"rc": rcrpb, "hard": respb.get("failed_hard"), "p_recompute": respb.get("p_recompute")})
+
+    # R8 大尺度 CI 相对容差
+    r_ci = tempfile.mkdtemp(prefix="stats-r-ci-")
+    os.makedirs(os.path.join(r_ci, "materials"), exist_ok=True)
+    with open(os.path.join(r_ci, "materials", "ci.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("group,value\n")
+        for i in range(40):
+            f.write("A,%s\n" % (1000.0 + (i % 20)))
+            f.write("B,%s\n" % (995.0 + (i % 20)))
+    json.dump({"caseId": "ci-rel-tol", "group_key": "group", "value_key": "value",
+               "design": "观察性（非随机）"},
+              open(os.path.join(r_ci, "case.json"), "w", encoding="utf-8"))
+    wrci = fresh()
+    rcrci, _ = prepare(wrci, input_dir=r_ci)
+    rows_ci = json.load(open(os.path.join(wrci, "data.json"), encoding="utf-8-sig"))["rows"]
+    refci, _ = K.recompute_statistic("welch_t", rows_ci, "group", "value", {"groups": ["A", "B"]})
+    ci_l, ci_h = refci["ci"]["low"], refci["ci"]["high"]
+    rep_l = round(ci_l + 0.015, 4)
+    a_ci = {"missing_policy": "none",
+            "test": {"name": "welch_t", "groups": ["A", "B"], "alpha": 0.05,
+                     "statistic": round(refci["statistic"], 6),
+                     "p_value": refci["p_two_sided"],
+                     "effect_size": {"name": "cohens_d", "value": round(refci["effect_size"], 4)},
+                     "ci": {"level": 0.95, "low": rep_l, "high": ci_h},
+                     "multiple_comparison": {"corrected": False, "method": "none", "note": "两组"}},
+            "assumptions": [{"name": "min_group_n", "ok": True, "note": "40/40"},
+                            {"name": "missing_rate", "ok": True, "note": "无缺失"},
+                            {"name": "normality_hint", "ok": True, "note": "近似对称"}],
+            "conclusion": "A 组均值高于 B 组（关联性描述）"}
+    json.dump(a_ci, open(os.path.join(wrci, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rcrci_a, resci = assemble(wrci, os.path.join(wrci, "out"))
+    sec_ci = {c["check"]: c for c in resci.get("checks", [])}.get("secondary_numbers_recomputes", {})
+    add("R8 大尺度 CI 容差：端点差 0.015 > 旧绝对容差 0.01，但在 1% 相对容差内 → secondary_numbers_recomputes 通过",
+        abs(rep_l - ci_l) > 0.01 and rcrci_a in (0, 2) and sec_ci.get("status") == "pass"
+        and "容差" in sec_ci.get("detail", ""),
+        {"ci_reported_low": rep_l, "ci_recomputed_low": ci_l, "delta": abs(rep_l - ci_l),
+         "secondary": sec_ci, "hard": resci.get("failed_hard"), "soft": resci.get("failed_soft")})
+
+    # R9 analysis 指定分析列优先 + chi_square 不被“组内 n≥2”误伤
+    w_ov = fresh()
+    prepare(w_ov, input_dir=EX)
+    rows_ov = json.load(open(os.path.join(w_ov, "data.json"), encoding="utf-8-sig"))["rows"]
+    ref_ov, _ = K.recompute_statistic("welch_t", rows_ov, "group", "weight_drop",
+                                      {"groups": ["intervention", "control"]})
+    a_ov = copy.deepcopy(BASE)
+    a_ov["test"].update({"value_key": "weight_drop",
+                         "statistic": round(ref_ov["statistic"], 6),
+                         "p_value": ref_ov["p_two_sided"],
+                         "effect_size": {"name": "cohens_d", "value": round(ref_ov["effect_size"], 6)},
+                         "ci": {"level": 0.95, "low": round(ref_ov["ci"]["low"], 6),
+                                "high": round(ref_ov["ci"]["high"], 6)}})
+    json.dump(a_ov, open(os.path.join(w_ov, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc_ov, res_ov = assemble(w_ov, os.path.join(w_ov, "out"))
+    add("R9 analysis 指定分析列（value_key=weight_drop）优先于 prep 猜测：复算与结果都用实际使用的列",
+        res_ov.get("recompute", {}).get("checked") is True
+        and (res_ov["recompute"].get("columns_used") or {}).get("value_key") == "weight_drop"
+        and (res_ov.get("result") or {}).get("value_key") == "weight_drop"
+        and abs(res_ov["recompute"]["recomputed"] - ref_ov["statistic"]) < 1e-6,
+        {"rc": rc_ov, "status": res_ov.get("status"),
+         "columns_used": res_ov.get("recompute", {}).get("columns_used"),
+         "result_value_key": (res_ov.get("result") or {}).get("value_key"),
+         "hard": res_ov.get("failed_hard")})
+
+    r_chi = tempfile.mkdtemp(prefix="stats-r-chis-")
+    shutil.copytree(FIX["two_cat"], r_chi, dirs_exist_ok=True)
+    rows_chi = read_csv_rows(os.path.join(r_chi, "materials", "table.csv"))
+    extra = dict(rows_chi[0])
+    extra["cohort"] = "rare"
+    extra["site"] = "s1"
+    rows_chi.append(extra)
+    with open(os.path.join(r_chi, "materials", "table.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("cohort,site,score,age\n")
+        for r in rows_chi:
+            f.write(",".join(str(r[k]) for k in ("cohort", "site", "score", "age")) + "\n")
+    json.dump({"caseId": "chi-singleton", "group_key": "cohort", "value_key": "score",
+               "design": "观察性（非随机）"},
+              open(os.path.join(r_chi, "case.json"), "w", encoding="utf-8"))
+    wch = fresh()
+    rchp, _planch = prepare(wch, input_dir=r_chi)
+    rows_ch = json.load(open(os.path.join(wch, "data.json"), encoding="utf-8-sig"))["rows"]
+    refch, _ = K.recompute_statistic("chi_square", rows_ch, "cohort", "score",
+                                     {"category_key": "site"})
+    a_ch = desc_only_analysis()
+    a_ch["test"] = {"name": "chi_square", "category_key": "site", "alpha": 0.05,
+                    "statistic": round(refch["statistic"], 6), "p_value": refch["p_two_sided"],
+                    "effect_size": {"name": "cramers_v", "value": round(refch["effect_size"], 6)},
+                    "ci_note": "卡方检验无均值差区间；对应效应量是 Cramér's V",
+                    "multiple_comparison": {"corrected": False, "method": "none",
+                                            "note": "单个 3×2 表"}}
+    a_ch["assumptions"] = [{"name": "min_group_n", "ok": True, "note": "卡方不要求组内 n≥2"},
+                           {"name": "missing_rate", "ok": True, "note": "无缺失"},
+                           {"name": "normality_hint", "ok": True, "note": "卡方不要求正态"}]
+    json.dump(a_ch, open(os.path.join(wch, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc_ch, res_ch = assemble(wch, os.path.join(wch, "out"))
+    add("R9b chi_square 不再被“组内 n≥2”误伤：分组列含 1 例稀有类别仍可复算（单例门禁只管 t/U/ANOVA）",
+        rc_ch in (0, 2) and res_ch.get("recompute", {}).get("checked") is True
+        and "single_member_group_handled" not in (res_ch.get("failed_hard") or [])
+        and abs(res_ch["recompute"]["recomputed"] - refch["statistic"]) < 1e-6,
+        {"rc": rc_ch, "status": res_ch.get("status"), "hard": res_ch.get("failed_hard"),
+         "soft": res_ch.get("failed_soft"),
+         "recompute": {"checked": res_ch.get("recompute", {}).get("checked"),
+                       "recomputed": res_ch.get("recompute", {}).get("recomputed"),
+                       "ref": refch["statistic"]}})
+
+    w_ov2 = fresh()
+    prepare(w_ov2, input_dir=FIX["wine"])
+    rows_w2 = json.load(open(os.path.join(w_ov2, "data.json"), encoding="utf-8-sig"))["rows"]
+    groups_w2 = sorted({str(r.get("class")) for r in rows_w2})
+    bf_w2 = _m.brown_forsythe([[K.num(r.get("flavanoids")) for r in rows_w2
+                                if str(r.get("class")) == g and K.num(r.get("flavanoids")) is not None]
+                               for g in groups_w2])
+    ref_f2, _ = K.recompute_statistic("anova_oneway", rows_w2, "class", "flavanoids",
+                                      {"groups": groups_w2})
+    a_ov2 = copy.deepcopy(desc_only_analysis())
+    a_ov2["test"] = {"name": "anova_oneway", "groups": groups_w2, "alpha": 0.05,
+                     "value_key": "flavanoids",
+                     "statistic": round(ref_f2["statistic"], 6),
+                     "p_value": round(ref_f2["p_two_sided"], 12),
+                     "effect_size": {"name": "eta_squared", "value": round(ref_f2["effect_size"], 6)},
+                     "multiple_comparison": {"corrected": False, "method": "none", "note": "单因素三组"}}
+    json.dump(a_ov2, open(os.path.join(w_ov2, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc_ov2, res_ov2 = assemble(w_ov2, os.path.join(w_ov2, "out"))
+    add("R9d 列覆盖后刷新依赖列的体检（Wine 改看 flavanoids）：方差齐性 p 与描述统计按实际列重算，不再沿用旧列",
+        ref_f2 is not None and bf_w2 is not None and rc_ov2 == 0
+        and res_ov2.get("status") in ("ok", "partial")
+        and not (res_ov2.get("failed_hard") or [])
+        and (res_ov2.get("variance_homogeneity") or {}).get("p_value") == round(bf_w2["p_value"], 6)
+        and (res_ov2.get("result") or {}).get("value_key") == "flavanoids"
+        and abs(res_ov2.get("recompute", {}).get("recomputed", 0) - ref_f2["statistic"]) < 1e-6,
+        {"rc": rc_ov2, "status": res_ov2.get("status"),
+         "vh": res_ov2.get("variance_homogeneity"),
+         "plan_vh": bf_w2 and {"p_value": round(bf_w2["p_value"], 6)},
+         "hard": res_ov2.get("failed_hard")})
+
+    # R9c Kruskal-Wallis（多组秩和，方差不齐时的诚实替代）
+    wk = fresh()
+    rck1, plank = prepare(wk, input_dir=FIX["iris"])
+    rows_k = json.load(open(os.path.join(wk, "data.json"), encoding="utf-8-sig"))["rows"]
+    groups_k = list((plank.get("descriptives") or {}).keys())
+    refk, errk = K.recompute_statistic("kruskal_wallis", rows_k, "species", "petal_length",
+                                       {"groups": groups_k})
+    a_k = desc_only_analysis()
+    a_k["test"] = {"name": "kruskal_wallis", "groups": groups_k, "alpha": 0.05,
+                   "statistic": round(refk["statistic"], 6),
+                   "p_value": refk["p_two_sided"],
+                   "effect_size": {"name": "epsilon_squared",
+                                   "value": round(refk["effect_size"], 6)},
+                   "ci_note": "多组秩和检验没有均值差区间；效应量是 epsilon²",
+                   "multiple_comparison": {"corrected": False, "method": "none",
+                                           "note": "单因素三组"}}
+    a_k["assumptions"] = [{"name": "min_group_n", "ok": True, "note": "50/50/50"},
+                          {"name": "missing_rate", "ok": True, "note": "无缺失"},
+                          {"name": "normality_hint", "ok": True,
+                           "note": "非参数检验不要求正态"},
+                          {"name": "variance_homogeneity", "ok": False,
+                           "note": "Brown-Forsythe 显著 → 选 Kruskal-Wallis"}]
+    json.dump(a_k, open(os.path.join(wk, "analysis.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    rc_k, res_k = assemble(wk, os.path.join(wk, "out"))
+    add("R9c 新增 Kruskal-Wallis（多组秩和，χ² 上尾 + 并列校正）：方差不齐时给多组检验一条诚实出路",
+        refk is not None and "kruskal_wallis" in K.TESTS
+        and "kruskal_wallis" in K.SUPPORTED_INFERENCE
+        and rc_k == 0 and res_k.get("status") == "ok"
+        and abs(res_k.get("recompute", {}).get("recomputed", 0) - refk["statistic"]) < 1e-6
+        and (res_k.get("p_recompute") or {}).get("method") == "chi2_upper_tail_exact"
+        and "p_value_recomputes" not in (res_k.get("failed_hard") or []),
+        {"rc": rc_k, "status": res_k.get("status"), "hard": res_k.get("failed_hard"),
+         "soft": res_k.get("failed_soft"), "ref": refk and refk["statistic"],
+         "H": res_k.get("recompute", {}).get("recomputed"),
+         "p": (res_k.get("p_recompute") or {}).get("recomputed")})
+
+    # R10 异常值 / 重复记录 / 方差齐性
+    wp_plan = json.load(open(os.path.join(wp, "plan.json"), encoding="utf-8-sig"))
+    w_plan = json.load(open(os.path.join(w, "plan.json"), encoding="utf-8-sig"))
+    md_txt = open(os.path.join(out_norm, "analysis.md"), encoding="utf-8").read()
+    add("R10 异常值 IQR+MAD 只标记不删除、重复记录行号报告、Brown-Forsythe 方差齐性检查都真的实现并进产物",
+        _m.iqr_mad_flags([1, 2, 3, 4, 5, 100]).get("flagged_indices") == [6]
+        and _m.brown_forsythe([[1, 2, 3, 4, 5], [2, 3, 4, 5, 6]])["p_value"] > 0.05
+        and _m.brown_forsythe([[1, 2, 3, 4, 5], [10, 20, 30, 40, 50]])["p_value"] < 0.05
+        and isinstance((res.get("outlier_scan") or {}).get("columns"), dict)
+        and (res.get("outlier_scan") or {}).get("action") == "flag_only_no_deletion"
+        and (res.get("outlier_scan") or {}).get("checked") is True
+        and any(a.get("check") == "variance_homogeneity" for a in (w_plan.get("assumptions") or []))
+        and isinstance(res.get("duplicate_report"), dict)
+        and (res.get("rubric_coverage") or {}).get("异常值", {}).get("status") == "covered"
+        and (res.get("rubric_coverage") or {}).get("统计假设", {}).get("status") == "covered"
+        and "异常值标记" in md_txt and "Brown-Forsythe" in md_txt
+        and (wp_plan.get("data_quality") or {}).get("duplicate_row_indices") == [2, 3],
+        {"outlier_scan_summary": {k: (res.get("outlier_scan") or {}).get(k) for k in
+                                   ("method", "flagged_total", "action", "columns_with_flags", "checked")},
+         "variance": next((a for a in (w_plan.get("assumptions") or [])
+                           if a.get("check") == "variance_homogeneity"), None),
+         "duplicate_indices": (wp_plan.get("data_quality") or {}).get("duplicate_row_indices")})
 
     # ============================ 汇总 ============================
     passed = sum(1 for c in checks if c["status"] == "pass")

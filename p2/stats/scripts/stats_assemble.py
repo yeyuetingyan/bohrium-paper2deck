@@ -34,6 +34,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import contract as C  # noqa: E402
 import datasource as DS  # noqa: E402
+import figures as F  # noqa: E402
 import statkit as K  # noqa: E402
 import statsmath as M  # noqa: E402
 
@@ -54,12 +55,15 @@ CORE_ROOT_KEYS = ("schema", "case_id", "status", "result", "conclusion", "checks
                   "uncertainties", "failed_hard", "failed_soft", "recompute",
                   "provenance", "missing_policy", "assumptions", "descriptives")
 
-# 复算容差
-TOL_T_ABS = 0.05          # |t| 绝对差
+# 复算容差（绝对 + 相对，取两者中较宽者；理由见 REVISIONS.md 的 R1 节）
+TOL_T_ABS = 0.05          # |统计量| 绝对差
+TOL_T_REL = 0.002         # 相对差（大统计量四舍五入到 3 位有效数字时用）
 TOL_P_REL = 0.10          # p 值相对差（p 近似值常以 2 位有效数字给出）
-TOL_P_ABS = 1e-12
+TOL_P_ABS = 1e-12         # p 值绝对差（复算 p 下溢为 0 时，报告 p=0/极小值按绝对容差判）
 TOL_ES_REL = 0.02         # 效应量相对差
+TOL_ES_ABS = 1e-3         # 效应量绝对差（效应量接近 0 时避免相对差爆炸）
 TOL_CI_ABS = 0.01         # 区间端点绝对差
+TOL_CI_REL = 0.01         # 区间端点相对差（大尺度变量如 proline 的 CI 端点很大）
 
 HARD = ("analysis_present", "test_valid", "statistic_recomputes", "recompute_source_independent",
         "recompute_covers_all_tests", "p_value_recomputes", "assumption_gate",
@@ -69,8 +73,8 @@ HARD = ("analysis_present", "test_valid", "statistic_recomputes", "recompute_sou
         "imputation_not_performed", "input_not_placeholder", "task_md_recorded",
         "units_scope_honest", "source_provenance_recorded")
 
-INFERENTIAL = ("welch_t", "student_t", "mann_whitney_u", "anova_oneway", "chi_square",
-               "pearson_r", "spearman_rho")
+INFERENTIAL = ("welch_t", "student_t", "mann_whitney_u", "anova_oneway", "kruskal_wallis",
+               "chi_square", "pearson_r", "spearman_rho")
 IMPUTING_POLICIES = ("impute_mean", "impute_median", "impute", "mice", "interpolate",
                      "fill_mean", "fill_median")
 
@@ -155,6 +159,79 @@ def _run(args) -> int:
     tname = str(test.get("name") or "")
     add("test_valid", (not tname) or tname in K.TESTS, f"test={tname}", True)
 
+    # 分析列覆盖（R1）：analysis.json 显式指定 group_key/value_key/target 时优先于 prep 猜测，
+    # 复算与描述统计都按实际使用的列走（避免“计划用 A 列、复算又用 B 列”）。
+    plan_gk = plan["data"].get("guessed_group_key")
+    plan_vk = plan["data"].get("guessed_value_key")
+    cols_now = list(rows[0].keys()) if rows else []
+
+    def _col_override(cands):
+        for v in cands:
+            if isinstance(v, str) and v in cols_now:
+                return v
+        return None
+
+    gk_ov = _col_override([test.get("group_key"), test.get("group_by"), test.get("group"),
+                           analysis.get("group_key")])
+    vk_ov = _col_override([test.get("value_key"), test.get("target"),
+                           test.get("target_column"), analysis.get("value_key")])
+    gk = gk_ov or plan_gk
+    vk = vk_ov or plan_vk
+    column_override = None
+    if gk != plan_gk or vk != plan_vk:
+        column_override = {"plan": {"group_key": plan_gk, "value_key": plan_vk},
+                           "analysis": {"group_key": gk, "value_key": vk}}
+        if gk and vk:
+            desc_new, miss_new = K.dataframe_stats(rows, gk, vk)
+            plan["descriptives"] = desc_new
+            plan["data"]["guessed_group_key"] = gk
+            plan["data"]["guessed_value_key"] = vk
+            plan["data"].setdefault("missing_by_column", {})[vk] = miss_new
+            # 列覆盖后刷新依赖分析列的体检结论（正态性提示 / 方差齐性 / 最小组 n），
+            # 不能让门禁继续用旧列的 p 值（R9：column override 与假设一致）。
+            asc_new = []
+            for a in (plan.get("assumptions") or []):
+                if not isinstance(a, dict):
+                    continue
+                ck = str(a.get("check") or "")
+                if ck.startswith("normality_hint[") and ck.endswith("]"):
+                    g = ck[len("normality_hint["):-1]
+                    if g in desc_new:
+                        vals = [K.num(r.get(vk)) for r in rows
+                                if str(r.get(gk)) == g and K.num(r.get(vk)) is not None]
+                        asc_new.append(dict(a, n=desc_new[g]["n"],
+                                            shapiro_like_ok=K.shapiro_ok(vals)))
+                elif ck == "variance_homogeneity":
+                    gvals = [[K.num(r.get(vk)) for r in rows
+                              if str(r.get(gk)) == g and K.num(r.get(vk)) is not None]
+                             for g in desc_new]
+                    bf = M.brown_forsythe(gvals)
+                    if bf:
+                        asc_new.append(dict(
+                            a,
+                            statistic=(round(bf["statistic"], 6)
+                                       if bf.get("statistic") is not None else None),
+                            df1=bf.get("df1"), df2=bf.get("df2"),
+                            p_value=(round(bf["p_value"], 6)
+                                     if bf.get("p_value") is not None else None),
+                            ok=(bf["p_value"] >= 0.05) if bf.get("p_value") is not None else None,
+                            note=bf.get("note")))
+                elif ck == "min_group_n" and desc_new:
+                    ns = [s["n"] for s in desc_new.values()]
+                    asc_new.append(dict(a, value=min(ns), ok=min(ns) >= 5))
+                else:
+                    asc_new.append(a)
+            plan["assumptions"] = asc_new
+        else:
+            if gk:
+                plan["data"]["guessed_group_key"] = gk
+            if vk:
+                plan["data"]["guessed_value_key"] = vk
+    test_recomp = dict(test)
+    for _k in ("x_key", "y_key", "category_key", "value_key_2"):
+        if test_recomp.get(_k) is None and analysis.get(_k) is not None:
+            test_recomp[_k] = analysis.get(_k)
+
     # ---------------------------------------------------------------- 统计量复算（V2/V6）
     #
     # V6：复算门禁不再只对 welch_t 生效。K.recompute_statistic 覆盖全部受控推断检验；
@@ -162,18 +239,25 @@ def _run(args) -> int:
     # V2：P 值同样复算，并给出独立复算值、方法与偏差。
     recomp, recomp_err = ({}, None)
     if tname in K.SUPPORTED_INFERENCE:
-        recomp, recomp_err = K.recompute_statistic(tname, rows, gk, vk, test)
+        recomp, recomp_err = K.recompute_statistic(tname, rows, gk, vk, test_recomp)
 
     reported_stat = K.num(test.get("statistic"))
     reported_p = K.num(test.get("p_value"))
     statistic_key = recomp.get("statistic_key") if recomp else None
     stat_delta = (abs(recomp["statistic"] - reported_stat)
                   if recomp and reported_stat is not None else None)
+    stat_tol_used = (max(TOL_T_ABS, TOL_T_REL * abs(recomp["statistic"]))
+                     if recomp and reported_stat is not None else TOL_T_ABS)
     p_recomp = recomp.get("p_two_sided") if recomp else None
     p_delta_abs = (abs(p_recomp - reported_p)
                    if p_recomp is not None and reported_p is not None else None)
     p_delta_rel = (p_delta_abs / abs(p_recomp)
                    if p_delta_abs is not None and p_recomp not in (None, 0) else None)
+    # R2：p 值判定 = 绝对容差 OR 相对容差。复算 p 下溢为 0（如大样本极端检验）时
+    # p_delta_rel=None，此时按绝对容差判定，不再无理由硬失败；若复算 p>0 且偏差很大仍判死。
+    p_within = (p_delta_abs is not None
+                and (p_delta_abs <= TOL_P_ABS
+                     or (p_delta_rel is not None and p_delta_rel <= TOL_P_REL)))
     # 效应量与区间的独立复算（软核验，见 secondary_numbers_recompute）
     es_recomp = recomp.get("effect_size") if recomp else None
     reported_es = K.num(es_raw.get("value")) if (es_raw := (test.get("effect_size") or {})) else None
@@ -192,10 +276,13 @@ def _run(args) -> int:
         "reported": reported_stat,
         "delta": (round(stat_delta, 6) if stat_delta is not None else None),
         "tolerance": TOL_T_ABS,
+        "tolerance_used": stat_tol_used,
+        "tolerance_rel": TOL_T_REL,
         "df": (recomp.get("df") if recomp else None),
         "groups": (recomp.get("groups") if recomp else None),
         "n_groups": (recomp.get("n_groups") if recomp else None),
         "columns_used": (recomp.get("columns_used") if recomp else None),
+        "columns_override": column_override,
         "aux": (recomp.get("aux") if recomp else None),
         "p_value": {
             "reported": reported_p,
@@ -204,11 +291,13 @@ def _run(args) -> int:
             "method": ("t_distribution_exact" if tname in ("welch_t", "student_t", "pearson_r",
                                                            "spearman_rho")
                        else ("f_distribution_exact" if tname == "anova_oneway" else
-                             ("chi2_upper_tail_exact" if tname == "chi_square"
+                             ("chi2_upper_tail_exact" if tname in ("chi_square", "kruskal_wallis")
                               else "normal_approx_with_tie_correction"))),
             "delta_abs": p_delta_abs,
             "delta_rel": p_delta_rel,
             "tolerance_rel": TOL_P_REL,
+            "tolerance_abs": TOL_P_ABS,
+            "within_tolerance": p_within,
             "checked": p_recomp is not None and reported_p is not None,
         } if (recomp or reported_p is not None) else None,
         "effect_size": {
@@ -228,9 +317,9 @@ def _run(args) -> int:
 
     add("statistic_recomputes",
         (not tname) or tname == "descriptive_only"
-        or (bool(recomp) and stat_delta is not None and stat_delta <= TOL_T_ABS),
+        or (bool(recomp) and stat_delta is not None and stat_delta <= stat_tol_used),
         (f"检验={tname} 报告 {statistic_key}={reported_stat} vs 复算 "
-         f"{recompute['recomputed']}（Δ={recompute['delta']}，容差 {TOL_T_ABS}）"
+         f"{recompute['recomputed']}（Δ={recompute['delta']}，容差 {stat_tol_used:.4g}）"
          if recomp else
          (f"检验={tname} 未能复算：{recomp_err}；不允许把无法复算的统计量判为通过"
           if tname in K.SUPPORTED_INFERENCE else f"检验={tname or '（仅描述）'} 无需复算")),
@@ -255,12 +344,13 @@ def _run(args) -> int:
 
     # V9：单例组（n=1）必须如实降级，不许崩溃也不许留下误导性产物。
     # 判据来自**数据本身**（plan 的组内 n），不是 analysis 的自报。
+    # R3：组内 n≥2 只对需要组内方差/每组样本的检验要求（t / U / ANOVA）；
+    # 相关（pearson_r/spearman_rho）看配对数，卡方看列联表格子，均不依赖组内 n≥2。
     tiny_groups = sorted({g for g, s in (plan.get("descriptives") or {}).items()
                           if (s.get("n") or 0) < 2})
     single_groups = sorted({g for g, s in (plan.get("descriptives") or {}).items()
                             if (s.get("n") or 0) == 1})
-    needs_two_samples = ("welch_t", "student_t", "mann_whitney_u", "anova_oneway",
-                         "pearson_r", "spearman_rho", "chi_square")
+    needs_two_samples = ("welch_t", "student_t", "mann_whitney_u", "anova_oneway")
     tiny_ok = (not tiny_groups) or tname not in needs_two_samples
     add("single_member_group_handled", tiny_ok,
         (f"组内 n < 2 的组：{single_groups or tiny_groups} —— 这些组的标准差/大样本近似"
@@ -268,41 +358,48 @@ def _run(args) -> int:
          "换用不需要组内方差的表述，本包拒绝据此计算该统计量"
          if not tiny_ok else
          f"最小组内 n={min([s.get('n') or 0 for s in (plan.get('descriptives') or {}).values()] or [0])}"
-         f"，检验={tname or '（仅描述）'} 未依赖组内方差"),
+         f"，检验={tname or '（仅描述）'} 未依赖组内方差"
+         + ("（相关系数按配对数、卡方按列联表格子判定，不要求每组 n≥2）"
+            if tname in ("pearson_r", "spearman_rho", "chi_square") else "")),
         True)
 
-    # V2：P 值也必须能复算
+    # V2 + R2：P 值也必须能复算（绝对容差 OR 相对容差）
     p_checked = bool(recompute.get("p_value") and recompute["p_value"]["checked"])
-    p_ok = (not tname) or tname == "descriptive_only" or (
-        p_checked and p_delta_rel is not None and p_delta_rel <= TOL_P_REL)
+    p_ok = (not tname) or tname == "descriptive_only" or (p_checked and bool(p_within))
     if tname and tname not in K.SUPPORTED_INFERENCE and tname != "descriptive_only":
         p_ok = False
     add("p_value_recomputes", p_ok,
-        (f"报告 p={reported_p} vs 独立复算 p={p_recomp}（相对偏差 "
-         f"{p_delta_rel if p_delta_rel is None else round(p_delta_rel, 5)}，"
-         f"容差 {TOL_P_REL}；方法 {recompute['p_value']['method']}）"
+        (f"报告 p={reported_p} vs 独立复算 p={p_recomp}（绝对差 "
+         f"{p_delta_abs if p_delta_abs is None else '%.4g' % p_delta_abs}，相对偏差 "
+         f"{p_delta_rel if p_delta_rel is None else round(p_delta_rel, 5)}；"
+         f"容差 abs≤{TOL_P_ABS} 或 rel≤{TOL_P_REL}；方法 {recompute['p_value']['method']}）"
          if p_checked else
          (f"检验={tname} 未给出 P 值，无法复算" if tname not in ("", "descriptive_only")
           else f"检验={tname or '（仅描述）'} 无需复算 P 值")), True)
 
-    # V2（软）：效应量与置信区间也给独立复算值
+    # V2（软）：效应量与置信区间也给独立复算值（R4：大尺度 CI 用绝对 OR 相对容差）
     def _secondary_ok():
         if recomp is None:
             return True, "不在复算范围内（或只做描述统计）"
         parts, ok = [], True
         if reported_es is not None and es_recomp not in (None, 0):
-            rel = abs(reported_es - es_recomp) / abs(es_recomp)
-            parts.append("效应量 报告 %s vs 复算 %.6g（相对偏差 %.4g）"
-                         % (reported_es, es_recomp, rel))
-            ok = ok and rel <= TOL_ES_REL
+            absd = abs(reported_es - es_recomp)
+            rel = absd / abs(es_recomp)
+            es_ok = absd <= TOL_ES_ABS or rel <= TOL_ES_REL
+            parts.append("效应量 报告 %s vs 复算 %.6g（绝对差 %.4g / 相对偏差 %.4g，容差 abs %s 或 rel %s）"
+                         % (reported_es, es_recomp, absd, rel, TOL_ES_ABS, TOL_ES_REL))
+            ok = ok and es_ok
         if reported_ci_low is not None and ci_recomp:
+            hi_rep = reported_ci_high if reported_ci_high is not None else reported_ci_low
             d1 = abs(reported_ci_low - ci_recomp["low"])
-            d2 = abs((reported_ci_high if reported_ci_high is not None else reported_ci_low)
-                     - ci_recomp["high"])
-            parts.append("CI 报告 [%s, %s] vs 复算 [%.6g, %.6g]（端点差 %.4g / %.4g）"
+            d2 = abs(hi_rep - ci_recomp["high"])
+            tol1 = max(TOL_CI_ABS, TOL_CI_REL * max(abs(reported_ci_low), abs(ci_recomp["low"])))
+            tol2 = max(TOL_CI_ABS, TOL_CI_REL * max(abs(hi_rep), abs(ci_recomp["high"])))
+            parts.append("CI 报告 [%s, %s] vs 复算 [%.6g, %.6g]（端点差 %.4g / %.4g，"
+                         "容差 %.4g / %.4g）"
                          % (reported_ci_low, reported_ci_high, ci_recomp["low"],
-                            ci_recomp["high"], d1, d2))
-            ok = ok and d1 <= TOL_CI_ABS and d2 <= TOL_CI_ABS
+                            ci_recomp["high"], d1, d2, tol1, tol2))
+            ok = ok and d1 <= tol1 and d2 <= tol2
         return ok, ("；".join(parts) if parts else "analysis 未提供效应量/置信区间，无对照项")
     sec_ok, sec_detail = _secondary_ok()
     add("secondary_numbers_recomputes", sec_ok, sec_detail, False)
@@ -335,6 +432,13 @@ def _run(args) -> int:
                                   "不要拿 t 双侧公式套"),
                          "method": "chi2_upper_tail_exact",
                          "inference_ok": None, "source": "assemble_recompute"}
+        elif sk == "H":
+            p_primary = {"note": ("Kruskal-Wallis 的 H 在原假设下近似 χ²(df=k-1)，"
+                                  "P 值取卡方分布上尾 Q(df/2, H/2)"),
+                         "method": "chi2_upper_tail_exact",
+                         "inference_ok": ((sum(recomp.get("n_groups") or []) > 30)
+                                          if recomp.get("n_groups") else None),
+                         "source": "assemble_recompute"}
         elif sk == "u":
             p_primary = {"note": ("U 检验的 P 值用**正态近似**（含并列校正），"
                                   "这是该检验的常用做法，不是 t 分布精确值"),
@@ -373,8 +477,8 @@ def _run(args) -> int:
                 gate_reasons.append(f"{name} 未在 analysis.assumptions 里声明")
         elif item.get("ok") is False:
             gate_reasons.append(f"analysis 把 {name} 判为不通过（{item.get('note') or '无说明'}）")
-    # V9 配套：组内 n=1 时，sd / 大样本近似都是未定义 —— 参数检验直接出局
-    if single_groups:
+    # V9 配套：组内 n=1 时，sd / 大样本近似都是未定义 —— 需要每组样本的检验直接出局
+    if single_groups and tname in ("welch_t", "student_t", "mann_whitney_u", "anova_oneway"):
         gate_reasons.append("组内 n=1 的组 %s：标准差未定义，不能用需要组内方差的检验"
                             % single_groups)
     plan_min_n = plan_checks.get("min_group_n") or {}
@@ -386,6 +490,19 @@ def _run(args) -> int:
     if bad_norm:
         gate_reasons.append("prep 体检：%s 的偏度提示不满足正态性"
                             % "、".join(c["check"] for c in bad_norm))
+    # 方差齐性（R7）：Brown-Forsythe 方差不齐时，只拦**假设等方差**的检验（Student t / ANOVA）；
+    # Welch t 不假设等方差，非参数检验/相关不受此限。
+    vh_plan = plan_checks.get("variance_homogeneity") or {}
+    vh_decl = declared.get("variance_homogeneity") or {}
+    if tname in ("student_t", "anova_oneway"):
+        if vh_plan.get("ok") is False:
+            alt = ("kruskal_wallis（多组秩和，不要求等方差）或 welch_t 两两比较"
+                   if tname == "anova_oneway" else "welch_t（不假设等方差）或 mann_whitney_u")
+            gate_reasons.append("prep 体检：Brown-Forsythe 方差齐性 p=%s < 0.05，方差不齐 —— %s 假设等方差，请改用 %s"
+                                % (vh_plan.get("p_value"), tname, alt))
+        if vh_decl.get("ok") is False:
+            gate_reasons.append("analysis 把 variance_homogeneity 判为不通过（%s）"
+                                % (vh_decl.get("note") or "无说明"))
     gate_ok = not gate_reasons
     # 门禁只对**参数**检验生效（非参数检验正是"前提不过时的降级出路"）。
     # 预登记但复算层不支持的检验名由 statistic_recomputes / recompute_covers_all_tests
@@ -411,13 +528,14 @@ def _run(args) -> int:
     # 判别类检验（卡方）与方差分析/相关同理：它们的"区间"是另一回事，
     # 详见 CI_INAPPLICABLE_NOTE 的说明。
     nonparam = tname in ("mann_whitney_u", "spearman_rho", "chi_square", "anova_oneway",
-                         "pearson_r")
+                         "pearson_r", "kruskal_wallis")
     np_ci_note = test.get("ci_note") or test.get("effect_size_note")
     # 检验对应的效应量名称（空 = 不适用）
     es_names = {"welch_t": ("cohens_d", "cohens_d_pooled", "hedges_g"),
                 "student_t": ("cohens_d", "cohens_d_pooled", "hedges_g"),
                 "mann_whitney_u": ("rank_biserial", "r", "cliff_delta", "hodges_lehmann"),
                 "anova_oneway": ("eta_squared", "partial_eta_squared", "omega_squared"),
+                "kruskal_wallis": ("epsilon_squared", "eta_squared", "rank_epsilon_squared"),
                 "chi_square": ("cramers_v", "phi", "odds_ratio"),
                 "pearson_r": ("pearson_r", "r2", "r_squared"),
                 "spearman_rho": ("spearman_rho", "rho", "rank_biserial")}
@@ -451,6 +569,7 @@ def _run(args) -> int:
         "pearson_r": "相关系数对应的是**相关系数的置信区间**（Fisher z 变换），不是均值差区间",
         "spearman_rho": "秩相关同样用相关系数区间口径，不是均值差区间",
         "mann_whitney_u": "U 检验是秩检验，没有均值差区间；对应效应量是 rank-biserial",
+        "kruskal_wallis": "Kruskal-Wallis 是多组秩和检验，没有均值差区间；对应效应量是 epsilon²（rank）",
     }
     ci_reported = (bool(ci) and K.num(ci.get("low")) is not None
                    and K.num(ci.get("high")) is not None)
@@ -551,7 +670,8 @@ def _run(args) -> int:
         True)
 
     # 合同字段：真的填（contract.py），而不是把同一坨数据复制到每个字段名
-    contract = plan.get("output_contract") or {}
+    # R5：合同在唯一入口归一化（dict / list / JSON-Schema properties/required / fields）
+    contract = C.normalize_contract(plan.get("output_contract") or plan.get("contract") or {})
     outputs = {"plan": plan, "analysis": analysis, "provenance": prov, "data_quality": dq,
                "contract": contract,
                "environment": plan.get("environment") or DS.environment_record(
@@ -559,7 +679,9 @@ def _run(args) -> int:
                "units_evidence": plan.get("units_evidence"),
                "descriptives": plan.get("descriptives"),
                "uncertainties": [], "anomalies": [], "causal_check": lang_info,
-               "files": {}, "result": {}}
+               "files": {}, "result": {},
+               "outlier_scan": plan.get("outlier_scan"),
+               "chart_choice": plan.get("chart_choice")}
     add("multiple_comparison_addressed",
         bool(test.get("multiple_comparison")) or not tname,
         f"multiple_comparison={test.get('multiple_comparison')}", False)
@@ -572,16 +694,18 @@ def _run(args) -> int:
     status = "blocked" if hard_failed else ("partial" if soft_failed else "ok")
 
     uncertainties = []
-    if recompute["checked"] and recompute["delta"] and recompute["delta"] > TOL_T_ABS:
+    if (recompute["checked"] and recompute["delta"]
+            and recompute["delta"] > (recompute.get("tolerance_used") or TOL_T_ABS)):
         uncertainties.append(f"报告的统计量与复算不一致：报告 {recompute['reported']} vs 复算 {recompute['recomputed']}")
     if not recompute["checked"] and tname in K.SUPPORTED_INFERENCE:
         uncertainties.append("未能复算统计量（%s），需人工核对：%s"
                              % (tname, recompute.get("not_recomputed_reason")))
     pv = recompute.get("p_value") or {}
-    if pv.get("checked") and pv.get("delta_rel") is not None and pv["delta_rel"] > TOL_P_REL:
+    if pv.get("checked") and not pv.get("within_tolerance", False):
         uncertainties.append("报告的 P 值与独立复算不一致：报告 %s vs 复算 %.6g"
-                             "（相对偏差 %.3g，容差 %s）"
-                             % (pv["reported"], pv["recomputed"], pv["delta_rel"], TOL_P_REL))
+                             "（绝对差 %.3g，相对偏差 %s；容差 abs≤%s 或 rel≤%s）"
+                             % (pv["reported"], pv["recomputed"], pv.get("delta_abs") or 0.0,
+                                pv.get("delta_rel"), TOL_P_ABS, TOL_P_REL))
     if not gate_ok and gate_applies:
         uncertainties.append("假设门禁未通过（检验 %s）：%s" % (tname, "；".join(gate_reasons)))
     if not task_md.get("found"):
@@ -618,12 +742,137 @@ def _run(args) -> int:
         uncertainties.append("软伤：" + ", ".join(soft_failed))
     if hard_failed:
         uncertainties.append("存在硬伤：" + ", ".join(hard_failed))
+    outscan = plan.get("outlier_scan") or {}
+    if outscan.get("flagged_total"):
+        uncertainties.append("异常值扫描（IQR+MAD，只标记不删除）：共标记 %s 个数值（涉及 %s 列）；详见 outlier_scan"
+                             % (outscan.get("flagged_total"), outscan.get("columns_with_flags")))
+    if dq.get("exact_duplicate_rows"):
+        uncertainties.append("完全重复记录：%s 行（仅报告、未删除；见 data_quality.duplicate_row_indices）"
+                             % dq.get("exact_duplicate_rows"))
+    vh_any = next((a for a in (plan.get("assumptions") or [])
+                   if isinstance(a, dict) and a.get("check") == "variance_homogeneity"), None)
+    if isinstance(vh_any, dict) and vh_any.get("ok") is False:
+        uncertainties.append("方差齐性：Brown-Forsythe p=%s < 0.05，提示方差不齐"
+                             "（Student t / ANOVA 的等方差假设需谨慎，可用 Welch t 或非参数检验）"
+                             % vh_any.get("p_value"))
     if not uncertainties:
         uncertainties.append("未做领域复核：本结果保证可复算与前提检查，不判断研究问题本身是否值得做")
 
+    os.makedirs(args.out, exist_ok=True)
+    # 清洗表（R8）：仅按分析列做完整案例筛选；不改写值、不插补、不去重、不剔除异常值
+    analysis_cols = list(plan["data"]["columns"])
+    if gk and vk:
+        kept_rows = [r for r in rows
+                     if str(r.get(gk, "")).strip() != "" and K.num(r.get(vk)) is not None]
+        clean_rule = ("仅按分析列（分组=%s / 数值=%s）做完整案例筛选；不改写单元值、"
+                      "不插补、不去重、不剔除异常值" % (gk, vk))
+    else:
+        kept_rows = list(rows)
+        clean_rule = "无分组/数值分析列：原样输出全部行；不改写单元值"
+    with open(os.path.join(args.out, "cleaned-table.csv"), "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(analysis_cols)
+        for r in kept_rows:
+            w.writerow([r.get(c, "") for c in analysis_cols])
+    cleaned_table = {
+        "file": "cleaned-table.csv", "rows_in": len(rows), "rows_out": len(kept_rows),
+        "rows_excluded_missing": len(rows) - len(kept_rows),
+        "rows_deleted": 0, "rows_imputed": 0, "rows_deduplicated": 0,
+        "rows_outlier_removed": 0, "columns": analysis_cols,
+        "missing_policy": policy or None, "rule": clean_rule,
+        "note": "清洗表保留原始值；缺失策略按 analysis.json 声明，未做任何插补或删除",
+    }
+    # 图表（R9）：纯标准库 SVG 箱线图/直方图 + 图表选择理由
+    fig_res = F.build_figures(rows, gk, vk, args.out)
+    figures_payload = fig_res.get("figures") or []
+    chart_choice = fig_res.get("chart_choice") or {}
+
     files = {"results_table": "results-table.csv", "analysis": "analysis.md",
              "recompute": "recompute.json", "verification": "verification.json",
-             "report": "report.md", "data": "data.json (work/)"}
+             "report": "report.md", "data": "data.json (work/)",
+             "cleaned_table": "cleaned-table.csv",
+             "figures": fig_res.get("written") or []}
+
+    # R6：运行契约要求根层固定保留 sources / uncertainty / change_records
+    env_rec = outputs.get("environment") or {}
+    sources_payload = [{
+        "type": "data", "source": plan["data"]["source"], "kind": kind,
+        "data_file": prov.get("data_file"), "sha256": prov.get("sha256") or None,
+        "bytes": prov.get("bytes"), "rows": plan["data"]["rows"],
+        "columns": plan["data"]["columns"],
+        **({"db_file": trace.get("db_file"), "db_sha256": trace.get("db_sha256"),
+            "table": trace.get("table"),
+            "columns": trace.get("columns") or plan["data"]["columns"],
+            "tables_available": trace.get("tables_available"),
+            "selection_reason": trace.get("selection_reason")} if kind == "sqlite" else {}),
+        **({"dataset_family": prov.get("dataset_family"),
+            "dataset_title": prov.get("dataset_title"),
+            "dataset_version": prov.get("dataset_version"),
+            "attribution": prov.get("attribution"),
+            "row_count_match": prov.get("row_count_match")}
+           if prov.get("dataset_family") else {}),
+    }]
+    if task_md.get("found"):
+        sources_payload.append({"type": "task", "file": task_md.get("file"),
+                                "sha256": task_md.get("sha256"), "chars": task_md.get("chars")})
+    else:
+        sources_payload.append({"type": "task", "found": False,
+                                "reason": task_md.get("reason"),
+                                "searched": task_md.get("searched")})
+    if env_rec.get("scripts"):
+        sources_payload.append({"type": "scripts",
+                                "files": [s.get("file") for s in env_rec.get("scripts")],
+                                "python": env_rec.get("python")})
+
+    change_records = [
+        {"stage": "input", "action": "read_source", "before": None,
+         "after": {"rows": plan["data"]["rows"], "columns": plan["data"]["columns"]},
+         "detail": "读取 %s（kind=%s）；原始文件未被改写" % (plan["data"]["source"], kind)},
+        {"stage": "cleaning", "action": "no_row_deleted_no_imputation",
+         "before": {"rows": plan["data"]["rows"]},
+         "after": {"rows": plan["data"]["rows"], "rows_deleted": 0, "rows_imputed": 0},
+         "detail": "本包不改写原始值：不插补、不删行、不去重、不剔除异常值；逐行原值保存在 work/data.json"},
+        {"stage": "cleaned_table", "action": "complete_case_selection",
+         "before": {"rows": cleaned_table.get("rows_in")},
+         "after": {"rows": cleaned_table.get("rows_out"),
+                   "rows_excluded_missing": cleaned_table.get("rows_excluded_missing")},
+         "detail": cleaned_table.get("rule")},
+    ]
+    miss_rec = {k: v for k, v in (plan["data"].get("missing_by_column") or {}).items() if v}
+    if miss_rec:
+        change_records.append({"stage": "missing", "action": "reported_policy_declared",
+                               "before": miss_rec,
+                               "after": {"missing_policy": policy or None, "imputed": False},
+                               "detail": "缺失值如实统计；按声明的缺失策略处理，不插补"})
+    if dq.get("exact_duplicate_rows"):
+        change_records.append({"stage": "duplicates", "action": "reported_not_removed",
+                               "before": {"exact_duplicate_rows": dq.get("exact_duplicate_rows")},
+                               "after": {"exact_duplicate_rows": dq.get("exact_duplicate_rows")},
+                               "detail": "登记完全重复行数，未删除、未静默去重"})
+    outscan = plan.get("outlier_scan")
+    if isinstance(outscan, dict) and outscan.get("checked"):
+        change_records.append({"stage": "outliers", "action": "flagged_not_removed",
+                               "before": {"flagged_rows": outscan.get("flagged_total")},
+                               "after": {"flagged_rows": outscan.get("flagged_total"),
+                                         "deleted": 0},
+                               "detail": "IQR/MAD 仅标记异常值，不删除、不替换"})
+    if column_override:
+        change_records.append({"stage": "columns", "action": "analysis_override",
+                               "before": column_override["plan"],
+                               "after": column_override["analysis"],
+                               "detail": "analysis.json 指定的分析列优先于 prep 的自动猜测"})
+    if notation.get("has_header") is False:
+        change_records.append({"stage": "notation", "action": "headerless_detected",
+                               "before": {"rows_total": notation.get("rows_total")},
+                               "after": {"rows_as_data": notation.get("rows_as_data")},
+                               "detail": notation.get("reason")})
+    if plan.get("contract_raw_type") not in (None, "dict") and contract:
+        change_records.append({"stage": "contract", "action": "normalized_contract",
+                               "before": {"raw_type": plan.get("contract_raw_type")},
+                               "after": {"field_count": len(contract),
+                                         "fields": list(contract.keys())},
+                               "detail": "output_contract 容器归一化为字段映射（list / JSON-Schema / fields）"})
+
     result = {
         "schema": K.VERSION,
         "case_id": plan.get("case_id", ""),
@@ -652,7 +901,12 @@ def _run(args) -> int:
             "effect_size": es.get("value"),
             "ci": ci,
             "assumption_gate": gate_ok if gate_applies else None,
-            "files": ["analysis.md", "results-table.csv", "recompute.json"],
+            "outlier_flagged": outscan.get("flagged_total"),
+            "duplicate_rows": dq.get("exact_duplicate_rows"),
+            "cleaned_rows": cleaned_table.get("rows_out"),
+            "figures": [x.get("file") for x in figures_payload],
+            "files": ["analysis.md", "results-table.csv", "recompute.json",
+                      "cleaned-table.csv"] + [x.get("file") for x in figures_payload],
         },
         "descriptives": plan.get("descriptives"),
         "assumptions": a_list,
@@ -689,6 +943,13 @@ def _run(args) -> int:
     outputs["notation"] = notation
     outputs["task_md"] = task_md
     outputs["assumption_gate"] = assumption_gate
+    outputs["sources"] = sources_payload
+    outputs["change_records"] = change_records
+    outputs["data_quality"] = dq
+    outputs["figures"] = figures_payload
+    outputs["chart_choice"] = chart_choice
+    outputs["cleaned_table"] = cleaned_table
+    outputs["result"] = result
     # 保护集**只取一次**：填合同前 result 上的规范根键。
     # 否则第二次填充（status 定稿后刷新 status 类字段）会把第一次刚填进去的
     # 合同字段也当成"规范根键"，把它们误挪进子对象（第一版就踩了这个坑）。
@@ -722,8 +983,24 @@ def _run(args) -> int:
                                                           protected=protected_keys)
     result["contract_fields"] = contract_report
     result["contract_fields_missing"] = contract_unresolved
+    # R6：根层固定字段（若合同已含同名同义字段则保留合同值；否则补默认）
+    result.setdefault("sources", sources_payload)
+    result.setdefault("uncertainty", uncertainties)
+    result.setdefault("change_records", change_records)
+    result.setdefault("cleaned_table", cleaned_table)
+    result.setdefault("figures", figures_payload)
+    result.setdefault("chart_choice", chart_choice)
+    if outscan:
+        result.setdefault("outlier_scan", outscan)
+    if plan.get("duplicate_report"):
+        result.setdefault("duplicate_report", plan.get("duplicate_report"))
+    if isinstance(vh_any, dict):
+        result.setdefault("variance_homogeneity", vh_any)
+    result["column_resolution"] = plan.get("column_resolution")
     result["rubric_coverage"] = C.rubric_coverage(plan, analysis, checks, prov, dq,
-                                                  uncertainties, kind)
+                                                  uncertainties, kind,
+                                                  chart_choice=chart_choice,
+                                                  figures=figures_payload)
 
     os.makedirs(args.out, exist_ok=True)
     K.write_json(os.path.join(args.out, "result.json"), result)
@@ -791,6 +1068,25 @@ def _run(args) -> int:
     md += ["", "## 前提检查", ""] + [f"- `{a.get('name')}`：{'通过' if a.get('ok') else '未通过/需注意'}"
                                     f"{('（' + str(a.get('note')) + '）') if a.get('note') else ''}"
                                     for a in a_list if isinstance(a, dict)]
+    md += ["", "## 数据质量与图表", "",
+           "- 重复记录：exact_duplicate_rows=%s，distinct_row_tuples=%s（仅报告、未删除）"
+           % (dq.get("exact_duplicate_rows"), dq.get("distinct_row_tuples")),
+           "- 异常值标记（IQR+MAD，只标记不删除）：共 %s 个（涉及 %s 列）；清洗表行数 %s→%s（排除缺失 %s 行）"
+           % (outscan.get("flagged_total"), outscan.get("columns_with_flags"),
+              cleaned_table.get("rows_in"), cleaned_table.get("rows_out"),
+              cleaned_table.get("rows_excluded_missing")),
+           ]
+    vh_md = next((a for a in (plan.get("assumptions") or [])
+                  if isinstance(a, dict) and a.get("check") == "variance_homogeneity"), None)
+    if isinstance(vh_md, dict):
+        md.append("- 方差齐性（Brown-Forsythe）：统计量 %s，p=%s，%s"
+                  % (fmt(vh_md.get("statistic")), fmt(vh_md.get("p_value")),
+                     "通过" if vh_md.get("ok") else "未通过/需注意"))
+    if figures_payload:
+        md.append("- 图表：" + "；".join("%s（%s）" % (f.get("file"), f.get("type"))
+                                     for f in figures_payload))
+    for _reason in (chart_choice.get("rationale") or []):
+        md.append("- 图表选择理由：" + str(_reason))
     if conclusion:
         md += ["", "## 结论表述", "", conclusion]
     with open(os.path.join(args.out, "analysis.md"), "w", encoding="utf-8", newline="\n") as f:

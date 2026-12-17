@@ -23,12 +23,12 @@ description: 把多篇文献的抽取记录、或「已发表汇总表的转写�
 ## 输入
 
 - `/input/case.json`：
-  - 数据表：`table` / `csv`（字符串）、`rows` / `records` / `data` / `items`（数组），或 `raw_bytes_b64`（**原始字节**的 base64，用于带存储故障的转写件）
+  - 数据表：`table` / `csv`（字符串）、`rows` / `records` / `data` / `items`（数组），或 `raw_bytes_b64`（**原始字节**的 base64，用于带存储故障的转写件）；也可嵌套在 `materials[]` / `inputs` 里（如 `materials[].raw_bytes_b64`）
   - `dictionary` / `data_dictionary` / `codebook` / `schema` …：数据字典，值可以是**路径字符串**也可以是内联对象；支持 JSON 与 markdown 表格
   - `workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` …：清洗工单，逐项指令
-  - `output_contract` / `output_spec` / `contract` …：交付契约，列出的字段必须出现在 `result.json` 根层
+  - `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` …：交付契约，支持字段名列表、list-of-dicts（`name`/`field`/`key`）、`{字段: 说明}`、JSON Schema（`properties`+`required`）、逗号串；显式 `null` 视为未声明
   - `source_encoding` / `encoding`：声明编码（与字节不符会被当作故障报出来）
-- `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.json`（数组行）
+- `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 还要求首行像数据表头
 - 路径找不到时：`case.json` 同目录 → 同目录 `materials/` → `/input` → `/input/materials`；再按文件名兜底（`*dict*` / `*codebook*` / `*work*order*`）
 
 ## 流程（三步，第一步与第三步确定性）
@@ -175,7 +175,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 
 | 症状 | 动作 |
 |---|---|
-| `reason=no_rows`（退出码 2） | 检查 `case.json` 是否有 `table/rows/raw_bytes_b64`，或 `materials/` 里是否有 csv |
+| `reason=no_rows`（退出码 2） | 检查 `case.json` 是否有 `table/rows/raw_bytes_b64`（或嵌套在 `materials[]`/`inputs` 里），或 `materials/` 里是否有 csv/tsv/表格 txt |
 | `dictionary_read` 失败 → `blocked` | 字典路径写错或格式没识别：看 `plan.json` 的 `dictionary.uncertainty`；先修路径，**别看数据** |
 | 列全未映射 | 往 `references/field-map.json` 的 `fields` 里加同义词（不写死在脚本里） |
 | 单位全未知 | 查 `references/unit-table.md`；仍没有就进待确认，不要换算 |
@@ -196,7 +196,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**70 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，六组内容：
+**82 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，七组内容：
 
 - **A/B/C/D（23 项，与一期等价）**：正常路径、5 组"故意做错"的裁决（合并不存在的候选、区间取值不写理由、未知单位、不给裁决、空表）、2 条降级路径
 - **E（19 项）**：故障转写件——读字典（6 指标）与工单（9 条）、8 类故障检出、证据完整性、无声明则不修、声明了就真修且可回退、原值不被改写、哨兵不填补、QC 越界只报告、单位越界只报告、工单逐项状态（含拒绝插补 / 拒绝不安全修复 / needs_human）、契约镜像、诚实性声明
@@ -207,10 +207,16 @@ python tests/selftest.py --json tests/selftest-report.json
   声明了改不动必须 declined、跨量纲 `unit_overrides` 被拒、`control_char` 真能修、变更带行号、
   R06 建议真的产出且不改写、`(value, unit)` 同口径 + 列语义）；复验轮 V8–V11（修复后基准不误判插补、
   契约字段进根层即算镜像、重复声明只记一次账、RFC4180 跨行字段不造幽灵行），含 3 条**反证**断言
+- **K（12 项，round-1 回归）**：`mg/L` 与 `µg/mL`/`μg/mL`（U+00B5 / U+03BC 两种微符号）及常用单位
+  （`ng/mL`、`ng/L`、`pg/mL`、`mmol/L`、`L`、`mL`、`µL`、`‰`）与量纲换算、`parse_number("1,234")` 千分位、
+  契约 list/list-of-dicts/JSON Schema/`null`/别名、`mg/L`+`µg/mL` 临时案例端到端 + QC 单位等价、
+  损坏的 `decisions.json` 记入 `declaration_problems`、嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单
 
 ## 预算与边界
 
 - 预处理与清洗都是纯脚本，Agent 只做一遍裁决；3 个案例不需要 64 次模型请求。
 - 只处理**表格型数据**（抽取记录或汇总表转写件）；不做 PDF 解析、不做文献检索、不判断数值的物理合理性。
 - 编码取证是**字节级**的：需要能拿到原始字节（文件或 base64）。只给结构化数组时没有字节可取证，会明确写"无字节可取证"。
-- 单位表覆盖浓度 / 质量浓度 / 时间 / 温度 / 压力 / 质量 / 长度 / 比例 / 电学常见项；学科特有单位需扩表。
+- 单位表覆盖浓度 / 质量浓度（含 `mg/L`、`µg/mL`/`μg/mL`、`ng/mL`、`ng/L`、`pg/mL`、`mmol/L`）/ 体积（`L`、`mL`、`µL`）/ 时间 / 温度 / 压力 / 质量 / 长度 / 比例（含 `‰`）等常见项；学科特有单位需扩表。
+- **宽表未支持**：只处理「每行一个读数」的长表；一列一个指标的宽表不会自动转置。
+- `decisions.json` 损坏时不会崩，但也不猜内容：按未提供裁决处理并记入 `declaration_problems`。

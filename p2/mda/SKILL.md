@@ -67,6 +67,9 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
 - **检验选择**：2 组且近似对称、n≥8、Levene 未拒绝等方差 → Student t；方差不齐 → Welch；前提不满足 → Mann-Whitney U。多组 → ANOVA 或 Kruskal-Wallis。选择依据写进 `statistics.comparisons[].decision`。
 - **多重比较**：族内用 Holm-Bonferroni，避免"挑最显著那一对"。
 - **没有类别分组列时**：用数值列派生分箱列（`<col>_band`），把边界与方案写进规则表与字段字典，并标记 `derived: true`；**原始列不动**。
+- **无表头 `.data`**：字段数与后续数据行一致但首行以数字为主时判为无表头，保留全部数据行并合成列名（Iris→5 列、Wine→14 列、Concrete→9 列等已知画像，其余 `col_1..col_N`）；带表头/前导注释的旧行为不变。
+- **SQLite 选表**：显式 query/table 优先；未指定时按数值列数、行数、表名匹配评分，跳过 `notes/readme/metadata` 一类说明表，选择理由写入 `sqlite_meta.table_selection` 与 `result.json.sources[].sqlite`。
+- **目标/分组**：任务文本里的自然语言列名（`petal length` / `compressive strength` / 中文别名）也能命中；低基数数值编码分组列（如 Wine `class=1/2/3`）按类别处理，默认不作目标，也不进入直方图/散点/热力图等连续变量图。
 - **报告数字**：正文不许手写数字。每个数字先登记（拿到 `Nxxx` 编号），由渲染器回填；`results/numbers.json` 保存 `recompute` 规格供回算。
 
 ## Validation
@@ -93,10 +96,10 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
    查：`result.json.anomalies` 里每条的 `type/severity/handling` 都有值；`status` 与严重级一致（有 blocking 就必须是 `blocked`）。
    不过：若注入了空表/坏库/无权限却发现 `anomalies` 为空，说明识别点被绕过，属硬伤。
 
-自检脚本（覆盖 48 项，含 11 类异常注入、2 类篡改注入与 25 项修复回归）：
+自检脚本（覆盖 54 项，含 11 类异常注入、2 类篡改注入与 31 项修复回归）：
 
 ```bash
-python tests/selftest.py            # 期望输出：共 48 项：通过 48，失败 0；退出码 0
+python tests/selftest.py            # 期望输出：共 54 项：通过 54，失败 0；退出码 0
 ```
 
 ## Failure modes
@@ -123,6 +126,6 @@ SUBMISSION.md               任务、方案、实测效果
 references/                 字段字典、清洗规则、异常处置、环境依赖、契约解析、创新点
 scripts/                    run_analysis + 10 个模块（只用标准库）
 examples/                   最小示例、示意输出、数据生成器
-tests/selftest.py           48 项自检（端到端 + 负向注入 + 修复回归 + 包体）
+tests/selftest.py           54 项自检（端到端 + 负向注入 + 修复回归 + 包体）
 evidence/baseline_vs_skill/ 公平对照实验（可复跑）
 ```

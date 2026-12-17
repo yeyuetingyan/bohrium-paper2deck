@@ -23,10 +23,12 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 import statkit as K
 
-NUM_RE = re.compile(r"^[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$")
+# 与 statkit.num 一致：允许 .28 / -.5 / 1. 这类写法（UCI Wine 原件大量使用 .28）
+NUM_RE = re.compile(r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$")
 GENERATED_PREFIX = "column_"
 # 声称量纲的列名（只有在确实判定无表头时才用来给列起名字）
 UNIT_SUFFIX_PATTERNS = [
@@ -141,11 +143,149 @@ def classify_notation(raw: str):
                        % (first_num, len(first_cells)))}
 
 
+def norm_key(s) -> str:
+    """列名/字段名归一化：NFKC + 小写，去掉空格/下划线/连字符/标点（保留中文）。"""
+    t = unicodedata.normalize("NFKC", str(s or "")).lower()
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", t)
+
+
+# 公开数据集字段的中英文别名（只登记已知字段名与常见中文写法；匹配不上就返回 None，不猜）
+COLUMN_ALIASES = {
+    "sepal_length": ["sepal length", "花萼长度", "萼片长度", "花萼长"],
+    "sepal_width": ["sepal width", "花萼宽度", "萼片宽度", "花萼宽"],
+    "petal_length": ["petal length", "花瓣长度", "花瓣长"],
+    "petal_width": ["petal width", "花瓣宽度", "花瓣宽"],
+    "species": ["物种", "品种", "类别", "类群"],
+    "class": ["类别", "类", "分类", "类别标签", "品种", "栽培品种", "类型"],
+    "alcohol": ["酒精", "酒精度", "酒精含量"],
+    "malic_acid": ["苹果酸"],
+    "ash": ["灰分"],
+    "alcalinity_of_ash": ["灰分碱度", "灰分碱性", "碱度"],
+    "magnesium": ["镁", "镁含量"],
+    "total_phenols": ["总酚", "总多酚"],
+    "flavanoids": ["类黄酮", "黄酮类"],
+    "nonflavanoid_phenols": ["非类黄酮酚", "非类黄酮", "非黄酮酚"],
+    "proanthocyanins": ["原花青素"],
+    "color_intensity": ["颜色强度", "色度", "颜色深度"],
+    "hue": ["色调", "色相"],
+    "od280_od315": ["od280", "od315", "od280/od315", "稀释酒"],
+    "proline": ["脯氨酸"],
+    "cement": ["水泥", "水泥用量"],
+    "blast_furnace_slag": ["矿渣", "高炉矿渣", "高炉矿渣粉"],
+    "fly_ash": ["粉煤灰", "飞灰"],
+    "water": ["水", "用水量", "水量"],
+    "superplasticizer": ["减水剂", "高效减水剂", "超塑化剂"],
+    "coarse_aggregate": ["粗骨料", "粗集料"],
+    "fine_aggregate": ["细骨料", "细集料"],
+    "age": ["龄期", "养护龄期", "天龄"],
+    "compressive_strength": ["抗压强度", "强度", "混凝土强度"],
+    "group": ["分组", "组别", "组"],
+    "cohort": ["队列", "群组"],
+    "site": ["站点", "中心", "地点"],
+    "target": ["目标", "目标变量", "因变量", "结局", "输出"],
+}
+
+# 常见“分组/类别”列名（用于在任务明确要求分组时识别数值编码的分组列，例如 Wine 的 class=1/2/3）
+GROUP_NAME_TOKENS = {
+    "group", "groups", "groupid", "groupby", "grp", "class", "classes", "category",
+    "categories", "cohort", "site", "species", "variety", "cultivar", "type", "label",
+    "treatment", "arm", "cluster", "partition", "split",
+    "分组", "组别", "组", "类别", "类", "品种", "物种", "类型", "处理", "处理组",
+}
+
+
+def aliases_for_column(col) -> set:
+    """返回某列名的全部归一化别名（含英文规范名与中文别名）。"""
+    k = norm_key(col)
+    out = {k} if k else set()
+    if not k:
+        return out
+    for canon, alist in COLUMN_ALIASES.items():
+        ck = norm_key(canon)
+        al = {norm_key(a) for a in alist if norm_key(a)}
+        hit = (k == ck) or (k in al)
+        if not hit:
+            for a in al:
+                # 允许 "花瓣长度_cm" 这类带后缀写法，以及 "compressive strength" 等
+                if (len(a) >= 2 and a in k and (len(a) >= 4 or len(k) <= len(a) + 6)) \
+                        or (len(k) >= 4 and k in a):
+                    hit = True
+                    break
+        if not hit and len(ck) >= 4 and (ck in k or (len(k) >= 4 and k in ck)):
+            hit = True
+        if hit:
+            out.add(ck)
+            out |= al
+    return out
+
+
+def match_column(name, columns):
+    """把提示名（别名/中英文/不同写法）匹配到实际列名；匹配不上返回 None。"""
+    if name is None or not columns:
+        return None
+    raw = str(name).strip()
+    if not raw:
+        return None
+    for c in columns:
+        if str(c) == raw:
+            return c
+    nk = norm_key(raw)
+    if not nk:
+        return None
+    for c in columns:
+        if norm_key(c) == nk:
+            return c
+    na = aliases_for_column(raw)
+    best, best_score = None, 0
+    for c in columns:
+        ck = norm_key(c)
+        if not ck:
+            continue
+        ca = aliases_for_column(c)
+        score = 0
+        inter = na & ca
+        if inter:
+            score = 100 + max(len(x) for x in inter)
+            if nk in ca or ck in na:
+                score += 20
+        elif len(nk) >= 4 and len(ck) >= 4 and (nk in ck or ck in nk):
+            score = 60 + min(len(nk), len(ck))
+        if score > best_score:
+            best, best_score = c, score
+    return best if best_score >= 60 else None
+
+
+def looks_like_group_name(col) -> bool:
+    k = norm_key(col)
+    if not k:
+        return False
+    for tok in GROUP_NAME_TOKENS:
+        if k == tok:
+            return True
+        if len(tok) >= 3 and tok in k:
+            return True
+        if len(tok) >= 2 and k.startswith(tok) and len(k) <= len(tok) + 8:
+            return True
+    return False
+
+
+def _first_scalar(val):
+    """从标量/列表里取第一个非空字符串（如 group_by: ["class"]）。"""
+    if isinstance(val, str):
+        return val
+    if isinstance(val, (list, tuple)):
+        for v in val:
+            if isinstance(v, str) and v.strip():
+                return v
+    return None
+
+
 def resolve_analysis_columns(columns, case: dict):
     """从列名（或列位置）解析出分组列与数值列的**下标/名字**。
 
-    支持三种写法，优先级从高到低：
-      1. case.json 的 `group_key` / `value_key` 直接给列名（列名是数据时这一路没用）
+    支持：
+      1. case.json 的 `group_key` / `value_key`（也接受 group_by / group /
+         target / target_column / x_key / y_key 等别名）
       2. case.json 的 `group_index` / `value_index`（0 基下标；无表头数据用这个）
       3. 从 `case.json` 里出现的列号（如 value_key 写成 "column_3" / "4"）
 
@@ -159,7 +299,10 @@ def resolve_analysis_columns(columns, case: dict):
         return columns[i] if 0 <= i < len(columns) else None
 
     def _by_token(tok):
-        if not isinstance(tok, str):
+        if tok is None:
+            return None
+        tok = _first_scalar(tok)
+        if not isinstance(tok, str) or not tok.strip():
             return None
         if tok in columns:
             return tok
@@ -168,16 +311,29 @@ def resolve_analysis_columns(columns, case: dict):
             return _by_index(low[len(GENERATED_PREFIX):])
         if re.match(r"^\d+$", low):
             return _by_index(int(low))
-        # UCI iris 的惯用列序：1..4 是四个形态测量，最后是物种
-        alias = {"species": -1, "class": -1, "variety": -1,
+        hit = match_column(tok, columns)
+        if hit is not None:
+            return hit
+        # UCI iris 的惯用列序：1..4 是四个形态测量，最后是物种（仅在列数匹配时）
+        alias = {"species": -1, "class": -1, "variety": -1, "cultivar": -1,
                  "sepal_length": 0, "sepal_width": 1, "petal_length": 2, "petal_width": 3}
         if low in alias:
             i = alias[low]
             return columns[i] if 0 <= i < len(columns) else None
         return None
 
-    g = _by_token(case.get("group_key")) if case.get("group_key") is not None else None
-    v = _by_token(case.get("value_key")) if case.get("value_key") is not None else None
+    def _pick(keys):
+        for k in keys:
+            if k in case and case.get(k) is not None:
+                got = _by_token(case.get(k))
+                if got is not None:
+                    return got
+        return None
+
+    g = _pick(("group_key", "group_by", "group", "group_column", "group_col",
+               "grouping", "split_by", "group_index"))
+    v = _pick(("value_key", "target", "target_column", "target_col", "value",
+               "value_column", "y_key", "x_key", "value_index"))
     if g is None and case.get("group_index") is not None:
         g = _by_index(case.get("group_index"))
     if v is None and case.get("value_index") is not None:

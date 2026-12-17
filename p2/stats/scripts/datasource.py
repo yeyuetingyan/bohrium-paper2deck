@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""datasource.py —— 输入源适配层（仅标准库 + numpy，不引入 pandas/scipy）。
+"""datasource.py —— 输入源适配层（纯标准库；numpy 可选、仅用于记录版本，不参与计算）。
 
 职责：把 `/input` 下各种形态的原始数据统一成 `rows` + 一份**可追溯的来源记录**。
 
@@ -144,14 +144,27 @@ def profile_sqlite_table(con, name: str):
     return info
 
 
+# 名字明显是说明/元数据而不是数据表的表（自动选表时避开；显式 table_name 仍照用）
+_NON_DATA_TABLE_RE = re.compile(
+    r"^(readme|read_me|notes?|metadata|meta|dictionary|data_dictionary|schema|"
+    r"provenance|provenance_notes|citation|cite|license|licence|manifest|logs?|"
+    r"info|description|glossary|comments?|about)(_|$)", re.I)
+
+
+def is_non_data_table(name: str) -> bool:
+    stem = re.sub(r"[^a-z0-9]+", "_", str(name or "").lower()).strip("_")
+    return bool(_NON_DATA_TABLE_RE.match(stem))
+
+
 def choose_sqlite_table(profiles, want: str | None = None):
     """选数据表。返回 (table_name, reason)；选不出返回 (None, reason)。
 
     规则（写死在 reason 里，可复核）：
       1. `case.json` 明确指定了表 → 用它（不存在 / 读不出来 → 如实失败，绝不静默改选）
-      2. 否则在「行数读到了、列也读到了、且含数值列」的表里取行数最多的；并列取列数最多
-      3. 再否则在「行数读到了、列也读到了」的表里取行数最多的（无含数值列的表 → 写明退化）
-      4. 一张都没读到 → 失败
+      2. 自动选表跳过 readme/notes/metadata/schema 等说明表（除非库里只有这类表）
+      3. 否则在「行数读到了、列也读到了、且含数值列」的表里取行数最多的；并列取列数最多
+      4. 再否则在「行数读到了、列也读到了」的表里取行数最多的（无含数值列的表 → 写明退化）
+      5. 一张都没读到 → 失败
     """
     if want:
         for p in profiles:
@@ -165,13 +178,16 @@ def choose_sqlite_table(profiles, want: str | None = None):
         skipped = [p["name"] for p in profiles if p["error"] or not p.get("columns_read")]
         return None, ("库内没有可读的表/视图" if not profiles
                       else "库内的表都读不出列：%s" % skipped)
+    data_like = [p for p in usable if not is_non_data_table(p["name"])]
+    if data_like:
+        usable = data_like
     numeric = [p for p in usable if p["numeric_columns"] > 0]
     pool = numeric or usable
     pool = sorted(pool, key=lambda p: (-(p["rows"] or 0), -len(p["columns"]), p["name"]))
     best = pool[0]
     if numeric:
         return best["name"], ("含数值列的候选里行数最多：table=%s rows=%s numeric_columns=%s "
-                              "（并列时取列数最多，再取名字序）"
+                              "（已跳过 readme/notes/metadata 等说明表；并列时取列数最多，再取名字序）"
                               % (best["name"], best["rows"], best["numeric_columns"]))
     return best["name"], ("**退化选择**：库内没有含数值列的表，退化为行数最多的表 "
                           "table=%s rows=%s" % (best["name"], best["rows"]))
@@ -499,6 +515,13 @@ def scan_placeholder(rows, columns):
     if rows:
         vals = [str(r.get(c)) for r in rows for c in cols]
         all_same_value = len(set(vals)) == 1
+    # 重复记录报告（只报告不删除）：记录第 2 次及以后出现的完全重复行的 1 基行号
+    seen_t, dup_indices = set(), []
+    for i, t in enumerate(tuples):
+        if t in seen_t:
+            dup_indices.append(i + 1)
+        else:
+            seen_t.add(t)
     reasons = []
     if n <= PLACEHOLDER_MAX_ROWS:
         reasons.append("行数 %d ≤ %d（旧案例的重复三行占位符即 3 行）"
@@ -513,6 +536,9 @@ def scan_placeholder(rows, columns):
         "all_rows_identical": identical,
         "all_cells_identical": all_same_value,
         "exact_duplicate_rows": max(0, n - distinct),
+        "duplicate_row_indices": dup_indices[:100],
+        "duplicate_indices_truncated": len(dup_indices) > 100,
+        "duplicate_action": "reported_not_removed",
         "reasons": reasons,
         "rule": ("行数 ≤ %d，或行数 ≤ %d 且每一行完全相同 → 判为疑似占位符；"
                  "疑似时不得据此计算推断统计量" % (PLACEHOLDER_MAX_ROWS, PLACEHOLDER_IDENTICAL_ROWS)),
@@ -523,8 +549,127 @@ def scan_placeholder(rows, columns):
 
 # --------------------------------------------------------------------------- 候选文件
 
+# 说明/任务类文件名：扫描候选时跳过（优先用 case.json 声明的数据路径）
+_NON_DATA_FILE_STEMS = {
+    "readme", "read_me", "task", "notes", "note", "requirements", "requirement",
+    "instructions", "instruction", "license", "licence", "citation", "cite",
+    "manifest", "dictionary", "data_dictionary", "description", "glossary",
+    "provenance", "meta", "metadata", "about", "changelog", "revisions",
+}
+
+
+def is_data_candidate_name(filename: str) -> bool:
+    stem = os.path.splitext(os.path.basename(str(filename or "")))[0].strip().lower()
+    if stem in _NON_DATA_FILE_STEMS:
+        return False
+    for prefix in ("readme", "task_", "task-", "license", "licence", "citation",
+                   "requirements", "data_dictionary", "notes_", "notes-"):
+        if stem.startswith(prefix):
+            return False
+    return True
+
+
+def _iter_entry_paths(entry: dict, default_path=None):
+    """从一个 datasets/data 条目里取候选路径。"""
+    if isinstance(entry, str):
+        return [entry]
+    if not isinstance(entry, dict):
+        return []
+    paths = []
+    for k in ("path", "file", "filename", "source_file", "data_file", "uri"):
+        v = entry.get(k)
+        if isinstance(v, str) and v.strip():
+            paths.append(v.strip())
+    if not paths and isinstance(entry.get("name"), str) and \
+            re.search(r"\.(csv|tsv|txt|data|db|sqlite|sqlite3)$", entry["name"], re.I):
+        paths.append(entry["name"].strip())
+    if not paths and default_path:
+        paths.append(default_path)
+    return paths
+
+
+def declared_sources(case: dict):
+    """从 case.json 抽取**显式声明的数据源**（datasets 列表 / data 字典 / 旧版单路径键）。
+
+    返回列表（保持声明顺序；含 `path`, `table`, `group_by`, `target`, `role`, `source`）。
+    读取时优先用这里声明的路径，扫候选只是兜底。
+    """
+    case = case if isinstance(case, dict) else {}
+    out = []
+
+    def _add(entry, source, default_path=None):
+        if isinstance(entry, str):
+            rec = {"path": entry.strip(), "source": source}
+        elif isinstance(entry, dict):
+            rec = dict(entry)
+            rec["source"] = source
+            paths = _iter_entry_paths(entry, default_path=default_path)
+            if paths:
+                rec["path"] = paths[0]
+            else:
+                rec.pop("path", None)
+        else:
+            return
+        rec["_paths"] = _iter_entry_paths(entry if not isinstance(entry, str) else {"path": entry},
+                                          default_path=default_path)
+        if rec["_paths"]:
+            out.append(rec)
+
+    for key in ("datasets", "data_sets", "dataset"):
+        v = case.get(key)
+        if isinstance(v, list):
+            for e in v:
+                _add(e, key)
+        elif isinstance(v, dict):
+            # 可能是单个数据集条目，也可能是 {文件名: {元数据}}
+            if any(k in v for k in ("path", "file", "filename", "source_file", "data_file")):
+                _add(v, key)
+            else:
+                for k, e in v.items():
+                    _add(e, key, default_path=k)
+        elif isinstance(v, str):
+            _add(v, key)
+
+    d = case.get("data")
+    if isinstance(d, dict):
+        if any(k in d for k in ("path", "file", "filename", "source_file", "data_file")):
+            _add(d, "data")
+        else:
+            for k, v in d.items():
+                if isinstance(v, list):
+                    for sub in v:
+                        _add(sub, "data", default_path=k)
+                else:
+                    _add(v, "data", default_path=k)
+    elif isinstance(d, list):
+        for e in d:
+            _add(e, "data")
+    elif isinstance(d, str):
+        _add(d, "data")
+
+    for key in ("data_file", "source_file", "input_file", "db", "sqlite", "database"):
+        v = case.get(key)
+        if isinstance(v, str) and v.strip():
+            _add(v.strip(), key)
+
+    # 去重（同一路径只留第一条），把 role=primary 的排前面（稳定排序）
+    seen, uniq = set(), []
+    for rec in out:
+        paths = rec.get("_paths") or []
+        sig = tuple(paths) or (rec.get("path"),)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        uniq.append(rec)
+    uniq.sort(key=lambda r: 0 if str(r.get("role") or "").lower() == "primary" else 1)
+    return uniq
+
+
 def candidate_files(input_dir: str):
-    """列出 input 下可作为数据源的候选文件（materials/ 优先，其次根目录与一层子目录）。"""
+    """列出 input 下可作为数据源的候选文件（materials/ 优先，其次根目录）。
+
+    跳过 readme / task / notes / metadata 等说明类文件名，避免把说明文本当数据。
+    """
     out = []
     bases = [os.path.join(input_dir, "materials"), input_dir]
     seen = set()
@@ -535,6 +680,8 @@ def candidate_files(input_dir: str):
         for f in names:
             p = os.path.join(base, f)
             if os.path.isfile(p) and os.path.splitext(f)[1].lower() in SQLITE_EXTS + TABLE_EXTS:
+                if not is_data_candidate_name(f):
+                    continue
                 if p not in seen:
                     seen.add(p)
                     out.append(p)
@@ -571,24 +718,38 @@ def resolve_source(input_dir: str, case: dict):
             return _ok(rows, "case.json:table", "case_table", input_dir,
                        {"data_file": "case.json", "trace": trace}, case)
 
-    # 2) case.json 显式指路径
-    for key in ("data_file", "source_file", "input_file", "db", "sqlite", "database"):
-        v = case.get(key)
-        if isinstance(v, str) and v.strip():
-            p = v if os.path.isabs(v) else os.path.join(input_dir, v)
-            for alt in (p, os.path.join(input_dir, "materials", v)):
-                if os.path.isfile(alt):
-                    got, err = _read_any(alt, input_dir, case, "case.json:%s" % key)
-                    if got:
-                        return got
-                    if err:
-                        trace["errors"] = ["%s：%s" % (rel(alt, input_dir), err)]
-                        trace["selection_reason"] = ("case.json:%s 指向的文件读不出来" % key)
-                        return {"status": "failed", "reason": "no_data", "rows": [],
-                                "source": "", "kind": "none",
-                                "provenance": {"trace": trace}, "data_quality": None,
-                                "failed": "sqlite_read_failed：" + err}
-            trace["selection_reason"] = "case.json:%s 指向的文件不存在" % key
+    # 2) case.json 显式声明的数据源（datasets 列表 / data 字典 / 旧版单路径键）
+    declared = declared_sources(case)
+    trace["declared_sources"] = [
+        {"path": r.get("path"), "table": r.get("table") or r.get("table_name"),
+         "role": r.get("role"), "source": r.get("source")} for r in declared]
+    declared_errors = []
+    for rec in declared:
+        table_want = rec.get("table") or rec.get("table_name")
+        if not isinstance(table_want, str) or not table_want.strip():
+            table_want = case.get("table_name") if isinstance(case.get("table_name"), str) else None
+        for v in (rec.get("_paths") or ([rec["path"]] if rec.get("path") else [])):
+            if os.path.isabs(v):
+                alts = [v]
+            else:
+                alts = [os.path.join(input_dir, v), os.path.join(input_dir, "materials", v)]
+            found = next((a for a in alts if os.path.isfile(a)), None)
+            if not found:
+                declared_errors.append("%s：声明的数据源不存在（找过 %s）"
+                                       % (v, [rel(a, input_dir) for a in alts]))
+                continue
+            how = "case.json:%s" % (rec.get("source") or "declared")
+            got, err = _read_any(found, input_dir, case, how, want_table=table_want)
+            if got:
+                if any(rec.get(k) is not None for k in ("role", "target", "group_by", "name")):
+                    (got.setdefault("provenance", {}).setdefault("trace", {}))["declared_entry"] = {
+                        k: rec.get(k) for k in ("role", "target", "group_by", "table", "name")
+                        if rec.get(k) is not None}
+                return got
+            if err:
+                declared_errors.append("%s：%s" % (rel(found, input_dir), err))
+    if declared_errors:
+        trace["declared_errors"] = declared_errors
 
     # 3) 扫描候选：SQLite 优先，其次分隔符文本
     sqlites = [p for p in candidates if is_sqlite_file(p)]
@@ -761,7 +922,8 @@ def environment_record(scripts_dir: str) -> dict:
     except Exception:                                             # noqa: BLE001
         rec["numpy"] = None
     rec["scripts"] = []
-    for name in ("statkit.py", "datasource.py", "contract.py", "stats_prep.py", "stats_assemble.py"):
+    for name in ("statkit.py", "datasource.py", "contract.py", "figures.py",
+                 "stats_prep.py", "stats_assemble.py"):
         p = os.path.join(scripts_dir, name)
         if os.path.isfile(p):
             rec["scripts"].append({"file": name, "sha256": sha256_file(p),

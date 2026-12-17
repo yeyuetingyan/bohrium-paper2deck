@@ -170,6 +170,18 @@ def make_case(path, contract=True):
     return jdump(case, path)
 
 
+def make_starting_deck(template, path, n_pages):
+    """Organizer-style empty starting deck: placeholders, fixed page count."""
+    from pptx import Presentation
+    prs = Presentation(template)
+    layouts = list(prs.slide_layouts)
+    for i in range(n_pages):
+        lay = layouts[0] if i == 0 else (layouts[1] if len(layouts) > 1 else layouts[0])
+        prs.slides.add_slide(lay)
+    prs.save(path)
+    return path
+
+
 # ------------------------------------------------------------------ injections
 
 def inject_phantom_citation(plan, out):
@@ -366,6 +378,13 @@ def main():
                (res or {}).get("contract_report", {}).get("contract_fields_missing") == []
                and (res or {}).get("contract_report", {}).get("contract_fields_hollow") == [],
                (res or {}).get("contract_report"))
+        expect("result_change_log_maps_plan_to_build",
+               any(c.get("kind") == "slide_mapping" and c.get("slide") == 1
+                   for c in (res or {}).get("change_log", []))
+               and any(c.get("kind") == "template"
+                       for c in (res or {}).get("change_log", [])),
+               [(c.get("kind"), c.get("slide"))
+                for c in (res or {}).get("change_log", [])[:5]])
 
         emap = jload(os.path.join(O, "evidence_map.json"))
         bullets = sum(len(s["bullets"]) for s in (emap or {}).get("slides", []))
@@ -397,11 +416,17 @@ def main():
         O2 = os.path.join(W, "out_pdfonly")
         WORK2 = os.path.join(W, "work_pdfonly")
         rc, out, err = run("run_all.py", "--plan", plan_path, "--paper", paper_pdf,
-                           "--case", case, "--template", template,
+                           "--case", case,
                            "--work", WORK2, "--out", O2, "--skip-render",
                            "--json", os.path.join(W, "pipeline_pdfonly.json"))
         expect("pdf_only_run_rc0", rc == 0, f"rc={rc} {err[-200:]}")
         b2 = jload(os.path.join(WORK2, "build.json")) or {}
+        pipe2 = jload(os.path.join(W, "pipeline_pdfonly.json")) or {}
+        expect("template_autodiscovered_from_case_in_run_all",
+               b2.get("template_used") is True
+               and (pipe2.get("template") or {}).get("source") == "case.template",
+               f"used={b2.get('template_used')} "
+               f"source={(pipe2.get('template') or {}).get('source')}")
         figslides = [s for s in b2.get("per_slide") or [] if s.get("figure_embedded")]
         expect("figures_enter_without_figure_dir", len(figslides) >= 3,
                f"{len(figslides)} slides carry a picture; "
@@ -452,6 +477,158 @@ def main():
                                    if sh.has_text_frame))
         expect("table_caption_and_source_printed",
                all("来源：表" in t for t in ttexts), [t[:40] for t in ttexts][:2])
+
+        # ---------------------------------------------------------------- 2c
+        # 模板自动发现：plan.deck.template 与 /input 默认位都不该要求命令行再传 --template
+        print("== 2c. template auto-discovery (plan.deck / /input default)")
+        plan_tpl = copy.deepcopy(plan)
+        plan_tpl["deck"]["template"] = "template.pptx"
+        plan_tpl_path = jdump(plan_tpl, os.path.join(W, "plan_plan_tpl.json"))
+        rc, out, err = run("build_deck.py", plan_tpl_path,
+                           "--out", os.path.join(W, "deck_plan_tpl.pptx"),
+                           "--paper-model", os.path.join(W, "pm.json"),
+                           "--figure-dir", figdir,
+                           "--json", os.path.join(W, "build_plan_tpl.json"))
+        btpl = jload(os.path.join(W, "build_plan_tpl.json")) or {}
+        expect("template_discovered_from_plan_deck",
+               rc == 0 and btpl.get("template_used") is True
+               and btpl.get("template_source") == "plan.deck.template"
+               and (btpl.get("theme") or {}).get("accent1") == "#C00000",
+               f"rc={rc} used={btpl.get('template_used')} "
+               f"source={btpl.get('template_source')} theme={btpl.get('theme')}")
+        got, src = C.discover_template(None, plan={"deck": {}}, case={},
+                                       default_paths=(template,))
+        expect("template_discovered_from_input_default",
+               bool(got) and os.path.abspath(got) == os.path.abspath(template)
+               and str(src).startswith("default:"),
+               f"got={got} source={src}")
+
+        # ---------------------------------------------------------------- 2d
+        # starting deck：在组织者给的壳子上就地填，页数与版式名不许变
+        print("== 2d. starting deck edited in place (layout + page count preserved)")
+        sd_path = make_starting_deck(template, os.path.join(W, "starting-deck.pptx"), 9)
+        sd_out = os.path.join(W, "deck_inplace.pptx")
+        rc, out, err = run("build_deck.py", plan_path, "--out", sd_out,
+                           "--paper-model", os.path.join(W, "pm.json"),
+                           "--template", template, "--starting-deck", sd_path,
+                           "--figure-dir", figdir,
+                           "--json", os.path.join(W, "build_inplace.json"))
+        bi = jload(os.path.join(W, "build_inplace.json")) or {}
+        sdi = bi.get("starting_deck") or {}
+        from pptx import Presentation as _PrsSd
+        deck_sd = _PrsSd(sd_out) if os.path.exists(sd_out) else None
+        sd_titles = ([s.shapes.title.text_frame.text if s.shapes.title else ""
+                      for s in deck_sd.slides] if deck_sd else [])
+        sd_layouts = [s.slide_layout.name for s in deck_sd.slides] if deck_sd else []
+        plan_claims = [C.norm(s.get("claim")) for s in plan["slides"]]
+        expect("starting_deck_used_in_place",
+               rc == 0 and bi.get("starting_deck_used") is True
+               and sdi.get("mode") == "in_place" and sdi.get("pages") == 9
+               and deck_sd is not None and len(deck_sd.slides) == 9,
+               f"rc={rc} used={bi.get('starting_deck_used')} mode={sdi.get('mode')} "
+               f"pages={sdi.get('pages')} slides={len(deck_sd.slides) if deck_sd else None}")
+        expect("starting_deck_layout_names_preserved",
+               len(sd_layouts) == 9 and sd_layouts[0] == "Title Slide"
+               and all(n == "Title and Content" for n in sd_layouts[1:]),
+               sd_layouts)
+        expect("starting_deck_titles_match_plan",
+               sd_titles == plan_claims,
+               f"{sd_titles[:2]} vs {plan_claims[:2]}")
+        ip_fig = [s for s in bi.get("per_slide") or [] if s.get("figure_embedded")]
+        ip_tbl = [s for s in bi.get("per_slide") or [] if s.get("table_rendered")]
+        expect("starting_deck_embeds_figures_and_table",
+               len(ip_fig) >= 3 and len(ip_tbl) >= 1,
+               f"figures={len(ip_fig)} tables={len(ip_tbl)}")
+        rc, out, err = run("check_deck.py", sd_out, "--plan", plan_path,
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--template", template,
+                           "--json", os.path.join(W, "check_inplace.json"))
+        ci = jload(os.path.join(W, "check_inplace.json")) or {}
+        expect("starting_deck_inplace_check_passes",
+               rc == 0 and not ci.get("hard_failures"),
+               f"rc={rc} hard={ci.get('hard_failures')} soft={ci.get('soft_failures')}")
+        expect("starting_deck_change_log_recorded",
+               len(sdi.get("edited") or []) == 9
+               and all((p.get("changes") or []) for p in sdi.get("edited") or []),
+               len(sdi.get("edited") or []))
+        # short starting deck: pages that exist are filled, surplus plan slides are
+        # declared (not silently dropped, not appended to break the template)
+        sd8_path = make_starting_deck(template, os.path.join(W, "starting-deck-8.pptx"), 8)
+        sd8_out = os.path.join(W, "deck_inplace8.pptx")
+        rc, out, err = run("build_deck.py", plan_path, "--out", sd8_out,
+                           "--paper-model", os.path.join(W, "pm.json"),
+                           "--template", template, "--starting-deck", sd8_path,
+                           "--figure-dir", figdir,
+                           "--json", os.path.join(W, "build_inplace8.json"))
+        bi8 = jload(os.path.join(W, "build_inplace8.json")) or {}
+        sd8i = bi8.get("starting_deck") or {}
+        expect("starting_deck_page_mismatch_declared",
+               rc == 0 and bi8.get("slides") == 8
+               and len(sd8i.get("unmatched_plan_slides") or []) == 1,
+               f"rc={rc} slides={bi8.get('slides')} "
+               f"unmatched={sd8i.get('unmatched_plan_slides')}")
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                           "--plan", plan_path, "--paper-model", os.path.join(W, "pm.json"),
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--evidence-report", os.path.join(O, "evidence_report.json"),
+                           "--plan-check", os.path.join(WORK, "plan_check.json"),
+                           "--deck", sd8_out, "--check", os.path.join(O, "check.json"),
+                           "--render", os.path.join(O, "render.json"),
+                           "--build", os.path.join(W, "build_inplace8.json"),
+                           "--rerun", os.path.join(O, "rerun.json"),
+                           "--out", os.path.join(W, "result_inplace8.json"))
+        ri8 = jload(os.path.join(W, "result_inplace8.json")) or {}
+        expect("starting_deck_page_mismatch_downgrades_partial",
+               ri8.get("status") == "partial"
+               and any(c.get("check") == "deck:starting_deck_page_mismatch"
+                       and c.get("status") == "fail" for c in ri8.get("compliance_checks", [])),
+               f"status={ri8.get('status')} "
+               f"fails={[c.get('check') for c in ri8.get('compliance_checks', []) if c.get('status') == 'fail']}")
+        # a broken starting deck must fall back to the normal path and say so
+        bad_sd = os.path.join(W, "broken-deck.pptx")
+        with open(bad_sd, "w", encoding="utf-8") as f:
+            f.write("this is not a pptx")
+        rc, out, err = run("build_deck.py", plan_path,
+                           "--out", os.path.join(W, "deck_bad_sd.pptx"),
+                           "--paper-model", os.path.join(W, "pm.json"),
+                           "--template", template, "--starting-deck", bad_sd,
+                           "--figure-dir", figdir,
+                           "--json", os.path.join(W, "build_bad_sd.json"))
+        bsd = jload(os.path.join(W, "build_bad_sd.json")) or {}
+        expect("broken_starting_deck_falls_back_honestly",
+               bsd.get("starting_deck_used") is False and bsd.get("slides") == 9
+               and any(e.get("item") == "starting_deck_open"
+                       for e in bsd.get("exceptions", [])),
+               bsd.get("exceptions"))
+
+        # ---------------------------------------------------------------- 2e
+        print("== 2e. plan_assist deterministic skeleton")
+        pa_plan = os.path.join(W, "plan_assist.json")
+        rc, out, err = run("plan_assist.py", os.path.join(W, "pm.json"),
+                           "--case", case, "--out", pa_plan,
+                           "--json", os.path.join(W, "assist_report.json"))
+        ap = jload(pa_plan) or {}
+        ar = jload(os.path.join(W, "assist_report.json")) or {}
+        roles_pa = [s.get("role") for s in ap.get("slides", [])]
+        expect("plan_assist_generates_skeleton",
+               rc == 0 and len(ap.get("slides", [])) == 9
+               and {"title", "problem", "method", "evidence", "conclusion"} <= set(roles_pa)
+               and ar.get("status") == "ok",
+               f"rc={rc} slides={len(ap.get('slides', []))} roles={roles_pa}")
+        rc_v, _, _ = run("validate_plan.py", pa_plan, "--paper-model",
+                         os.path.join(W, "pm.json"), "--case", case,
+                         "--json", os.path.join(W, "assist_plan_check.json"))
+        apc = jload(os.path.join(W, "assist_plan_check.json")) or {}
+        rc_e, _, _ = run("evidence_check.py", pa_plan, "--paper-model",
+                         os.path.join(W, "pm.json"),
+                         "--out", os.path.join(W, "assist_emap.json"),
+                         "--json", os.path.join(W, "assist_erep.json"))
+        aep = jload(os.path.join(W, "assist_erep.json")) or {}
+        expect("plan_assist_skeleton_passes_both_gates",
+               rc_v == 0 and rc_e == 0
+               and not apc.get("hard_failures") and not aep.get("hard_failures"),
+               f"validate={rc_v} {apc.get('hard_failures')} "
+               f"evidence={rc_e} {aep.get('hard_failures')}")
 
         print("== 3. template preserved")
         tpl_before = C.sha256_file(template)
@@ -619,7 +796,8 @@ def main():
         # ---- F6：56 加权字符的要点不该再被计划闸门判死（软警告，不删内容）
         long_plan = copy.deepcopy(plan)
         long_plan["slides"][1]["bullets"][0]["text"] = (
-            "钝化处理未引入新的衍射峰，说明钝化层为非晶态且未改变钙钛矿体相结构")
+            "钝化处理未引入新的衍射峰，说明钝化层为非晶态且未改变钙钛矿体相结构，"
+            "同时界面缺陷密度降低，载流子寿命显著延长，器件稳定性同步提升")
         lp = os.path.join(W, "plan_long_bullet.json")
         jdump(long_plan, lp)
         rc, out, err = run("validate_plan.py", lp, "--paper-model",
@@ -629,7 +807,8 @@ def main():
         bl = [c for c in (lc or {}).get("checks", [])
               if c["check"] == "bullet_is_a_phrase"]
         expect("long_bullet_is_a_warning_not_a_veto",
-               rc == 0 and bl and bl[0].get("severity") == "soft",
+               rc == 0 and bl and bl[0].get("status") == "fail"
+               and bl[0].get("severity") == "soft",
                f"rc={rc} {bl[:1]}")
 
         expect("missing_font_downgrades_overflow_to_unverified",
@@ -653,6 +832,7 @@ def main():
                           "--evidence-report", os.path.join(O, "evidence_report.json"),
                           "--plan-check", os.path.join(WORK, "plan_check_plan.json"),
                           "--deck", deck, "--check", os.path.join(O, "check.json"),
+                          "--render", os.path.join(O, "render.json"),
                           "--build", noimg_path, "--rerun", os.path.join(O, "rerun.json"),
                           "--out", os.path.join(W, "result_noimg.json"))
         nr = jload(os.path.join(W, "result_noimg.json"))
@@ -689,15 +869,185 @@ def main():
                                "--evidence-report", os.path.join(O, "evidence_report.json"),
                                "--plan-check", os.path.join(WORK, "plan_check.json"),
                                "--deck", deck_w, "--check", os.path.join(O, "check.json"),
+                               "--render", os.path.join(O, "render.json"),
                                "--build", os.path.join(W, "build_wide.json"),
                                "--rerun", os.path.join(O, "rerun.json"),
                                "--out", os.path.join(W, "result_wide.json"))
-            rw = jload(os.path.join(W, "result_wide.json"))
-            texc = [e for e in (rw or {}).get("exceptions", [])
+            rw = jload(os.path.join(W, "result_wide.json")) or {}
+            texc = [e for e in rw.get("exceptions", [])
                     if e.get("item") == "deck:table_truncated"]
-            expect("truncated_table_downgrades_to_partial",
-                   (rw or {}).get("status") == "partial" and bool(texc),
-                   f"status={(rw or {}).get('status')} exceptions={texc}")
+            tsoft = [c for c in rw.get("compliance_checks", [])
+                     if c.get("check") == "deck:table_truncated"]
+            expect("truncated_table_soft_finding_keeps_status_ok",
+                   rw.get("status") == "ok" and bool(texc)
+                   and bool(tsoft) and tsoft[0].get("severity") == "soft",
+                   f"status={rw.get('status')} exceptions={texc} checks={tsoft}")
+
+        # ---- 软失败不降档：计划里的 soft finding 只进 exceptions/compliance
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                           "--plan", lp, "--paper-model", os.path.join(W, "pm.json"),
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--evidence-report", os.path.join(O, "evidence_report.json"),
+                           "--plan-check", os.path.join(W, "plan_long_check.json"),
+                           "--deck", deck, "--check", os.path.join(O, "check.json"),
+                           "--render", os.path.join(O, "render.json"),
+                           "--build", os.path.join(WORK, "build.json"),
+                           "--rerun", os.path.join(O, "rerun.json"),
+                           "--out", os.path.join(W, "result_soft_only.json"))
+        rso = jload(os.path.join(W, "result_soft_only.json")) or {}
+        expect("soft_only_plan_failure_keeps_status_ok",
+               rso.get("status") == "ok"
+               and any(e.get("item") == "plan:bullet_is_a_phrase"
+                       for e in rso.get("exceptions", []))
+               and any(c.get("check") == "plan:bullet_is_a_phrase"
+                       and c.get("status") == "fail" and c.get("severity") == "soft"
+                       for c in rso.get("compliance_checks", [])),
+               f"status={rso.get('status')} "
+               f"fails={[(c.get('check'), c.get('severity')) for c in rso.get('compliance_checks', []) if c.get('status') == 'fail']}")
+
+        # ---- 硬失败仍降档：缺 PDF / 降级渲染都必须 partial
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                           "--plan", plan_path, "--paper-model", os.path.join(W, "pm.json"),
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--evidence-report", os.path.join(O, "evidence_report.json"),
+                           "--plan-check", os.path.join(WORK, "plan_check.json"),
+                           "--deck", deck, "--check", os.path.join(O, "check.json"),
+                           "--build", os.path.join(WORK, "build.json"),
+                           "--rerun", os.path.join(O, "rerun.json"),
+                           "--out", os.path.join(W, "result_nopdf.json"))
+        rnp = jload(os.path.join(W, "result_nopdf.json")) or {}
+        expect("missing_pdf_downgrades_to_partial",
+               rnp.get("status") == "partial"
+               and any(c.get("check") == "render:pdf_exported"
+                       and c.get("status") == "fail" and c.get("severity") == "hard"
+                       for c in rnp.get("compliance_checks", [])),
+               f"status={rnp.get('status')}")
+        rdeg = copy.deepcopy(jload(os.path.join(O, "render.json")) or {})
+        rdeg["render_status"] = "degraded_model_render"
+        rdeg_path = os.path.join(W, "render_degraded.json")
+        jdump(rdeg, rdeg_path)
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                           "--plan", plan_path, "--paper-model", os.path.join(W, "pm.json"),
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--evidence-report", os.path.join(O, "evidence_report.json"),
+                           "--plan-check", os.path.join(WORK, "plan_check.json"),
+                           "--deck", deck, "--check", os.path.join(O, "check.json"),
+                           "--render", rdeg_path,
+                           "--build", os.path.join(WORK, "build.json"),
+                           "--rerun", os.path.join(O, "rerun.json"),
+                           "--out", os.path.join(W, "result_degraded.json"))
+        rdg = jload(os.path.join(W, "result_degraded.json")) or {}
+        expect("degraded_native_export_downgrades_to_partial",
+               rdg.get("status") == "partial"
+               and any(c.get("check") == "render:native_export"
+                       and c.get("status") == "fail" and c.get("severity") == "hard"
+                       for c in rdg.get("compliance_checks", [])),
+               f"status={rdg.get('status')}")
+
+        # ---- 5b workorder_run + build override application
+        print("== 5b. workorder_run + build application")
+        wo = {"items": [
+            {"id": "W01", "text": "第 2 页标题改为 界面缺陷是开路电压损失的主因"},
+            {"id": "W02", "text": "封面页副标题统一为：组会汇报"},
+            {"id": "W03", "text": "整册页脚统一为：论文汇报"},
+            {"id": "W04", "text": "把正文字号压到 8pt 硬塞"},
+        ]}
+        wo_path = jdump(wo, os.path.join(W, "workorder.json"))
+        wo_rep = os.path.join(W, "workorder_report.json")
+        rc, out, err = run("workorder_run.py", "--workorder", wo_path,
+                           "--out", wo_rep, "--slide-count", "9")
+        wr = jload(wo_rep) or {}
+        wstates = {i["id"]: i["state"] for i in wr.get("items", [])}
+        expect("workorder_classifies_actions_and_refusals",
+               rc == 0 and wstates.get("W01") == "executable"
+               and wstates.get("W02") == "executable"
+               and wstates.get("W03") == "executable"
+               and wstates.get("W04") == "refused_by_policy", wstates)
+        wo_deck = os.path.join(W, "deck_wo.pptx")
+        rc, out, err = run("build_deck.py", plan_path, "--out", wo_deck,
+                           "--paper-model", os.path.join(W, "pm.json"),
+                           "--template", template, "--figure-dir", figdir,
+                           "--workorder-report", wo_rep,
+                           "--json", os.path.join(W, "build_wo.json"))
+        bwo = jload(os.path.join(W, "build_wo.json")) or {}
+        wr2 = jload(wo_rep) or {}
+        wstates2 = {i["id"]: i["state"] for i in wr2.get("items", [])}
+        from pptx import Presentation as _PrsWo
+        wo_prs = _PrsWo(wo_deck) if os.path.exists(wo_deck) else None
+        wo_title2 = (wo_prs.slides[1].shapes.title.text_frame.text
+                     if wo_prs and wo_prs.slides[1].shapes.title else "")
+        expect("workorder_overrides_applied_to_deck",
+               rc == 0 and wstates2.get("W01") == "done"
+               and wstates2.get("W02") == "done" and wstates2.get("W03") == "done"
+               and len((bwo.get("workorder") or {}).get("applied") or []) == 3
+               and wo_title2 == "界面缺陷是开路电压损失的主因",
+               f"states={wstates2} title={wo_title2!r}")
+        rc, out, err = run("make_result.py", "--case-id", "SAMPLE-CASE", "--case", case,
+                           "--plan", plan_path, "--paper-model", os.path.join(W, "pm.json"),
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--evidence-report", os.path.join(O, "evidence_report.json"),
+                           "--plan-check", os.path.join(WORK, "plan_check.json"),
+                           "--deck", wo_deck, "--check", os.path.join(O, "check.json"),
+                           "--render", os.path.join(O, "render.json"),
+                           "--build", os.path.join(W, "build_wo.json"),
+                           "--rerun", os.path.join(O, "rerun.json"),
+                           "--workorder-report", wo_rep,
+                           "--out", os.path.join(W, "result_wo.json"))
+        rwo = jload(os.path.join(W, "result_wo.json")) or {}
+        expect("workorder_refused_item_named_and_partial",
+               rwo.get("status") == "partial"
+               and any(e.get("item") == "workorder:W04"
+                       for e in rwo.get("exceptions", []))
+               and (rwo.get("workorder") or {}).get("summary", {}).get("done") == 3
+               and any(c.get("check") == "workorder:items_resolved"
+                       and c.get("status") == "fail"
+                       for c in rwo.get("compliance_checks", [])),
+               f"status={rwo.get('status')} "
+               f"exc={[e.get('item') for e in rwo.get('exceptions', [])]}")
+
+        # run_all end-to-end: case-level starting deck + workorder discovery.
+        # Executable workorder items go through an effective plan copy, so the
+        # user's plan file stays byte-identical.
+        case_int = jdump({
+            "case_id": "SAMPLE-CASE", "slide_count": 9,
+            "template": "template.pptx", "starting_deck": "starting-deck.pptx",
+            "workorder": "workorder.json",
+            "output_contract": ["editable_source", "export_artifact", "content_map",
+                                "evidence_map", "compliance_checks", "exceptions", "rerun"],
+        }, os.path.join(W, "case_integration.json"))
+        rc, out, err = run("run_all.py", "--plan", plan_path, "--paper", paper_pdf,
+                           "--case", case_int, "--figure-dir", figdir,
+                           "--work", os.path.join(W, "work_int"),
+                           "--out", os.path.join(W, "out_int"), "--skip-render",
+                           "--json", os.path.join(W, "pipeline_int.json"))
+        pint = jload(os.path.join(W, "pipeline_int.json")) or {}
+        rint = jload(os.path.join(W, "out_int", "result.json")) or {}
+        bint = jload(os.path.join(W, "work_int", "build.json")) or {}
+        from pptx import Presentation as _PrsInt
+        dint_path = os.path.join(W, "out_int", "presentation.pptx")
+        dint = _PrsInt(dint_path) if os.path.exists(dint_path) else None
+        int_title2 = (dint.slides[1].shapes.title.text_frame.text
+                      if dint and dint.slides[1].shapes.title else "")
+        expect("run_all_starting_deck_and_workorder_integration",
+               rc == 0 and bint.get("starting_deck_used") is True
+               and (pint.get("template") or {}).get("source") == "case.template"
+               and (pint.get("starting_deck") or {}).get("source") == "case.starting_deck"
+               and dint is not None and len(dint.slides) == 9
+               and int_title2 == "界面缺陷是开路电压损失的主因"
+               and (pint.get("workorder") or {}).get("applied") == 3,
+               f"rc={rc} sd={bint.get('starting_deck_used')} title={int_title2!r} "
+               f"wo={pint.get('workorder')}")
+        plan_after = jload(plan_path) or {}
+        expect("run_all_workorder_uses_effective_plan_copy",
+               os.path.exists(os.path.join(W, "work_int", "deck_plan.effective.json"))
+               and (plan_after.get("slides") or [{}])[1].get("claim")
+               == plan["slides"][1]["claim"]
+               and (rint.get("workorder") or {}).get("summary", {}).get("done") == 3
+               and any(e.get("item") == "workorder:W04"
+                       for e in rint.get("exceptions", [])),
+               f"effective={os.path.exists(os.path.join(W, 'work_int', 'deck_plan.effective.json'))} "
+               f"plan_unchanged={(plan_after.get('slides') or [{}])[1].get('claim') == plan['slides'][1]['claim']} "
+               f"wo={(rint.get('workorder') or {}).get('summary')}")
 
         print("== 6. rerun record reproduces the same layout")
         rerun = jload(os.path.join(O, "rerun.json"))
@@ -793,6 +1143,15 @@ def main():
         expect("package_total_bytes", total <= 2 * 1024 * 1024, total)
         expect("package_text_only", not binary, binary)
         expect("package_no_pycache", not pycache, pycache)
+        gh_path = os.path.join(SKILL, "GITHUB_URL.txt")
+        gh_lines = []
+        if os.path.exists(gh_path):
+            with open(gh_path, "r", encoding="utf-8") as f:
+                gh_lines = [ln for ln in f.read().splitlines() if ln.strip()]
+        expect("github_url_single_deep_link",
+               len(gh_lines) == 1 and gh_lines[0].startswith("https://github.com/")
+               and "/p2/p2ppt" in gh_lines[0],
+               gh_lines)
         print(f"  (package: {len(files)} files, {total/1024:.1f} KB, biggest {biggest/1024:.1f} KB)")
 
     finally:

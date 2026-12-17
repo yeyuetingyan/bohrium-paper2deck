@@ -127,6 +127,8 @@ def main():
     ap.add_argument("--render", default=None)
     ap.add_argument("--build", default=None)
     ap.add_argument("--rerun", default=None)
+    ap.add_argument("--workorder-report", dest="workorder_report", default=None,
+                    help="workorder_run.py report; unresolved items are named in exceptions")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -145,6 +147,17 @@ def main():
     render = load(args.render)
     build = load(args.build)
     rerun = load(args.rerun)
+    wo_path = args.workorder_report
+    if not wo_path:
+        for cand in (os.path.join(os.getcwd(), "workorder_report.json"),
+                     (os.path.join(os.path.dirname(os.path.abspath(args.plan)),
+                                   "workorder_report.json") if args.plan else None)):
+            if cand and os.path.exists(cand):
+                wo_path = cand
+                break
+    wo = load(wo_path) if wo_path else None
+    if isinstance(wo, dict) and wo.get("status") == "absent":
+        wo = None
 
     case_id = args.case_id
     if not case_id and isinstance(case, dict):
@@ -185,7 +198,9 @@ def main():
                            "impact": "no editable deliverable"})
 
     export = None
+    export_missing = True
     if render and render.get("pdf"):
+        export_missing = False
         export = {
             "pdf": {"path": render.get("pdf"), "bytes": render.get("pdf_bytes"),
                     "sha256": render.get("pdf_sha256")},
@@ -223,6 +238,11 @@ def main():
                                "status": c.get("status"),
                                "severity": c.get("severity"),
                                "detail": c.get("detail")})
+    if export_missing:
+        compliance.append({"check": "render:pdf_exported", "status": "fail",
+                           "severity": "hard",
+                           "detail": "no rendered PDF was produced; export consistency "
+                                     "is NOT verified on this machine"})
     if render:
         compliance.append({"check": "render:font_embedded",
                            "status": "pass" if render.get("font_embedding_ok") else "fail",
@@ -232,7 +252,7 @@ def main():
                                       else f"not embedded: {render.get('fonts_not_embedded')}")})
         if render.get("render_status") == "degraded_model_render":
             compliance.append({"check": "render:native_export", "status": "fail",
-                               "severity": "soft",
+                               "severity": "hard",
                                "detail": "no Office renderer available; PDF replayed from "
                                          "pptx geometry, not an Office export"})
 
@@ -271,15 +291,87 @@ def main():
                                                        s.get("table_rows_total"))
                                     for s in truncated)))})
 
+    # ---- starting deck (optional): declared, not silently used or silently dropped
+    sd = (build or {}).get("starting_deck") if isinstance(build, dict) else None
+    if isinstance(sd, dict) and sd.get("requested"):
+        if not sd.get("used"):
+            compliance.append({
+                "check": "deck:starting_deck_unusable", "status": "fail",
+                "severity": "hard",
+                "detail": ("starting deck was requested but could not be used (%s); "
+                           "the deck was built on the normal path instead"
+                           % (sd.get("error") or sd.get("path") or "unknown"))})
+        elif sd.get("unmatched_plan_slides") or sd.get("surplus_deck_pages"):
+            compliance.append({
+                "check": "deck:starting_deck_page_mismatch", "status": "fail",
+                "severity": "hard",
+                "detail": ("starting deck pages=%s vs plan pages=%s; unmatched=%s; surplus=%s"
+                           % (sd.get("pages"), sd.get("plan_pages"),
+                              sd.get("unmatched_plan_slides"),
+                              sd.get("surplus_deck_pages")))})
+
+    # ---- workorder (optional): every unresolved item is named, never swallowed
+    wo_section = None
+    if isinstance(wo, dict):
+        wo_items = wo.get("items") or []
+        wo_pending = [i for i in wo_items
+                      if (i.get("state") or "") not in ("done", "not_applicable")]
+        wo_blocking = [i for i in wo_pending
+                       if (i.get("state") or "") in ("refused_by_policy", "unreadable")]
+        wo_summary = dict(wo.get("summary") or {})
+        for k in ("done", "not_applicable", "refused_by_policy", "unreadable",
+                  "needs_human", "executable", "planned", "failed"):
+            wo_summary.setdefault(k, 0)
+        compliance.append({
+            "check": "workorder:items_resolved",
+            "status": "fail" if wo_blocking else "pass",
+            "severity": "hard",
+            "detail": ("workorder %d items: done=%s not_applicable=%s unresolved=%d%s"
+                       % (len(wo_items), wo_summary.get("done"),
+                          wo_summary.get("not_applicable"), len(wo_pending),
+                          (" blocking=%s" % [i.get("id") for i in wo_blocking])
+                          if wo_blocking else ""))})
+        for it in wo_pending:
+            st = it.get("state") or "unknown"
+            exceptions.append({
+                "item": "workorder:%s" % (it.get("id") or "?"),
+                "reason": "%s: %s" % (st, it.get("reason") or "-"),
+                "detail": it.get("text") or "",
+                "impact": ("not executed (policy/unreadable): counted as a hard workorder failure"
+                           if st in ("refused_by_policy", "unreadable")
+                           else "not executed (declared; does not by itself downgrade status)"
+                           if st != "not_applicable"
+                           else "not applicable in this case")})
+        wo_section = {
+            "source": wo.get("workorder_source"),
+            "status": wo.get("status"),
+            "summary": wo_summary,
+            "unresolved_count": len(wo_pending),
+            "items": [{"id": i.get("id"), "state": i.get("state"),
+                       "text": (i.get("text") or "")[:200],
+                       "reason": (i.get("reason") or "")[:200]}
+                      for i in wo_items],
+        }
+    elif isinstance(case, dict) and any(
+            k in case for k in ("slide_workorder", "workorder", "work_order",
+                                "slide-workorder", "工单")):
+        compliance.append({
+            "check": "workorder:items_resolved", "status": "fail", "severity": "soft",
+            "detail": "case.json names a workorder but no workorder_report was supplied; "
+                      "its items were not verified"})
+
     hard_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "hard"]
     soft_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "soft"]
 
+    # Status rule (aligned with the sibling ppt/ppt2 packages): only hard failures
+    # or an explicitly missing primary artifact (no deck / no evidence map / no PDF /
+    # no native export) downgrade to partial.  Soft-only findings stay declared in
+    # compliance_checks + exceptions while status remains ok -- a warning is not a
+    # failed delivery.
     status = "ok"
     if editable is None or evidence_section is None:
         status = "failed"
     elif hard_fail:
-        status = "partial"
-    elif soft_fail:
         status = "partial"
 
     for c in hard_fail:
@@ -287,7 +379,60 @@ def main():
                            "impact": "hard gate failed; result downgraded"})
     for c in soft_fail:
         exceptions.append({"item": c["check"], "reason": c["detail"],
-                           "impact": "soft gate failed; declared, not hidden"})
+                           "impact": "soft gate failed; declared, not hidden; status stays ok"})
+
+    # ---- change_log: what the build actually did (plan → slide mapping, template,
+    # starting deck, exceptions), not just the build's own exception list.
+    change_log = []
+    if build:
+        tpl = build.get("template")
+        change_log.append({
+            "kind": "template",
+            "used": bool(build.get("template_used")),
+            "source": build.get("template_source"),
+            "path": tpl.get("path") if isinstance(tpl, dict) else tpl,
+        })
+        sd_log = build.get("starting_deck")
+        if isinstance(sd_log, dict):
+            change_log.append({
+                "kind": "starting_deck",
+                "used": bool(sd_log.get("used")),
+                "source": sd_log.get("source"),
+                "path": sd_log.get("path"),
+                "pages": sd_log.get("pages"),
+                "plan_pages": sd_log.get("plan_pages"),
+                "mode": sd_log.get("mode"),
+                "unmatched_plan_slides": sd_log.get("unmatched_plan_slides"),
+                "surplus_deck_pages": sd_log.get("surplus_deck_pages"),
+            })
+        for ps in build.get("per_slide") or []:
+            change_log.append({
+                "kind": "slide_mapping",
+                "slide": ps.get("slide"),
+                "role": ps.get("role"),
+                "layout_requested": ps.get("layout_requested"),
+                "layout_used": ps.get("layout_used"),
+                "layout_match": ps.get("layout_match"),
+                "figure_embedded": bool(ps.get("figure_embedded")),
+                "table_rendered": bool(ps.get("table_rendered")),
+                "notes_chars": ps.get("notes_chars"),
+            })
+        for e in build.get("exceptions") or []:
+            if isinstance(e, dict):
+                change_log.append(dict({"kind": "build_exception"}, **e))
+            else:
+                change_log.append({"kind": "build_exception", "reason": str(e)})
+        wo_b = build.get("workorder")
+        if isinstance(wo_b, dict):
+            change_log.append({
+                "kind": "workorder",
+                "report": wo_b.get("report"),
+                "status": wo_b.get("status"),
+                "applied": wo_b.get("applied") or [],
+                "unresolved": wo_b.get("unresolved"),
+            })
+    else:
+        change_log.append({"kind": "build_report", "reason": "build.json not supplied"})
 
     notes_review = None
     if chk:
@@ -314,13 +459,14 @@ def main():
         "notes_review": notes_review,
         "compliance_checks": compliance,
         "exceptions": exceptions,
-        "change_log": (build or {}).get("exceptions", []),
+        "change_log": change_log,
         "rerun": rerun or {},
+        "workorder": wo_section,
         "uncertainty": [],
         "files": sorted({os.path.basename(p) for p in
                          [args.deck, (render or {}).get("pdf"), args.evidence_map,
                           args.check, args.plan_check, args.evidence_report,
-                          args.paper_model, args.build, args.rerun] if p}),
+                          args.paper_model, args.build, args.rerun, wo_path] if p}),
     }
 
     # things we genuinely could not check -> uncertainty, not silence

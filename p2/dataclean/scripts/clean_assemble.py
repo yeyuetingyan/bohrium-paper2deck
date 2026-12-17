@@ -319,23 +319,53 @@ CONTRACT_ALIASES = {
     "rows_in": lambda ctx: ctx["rows_in"],
     "clean_csv": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "clean_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "cleaned_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "cleaned_data": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "clean_data": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "cleaned_rows": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "result_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "data_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "clean_json": lambda ctx: "clean.json",
     "change_log": lambda ctx: {"path": "change_log.json", "changes": ctx["n_changes"]},
     "changes": lambda ctx: {"path": "change_log.json", "changes": ctx["n_changes"]},
+    "change_records": lambda ctx: ctx["change_records"],
+    "changes_log": lambda ctx: ctx["change_records"],
+    "audit_log": lambda ctx: ctx["change_records"],
     "pending": lambda ctx: {"path": "pending.json", "items": ctx["n_pending"]},
     "report": lambda ctx: "report.md",
     "report_md": lambda ctx: "report.md",
+    "report_path": lambda ctx: "report.md",
+    "quality_report": lambda ctx: {"path": "report.md", "pending": ctx["n_pending"],
+                                   "faults": ctx["n_faults"], "qc": ctx["qc"]},
+    "data_quality_report": lambda ctx: {"path": "report.md", "pending": ctx["n_pending"],
+                                        "faults": ctx["n_faults"], "qc": ctx["qc"]},
+    "quality_report_md": lambda ctx: "report.md",
     "faults": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
     "storage_faults": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
     "workorder_report": lambda ctx: "workorder_report.json",
     "verification": lambda ctx: "verification.json",
+    "verification_report": lambda ctx: "verification.json",
     "files": lambda ctx: ctx["files"],
     "artifacts": lambda ctx: ctx["files"],
     "outputs": lambda ctx: ctx["files"],
     "value_coverage": lambda ctx: ctx["coverage"],
     "dictionary": lambda ctx: ctx["dictionary"],
     "workorder": lambda ctx: ctx["workorder"],
+    "sources": lambda ctx: ctx["sources"],
+    "source": lambda ctx: ctx["sources"],
+    "provenance": lambda ctx: ctx["sources"],
+    "source_locations": lambda ctx: ctx["sources"],
+    "uncertainty": lambda ctx: ctx["uncertainties"],
+    "uncertainties": lambda ctx: ctx["uncertainties"],
+    "rules": lambda ctx: ctx["rules"],
+    "anomalies": lambda ctx: ctx["anomalies"],
+    "summary": lambda ctx: ctx["summary"],
+    "result_summary": lambda ctx: ctx["summary"],
+    "qc": lambda ctx: ctx["qc"],
+    "qc_report": lambda ctx: ctx["qc"],
+    "qc_summary": lambda ctx: ctx["qc"],
+    "sentinels": lambda ctx: ctx["sentinels"],
 }
 
 
@@ -397,6 +427,8 @@ def execute_workorder(items, ctx):
                              f"命中 {ctx['n_sentinel']} 处，全部保持缺失、未填补")
             rec["evidence"] = [f"{s['row_id']}(L{s['line']})={s['token']!r}"
                                for s in ctx["sentinel_hits"][:10]]
+            if not rec["evidence"]:
+                rec["evidence"] = [f"0 sentinel hits (checked; pool={ctx['sentinel_pool_size']})"]
             out.append(rec)
             continue
 
@@ -405,6 +437,8 @@ def execute_workorder(items, ctx):
             rec["detail"] = (f"生成 {ctx['n_conversions']} 条换算变更（R02，原值保留在 value_raw）；"
                              f"字典声明单位规则的指标 {ctx['n_metric_rules']} 个")
             rec["evidence"] = [f"{c['row_id']}: {c['from']}→{c['to']}" for c in ctx["conv"][:10]]
+            if not rec["evidence"]:
+                rec["evidence"] = [f"0 conversions necessary (checked; metric rules={ctx['n_metric_rules']})"]
             out.append(rec)
             continue
 
@@ -420,6 +454,11 @@ def execute_workorder(items, ctx):
                                  "全部只报告，未改写任何值")
                 rec["evidence"] = [f"{v['row_id']}: {v['detail'][:80]}"
                                    for v in ctx["qc_violations"][:10]]
+                if not rec["evidence"]:
+                    rec["evidence"] = [
+                        f"qc evaluated {ctx['qc_summary']['rows_evaluated']} rows; "
+                        f"unit_violations={ctx['qc_summary']['unit_violations']}; "
+                        f"qc_violations={ctx['qc_summary']['qc_violations']}"]
             out.append(rec)
             continue
 
@@ -429,6 +468,8 @@ def execute_workorder(items, ctx):
                              "（只允许合并 plan 里的候选）")
             rec["evidence"] = [d["candidate_id"] + ":" + ",".join(d["rows"])
                                for d in ctx["dup_candidates"][:10]]
+            if not rec["evidence"]:
+                rec["evidence"] = ["0 duplicate candidates"]
             out.append(rec)
             continue
 
@@ -438,6 +479,8 @@ def execute_workorder(items, ctx):
                              f"无法解析为具体值的字段记为 null 并列出（{ctx['contract_unresolved']}）"
                              if ctx["contract_present"] else "本题未声明 output_contract")
             rec["evidence"] = list(ctx["contract_order"])
+            if ctx["contract_present"] and not rec["evidence"]:
+                rec["evidence"] = ["contract declared but field list empty"]
             out.append(rec)
             continue
 
@@ -517,8 +560,25 @@ def main() -> int:
 
     plan = K.read_json(os.path.join(args.work, "plan.json"), default=None)
     rows = K.read_json(os.path.join(args.work, "rows.json"), default=None)
-    dec = K.read_json(os.path.join(args.work, "decisions.json"), default={}) or {}
     faults = K.read_json(os.path.join(args.work, "faults.json"), default={}) or {}
+    if not isinstance(faults, dict):
+        faults = {}
+    # decisions.json 损坏时不能静默当 {}：把解析错误记进 declaration_problems（如实报告）
+    dec_problems = []
+    dec_path = os.path.join(args.work, "decisions.json")
+    dec_provided = os.path.exists(dec_path)
+    dec, dec_err = K.read_json_checked(dec_path)
+    if dec_err:
+        dec_problems.append({"declared": "decisions.json", "why": "malformed_decisions_json",
+                             "detail": f"decisions.json 存在但无法解析为 JSON（{dec_err}）："
+                                       "按未提供任何裁决处理，不猜测"})
+        dec = {}
+    elif dec is None:
+        dec = {}
+    elif not isinstance(dec, dict):
+        dec_problems.append({"declared": "decisions.json", "why": "malformed_decisions_json",
+                             "detail": f"decisions.json 顶层是 {type(dec).__name__} 而非 JSON 对象：已忽略"})
+        dec = {}
     if not isinstance(plan, dict) or plan.get("status") != "ok" or not isinstance(rows, list):
         K.write_json(os.path.join(args.out, "result.json"), {
             "schema": K.VERSION, "case_id": (plan or {}).get("case_id", ""),
@@ -542,14 +602,63 @@ def main() -> int:
     dict_metrics = dictionary.get("metrics") or {}
     dict_found = bool(dictionary.get("found"))
 
-    point_est = dec.get("point_estimates", {}) or {}
-    merges = dec.get("merges", []) or []
-    unit_ovr = dec.get("unit_overrides", {}) or {}
-    field_ovr = dec.get("field_overrides", {}) or {}
-    dec_repairs = dec.get("repairs", []) or []
+    def _dec_field(key, typ, default):
+        v = dec.get(key, default)
+        if v is None:
+            return default
+        if not isinstance(v, typ):
+            dec_problems.append({"declared": key, "why": "malformed_decisions_field",
+                                 "detail": f"decisions.json 的 {key} 应为 {typ.__name__}，"
+                                           f"实际是 {type(v).__name__}：已忽略该字段"})
+            return default
+        return v
+
+    point_est = _dec_field("point_estimates", dict, {})
+    merges = _dec_field("merges", list, [])
+    unit_ovr = _dec_field("unit_overrides", dict, {})
+    field_ovr = _dec_field("field_overrides", dict, {})
+    dec_repairs = _dec_field("repairs", list, [])
+
+    clean_pe = {}
+    for k, v in point_est.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            clean_pe[k] = {"value": v}
+        elif isinstance(v, dict) and v.get("value") is not None:
+            try:
+                float(v.get("value"))
+                clean_pe[k] = v
+                continue
+            except (TypeError, ValueError):
+                pass
+            dec_problems.append({"declared": k, "why": "malformed_point_estimate",
+                                 "detail": "point_estimates 条目的 value 不能转数值：已忽略，区间保持待确认"})
+        else:
+            dec_problems.append({"declared": k, "why": "malformed_point_estimate",
+                                 "detail": "point_estimates 条目应为 {value, reason}：已忽略，区间保持待确认"})
+    point_est = clean_pe
+
+    norm_merges = []
+    for m in merges:
+        if not isinstance(m, dict):
+            dec_problems.append({"declared": m, "why": "malformed_merge_entry",
+                                 "detail": "merges 条目必须是对象（candidate_id/keep/drop/reason）：已忽略"})
+            continue
+        m = dict(m)
+        drops = m.get("drop")
+        if isinstance(drops, str):
+            m["drop"] = [drops]
+        elif drops is None:
+            m["drop"] = []
+        elif not isinstance(drops, (list, tuple)):
+            dec_problems.append({"declared": m.get("candidate_id"), "why": "malformed_merge_entry",
+                                 "detail": "merges 条目的 drop 应为列表：已忽略该条"})
+            continue
+        norm_merges.append(m)
+    merges = norm_merges
 
     findings = list(faults.get("findings") or [])
     matched, repair_problems = _match_repairs(dec_repairs, findings)
+    repair_problems = dec_problems + repair_problems
     repairs_by_row = {}
     applied, declined = _repair_findings(matched, rows, repairs_by_row)
     applied_ids = {a["finding_id"] for a in applied}
@@ -1170,6 +1279,51 @@ def main() -> int:
             uncertainties.append("字典：" + u)
 
     coverage_r = round(coverage, 4)
+    # --- 根层原生字段（题面要求 result.json 含 sources / uncertainty / change records；
+    #     也让 output_contract 里这些常见字段名能原生镜像，而不是落成 null）
+    sources_payload = []
+    if plan.get("source"):
+        sources_payload.append({"kind": "input_table", "ref": plan.get("source"),
+                                "encoding": plan.get("source_encoding"),
+                                "rows": len(rows)})
+    sources_payload.append({"kind": "case", "ref": os.path.basename(args.case),
+                            "case_id": plan.get("case_id", "")})
+    if dictionary.get("present") or dictionary.get("key"):
+        sources_payload.append({
+            "kind": "dictionary",
+            "ref": dictionary.get("path") or f"case.json:{dictionary.get('key')}",
+            "format": dictionary.get("format"), "found": bool(dictionary.get("found"))})
+    if workorder.get("present") or workorder.get("key"):
+        sources_payload.append({
+            "kind": "workorder",
+            "ref": workorder.get("path") or f"case.json:{workorder.get('key')}",
+            "format": workorder.get("format"), "found": bool(workorder.get("found"))})
+    loc_groups = {}
+    for r in out_rows:
+        s_val = K.text(r.get("source", "")).strip()
+        loc_val = K.text(r.get("location", "")).strip()
+        if s_val or loc_val:
+            loc_groups.setdefault((s_val, loc_val), []).append(r["row_id"])
+    for (s_val, loc_val), rids in loc_groups.items():
+        sources_payload.append({"kind": "row_source", "source": s_val, "location": loc_val,
+                                "row_count": len(rids), "rows": rids[:20]})
+    anomalies_payload = [
+        {"row_id": p.get("row_id"), "line": p.get("line"), "kind": p.get("kind"),
+         "detail": K.text(p.get("action") or p.get("detail") or p.get("raw") or "")[:300]}
+        for p in pending
+    ]
+    change_records_payload = {"path": "change_log.json", "count": len(changes),
+                              "records": changes}
+    rules_payload = list(plan.get("rules") or [])
+    summary_payload = {
+        "case_id": plan.get("case_id", ""), "status": None,
+        "rows_in": len(rows), "rows_out": len(out_rows),
+        "value_coverage": coverage_r,
+        "changes": len(changes), "pending": len(pending),
+        "faults": len(findings), "faults_repaired": len(applied_ids),
+        "sentinels": len(sent_rows), "qc_violations": len(qc_violations),
+        "dictionary_metrics": len(dictionary.get("metric_list") or []),
+    }
     result = {
         "schema": K.VERSION,
         "case_id": plan.get("case_id", ""),
@@ -1178,8 +1332,17 @@ def main() -> int:
             "rows_in": len(rows), "rows_out": len(out_rows),
             "value_coverage": coverage_r,
             "files": ["clean.csv", "clean.json", "change_log.json", "pending.json",
-                      "report.md", "faults.json", "workorder_report.json"],
+                      "report.md", "faults.json", "workorder_report.json",
+                      "verification.json"],
         },
+        "sources": sources_payload,
+        "uncertainty": [],
+        "change_records": change_records_payload,
+        "rules": rules_payload,
+        "anomalies": anomalies_payload,
+        "summary": summary_payload,
+        "decisions": {"path": "work/decisions.json", "provided": dec_provided,
+                      "problems": dec_problems},
         "dictionary": {
             "present": dictionary.get("present"), "found": dict_found,
             "key": dictionary.get("key"), "path": dictionary.get("path"),
@@ -1247,6 +1410,11 @@ def main() -> int:
         "files": result["result"]["files"], "dictionary": result["dictionary"],
         "workorder": {"count": len(workorder.get("items") or []),
                       "path": "workorder_report.json"},
+        "qc": result["qc"], "sentinels": result["sentinels"],
+        "sources": sources_payload, "rules": rules_payload,
+        "uncertainties": result["uncertainties"],
+        "change_records": change_records_payload,
+        "anomalies": anomalies_payload, "summary": summary_payload,
     }
     mirrored, unresolved = mirror_contract(result, contract_order, ctx)
     if contract.get("present"):
@@ -1347,6 +1515,8 @@ def main() -> int:
     result["failed_hard"] = hard_failed
     result["failed_soft"] = soft_failed
     result["uncertainties"] = list(dict.fromkeys(uncertainties))
+    result["uncertainty"] = list(result["uncertainties"])
+    summary_payload["status"] = status
     # 契约里的 status 类字段要在定稿后刷新一次
     for name in contract_order:
         if name == "status":

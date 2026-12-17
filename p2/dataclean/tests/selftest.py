@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -665,6 +666,208 @@ def main() -> int:
         and [c["status"] for c in res11["checks"]
              if c["check"] == "delivered_eol_lf"] == ["pass"],
         "delivered_eol_lf")
+
+    # ---------- K 组：round-1 回归（单位表微符号 / 千分位 / 契约形态 / 嵌套来源 / 损坏的 decisions）
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import clean_kit as KT  # noqa: E402
+    import clean_spec as SP  # noqa: E402
+
+    u_micro = "\u00b5g/mL"   # µg/mL：U+00B5 MICRO SIGN
+    u_greek = "\u03bcg/mL"   # μg/mL：U+03BC GREEK SMALL LETTER MU
+    i_mg, i_mi, i_gr = KT.unit_info("mg/L"), KT.unit_info(u_micro), KT.unit_info(u_greek)
+    add("K1 unit_info 认出 mg/L 与 µg/mL（µ U+00B5 / μ U+03BC 同规范单位、同量纲）",
+        i_mg[0] == "mg/L" and i_mg[1] == "mass_conc" and abs(i_mg[2] - 1e-3) < 1e-12
+        and i_mi[0] == "\u00b5g/mL" and i_gr[0] == "\u00b5g/mL"
+        and i_mi[1] == i_gr[1] == "mass_conc" and abs(i_mi[2] - 1e-3) < 1e-12
+        and i_mi[4] is None and i_gr[4] is None,
+        f"mg/L={i_mg[:4]} micro={i_mi[:4]} greek={i_gr[:4]}")
+
+    want_units = {
+        "ng/mL": ("ng/mL", "mass_conc", 1e-6), "ng/L": ("ng/L", "mass_conc", 1e-9),
+        "pg/mL": ("pg/mL", "mass_conc", 1e-9), "mmol/L": ("mmol/L", "concentration", 1e-3),
+        "L": ("L", "volume", 1.0), "mL": ("mL", "volume", 1e-3),
+        "\u00b5L": ("\u00b5L", "volume", 1e-6), "\u00b5g": ("\u00b5g", "mass", 1e-6),
+        "\u00b5m": ("\u00b5m", "length", 1e-6), "\u2030": ("\u2030", "ratio", 1e-3),
+    }
+    bad_u = []
+    for raw_u, (cu_w, dim_w, fac_w) in want_units.items():
+        got = KT.unit_info(raw_u)
+        if got[0] != cu_w or got[1] != dim_w or got[2] is None or abs(got[2] - fac_w) > 1e-12:
+            bad_u.append((raw_u, got[:4]))
+    c_mg = KT.convert(5.0, "mg/L", "g/L")
+    c_ug = KT.convert(250.0, u_greek, "g/L")
+    c_pm = KT.convert(2.0, "\u2030", "fraction")
+    add("K2 常用单位（ng/mL、ng/L、pg/mL、mmol/L、L、mL、µL、‰）与换算量纲正确",
+        not bad_u and c_mg[0] is not None and abs(c_mg[0] - 0.005) < 1e-12
+        and c_ug[0] is not None and abs(c_ug[0] - 0.25) < 1e-12
+        and c_pm[0] is not None and abs(c_pm[0] - 0.002) < 1e-12
+        and KT.convert(1.0, "mg/L", "h")[1] == "unit_dimension_mismatch",
+        f"bad={bad_u[:3]} mg/L→g/L={c_mg} µg/mL→g/L={c_ug} ‰→fraction={c_pm}")
+
+    pn = {s: KT.parse_number(s)
+          for s in ("1,234", "1,234.5", "1,234,567", "23,4", "0,85", "1,234-1,800")}
+    add("K3 parse_number 区分千分位与小数逗号（1,234=1234；23,4=23.4；区间不串）",
+        pn["1,234"].get("value") == 1234.0 and pn["1,234.5"].get("value") == 1234.5
+        and pn["1,234,567"].get("value") == 1234567.0
+        and pn["23,4"].get("value") == 23.4 and abs(pn["0,85"].get("value", 0) - 0.85) < 1e-12
+        and pn["1,234-1,800"].get("kind") == "range"
+        and pn["1,234-1,800"].get("low") == 1234.0 and pn["1,234-1,800"].get("high") == 1800.0,
+        {k: v.get("value", v.get("low")) for k, v in pn.items()})
+
+    c_list = SP.load_contract({"output_contract": [" status ", "clean_csv", "", "sources"]})
+    c_lod = SP.load_contract({"output_contract": [
+        {"name": "status", "description": "state"},
+        {"field": "clean_csv", "description": "table"},
+        {"key": "uncertainty"}]})
+    c_cam = SP.load_contract({"outputContract": ["case_id", "status"]})
+    c_req = SP.load_contract({"required_fields": ["status", "rows_out"]})
+    c_rc = SP.load_contract({"result_contract": {"fields": ["status", "change_records"]}})
+    add("K4 契约字段列表/list-of-dicts/别名（outputContract、required_fields、result_contract）归一且去空白",
+        c_list["order"] == ["status", "clean_csv", "sources"]
+        and c_lod["order"] == ["status", "clean_csv", "uncertainty"]
+        and "name" not in c_lod["order"] and "description" not in c_lod["order"]
+        and c_cam["order"] == ["case_id", "status"]
+        and c_req["order"] == ["status", "rows_out"]
+        and c_rc["order"] == ["status", "change_records"],
+        f"list={c_list['order']} lod={c_lod['order']} aliases={c_cam['order']}/{c_req['order']}/{c_rc['order']}")
+
+    c_sch1 = SP.load_contract({"output_contract": {
+        "type": "object",
+        "properties": {"case_id": {"type": "string"},
+                       "sources": {"type": "array", "description": "provenance"},
+                       "uncertainty": {"type": "array"}}}})
+    c_sch2 = SP.load_contract({"output_contract": {
+        "type": "object", "required": ["status"],
+        "properties": {"status": {"type": "string"}, "clean_csv": {"type": "string"}}}})
+    add("K5 JSON Schema 契约：properties 无 required 也能读出字段；required 只补缺不丢 properties",
+        c_sch1["order"] == ["case_id", "sources", "uncertainty"]
+        and c_sch1["fields"].get("sources") == "provenance"
+        and "type" not in c_sch1["order"]
+        and c_sch2["order"] == ["status", "clean_csv"],
+        f"schema1={c_sch1['order']} schema2={c_sch2['order']}")
+
+    c_null = SP.load_contract({"output_contract": None})
+    c_null2 = SP.load_contract({"output_contract": None, "required_fields": ["status", "sources"]})
+    wkn = fresh()
+    kncase = os.path.join(wkn, "case.json")
+    with open(kncase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-null-contract",
+                   "table": "material,metric,value,unit\nMAPbI3,PCE,23.5,%\n",
+                   "output_contract": None}, f, ensure_ascii=False)
+    rcKnp, _pkn, _rkn, _fkn = prepare_full(os.path.join(wkn, "work"), kncase)
+    rcKna, resKn = assemble(os.path.join(wkn, "work"), os.path.join(wkn, "out"), kncase)
+    add("K6 output_contract: null 视为未声明（端到端不 blocked）；有别名时回退到别名",
+        c_null["present"] is False and c_null["order"] == [] and not c_null["uncertainty"]
+        and c_null2["present"] is True and c_null2["order"] == ["status", "sources"]
+        and rcKnp == 0 and rcKna == 0 and resKn["status"] == "ok"
+        and resKn["output_contract"]["present"] is False,
+        f"null={c_null['present']} null+alias={c_null2['order']} "
+        f"e2e status={resKn.get('status')} contract_present={resKn['output_contract']['present']}")
+
+    # 临时案例：mg/L 与 μg/mL（两种微符号）混用 + 契约里的语义字段
+    wk = fresh()
+    kcase = os.path.join(wk, "case.json")
+    ktable = ("material,metric,value,unit,condition,experiment,source,location\n"
+              "CsPbI3,Cs concentration,5,mg/L,RT,EXP-A,agg-k,1\n"
+              "CsPbI3,Cs concentration,250,\u03bcg/mL,RT,EXP-B,agg-k,1\n"
+              "CsPbI3,Cs concentration,2.5,\u00b5g/mL,RT,EXP-C,agg-k,1\n"
+              "CsPbI3,Cs concentration,1200,mg/L,RT,EXP-D,agg-k,2\n")
+    kdict = {"metrics": {"Cs concentration": {
+        "allowed_units": ["mg/L", u_greek], "canonical_unit": "mg/L",
+        "qc_min": 0, "qc_max": 1000, "description": "precursor Cs concentration"}}}
+    kcontract = ["status", "cleaned_table", "quality_report", "sources", "uncertainty",
+                 "change_records", "rules", "anomalies", "summary"]
+    with open(kcase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-mgL-ugmL", "table": ktable, "dictionary": kdict,
+                   "output_contract": kcontract}, f, ensure_ascii=False)
+    kwork, kout = os.path.join(wk, "work"), os.path.join(wk, "out")
+    rcKp, Kplan, Krows, Kfaults = prepare_full(kwork, kcase)
+    rcKa, KresK = assemble(kwork, kout, kcase)
+    kby = {r["row_id"]: r for r in
+           json.load(open(os.path.join(kout, "clean.json"), encoding="utf-8"))["rows"]}
+    kpend = json.load(open(os.path.join(kout, "pending.json"), encoding="utf-8"))["pending"]
+    kck = {c["check"]: c["status"] for c in KresK["checks"]}
+    add("K7 mg/L + μg/mL 临时案例：units_allowed 通过，换算到 g/L（5 mg/L→0.005；250 µg/mL→0.25）",
+        rcKp == 0 and rcKa == 0 and KresK["status"] == "ok"
+        and kck.get("units_allowed") == "pass"
+        and kby["R001"]["unit_std"] == "g/L" and abs(kby["R001"]["value_std"] - 0.005) < 1e-12
+        and kby["R002"]["unit_std"] == "g/L" and abs(kby["R002"]["value_std"] - 0.25) < 1e-12
+        and kby["R003"]["unit_std"] == "g/L" and abs(kby["R003"]["value_std"] - 0.0025) < 1e-12
+        and kby["R004"]["unit_std"] == "g/L" and abs(kby["R004"]["value_std"] - 1.2) < 1e-12
+        and not any(p["kind"] in ("unknown_unit", "conversion_failed") for p in kpend),
+        f"rc={rcKp}/{rcKa} status={KresK.get('status')} units_allowed={kck.get('units_allowed')} "
+        f"std={[kby[r]['value_std'] for r in ('R001', 'R002', 'R003', 'R004')]}")
+    add("K8 QC 单位等价（µg/mL↔μg/mL↔mg/L 同倍率）不误报；1200 mg/L 越界只报告不改值",
+        kby["R002"]["qc_status"] == "ok" and kby["R003"]["qc_status"] == "ok"
+        and kby["R004"]["qc_status"].startswith("out_of_range")
+        and kby["R004"]["value"] == 1200.0
+        and KresK["qc"]["unit_violations"] == 0 and KresK["qc"]["qc_violations"] == 1
+        and KresK["qc"]["values_modified"] == 0,
+        f"qc_status={[kby[r]['qc_status'] for r in ('R001', 'R002', 'R003', 'R004')]} "
+        f"qc={ {k: KresK['qc'][k] for k in ('unit_violations', 'qc_violations', 'values_modified')} }")
+    add("K9 契约语义字段全部镜像（非 null）+ 根层 sources/uncertainty/change_records + verification.json 入清单",
+        all(f in KresK and KresK[f] is not None for f in kcontract)
+        and KresK["output_contract"]["unresolved"] == []
+        and isinstance(KresK["sources"], list) and any(s.get("source") == "agg-k" for s in KresK["sources"])
+        and isinstance(KresK["uncertainty"], list) and isinstance(KresK["change_records"], dict)
+        and KresK["change_records"]["count"] >= 3 and bool(KresK["rules"])
+        and KresK["cleaned_table"]["path"] == "clean.csv"
+        and KresK["quality_report"]["path"] == "report.md"
+        and any(a.get("kind") == "qc_out_of_range" for a in KresK["anomalies"])
+        and "verification.json" in KresK["result"]["files"]
+        and os.path.exists(os.path.join(kout, "verification.json")),
+        f"unresolved={KresK['output_contract']['unresolved']} files={KresK['result']['files']}")
+
+    wk10 = fresh()
+    k10work = os.path.join(wk10, "work")
+    prepare(k10work, FCASE)
+    with open(os.path.join(k10work, "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('{"repairs": [ {"kind": "mojibake", "line": 6, "reason": "x"} ')  # 截断的 JSON
+    rcK10, rK10 = assemble(k10work, os.path.join(wk10, "out"), FCASE)
+    probs10 = rK10["repairs"]["declaration_problems"]
+    add("K10 损坏的 decisions.json 不再静默当 {}：记入 declaration_problems，且不执行任何修复",
+        any(p.get("why") == "malformed_decisions_json" for p in probs10)
+        and not rK10["repairs"]["applied"]
+        and any(p.get("why") == "malformed_decisions_json"
+                for p in (rK10.get("decisions", {}).get("problems") or [])),
+        f"rc={rcK10} status={rK10.get('status')} problems={[p.get('why') for p in probs10][:4]}")
+
+    wk11 = fresh()
+    k11case = os.path.join(wk11, "case.json")
+    nested_csv = "material,metric,value,unit\nMAPbI3,PCE,23.5,%\nMAPbI3,Voc,1.1,V\n"
+    nested_b64 = base64.b64encode(nested_csv.encode("utf-8")).decode("ascii")
+    with open(k11case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-nested-bytes",
+                   "materials": [
+                       {"name": "dictionary.md",
+                        "content": "# dict\n| metric | allowed_units |\n|---|---|\n| PCE | % |\n"},
+                       {"name": "table.csv", "raw_bytes_b64": nested_b64}]},
+                  f, ensure_ascii=False)
+    rcK11, K11plan, K11rows, _f11 = prepare_full(os.path.join(wk11, "work"), k11case)
+    add("K11 嵌套 materials[].raw_bytes_b64 能定位为数据源（跳过同列表里的 dictionary）",
+        rcK11 == 0 and K11plan["source"].startswith("case.json:materials[1].raw_bytes_b64(decoded ")
+        and len(K11rows) == 2 and K11rows[0]["canonical"]["value"] == "23.5",
+        f"rc={rcK11} source={K11plan.get('source')} rows={len(K11rows)}")
+
+    wk12 = fresh()
+    os.makedirs(os.path.join(wk12, "materials"))
+    k12case = os.path.join(wk12, "case.json")
+    with open(k12case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-scan-skip-aux"}, f, ensure_ascii=False)
+    with open(os.path.join(wk12, "materials", "a_workorder.txt"), "w",
+              encoding="utf-8", newline="\n") as f:
+        f.write("1. remove BOM, 2. unify line endings\nnot a table\n")
+    with open(os.path.join(wk12, "materials", "b_notes.txt"), "w",
+              encoding="utf-8", newline="\n") as f:
+        f.write("Some prose, with a comma.\nMore prose, also with a comma.\n")
+    with open(os.path.join(wk12, "materials", "z_data.txt"), "w",
+              encoding="utf-8", newline="\n") as f:
+        f.write("material,metric,value,unit\nMAPbI3,PCE,23.5,%\n")
+    rcK12, K12plan, K12rows, _f12 = prepare_full(os.path.join(wk12, "work"), k12case)
+    add("K12 扫描文本输入时跳过字典/工单/散文（.txt），只选带数据表头的表",
+        rcK12 == 0 and K12plan["source"].endswith("z_data.txt")
+        and len(K12rows) == 1 and K12rows[0]["canonical"]["metric"] == "PCE",
+        f"rc={rcK12} source={K12plan.get('source')} rows={len(K12rows)}")
 
     passed = sum(1 for c in checks if c["status"] == "pass")
     report = {"checks": checks, "total": len(checks), "passed": passed,

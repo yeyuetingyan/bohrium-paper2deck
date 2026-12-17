@@ -19,9 +19,17 @@
 
 用法:
   python make_result.py --case-id CASE --deck out/presentation.pptx --plan plan.json
-        [--evidence out/evidence.json] [--check out/check.json] [--render out/render.json]
-        [--inherit out/inherit.json] [--evidence-check out/evidence_check.json]
+        [--case case.json] [--evidence out/evidence.json] [--check out/check.json]
+        [--render out/render.json] [--inherit out/inherit.json]
+        [--evidence-check out/evidence_check.json] [--content-map out/content_map.json]
+        [--numbers out/numbers_check.json] [--render-check out/render_check.json]
+        [--workorder-report work/workorder_report.json]
         [--template tpl.pptx] [--status auto|ok|partial|failed] [--out out/result.json]
+
+`--workorder-report` 不给时会就地找：先看 plan.json 所在目录的
+`workorder_report.json`，再看当前工作目录；找不到才如实记成未核。
+`exceptions` 是问题清单，空列表 `[]` 是合法值（= 没有要报的问题），
+不会被合同自检判成 hollow，也不会被补一条 `{"item":"none"}` 撑成非空。
 """
 from __future__ import annotations
 
@@ -106,11 +114,16 @@ def main():
     ap.add_argument("--render", default=None)
     ap.add_argument("--inherit", default=None, help="check_inheritance.py 的 JSON")
     ap.add_argument("--evidence-check", dest="evidence_check", default=None)
+    ap.add_argument("--numbers", default=None, help="audit_numbers.py 的 numbers_check.json")
+    ap.add_argument("--render-check", dest="render_check", default=None,
+                    help="check_render.py 的 render_check.json（重开 PDF 的核对）")
     ap.add_argument("--template", default=None)
     ap.add_argument("--case", default=None,
                     help="case.json；提供时按其 output_contract 的字段清单对齐 result.json 根层字段")
     ap.add_argument("--content-map", dest="content_map_path", default=None,
                     help="build_deck.py --map-out 的 content_map.json；并入逐页 before/after change_log")
+    ap.add_argument("--workorder-report", dest="workorder_report", default=None,
+                    help="workorder_run.py 的 workorder_report.json；未执行/被拒条目要进 exceptions")
     ap.add_argument("--status", default="auto",
                     choices=["auto", "ok", "partial", "failed"])
     ap.add_argument("--note", default="")
@@ -123,11 +136,30 @@ def main():
     check = load(args.check) or {}
     render = load(args.render) or {}
     evcheck = load(args.evidence_check) or {}
+    numbers = load(args.numbers) or {}
+    rcheck = load(args.render_check) or {}
     inherit = load(args.inherit) or {}
     case_obj = load(args.case) or {}
     case_fields, case_src = contract_field_names(case_obj)
     contract_fields = list(case_fields) if case_fields else list(CONTRACT_FIELDS)
     content_map_doc = load(args.content_map_path) or {}
+
+    # ---------------------------------------------------------------- workorder
+    # ★ 工单报告：显式给了就用；没给就就地找 —— 平台的跑法不一定带
+    #   --workorder-report，于是"工单里几条没执行/被拒"只活在 work/workorder_report.json，
+    #   result.json 的 exceptions 里没有，status=ok 读起来像"工单全做了"。
+    #   按"计划文件所在目录 → 当前工作目录"找同名文件；找不到才如实记成未核。
+    wo_path = args.workorder_report
+    wo_source_kind = "explicit" if wo_path else None
+    if not wo_path:
+        for cand in (os.path.join(os.path.dirname(os.path.abspath(args.plan)),
+                                  "workorder_report.json"),
+                     os.path.join(os.getcwd(), "workorder_report.json")):
+            if os.path.exists(cand):
+                wo_path = cand
+                wo_source_kind = "auto-discovered"
+                break
+    wo = load(wo_path) or {}
 
     slides = plan.get("slides", [])
     exceptions = []
@@ -301,6 +333,119 @@ def main():
         "renderer=%s status=%s" % (render.get("renderer"), render.get("status")),
         "soft" if render.get("status") == "no_renderer" else "hard")
 
+    # ★ 两条"内容与导出"的判据，各自独立、各自可红：
+    #   数字（audit_numbers）与导出物内部（check_render）。
+    #   没跑就如实记"未核"；有 PDF 却没用 check_render 核算 hard ——
+    #   题面第 4 项就是把"检查导出渲染"当成交付的一部分。
+    if numbers:
+        nst = numbers.get("status")
+        subs = numbers.get("formula_subscripts") or []
+        ft = int(numbers.get("formula_tokens") or 0)
+        hidden = ft and len(subs) < ft
+        if subs:
+            sub_txt = "；豁免下标=%s" % "、".join(
+                "%s(%s%s)" % (s.get("formula") or s.get("token"), s.get("token"),
+                              "，%s" % s.get("reason") if s.get("reason") else "")
+                for s in subs[:8])
+            if len(subs) > 8:
+                sub_txt += "（另有 %d 个，见 numbers_check.json）" % (len(subs) - 8)
+        else:
+            sub_txt = ""
+        if hidden:
+            sub_txt += ("；**formula_tokens=%d 但清单只有 %d 条** —— 被豁免的数字不可见，"
+                        "等于拿「是化学式」当免检牌" % (ft, len(subs)))
+        nsev = "hard" if (hidden or (nst not in (None, "not_checked"))) else "soft"
+        add("numbers_traceable", nst in ("pass", "warn") and not hidden,
+            "status=%s total=%s verified=%s issues=%s unchecked=%s%s"
+            % (nst, numbers.get("numbers_total"), numbers.get("numbers_verified"),
+               numbers.get("issues"), numbers.get("numbers_unchecked"), sub_txt),
+            nsev)
+    else:
+        add("numbers_traceable", False,
+            "audit_numbers.py 未运行 —— 页面数字与源材料的一致性**未核**", "soft")
+
+    if rcheck:
+        rst = rcheck.get("status")
+        rsev = "soft" if rst in ("not_rendered", "not_available", "not_checked") else "hard"
+        add("render_pdf_reverified", rst == "pass",
+            "status=%s pages=%s reason=%s hard_failed=%s"
+            % (rst, rcheck.get("pages"), rcheck.get("reason") or "-",
+               [c.get("check") for c in (rcheck.get("compliance_checks") or [])
+                if c.get("status") == "fail" and c.get("severity") == "hard"]),
+            rsev)
+        for c in (rcheck.get("compliance_checks") or []):
+            add(c.get("check"), c.get("status") == "pass", str(c.get("detail")),
+                c.get("severity", "hard"))
+    elif pdf_path:
+        add("render_pdf_reverified", False,
+            "已产出 PDF 但 check_render.py 未运行 —— 字体/尺寸/溢出/裁切**未核**", "soft")
+    else:
+        add("render_pdf_reverified", False,
+            "没有 PDF，导出物内部未核（renderer 不可用）", "soft")
+
+    # ---------------------------------------------------------------- 工单条目
+    # ★ 每条 state != done 的工单条目都必须在 result.json 里有一条 exception；
+    #   其中 refused_by_policy / unreadable 是 hard 违约，会把 status 降为 partial。
+    #   not_applicable = 正当的"不适用"，如实记进 exceptions 但不降 status。
+    WO_DONE = "done"
+    WO_NOT_APPLICABLE = "not_applicable"
+    wo_items = (wo.get("items") or [])
+    wo_pending = [i for i in wo_items if (i.get("state") or "") != WO_DONE]
+    wo_problems = [i for i in wo_pending
+                   if (i.get("state") or "") != WO_NOT_APPLICABLE]
+    wo_summary = dict(wo.get("summary") or {})
+    for _k in ("done", "not_applicable", "refused_by_policy", "unreadable",
+               "needs_human", "executable", "planned", "failed"):
+        wo_summary.setdefault(_k, 0)
+    wo_blocking_states = ("refused_by_policy", "unreadable")
+    wo_blocking = [i for i in wo_problems
+                   if (i.get("state") or "") in wo_blocking_states]
+    if wo:
+        add("workorder_items_resolved", not wo_blocking,
+            ("工单 %d 条：已执行 %s 条；不适用 %s 条；**未落地 %d 条**%s"
+             % (len(wo_items), wo_summary.get("done"), wo_summary.get("not_applicable"),
+                len(wo_problems),
+                "（其中被拒/读不懂 %d 条：%s）"
+                % (len(wo_blocking), [i.get("id") for i in wo_blocking])
+                if wo_blocking else "")),
+            "hard")
+        # 不适用是"正当不适用"，单列一条 info，**不降 status**，但让它可见。
+        na = [i for i in wo_pending if (i.get("state") or "") == WO_NOT_APPLICABLE]
+        if na:
+            add("workorder_items_not_applicable", True,
+                "%d 条在本案不适用（已如实记入 exceptions）：%s"
+                % (len(na), [i.get("id") for i in na]), "info")
+        for it in wo_pending:
+            st = it.get("state") or "unknown"
+            if st == WO_NOT_APPLICABLE:
+                action = "未执行（正当不适用）—— 见 reason；不因此降级"
+            elif st == "refused_by_policy":
+                action = "未执行（按策略拒绝）：拒绝压字号/违规要求，未写入产物"
+            elif st == "unreadable":
+                action = "未执行（读不懂）：需要人工确认原意后再决定是否执行"
+            else:
+                action = "未执行（%s）：本步骤不替用户猜" % st
+            exceptions.append({
+                "item": "workorder:%s" % (it.get("id") or "?"),
+                "reason": "%s: %s" % (st, it.get("reason") or "-"),
+                "detail": it.get("text") or "",
+                "action": action,
+            })
+    else:
+        # 没给工单报告就不能假装"工单没问题"：soft 提醒，不降 status（可能本来就没工单）。
+        add("workorder_items_resolved", False,
+            ("未提供可读的工单报告%s —— 工单里未执行/被拒的条目不会出现在本报告里"
+             "（若案例带工单，这就是一处对外报告的盲区）"
+             % ("（显式路径不可读：%s）" % args.workorder_report
+                if args.workorder_report else "")), "soft")
+        if args.workorder_report and not wo:
+            exceptions.append({
+                "item": "workorder report unreadable",
+                "reason": ("path not found: %s" % args.workorder_report
+                           if not os.path.exists(args.workorder_report)
+                           else "invalid JSON: %s" % args.workorder_report),
+                "impact": "工单是否落地**未核**"})
+
     hard_failed = [c["check"] for c in checks if c["severity"] == "hard" and c["status"] == "fail"]
 
     # ---------------------------------------------------------------- status
@@ -327,18 +472,54 @@ def main():
         exceptions.append({"item": "pdf preview not produced",
                            "reason": render.get("reason"),
                            "impact": "导出件一致性未在本机核对"})
+    for src_name, src in (("numbers", numbers), ("render_check", rcheck)):
+        for d in (src.get("degraded") or []):
+            exceptions.append({
+                "item": "degraded: %s（%s）" % (d.get("library"), src_name),
+                "reason": d.get("reason"),
+                "impact": d.get("impact") or "该能力降级，相关判据记为未核"})
+    for e in (numbers.get("by_number") or []):
+        if e.get("level") in ("high", "medium"):
+            exceptions.append({
+                "item": "number %s on slide %s (%s)" % (e.get("token"), e.get("slide"),
+                                                        e.get("field")),
+                "reason": e.get("detail") or e.get("state"),
+                "impact": "该数字不能追溯到源材料；须回原文核对或删除，不得按印象取整"})
+    for e in (numbers.get("deck_numbers_not_in_plan") or [])[:10]:
+        exceptions.append({"item": "number %s on rendered slide %s" % (e.get("token"),
+                                                                       e.get("slide")),
+                           "reason": "该数字出现在片子上但计划里没有 —— 未经来源映射",
+                           "impact": "补证据或删除"})
+    for e in (numbers.get("invalid_exceptions") or []):
+        exceptions.append({"item": "invalid number exception #%s" % e.get("index"),
+                           "reason": "token=%r reason=%r" % (e.get("token"), e.get("reason")),
+                           "impact": "例外清单条目无效（reason 必须写清），视为未声明"})
+    for e in (rcheck.get("out_of_page_text") or [])[:5]:
+        exceptions.append({"item": "rendered text outside page (page %s)" % e.get("page"),
+                           "reason": str(e),
+                           "impact": "导出后文字溢出边界，需减字或调整版心"})
+    for e in (rcheck.get("clipped_images") or [])[:5]:
+        exceptions.append({"item": "rendered image clipped (page %s)" % e.get("page"),
+                           "reason": str(e), "impact": "图片被裁，需等比缩小或改容器"})
+    for e in (rcheck.get("unembedded_fonts") or [])[:5]:
+        exceptions.append({"item": "font not embedded: %s (page %s)" % (e.get("font"),
+                                                                        e.get("page")),
+                           "reason": "PDF 里该字体未内嵌",
+                           "impact": "换机器打开会被替换，需嵌入字体或改用系统通用字体"})
     for w in (check.get("warnings") or []):
         exceptions.append({"item": w, "impact": "建议复核版面"})
     for c in checks:
         if c["status"] == "fail":
+            # 工单条目的逐条 exception 已经写过了（workorder:<id>），这里不再重复一条
+            # 泛泛的"合规检查失败"。
+            if c["check"] == "workorder_items_resolved":
+                continue
             exceptions.append({"item": "compliance check failed: %s" % c["check"],
                                "reason": c["detail"], "impact": "见 compliance_checks"})
     if args.note:
         exceptions.append({"item": "operator note", "reason": args.note})
-    if not exceptions:
-        exceptions.append({"item": "none",
-                           "reason": "未发现缺件、越界或未核验项",
-                           "impact": "none"})
+    # ★ 不再用 {"item": "none"} 把 exceptions 撑成非空：问题清单为空 = 没有要报的问题，
+    #   那是合法且有信息量的值；合同自检对空 exceptions 放行（见 HOLLOW_EMPTY_LIST_OK）。
 
     # ---------------------------------------------------------------- result
     result = {
@@ -367,6 +548,9 @@ def main():
             "check_status": check.get("status"),
             "render_status": render.get("status"),
             "evidence_check_status": evcheck.get("status"),
+            "numbers_check_status": numbers.get("status") if numbers else None,
+            "render_check_status": rcheck.get("status") if rcheck else None,
+            "workorder_status": wo.get("status") if wo else None,
             "hard_failed": hard_failed,
         },
         "claims": [{"slide": c["slide"], "slide_id": c["slide_id"], "claim": c["claim"],
@@ -374,6 +558,21 @@ def main():
         "evidence_map": evidence.get("slides", {}),
         "artifacts": [deck_art, pdf_art] + preview_arts,
         "uncertainty": exceptions,
+        # 工单账本：读报告的人不必再翻 work/workorder_report.json 才知道哪几条没落地
+        "workorder": (None if not wo else {
+            "source": wo.get("workorder_source"),
+            "report_path": rel(wo_path, outdir) if wo_path else None,
+            "report_source": wo_source_kind,
+            "items_total": len(wo_items),
+            "items_unresolved": len(wo_pending),
+            "items_unresolved_not_done": len(wo_problems),
+            "blocking": [{"id": i.get("id"), "state": i.get("state")}
+                         for i in wo_blocking],
+            "not_applicable": [{"id": i.get("id"), "reason": i.get("reason")}
+                               for i in wo_pending
+                               if (i.get("state") or "") == WO_NOT_APPLICABLE],
+            "by_state": wo_summary,
+        }),
         "change_log": change_entries,
         "skill": {"name": "paper2deck", "version": "0.2.0"},
     }
@@ -395,6 +594,12 @@ def main():
         "editable_source": ("path",),
         "export_artifact": ("pdf",),
     }
+    # ★ 空列表不一定"空"：`exceptions` / `uncertainty` 是**问题清单**，
+    #   空 = "没有要报的问题"，那是合法且有信息量的值。
+    #   反过来 `content_map` 空 = 没有页级映射、`compliance_checks` 空 = 什么都没核 ——
+    #   那两个空才是真的 hollow。旧实现靠 {"item":"none"} 把 exceptions 撑成非空，
+    #   于是这个 bug 一直看不出来；删掉那条自证清白条目后必须放行空问题清单。
+    HOLLOW_EMPTY_LIST_OK = {"exceptions", "uncertainty"}
     missing, hollow = [], []
 
     def _hollow(v):
@@ -411,6 +616,8 @@ def main():
             missing.append(f)
             continue
         v = result[f]
+        if f in HOLLOW_EMPTY_LIST_OK and isinstance(v, list) and len(v) == 0:
+            continue               # 空的问题清单 = 没问题，不是缺字段
         if _hollow(v):
             hollow.append({"field": f, "why": "键在但值为占位（None/空容器）"})
             continue
@@ -426,7 +633,10 @@ def main():
     result["summary"]["contract_fields_hollow"] = hollow
     blob = {}
     for f in contract_fields:
-        blob.setdefault(json.dumps(result.get(f), ensure_ascii=False, sort_keys=True), []).append(f)
+        v = result.get(f)
+        if f in HOLLOW_EMPTY_LIST_OK and isinstance(v, list) and len(v) == 0:
+            continue               # 两个空问题清单不算"同一坨数据冒充"
+        blob.setdefault(json.dumps(v, ensure_ascii=False, sort_keys=True), []).append(f)
     collisions = [v for v in blob.values() if len(v) > 1]
     if collisions:
         result["summary"]["contract_field_collisions"] = collisions
@@ -455,6 +665,7 @@ def main():
                       "contract_fields": present, "contract_missing": missing,
                       "contract_hollow": len(hollow),
                       "hard_failed": hard_failed,
+                      "workorder_unresolved": (len(wo_pending) if wo else None),
                       "collisions": len(collisions)}, ensure_ascii=False))
     return 0 if status != "failed" else 2
 

@@ -6,7 +6,7 @@
 - 入口：`SKILL.md`
 - 设计说明与实测效果：`SUBMISSION.md`
 - 规则 / 字段字典 / 异常处置 / 环境：`references/`
-- 自检：`tests/selftest.py`（48 项，含 11 类异常注入、2 类篡改注入与 25 项修复回归）
+- 自检：`tests/selftest.py`（54 项，含 11 类异常注入、2 类篡改注入与 31 项修复回归）
 - 对照实验：`evidence/baseline_vs_skill/`
 
 ## 环境
@@ -45,7 +45,7 @@ python tests/selftest.py
 my_case/
   case.json        # 见下；可以只写最小集合
   task.md          # 写清"要比较什么"，Skill 会从里面识别被点名的变量
-  data.csv         # 或 .tsv / .json / .sqlite
+  data.csv         # 或 .tsv / .json / .sqlite / 无表头 .data（Iris/Wine/Concrete 自动合成列名）
 ```
 
 最小 `case.json`：
@@ -80,11 +80,11 @@ my_case/
 
 ```bash
 # 1) 下载（任选镜像；原始文件来自 UCI ML Repository）
-#    Iris:     bezdekIris.data（150 行，5 列）
-#    Wine:     wine.data（178 行，14 列）
-#    Concrete: Concrete_Data.xls 或等价的 CSV（1030 行，10 列）
-# 2) 转成 CSV 并写成上面的 case.json 结构（本仓库开发时就是这么做的，
-#    见 SUBMISSION.md 里三份数据的实测数字）
+#    Iris:     bezdekIris.data（150 行，5 列，无表头；可直接读入）
+#    Wine:     wine.data（178 行，14 列，无表头；可直接读入）
+#    Concrete: Concrete_Data.xls 或 concrete_data.csv（1030 行，9 或 10 列）
+# 2) 写一个最小 case.json（可直接指向原始 .data / .csv / .sqlite；本仓库开发时
+#    也用过转成 CSV 的版本，见 SUBMISSION.md 里三份数据的实测数字）
 # 3) 跑同一条命令
 python scripts/run_analysis.py --input <case_dir> --output <out> --work <work>
 ```
@@ -111,7 +111,7 @@ scripts/
   mda_guard.py      七类异常识别与降级登记
 references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点
 examples/           最小案例、示意输出、数据生成器
-tests/selftest.py   48 项自检
+tests/selftest.py   54 项自检
 evidence/baseline_vs_skill/  公平对照实验（脚本 + 结果表）
 ```
 

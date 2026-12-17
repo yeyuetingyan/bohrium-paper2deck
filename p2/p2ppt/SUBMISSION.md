@@ -14,7 +14,7 @@
 
 这条链路上真正缺的不是"排版能力"，而是**可核验性**：谁来保证第 6 页那个 23.4% 确实
 来自表 1，而不是上一版稿子里别处的数字？本作品把这件事做成机器可判的：**页级证据映射
-是一份独立交付物，四道闸门可执行、可被负向注入推翻**。
+是一份独立交付物，五道 hard 闸门可执行、可被负向注入推翻**，而 soft 发现只记账不降档。
 
 ### 适用对象与场景
 
@@ -26,7 +26,7 @@
 
 | 输入 | 产出 |
 |---|---|
-| 论文 PDF（或带页码栏的纯文本）、给定模板 pptx、`case.json`（含 `case_id` / `output_contract` / 页数 / 受众） | 可编辑 `presentation.pptx` + 真实导出 `presentation.pdf` + 逐页 PNG + **`evidence_map.json`（页级证据映射）** + 四道闸门的判定 + `check.json` 版面体检 + `rerun.json` 复跑记录 + `result.json` |
+| 论文 PDF（或带页码栏的纯文本）、给定模板 pptx、可选起始稿件/工单、`case.json`（含 `case_id` / `output_contract` / 页数 / 受众 / 模板名） | 可编辑 `presentation.pptx` + 真实导出 `presentation.pdf` + 逐页 PNG + **`evidence_map.json`（页级证据映射）** + 五道 hard 闸门的判定 + `check.json` 版面体检 + `rerun.json` 复跑记录 + `result.json` |
 
 ### 明确不处理的情况
 
@@ -69,20 +69,24 @@
 ### 入口与分工
 
 ```
-SKILL.md                    入口：Workflow 六步 / Validation 十条 / Failure modes
+SKILL.md                    入口：Workflow 步骤 / Validation 十三条 / Failure modes
 scripts/
   paper_extract.py          论文 → paper_model.json（章节/图表编号/图注/表体/句子/数字/页码）
-  validate_plan.py          页计划结构闸门（一页一主张、要点预算、主线四拍、备注重叠）
+  plan_assist.py            从论文模型生成确定性计划骨架（引文逐字落地，过两道闸门）
+  validate_plan.py          页计划结构闸门（一页一主张、要点预算≤56 软限、主线四拍、备注重叠）
   evidence_check.py         ★ 证据闸门 + 生成 evidence_map.json（本题核心产物）
-  build_deck.py             计划 → 可编辑 pptx（真实字体度量定字号，禁用 auto-fit）
+  build_deck.py             计划 → 可编辑 pptx（真实字体度量定字号，禁用 auto-fit；支持起始稿件就地编辑）
   check_deck.py             从保存后的 pptx 实测：溢出/字号/备注重叠/定位可见性/模板保留
   render_deck.py            导出 PDF + PNG，并实测字体是否嵌入
   record_rerun.py           命令序列 + 输入哈希 + 产物哈希 + layout_fingerprint（record/verify）
-  make_result.py            组装 result.json（含契约字段防呆）
-  run_all.py                一条命令跑完八步（闸门失败即停）
+  make_result.py            组装 result.json（含契约字段防呆；soft 只记账、hard 才 partial）
+  run_all.py                一条命令跑完八步（默认闸门失败仍构建并记账；可选 workorder 步）
+  workorder_run.py          工单分类（executable/refused/needs_human…）+ 逐条依据
+  common.py                 模板/起始稿件/workorder 自动发现、JSON/文本/数字工具
+  layout_metrics.py         真实字体度量（拟合字号、文本高度）
 references/                 计划 schema、证据规则、主线判据、评分对照
 examples/                   自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py           46 条自检（含 8 处负向注入）
+tests/selftest.py           88 条自检（含 8 处负向注入、起始稿件/工单/软失败/复跑/包体）
 ```
 
 ### 关键流程与判断规则
@@ -92,7 +96,7 @@ tests/selftest.py           46 条自检（含 8 处负向注入）
    逐图判定 `data` / `schematic`，**图注优先于上下文关键词**。
 2. **写计划**：先找论文自己的贡献句（摘要末句 / 引言贡献列表 / 结论首句），排四拍
    问题→做法→证据→结论+限制；一页一主张，标题是**主张句**不是标签；要点是短语 + 出处。
-3. **四道真实闸门**（`references/evidence-rules.md`）：
+3. **五道真实 hard 闸门**（`references/evidence-rules.md`）：
    - `citation_exists`：页面与备注里所有 `图N/表N/式N` 必须真实存在，**点名页码与编号**；
    - `quote_grounded`：引用必须逐字落在论文文本里（含中文折行兼容），过短引用判无效；
    - `number_provenance`：页面每个数字必须在本页某条引用里，或在本页引用的**表体某行**里；
@@ -119,8 +123,23 @@ python scripts/run_all.py --plan work/deck_plan.json --paper /input/paper.pdf \
     --case /input/case.json --template /input/template.pptx --work work --out out
 ```
 
-页数、受众、模板、契约字段**全部从 `case.json` 读**（候选键名探测，读不到就说没读到），
-不硬编码；模板缺失走内置 16:9 并在 `exceptions` 写明，**不自称套用**。
+页数、受众、模板、起始稿件、工单、契约字段**全部从 `case.json` / 计划自动发现**
+（候选键名探测，读不到就说没读到），不硬编码；模板缺失走内置 16:9 并在 `exceptions`
+写明，**不自称套用**。`--template` 可省：依次找 `--template` → `plan.deck.template` →
+`case.json` → 案例目录 `template.pptx` → `/input/target-template.pptx`；`build.json` 记
+`template_used` / `template_source`。
+
+**起始稿件**（`--starting-deck` / case / plan / `/input/starting-deck.pptx` 可选）：
+在组织者给的壳子上**就地填占位符**，不改页数、不改版式名，已有图/表保留，新图/表放进
+PICTURE/TABLE 占位符或正文下方；页数不等记 `deck:starting_deck_page_mismatch`（hard →
+`partial`），打不开回退普通构建并记 `starting_deck_open`。`build.json` 记录逐页
+before/after，`result.json` 的 `change_log` 给出逐页映射。
+
+**工单**（`--workorder` / case 键 / `artifacts/slide-workorder.json` 可选）：
+`workorder_run.py` 把每条要求分类为 `executable / planned / needs_human / refused_by_policy /
+unreadable / not_applicable`；可执行文字覆盖在闸门前应用到有效计划副本
+（`work/workorder_report.json` 记 before/after），被拒/不可读是 hard（`partial`），其余
+未执行项逐条进 `exceptions`，不静默丢项。
 
 ---
 
@@ -128,17 +147,19 @@ python scripts/run_all.py --plan work/deck_plan.json --paper /input/paper.pdf \
 
 ### 实际做过的验证（数字来自本机实跑）
 
-`tests/selftest.py`：**46/46 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
-（accent1=`C00000`）的模板、`case.json`，跑完整链并做 8 处负向注入。
+`tests/selftest.py`：**88/88 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
+（accent1=`C00000`）的模板、`case.json`，跑完整链、8 处负向注入，以及模板自动发现、
+起始稿件就地编辑、workorder 分类/应用、soft-only 不降档与缺失 PDF/降级渲染降档。
 
 **正常路径**（样例论文，9 页）：
 - 9 页 / 18 条要点 / **18 条证据条目**（要点与证据 1:1，无空洞）；
 - 定位覆盖 `图1–图4`、`表1`、`§引言/§方法/§表征/§光学与电学性质/§结论/§局限`，引用页 `p.1,3,4,5,6`；
 - 版面：**44 个文本框，溢出 0**，最小字号 10pt（无 auto-fit 缩放）；
-- 备注：最大与页面文字重叠 **0.146**（阈值 0.45），8 页内容页全部有备注；
-- 导出：WPS COM 真实渲染 9 页 PDF（173,487 B），**4 个字体全部嵌入**
+- 备注：最大与页面文字重叠 **0.083**（阈值 0.45），8 页内容页全部有备注；
+- 导出：WPS COM 真实渲染 9 页 PDF（147,652 B），**4 个字体全部嵌入**
   （`SimHei` + `ArialMT/Italic/Bold`，均带子集前缀，证明是嵌入子集）；
-- 结果：`result.json` `status=ok`，41 条 `compliance_checks`，`exceptions=[]`。
+- 结果：`result.json` `status=ok`，41 条 `compliance_checks`，`exceptions=[]`，
+  `change_log` 给模板/逐页映射；`build.json` 记 `template_used/template_source`。
 
 **负向注入（每条都真的变红并点名）**：
 
@@ -156,16 +177,24 @@ python scripts/run_all.py --plan work/deck_plan.json --paper /input/paper.pdf \
 **降级与诚实性**（也在自检里）：
 - 论文路径不存在 → `run_all` `status=failed` 并说明"没有内容可落地"；
 - 模板损坏（写成文本）→ `template_used=false` + `exceptions[template_open]`，
-  **不声称套用**；
+  **不声称套用**；模板可从 `plan.deck.template` / `case.json` / `/input` 默认位自动发现；
 - 字体文件缺失 → `fonts.found=missing`、`metric_source=estimate_no_font`，
   溢出判定降为"未核"（`severity=soft` + `declared_font_present` fail），**不是通过**；
-- 无 LibreOffice 时依次试 WPS/PowerPoint COM，都失败才几何重放并标 `degraded_model_render`。
+- 无 LibreOffice 时依次试 WPS/PowerPoint COM，都失败才几何重放并标
+  `degraded_model_render`，`render:native_export` hard → `partial`；
+- 无 PDF（`--skip-render` 或导出失败）→ `render:pdf_exported` hard → `partial`；
+- 软失败（长要点 >56 加权字符、宽表截行）→ 只进 `compliance_checks` / `exceptions`，
+  `status` 仍为 `ok`；
+- 起始稿件：就地填占位符、页数/版式名保留；页数不等 → `deck:starting_deck_page_mismatch`
+  hard → `partial`；打不开 → `starting_deck_open` + 回退普通构建；
+- workorder：executable 项应用并记 before/after；`refused_by_policy` / `unreadable`
+  → `workorder:items_resolved` hard → `partial`，其余未执行项逐条进 `exceptions`。
 
 ### 对比
 
 **没有做平台对照，因此不写对照数字。** 题面写明白板与对照由平台生成，
 本包不含也不假造基准分数。本包提供的可核验材料是：
-可复跑的 46 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
+可复跑的 88 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
 
 ### 仍会失败的情况与限制
 
@@ -183,3 +212,9 @@ python scripts/run_all.py --plan work/deck_plan.json --paper /input/paper.pdf \
    仍然保留主题与版式名单，但**不声称"填满了模板的占位符"**。
 8. `layout_fingerprint` 对**同一参数同一输入**稳定；换正文号/模板/页数会变，
    这是设计而不是缺陷（见 `build_parameters.json`）。
+9. **起始稿件模式**只填现有占位符/在正文下方补图表：若起始稿件没有图片/表格占位符，
+   图表不会覆盖原有装饰元素；已有文字若不在占位符里也不会被自动改写。
+10. **workorder** 只执行可判定的文字覆盖（标题/副标题/备注/页脚）与已匹配的页数声明；
+    语义模糊、需要重排或没有执行器的条目会如实归为 `needs_human` 并列入 `exceptions`。
+11. **plan_assist** 生成的是可过闸门的确定性骨架（claim/bullets 多取自原文句子），
+    不是最终叙事；仍需模型按 `assist_report.json` 的 `next_steps` 改写。

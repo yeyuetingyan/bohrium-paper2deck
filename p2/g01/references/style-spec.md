@@ -90,7 +90,8 @@
 ```
 
 `levels` 是**字号层级**：画图时只允许出现这里列出的字号（渲染器只按层级取字号，
-不写裸数字）。所以"各图字号集合一致"是构造出来的。
+不写裸数字；输入注释的裸字号也会吸附到最近的声明层级）。所以每张图用到的字号
+都在声明集合内，同名角色的字号跨图一致；某张图少一个角色（合法子集）不算不一致。
 
 ## `stroke` / `object` / `link` / `canvas`
 
@@ -157,7 +158,7 @@ svg = W.render_scene(scene, style)["svg"]
 
 | 写法 | 为什么不行 |
 |---|---|
-| 在单张 SVG 里手写 `fill="#abc"` 而不改样式单 | 跨图配色集合比对会红，且该色不在样式单里 |
-| 直接给元素写 `font-size="16"` | 字号集合跨图比对会红（16 不在层级里） |
-| 给某张图单独设 `viewBox` | 画布一致性会红 |
-| 对象指定了素材但映射表里没有 | `asset_not_mapped` 硬伤，拒绝用别的图标顶替 |
+| 在单张 SVG 里手写 `fill="#abc"` 而不改样式单 | 该色不在样式单调色板/声明类型色里，`palette_consistent` 与 `figure_matches_style_spec` 会红 |
+| 直接给元素写 `font-size="16"` | 16 不在声明层级里，`font_sizes_consistent` / `figure_matches_style_spec` 会红 |
+| 给某张图单独设 `viewBox` | 与该系列画布方向不同、或尺寸偏差超过 10%，`canvas_consistent` 会红 |
+| 对象指定了素材但映射表里没有 | `asset_not_mapped` 降级为软伤（按无图标渲染并记入 uncertainty），不拒绝产出 |

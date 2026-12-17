@@ -1502,6 +1502,7 @@ def main():
             warnings.append("未提供模板，使用内置版式")
         evidence_map, size_report = new_slide_from_template(prs, plan, warnings)
         change_log["output_pages"] = len(prs.slides._sldIdLst)
+        change_log["planned_pages"] = len(slides)
 
     # ---- 工单真执行（必须在保存前做，改的是内存里的 prs）
     if args.workorder_report and os.path.exists(args.workorder_report):
@@ -1559,7 +1560,10 @@ def main():
             with open(args.map_out, "w", encoding="utf-8") as f:
                 json.dump({"schema": "content-map/v1", "mode": change_log["mode"],
                            "starting_deck": change_log.get("starting_deck"),
-                           "slides": per_slide},
+                           "slides": per_slide,
+                           # 逐页 before/after 修改记录：make_result.py --content-map 会把它
+                           # 并入 result.json.change_log（可回退、可核对）。
+                           "change_log": change_log},
                           f, ensure_ascii=False, indent=1)
         except Exception as e:
             warnings.append("内容映射写出失败：%r" % e)

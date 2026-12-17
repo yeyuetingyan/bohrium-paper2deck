@@ -32,6 +32,7 @@ import series_kit as K          # noqa: E402
 import series_ingest as I       # noqa: E402
 import series_style as S        # noqa: E402
 import series_plan as P         # noqa: E402
+import svg_objects as O         # noqa: E402
 import svg_writer as W          # noqa: E402
 
 
@@ -73,16 +74,21 @@ def main():
         figures = figures[:args.max_figures]
 
     # ---- 样式：默认 < 观察 < 声明 --------------------------------------
-    declared = data["style"]
-    if declared.get("resolved_from", {}).get("had_palette"):
-        declared_for_merge = dict(declared)
-        # 案例显式声明过的东西才算"声明"；其余空壳不参与覆盖
-        declared_for_merge = {k: v for k, v in declared_for_merge.items()
-                              if k not in ("resolved_from", "icons", "asset_icons")}
-    else:
-        declared_for_merge = {}
+    # 声明必须取**原始样式单**（data["declared_style"]，只归一了键名）。
+    # 早先用的是 ingest 已 resolve 过的 data["style"]：里面已经填满内置默认值，
+    # 于是部分声明的 style.json 里没写的字段会被当成"声明"压过观察值，
+    # 来源也被误标成 declared（provenance 说谎）。现在只把真的写过的键当声明。
+    declared_raw = data.get("declared_style")
+    if not isinstance(declared_raw, dict):
+        declared_raw = {}
+    declared_for_merge = {k: v for k, v in declared_raw.items()
+                          if k not in ("resolved_from", "icons", "asset_icons")}
     declared_for_merge.pop("icons", None)
     declared_for_merge.pop("asset_icons", None)
+    # palette 允许裸列表；先归一成 resolve_style/merge 认的对象形状
+    if isinstance(declared_for_merge.get("palette"), list):
+        declared_for_merge["palette"] = {
+            "colors": list(declared_for_merge["palette"])}
     observed, style_report = S.derive_style(figures, declared_for_merge, issues)
 
     defaults = {k: v for k, v in W.DEFAULT_STYLE.items()
@@ -91,7 +97,8 @@ def main():
     merged, srcmap = S.merge_priority(defaults, observed, declared_for_merge)
     merged["icons"] = data.get("icons_defs") or {}
     merged["asset_icons"] = data.get("asset_icon_map") or {}
-    merged["name"] = data.get("style", {}).get("name") or "series"
+    merged["name"] = (declared_raw.get("name")
+                      or data.get("style", {}).get("name") or "series")
 
     # ---- 类型 -> 颜色：权威映射（D1 的修复点） --------------------------
     #
@@ -101,35 +108,49 @@ def main():
     #
     # 权威来源按优先级：
     #   1. 案例在样式单里显式声明的 object_type_colors（那是要求，不是观察）
-    #   2. 从参考图里量出来的共识（P.type_color_table）
-    #   3. 兜底哈希槽（resolve_type_colors 里做，且同图避撞）
+    #   2. 从参考图里量出来的共识（P.type_color_table；标记路径 + 无标记推断
+    #      两条来路都量，同类多对象取多数票）
+    #   3. 兜底：按类型名稳定哈希挑槽位（同图内避撞），并立刻折成具体色值
     #
     # 量出来的共识会**写回 merged**，于是它随 style.json / style_spec.json
     # 一起落盘，下一张图只读配置就能复现同一套配色。
-    plan_types = sorted(P.all_object_types(figures))
-    type_colors, type_color_conflicts = P.type_color_table(figures)
+    declared_type_colors = {k: v for k, v in
+                            (declared_raw.get("object_type_colors")
+                             or merged.get("object_type_colors") or {}).items()
+                            if v}
+    known_types = O.known_type_names(
+        declared_for_merge, data.get("asset_icon_map") or {},
+        (data.get("case") or {}).get("terms") or [])
+    type_colors, type_color_conflicts = P.type_color_table(
+        figures, known_types=known_types)
     if type_color_conflicts:
         issues.soft("type_color_inconsistent_in_input",
                     "参考图内部对同一对象类型画了不止一种填充色：%s —— "
-                    "已取先出现的那个，差异记进 style_report.divergence"
+                    "已取多数票，差异记进 style_report.divergence"
                     % "; ".join("%s=%s" % (k, v) for k, v
                                 in sorted(type_color_conflicts.items())),
                     {"conflicts": type_color_conflicts})
 
-    declared_type_colors = {k: v for k, v in
-                            (data.get("style", {}).get("object_type_colors")
-                             or {}).items() if v}
+    plan_types = sorted(set(P.all_object_types(figures, known_types=known_types))
+                        | set(type_colors) | set(declared_type_colors))
+    # 解析一份可用样式（palette 可能是裸列表、预设名等），兜底取色只读它
+    base_style = W.resolve_style(merged)
     authoritative = dict(type_colors)           # 观察值打底
     authoritative.update(declared_type_colors)  # 声明值压过观察值
-    for t in plan_types:                        # 兜底：未覆盖的类型也钉进配置
-        if t not in authoritative:
-            authoritative[t] = W.resolve_type_colors(style, [t]).get(t)
-    # 同图避撞：把全部类型一起过一遍，保证没有两个类型共用同一槽位
-    fixed = W.resolve_type_colors(dict(merged, object_type_colors=authoritative),
-                                  sorted(authoritative.keys()))
+    # 全部类型一次裁决：观察/声明先落位，未覆盖的类型在**未被占用的槽位**里挑，
+    # 槽位用尽则派生新色（不会两个缺失类型各自取到同一个槽）；顺手把
+    # series:<i> 槽位引用折成具体 hex，交付配置里就是可读、可复现的色值。
+    fixed = W.resolve_type_colors(
+        dict(base_style, object_type_colors=authoritative),
+        sorted(set(plan_types) | set(authoritative)))
     for t, v in fixed.items():
-        if not str(v).startswith("series:"):
-            authoritative[t] = v  # 具体颜色字面量原样保留
+        if t in authoritative:
+            ref = authoritative[t]
+        else:
+            ref = v
+        if str(ref).startswith("series:") or str(ref).startswith("color:"):
+            ref = W.role_color(base_style, ref)
+        authoritative[t] = ref
     merged["object_type_colors"] = authoritative
     for t in sorted(authoritative):
         if t in declared_type_colors:
@@ -141,6 +162,7 @@ def main():
 
     style = W.resolve_style(merged)
     style["provenance"] = srcmap
+    style_report["provenance"] = dict(srcmap)
 
     style_path = os.path.join(args.out, "style.json")
     K.dump_json(style_path, S.style_document(style, provenance=srcmap))

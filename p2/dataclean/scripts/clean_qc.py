@@ -32,6 +32,18 @@ def _canon_unit(u, kit):
     return (cu or None), reason
 
 
+def _unit_sig(u, kit):
+    """(dimension, factor, offset) 签名：同量纲同倍率的单位数值等价。
+
+    例：`mg/L` 与 `µg/mL` 都是 1e-3 g/L（factor 相同）；`µM` 与 `uM` 同为 1e-6 mol/L。
+    微符号经 `kit.unit_info()` 同一个归一器处理（µ/μ 等价），不在这里另造一套规则。
+    """
+    cu, dim, fac, off, _r = kit.unit_info(u) if u else (None, None, None, None, "missing_unit")
+    if cu is None or dim is None or fac is None:
+        return None
+    return (dim, round(float(fac), 12), round(float(off or 0.0), 12))
+
+
 def check(entry, value, unit, kit):
     """核对一行。
 
@@ -62,14 +74,21 @@ def check(entry, value, unit, kit):
             res["unit_message"] = f"该指标要求单位 {allowed}，但这一行没有单位"
         else:
             cu, _ = _canon_unit(unit, kit)
-            allowed_canon = []
+            allowed_canon, allowed_sigs = [], set()
             for a in allowed:
                 ca, _r = _canon_unit(a, kit)
                 allowed_canon.append(ca or str(a).strip().lower())
+                sg = _unit_sig(a, kit)
+                if sg is not None:
+                    allowed_sigs.add(sg)
             ok = (cu or str(unit).strip().lower()) in allowed_canon
+            if not ok and cu is not None:
+                sg_u = _unit_sig(unit, kit)
+                ok = sg_u is not None and sg_u in allowed_sigs
             if not ok:
-                # 单位表里认不出但字面完全一致，也算合规（字典可能用学科特有单位）
-                ok = str(unit).strip().lower() in {str(a).strip().lower() for a in allowed}
+                # 单位表里认不出但字面完全一致（NFKC + 微符号归一后），也算合规
+                nrm = getattr(kit, "norm_unit_text", lambda x: str(x).strip())
+                ok = nrm(unit).lower() in {nrm(a).lower() for a in allowed}
             res["unit_ok"] = ok
             if not ok:
                 res["unit_message"] = f"单位 {unit} 不在该指标允许的 {allowed} 内"

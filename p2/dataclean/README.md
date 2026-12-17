@@ -18,7 +18,11 @@
 |---|---|---|
 | 数据字典 | `dictionary` / `data_dictionary` / `codebook` / `schema` … | JSON（dict-of-dicts / list-of-dicts）或 markdown 表格；列名按同义词匹配（`metric`/`指标`、`allowed_units`/`允许单位`、`qc_min`/`下限`…） |
 | 清洗工单 | `workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` … | 列表 / `items` / 编号行 / bullet / `- [ ]` / 带 `action` 列的表格 |
-| 输出契约 | `output_contract` / `output_spec` / `contract` … | `{字段: 说明}` / 字段名列表 / 逗号串 |
+| 输出契约 | `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` … | 字段名列表 / list-of-dicts（`name`/`field`/`key`）/ `{字段: 说明}` / JSON Schema（`properties`+`required`）/ 逗号串；显式 `null` 视为未声明 |
+
+输入表可以来自 `case.json` 顶层（`table`/`raw_bytes_b64`/`rows`）或嵌套在 `materials[]`/`inputs` 里
+（如 `materials[].raw_bytes_b64`）；扫描 `materials/` 文本文件时会跳过字典/工单/README/task 类文件，
+`.txt` 还要求首行像数据表头（不把散文里的逗号当 CSV）。
 
 三件材料都可能**声明了却读不到**。这时程序写 `present=true / found=false + uncertainty`，
 并在 `dictionary_read` 核验上直接 `blocked` —— **不假装读过**。
@@ -98,18 +102,19 @@
 建议进 `plan.synonym_suggestions` → `pending(synonym_suggestion)` → `result.synonym_suggestions`
 → `report.md` 专节；软核验 `synonyms_advised` 确认"建议都进了待确认，且没有任何单元格被改写"。
 
-## 二十七项核验
+## 29/30 项核验（硬 22）
 
 硬伤（`blocked` + 退出码 2）：`rows_accounted`、`missing_not_filled`、`conversion_recomputes`、
 `merges_declared`、`fields_in_dictionary`、`units_allowed`、`unit_override_valid`、
 `uninterpreted_units_reported`、`changes_have_rule`、`changes_have_line`、
 `faults_reported_with_evidence`、`no_silent_repair`、`repairs_reversible`、
-`value_unit_consistent`、`no_imputation`、`sentinels_not_filled`、`delivered_eol_lf`、
-`delivered_no_bom`，以及声明了就必须用上的 `dictionary_read` / `workorder_executed` /
-`output_contract_mirrored`
+`repair_ledger_consistent`、`value_unit_consistent`、`no_imputation`、`sentinels_not_filled`、
+`delivered_eol_lf`、`delivered_no_bom`，以及声明了就必须用上的 `dictionary_read` /
+`workorder_executed` / `output_contract_mirrored`
 
 软伤（`partial`）：`no_repair_without_declaration`、`value_coverage`、`pending_listed`、
-`no_point_estimate_without_reason`、`synonyms_advised`、`qc_rules_applied`
+`no_point_estimate_without_reason`、`synonyms_advised`、`qc_rules_applied`、
+`output_contract_values_resolved`（声明契约时）
 
 ## 用法
 
@@ -141,12 +146,16 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**70 项断言**（70/70 通过），分六组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
+**82 项断言**（82/82 通过），分七组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
 E 组 19 项（故障转写件：字典/工单/故障取证/修复可回退/哨兵/QC/契约镜像/诚实性）、
 F 组 2 项（声明了字典却读不到 → blocked）、G 组 2 项（数据来自 `materials/` 下的 `.csv` 字节文件 + 内联 JSON 字典）、
 V 组 24 项（两轮独立验收 11 条否决项的回归：V1 崩溃 / V2 假声明 / V3 跨量纲覆盖 / V4 不可达修复 /
 V5 缺行号 / V6 零实现规则 / V7 千倍误读 / V8 修复后基准误判插补 / V9 契约字段过度判死 /
-V10 重复记账 / V11 跨行引号字段造幽灵行，含 V8c / V9c / V11b 三条反证）。
+V10 重复记账 / V11 跨行引号字段造幽灵行，含 V8c / V9c / V11b 三条反证）、
+K 组 12 项（round-1 回归：`mg/L` 与 `µg/mL`/`μg/mL` 两种微符号、常用单位与量纲换算、
+`parse_number("1,234")` 千分位、契约 list/list-of-dicts/JSON Schema/null/别名、
+`mg/L`+`µg/mL` 临时案例端到端与 QC 单位等价、损坏的 `decisions.json` 记入 `declaration_problems`、
+嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单）。
 
 ## 目录
 
@@ -171,7 +180,7 @@ examples/faulty/case.json         故障转写件（base64 原始字节 + 字典
 examples/faulty/dictionary.md     数据字典样例（markdown 表格）
 examples/faulty/workorder.md      清洗工单样例（9 条，含一条插补请求）
 examples/faulty/decisions.json    修复声明 + 合并声明样例
-tests/selftest.py                 70 项断言
+tests/selftest.py                 82 项断言
 tests/selftest-report.json        最近一次自检结果
 ```
 
@@ -182,3 +191,5 @@ tests/selftest-report.json        最近一次自检结果
 - 同义不同物只做建议，不落表
 - 编码取证需要原始字节；只给结构化数组时明确写"无字节可取证"，不编造故障
 - 单位表需按学科扩（改 `clean_kit.py` 的 `UNITS` + `field-map.json` 的 `allowed_units`）
+- **宽表未支持**：输入须为「每行一个读数」的长表（material/metric/value/unit…）；一列一个指标的宽表需先转长表，本包不自动转置
+- `decisions.json` 损坏/字段类型不对时不会崩，但也不会猜其内容：按未提供裁决处理并把问题记进 `declaration_problems`

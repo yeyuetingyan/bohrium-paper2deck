@@ -15,6 +15,10 @@ instead of being invented.
 Usage:
   python plan_assist.py paper.json --out plan.json [--case case.json]
                                    [--max-slides 10] [--json assist.json]
+
+页数：`--max-slides` 优先；否则读 case.json 的 `slide_count`（精确页数，也作上限用），
+再退到 `max_slides`。案例指定了固定页数时，骨架少于该页数由模型补页，
+`validate_plan.py --case case.json` 会对精确页数做硬核对。
 """
 from __future__ import annotations
 
@@ -501,10 +505,27 @@ def build(paper, case, max_slides, want_figures, want_tables):
             "逐页把 bullets 改写成可讲述的短语（每条 ≤60 字），保留论文里的数字与单位",
             "逐页把 notes 改写成过渡 + 强调 + 追问预案（不要复述页面文字）",
             "确认每页 evidence 的页码与图/表编号，删掉与本页无关的锚点",
-            "python scripts/validate_plan.py plan.json --paper paper.json 必须 status=pass",
+            "python scripts/validate_plan.py plan.json --paper paper.json "
+            "[--case case.json] 必须 status=pass",
         ],
     }
     return {"deck": deck, "slides": slides}, report
+
+
+def case_slide_limit(case):
+    """case.json 声明的页数：精确 `slide_count` 优先于 `max_slides`。"""
+    if not isinstance(case, dict):
+        return 0
+    for k in ("slide_count", "slides", "num_slides", "page_count"):
+        v = case.get(k)
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v
+        if isinstance(v, dict) and isinstance(v.get("count"), int):
+            return v["count"]
+    try:
+        return int(case.get("max_slides") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def main():
@@ -524,7 +545,7 @@ def main():
                           "path": args.paper}, ensure_ascii=False))
         return 2
     case = load_json(args.case) if args.case else {}
-    max_slides = args.max_slides or int(case.get("max_slides") or 0)
+    max_slides = args.max_slides or case_slide_limit(case)
     plan, report = build(paper, case, max_slides, args.figures, args.tables)
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(plan, f, ensure_ascii=False, indent=1)
