@@ -76,7 +76,7 @@ python scripts/stats_prep.py --input /input --out /app/work
 {
   "missing_policy": "complete_case",
   "test": {"name": "welch_t", "groups": ["intervention", "control"], "alpha": 0.05,
-           "statistic": 5.8069, "p_value": 0.0000022,
+           "statistic": 5.8069, "p_value": 1.5978e-06,
            "effect_size": {"name": "cohens_d", "value": 1.8363},
            "ci": {"level": 0.95, "low": 0.363, "high": 0.754},
            "multiple_comparison": {"corrected": false, "method": "none", "note": "单一主要终点"}},

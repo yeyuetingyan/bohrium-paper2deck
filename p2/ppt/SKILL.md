@@ -142,7 +142,8 @@ python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation
 **为什么"就地编辑优先"**：题面写的是 `edit/adapt`。在起始稿件上改，母版/版式的继承关系是**稿件原本就有的**，我们只是往里填；一旦推倒重建，"继承真实发生"这件事就从"事实"变成"我们声称"。**重建只作退路，并在 `exceptions` 写明为什么退。**
 
 **只动文本与备注**：不删页、不加页、不换 layout —— 换 layout 会把"继承"这条证据弄没。
-每条改动记 `before`/`after` 进 `change_log`（可回退、可核对）。
+每条改动记 `before`/`after` 进 `change_log`（写入 `$O/content_map.json` 的 `change_log`，
+并由 `make_result.py --content-map` 并入 `result.json.change_log`，可回退、可核对）。
 
 **页数是硬约束，要分别报三个数**：`slides`（计划页数）、`output_pages`（产物实际页数）、
 `pages_match_plan`。起始稿件比计划长时，尾部会残留未改动的内容 ——
@@ -189,8 +190,9 @@ python "$SKILL/scripts/check_inheritance.py" "$O/presentation.pptx" --template "
 
 # 引文核验：案例给了源材料（论文 PDF / 素材）时才跑。
 # 不跑就必须在 exceptions 里写明"引文未在本机核验"，**不许当成已核验**
-python "$SKILL/scripts/verify_evidence.py" "$W/slot_plan.json" --pdf "$PAPER_PDF" \
-  --json "$O/evidence_check.json"
+# --paper 是必填（extract_paper.py / plan_assist.py 产出的 paper.json）；--pdf 可选，用于回查原 PDF
+python "$SKILL/scripts/verify_evidence.py" "$W/slot_plan.json" --paper "$W/paper.json" \
+  --pdf "$PAPER_PDF" --json "$O/evidence_check.json"
 ```
 
 **继承判据是血缘**，不是"版式名字对得上"：
@@ -217,10 +219,12 @@ python "$SKILL/scripts/verify_evidence.py" "$W/slot_plan.json" --pdf "$PAPER_PDF
 > 绝不写 `verified`。这不是保守，是「不编造缺失的证据」。
 > **不要退回任何一层旧做法。**
 
-# 组装：7 个合同字段写在 result.json 根层
-python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --deck "$O/presentation.pptx" \
-  --plan "$W/slot_plan.json" --check "$O/check.json" --render "$O/render.json" \
-  --inherit "$O/inherit.json" --evidence-check "$O/evidence_check.json" \  --template "$TEMPLATE" --out "$O/result.json"
+# 组装：按 case.json 的 output_contract 字段清单写在 result.json 根层
+python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.json \
+  --deck "$O/presentation.pptx" --plan "$W/slot_plan.json" --check "$O/check.json" \
+  --render "$O/render.json" --inherit "$O/inherit.json" \
+  --evidence-check "$O/evidence_check.json" --content-map "$O/content_map.json" \
+  --template "$TEMPLATE" --out "$O/result.json"
 ```
 
 **`make_result.py` 会自动降级**：任一 hard 检查没过，`status` 就是 `partial` 而不是 `ok`，
@@ -315,7 +319,7 @@ result.json 才是真的该被扣分。
 **先落一版能打开的整册，再增量改进**；每轮都覆盖 `/app/output`，**不要留半成品**。
 
 Skill 资源上限：≤50 个文本文件、单文件 ≤500KB、总计 ≤2MB、无软链接。
-（当前包：21 个文件 / 约 279KB / 最大单文件 58KB，**全部是文本文件**。
+（当前包：22 个文件 / 337,396 B / 最大单文件 63,460 B（`scripts/build_deck.py`），**全部是文本文件**。
 这个数字会随改动变化，**以实测为准**，别信文档里的数 ——
 本行曾因未同步而被验收员点过名。）
 

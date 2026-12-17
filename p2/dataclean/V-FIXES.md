@@ -45,7 +45,7 @@
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE="1"; $env:PYTHONIOENCODING="utf-8"
 cd <本包>
-& D:\Python\python.exe tests\selftest.py --json tests\selftest-report.json
+& python tests\selftest.py --json tests\selftest-report.json
 ```
 
 - 只看 V 组：断言名以 `V1`/`V1b`/`V1c`/`V2`/`V2b`/`V2c`/`V2d`/`V3`/`V3b`/`V4`/`V5`/`V6`/`V6b`/`V7`/`V7b`/`V8`/`V8b`/`V8c`/`V9`/`V9b`/`V9c`/`V10`/`V11`/`V11b` 开头（V 组共 24 条）。

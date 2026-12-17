@@ -1052,8 +1052,7 @@ def apply_workorder(prs, wo, warnings, log):
                                              PP_PLACEHOLDER.CENTER_TITLE)
                     if _is_title_slot or (
                             ph.placeholder_format.idx == 0
-                            and str(_pt).split(" ")[0] in ("TITLE", "CENTER_TITLE",
-                                                           "SUBTITLE")):
+                            and str(_pt).split(" ")[0] in ("TITLE", "CENTER_TITLE")):
                         it["before"] = (ph.text_frame.text or "")[:200]
                         ph.text_frame.text = str(ev.get("value", ""))
                         it["after"] = (ph.text_frame.text or "")[:200]
@@ -1369,7 +1368,8 @@ def main():
             with open(args.map_out, "w", encoding="utf-8") as f:
                 json.dump({"schema": "content-map/v1", "mode": change_log["mode"],
                            "starting_deck": change_log.get("starting_deck"),
-                           "slides": per_slide},
+                           "slides": per_slide,
+                           "change_log": change_log},
                           f, ensure_ascii=False, indent=1)
         except Exception as e:
             warnings.append("内容映射写出失败：%r" % e)

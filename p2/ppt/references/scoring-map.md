@@ -15,7 +15,7 @@
 
 | 要证明的事 | 怎么证明（机器可查，不靠自述） | 证据位置 |
 |---|---|---|
-| 母版/版式继承**真实发生** | 血缘核对：主题部件**字节级哈希** + 母版形状的**几何/填充/线色**（不含名字）+ 画布尺寸。三种结果分开报：`verified` / `not_verified` / **`insufficient_evidence`**（模板与内置默认无法区分时**不声称套用**） | `S/scripts/check_inheritance.py`；`O/inherit.json` 的 `template_inheritance.lineage_state` / `lineage` / `conclusion_basis` |
+| 母版/版式继承**真实发生** | 血缘核对：主题**语义哈希**（`clrScheme` + `fontScheme`）+ 母版形状**几何/填充/线色**（不含名字，模板 ⊆ 产物）；主题字节哈希只记录、`sldSz` 不进结论。三种结果分开报：`verified` / `not_verified` / **`insufficient_evidence`**（模板与内置默认无法区分时**不声称套用**） | `S/scripts/check_inheritance.py`；`O/inherit.json` 的 `template_inheritance.lineage_state` / `lineage` / `conclusion_basis` |
 | 版式名**真在模板里** | 逐页核对 `layout` 是否是 `template_map.json` 里真实存在的版式名，**构建之前**就拦 | `S/scripts/validate_plan.py`（`--template-map`）；`W/plan_check.json` |
 | 占位符 idx **该版式真有** | 同上：`placeholders` 的每个 idx 必须是该版式真实拥有的 | 同上 |
 | 占位符**都填了** | 逐页审计填充情况 | `O/check.json` 的 `compliance_checks` → `placeholder_filled`；`O/inherit.json` 的 `slides_with_unfilled_placeholder` |
@@ -44,7 +44,7 @@
 |---|---|---|
 | 质量增益 15 | 解决"套模板"最容易翻车的三件事：**版式名瞎猜**、**占位符填错槽**、**手工项目符号与模板自带符号叠成 `• •`** | `S/scripts/template_autopsy.py`（模板地图）；`S/scripts/validate_plan.py`（两道硬错）；`S/scripts/build_deck.py` 的 `bullets_stripped` |
 | 效率增益 5 | 先解剖模板再排页：模型不用猜版式名与 idx，`template_map.json` 直接给出可选项 | `W/template_map.json`；`S/SKILL.md` 步骤 ①③ |
-| 增益可验证性 5 | 每条改动都有 before/after；工单逐条有终态；血缘有哈希 | `O/content_map.json`；`W/workorder_report.json`；`O/inherit.json` |
+| 增益可验证性 5 | 每条改动都有 before/after；工单逐条有终态；血缘有哈希 | `O/content_map.json` 的 `change_log`；`O/result.json.change_log`；`W/workorder_report.json`；`O/inherit.json` |
 
 ## 三、创新增益 15 分
 
@@ -52,7 +52,7 @@
 |---|---|---|
 | 新增能力 5 | **血缘核对器**：把"模板被真实套用"从自述变成机器可判，且能诚实输出"证据不足" | `S/scripts/check_inheritance.py` + `O/inherit.json` |
 | 方法改进 5 | **三层分开报、各自表态**，不合并成一个布尔值：版式名（弱）/ 版式几何（中）/ 血缘（强）。弱证据不参与结论 | `O/inherit.json` 的 `layout_check_method` |
-| 创新证据 5 | 血缘判据换过三轮，每轮的错法都被负向注入实测推翻并写进文档 | `S/README.md` §关于"继承是否真实"的判据；`S/scripts/check_inheritance.py` docstring |
+| 创新证据 5 | 血缘判据换过四轮，每轮的错法都被负向注入实测推翻并写进文档 | `S/README.md` §关于"继承是否真实"的判据；`S/scripts/check_inheritance.py` docstring |
 
 ## 四、可靠体验 10 分
 

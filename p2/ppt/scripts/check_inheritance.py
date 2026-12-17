@@ -414,7 +414,8 @@ def main() -> int:
     #   · 只用版式几何 → 题面允许的"可解释的间距阶梯"会让几何变，→ 误伤
     #   · 只用(形状名,类型) → 无装饰模板退化成标准占位符 → 假阳性；
     #                        装饰被合法改名 → 误伤。两个方向都错。
-    #   现在用 lineage：主题字节哈希 + 母版形状几何/填充/线色（不含名字）+ 画布。
+    #   现在用 lineage：主题语义哈希（clrScheme + fontScheme）+ 母版形状几何/填充/线色
+    #   （不含名字，模板形状 ⊆ 产物形状）；主题字节哈希只记录，画布 sldSz 不进结论。
     deck_lineage = lineage_of(prs)
     tpl_lineage = lineage_of(tpl) if tpl is not None else None
 

@@ -52,7 +52,7 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 | `scripts/clean_qc.py` | 每指标单位/QC 规则的**只读**核对；越界只产出报告，`values_modified` 恒为 0 |
 | `scripts/clean_prep.py` | 预处理：列映射、哨兵前置、单位现状、重复候选、取证、材料摘要 |
 | `scripts/clean_assemble.py` | 清洗 + **29/30 项核验（硬 22）** + 修复执行（可回退、且必须留下痕迹）+ 工单逐项报告 + 契约镜像 + 交付 |
-| `references/rules.md` | **规则库 R01–R16**：编号、适用条件、失效情形、冲突优先级（二期新增 R11–R16） |
+| `references/rules.md` | **规则库 R01–R19**：编号、适用条件、失效情形、冲突优先级（二期新增 R11–R19） |
 | `references/unit-table.md` | 单位换算表与"量级离谱不换算"的保护规则 |
 | `references/field-map.json` | 字段同义词 + 允许单位白名单（改这里即适配新数据） |
 | `examples/` | 一期合成抽取记录 + **二期故障转写件**（真实字节 + 字典 + 工单 + 契约） |

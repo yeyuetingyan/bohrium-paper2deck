@@ -1,0 +1,101 @@
+# 模板适配：让"按模板出稿"变成可核对的血缘与修改记录
+
+## 好任务
+
+### 解决什么真实问题
+
+学术 PPT 的"模板适配"不是把文字贴进幻灯片：给一份**指定模板**、一份**起始稿件**和一份**工单**，
+要交出的是可编辑的 PPTX——母版/版式的继承关系来自起始稿件或模板本身，页数与版式必须守住，
+占位符不能填错槽，页内内容要能指回原稿，导出预览与修改记录要能被别人重跑核对。
+
+这条链路最容易失败的地方不是"生成不出 pptx"，而是**声称做了、实际没做**：
+
+- 版式名对得上，但母版/主题/形状早就被换成内置默认模板，血缘是假的；
+- 计划里写了一个模板里不存在的版式或占位符 `idx`，构建到一半静默跳过；
+- 正文占位符自带项目符号，脚本又手工加一个 `•`，渲染成 `• •`；
+- 起始稿件比计划长，尾部残留未改内容却只报计划页数；
+- 环境里没有渲染器，却假装导出了 PDF 预览；
+- 工单里写着"可执行"，但一条都没真正落地，报告却标 `ok`。
+
+本作品把上述每条变成**机器可判、可失败、可如实降级**的检查，并让最终 `result.json` 的每个合同字段
+与真实产物一一对应。
+
+### 适用对象与场景
+
+- 课题组/会议的学术汇报：有单位或会议模板，需要在给定起始稿件上按模板出稿；
+- 平台/企业批量处理同结构"模板 + 起始稿件 + 工单"的幻灯片适配任务；
+- 任何需要事后复核"模板是否真被套用、每页改了什么"的交付场景。
+
+### 典型输入与期望产出
+
+| 输入 | 产出 |
+|---|---|
+| `/input/case.json`（`case_id`、`output_contract`、页数上限、模板/起始稿件/工单路径、受众与时长）、模板 PPTX、起始稿件、可选 `slide-workorder.json`、论文 PDF / 素材 | 可编辑 `presentation.pptx`；`content_map.json`（页级版式/占位符映射 + 逐页 before/after `change_log`）；`check.json` / `inherit.json` / `render.json` / `evidence_check.json`；`result.json`（根层按 `output_contract` 对齐合同字段 + `claims`/`evidence_map`/`artifacts`/`uncertainty`/`change_log`）；有渲染器时 `preview/` |
+
+### 明确不处理的情况
+
+- 不交付预制答案或固定案例输出；示例文件明标合成/示意；
+- 不伪造缺失的软件状态：无渲染器就报 `no_renderer`，模板无法区分就报 `insufficient_evidence`；
+- 不判断论文结论的科学正确性，只保证转写忠实、可回溯；
+- 扫描件需先 OCR，本 Skill 不内置 OCR（无文本层时报告并停止，不凭领域标签补造正文）；
+- 不提交任何对照分数或未实测的评测分。
+
+## 好作品
+
+### 入口与分工
+
+```
+SKILL.md                    入口：六步流程（①解剖模板→②读工单→③计划校验→④就地编辑/新建→⑤整册体检→⑥导出/继承/引文/组装）
+scripts/
+  template_autopsy.py       模板解剖 → template_map.json（母版/版式/占位符/主题）
+  workorder_run.py          工单逐条判定终态（executable/done/planned/needs_human/refused_by_policy/not_applicable/failed）
+  validate_plan.py          页计划硬门：版式名与占位符 idx 必须真在模板里
+  build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；产出 content_map.change_log
+  check_deck.py             溢出/字号下限/占位符填充/等比/按版式分组的一致性
+  check_inheritance.py      模板血缘：主题语义哈希 + 母版形状几何/填充/线色（模板 ⊆ 产物）
+  render_preview.py         LibreOffice 优先、WPS 回退；缺渲染器如实 no_renderer
+  make_result.py            按 case.json 的 output_contract 对齐根层字段；hard fail/缺件自动降 partial
+  extract_paper.py / plan_assist.py / verify_evidence.py   论文抽取、计划骨架、引文逐字核验（从 PDF 起手时）
+  selftest.py               离线一键自检：现场造模板/起始稿件/工单，跑完整 8 个阶段
+references/                 plan-schema / outline-patterns / evidence-rules / scoring-map
+examples/                   示意 plan 与 paper（示例数据，非正式案例结果）
+```
+
+### 关键设计
+
+1. **模板先解剖，选择只认地图**：`template_map.json` 记录真实版式名、占位符 `idx`/类型/位置；
+   `validate_plan.py` 在构建前拦住"模板里不存在的版式或占位符"，不靠模型猜。
+2. **就地编辑优先**：有起始稿件就在它上面改，保留原有母版/版式继承链；推倒重建只作退路并写进 `exceptions`。
+   自检 `in_place_invariants` 硬断言"页数与版式名编辑前后逐一相等"。
+3. **血缘判据经历四轮负向注入**：只比版式名/几何/形状名/主题字节哈希都被实测推翻；
+   现判据为主题语义哈希（`clrScheme` 12 色 + `fontScheme`）+ 母版形状几何/填充/线色（不含形状名，模板 ⊆ 产物），
+   无法区分时只报 `insufficient_evidence`，不声称套用。
+4. **工单真执行**：`workorder_run.py` 只判可执行性，`build_deck.py` 在保存前执行并把状态回填 `done` + before/after；
+   零命中不当作成功。
+5. **修改记录落盘**：`build_deck.py --map-out` 写出的 `content_map.json` 带逐页 `change_log`（占位符 before/after、
+   要点/备注/插图、`bullets_stripped`）；`make_result.py --content-map` 将其并入 `result.json.change_log`。
+6. **合同字段按实际 case 对齐**：`make_result.py --case` 读取 `case.json.output_contract` 的字段清单，
+   缺字段显式 null 并记 `missing/hollow`，`status` 自动降为 `partial`；不拿同一坨数据冒充多个字段。
+7. **诚实降级**：起始稿件/模板打不开、无渲染器、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
+   与 `status` 联动，不静默成功。
+
+## 好效果
+
+### 实际跑通的验证（本机隔离副本，未联网）
+
+| 验证 | 结果 |
+|---|---|
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，8/8 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants） |
+| 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
+| 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
+| 包体预检 | 22 个文件全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；本地产物与仓库副本逐字节一致 |
+
+### 仍会失败 / 已知限制（诚实栏）
+
+- **真实组织方固定输入**（真实模板、真实起始稿件、真实工单）不在本机，自检用现场合成的模板/起始稿件/工单代替；
+- **渲染分支**：LibreOffice 路径未在容器环境实测；Windows + WPS COM 的 11 页 0 溢出为历史记录，本轮未复跑；
+- **扫描件 PDF**：需先 OCR，本 Skill 不内置；无文本层会报告并停止；
+- **多栏排版/公式图片化**：章节切分可能偏粗，需人工核对 `paper.json`；
+- **非标准模板**：占位符语义不标准时回退内置版式并记 warning；
+- 不判断论文结论的科学正确性；三篇 arXiv 论文上的整链记录是历史验证（论文不随包提供），本轮未重新实跑。

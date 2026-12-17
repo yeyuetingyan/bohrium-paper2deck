@@ -78,7 +78,7 @@ def make_template(path, accent="AA3311"):
       自检若依赖包内的 .pptx，包就不再是纯文本。
 
     ★ 为什么要**改主题色**：
-      `check_inheritance.py` 的血缘判据是"主题字节哈希 + 母版形状 + 画布"。
+      `check_inheritance.py` 的血缘判据是"主题语义哈希（clrScheme + fontScheme）+ 母版形状几何/填充/线色（模板 ⊆ 产物）"。
       如果模板就是原封不动的内置默认模板，血缘会与内置默认逐项相同 ——
       那时脚本会（**正确地**）返回 `insufficient_evidence`，即"无法区分，
       不声称套用"。自检若用这种模板，就永远验不到 `verified` 这条路径。

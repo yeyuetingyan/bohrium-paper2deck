@@ -17,8 +17,9 @@
 │   ├── check_deck.py           # 溢出、字号下限、占位符填充、等比、批量一致性
 │   ├── check_inheritance.py    # 模板血缘证据（lineage：主题哈希+母版形状几何/填充/线色）
 │   ├── render_preview.py       # pptx → PDF + 逐页 PNG（LibreOffice 优先，WPS 回退）
-│   ├── make_result.py          # 汇总为 result.json（7 个合同字段在根层）
-│   ├── extract_paper.py        # PDF → paper.json + 裁剪图（从 PDF 起手时才用）│   ├── plan_assist.py          # paper.json → 可核验的 plan.json 骨架
+│   ├── make_result.py          # 汇总为 result.json（合同字段按 case.json 对齐在根层）
+│   ├── extract_paper.py        # PDF → paper.json + 裁剪图（从 PDF 起手时才用）
+│   ├── plan_assist.py          # paper.json → 可核验的 plan.json 骨架
 │   ├── verify_evidence.py      # 引文逐字核验（有源 PDF 时）
 │   └── selftest.py             # 一键自检：离线跑完整 8 个阶段
 ├── references/
@@ -35,7 +36,7 @@
 > 所以自检不依赖任何预置 `.pptx`：它在临时目录里**现场造模板**（内置模板 + 改一个主题色），
 > 起始稿件与工单同样是现造的。
 
-（当前包体：21 个文件 / 约 279KB / 单个最大约 58KB —— **全是文本**。）
+（当前包体：22 个文件 / 337,396 B（约 330 KiB）/ 单个最大 63,460 B（`scripts/build_deck.py`） —— **全是文本**。）
 
 ## 1. 适用条件
 
@@ -91,9 +92,10 @@ python "$SKILL/scripts/check_deck.py" out/presentation.pptx --plan work/slot_pla
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template target-template.pptx \
     --json out/inherit.json
 python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
-python "$SKILL/scripts/make_result.py" --case-id CASE --deck out/presentation.pptx \
-    --plan work/slot_plan.json --check out/check.json --render out/render.json \
-    --inherit out/inherit.json --template target-template.pptx --out out/result.json
+python "$SKILL/scripts/make_result.py" --case-id CASE --case /input/case.json \
+    --deck out/presentation.pptx --plan work/slot_plan.json --check out/check.json \
+    --render out/render.json --inherit out/inherit.json \
+    --content-map out/content_map.json --template target-template.pptx --out out/result.json
 ```
 
 **论文抽取链**（`extract_paper.py` / `plan_assist.py`，用于从 PDF 起手时）：
@@ -114,7 +116,7 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 > 注意：`--keep` 保留目录，但**不**在 stdout 打印路径；路径在 `--json` 报告的
 > `tmp_dir` 字段里。这样保证了输出是一行可解析的 JSON。
 
-作为 Agent Skill 使用时，只需给出论文与要求（"把这篇论文做成 15 分钟组会汇报，按这个模板排版"），由 `SKILL.md` 的 7 步流程驱动；评测环境读取 `/input/case.json`，产物写入 `/app/output/`。
+作为 Agent Skill 使用时，只需给出论文与要求（"把这篇论文做成 15 分钟组会汇报，按这个模板排版"），由 `SKILL.md` 的六步流程驱动；评测环境读取 `/input/case.json`，产物写入 `/app/output/`。
 
 ## 4. 输入与输出
 
@@ -124,12 +126,11 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 
 | 文件 | 内容 | 用途 |
 |---|---|---|
-| `deck.pptx` | 可逐页编辑的演示文件 | 交付主结果 |
-| `preview/deck.pdf`、`preview/slide-*.png` | 渲染件 | 放映与版式复核 |
-| `evidence.json` | 页级证据映射：页码 + 类型 + 标签 + 原文短句 | 核对"每页内容能否回溯" |
-| `evidence_check.json` | **证据复核报告**：重开 PDF 逐条验证引文是否真在那一页、图片是否存在非空 | 复核方自己就能验，不必相信我们的描述 |
-| `check.json` | 溢出、字号、讲稿、页码越界、证据一致性 | 自查记录 |
-| `result.json` | `case_id`、`status`、`claims`、`evidence_map`、`artifacts`、`uncertainty`、`change_log` | 结构化结果，供复核与统计 |
+| `presentation.pptx` | 可逐页编辑的演示文件 | 交付主结果 |
+| `preview/`（`render.json` 记录的 PDF/PNG） | 渲染件；无渲染器时如实 `no_renderer`，不伪造 | 放映与版式复核 |
+| `content_map.json` | 页级内容→版式→占位符映射 + 构建 `change_log`（逐页 before/after） | 核对"每页内容放在哪个槽"与修改记录 |
+| `check.json`、`inherit.json`、`render.json`、`evidence_check.json` | 版面体检、血缘证据、渲染状态、引文核验 | 复核方自己就能重跑 |
+| `result.json` | 根层合同字段（按 `case.json` 的 `output_contract` 对齐：`case_id`、`status`、`editable_source`、`export_artifact`、`content_map`、`compliance_checks`、`exceptions`）+ 诊断字段（`claims`、`evidence_map`、`artifacts`、`uncertainty`、`change_log`） | 结构化结果，供复核与统计 |
 
 ## 5. 关键方法
 
@@ -150,22 +151,24 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 
 `check_inheritance.py` 的结论字段是 `template_lineage_verified` / `lineage_state`，判据是**血缘**：
 
-1. 主题部件的**字节级哈希**（fontScheme + 全量 clrScheme + fmtScheme）
-2. 母版形状的**几何 + 填充 + 线色** —— **不含形状名**（名字会被合法改动：另存、整母版）
-3. 画布尺寸（`sldSz`）
+1. 主题的**语义哈希**：`clrScheme` 全 12 色 + `fontScheme` 的 latin/ea/cs；
+2. 母版形状的**几何 + 填充 + 线色**（**不含形状名**；模板形状集合 ⊆ 产物形状集合即可，允许产物多 logo 等元素）；
+3. 主题**字节哈希**只作事实记录、`sldSz` 只由 `check_deck` 的 canvas warning 覆盖，**都不进血缘结论**。
 
 三种结果都如实区分：`verified` / `not_verified` / **`insufficient_evidence`**
 （目标模板本身与内置默认模板无法区分时，**不据此声称套用**）。
 
-> 这条判据换过三轮，每一轮都是被实测推翻的：
+> 这条判据换过四轮，每一轮都是被实测推翻的：
 > 只比版式名 → 内置模板也有同名版式，**假阳性**；
 > 只比版式几何 → 题面允许的"可解释的间距阶梯"会让几何变，**误伤**；
 > 只比（形状名, 类型）→ 无装饰模板退化成标准占位符（**假阳性**），
-> 装饰被合法改名又误判（**误伤**）。所以最终只认不可撞名的血缘。
+> 装饰被合法改名又误判（**误伤**）；
+> 用主题**字节**哈希 + 形状**全等** → 真套了模板的产物过一遍 WPS 另存就被判"没套"（**误伤**）。
+> 所以现判据只认"语义哈希相等 + 模板形状被产物覆盖"。
 
 ### 真实论文验证
 
-`extract_paper.py` → `plan_assist.py` → `build_deck.py` → `render_preview.py` → `check_deck.py` → **`verify_evidence.py`** 在 3 篇真实 arXiv 论文上整链跑通，并逐页目视核对了图页与要点页（BERT `1810.04805`、Attention `1706.03762`、RAG `2005.11401`）：各 10 页、抽到 3 张真图 + 2 张表、9 条引文全部逐字核验、`validate`/`check` 均 `pass`，证据复核 `evidence_checked 8 / evidence_verified 13 / issues {high:0, medium:0, low:0}`。这些论文**不随包提供**，此处只说明适用范围。
+`extract_paper.py` → `plan_assist.py` → `build_deck.py` → `render_preview.py` → `check_deck.py` → **`verify_evidence.py`** 曾在 3 篇真实 arXiv 论文上整链跑通（BERT `1810.04805`、Attention `1706.03762`、RAG `2005.11401`），并逐页目视核对了图页与要点页。这些论文**不随包提供**，相关逐项计数为历史记录、本轮未重新实跑复核，此处只说明适用范围。
 
 ## 6. 最小调用示例
 
@@ -186,7 +189,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 - 模板模式依赖占位符语义（标题/正文/图片），非标准模板会回退内置版式并记录 warning；
 - 4:3 模板拉伸为 16:9 时占位符坐标不会自动换算，属模板自身问题，脚本按母版原坐标填充；
 - 不判断论文结论的科学正确性，只保证"转写忠实、可回溯、可复核"；
-- 渲染一致性已在 **Windows + WPS COM** 上实测（11 页、0 溢出）；LibreOffice 分支在同一套脚本内实现但未在容器环境实测，字体缺失时 PDF 可能替换字形，需按 `preview/slide-*.png` 复核。
+- 渲染一致性曾在 **Windows + WPS COM** 上实测（11 页、0 溢出，历史记录）；LibreOffice 分支在同一套脚本内实现但未在容器环境实测，字体缺失时 PDF 可能替换字形，需按 `preview/slide-*.png` 复核。
 
 ## 8. 失败处理与自查
 

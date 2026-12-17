@@ -1,2 +1,1 @@
 https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p2/ppt
-p2/ppt/

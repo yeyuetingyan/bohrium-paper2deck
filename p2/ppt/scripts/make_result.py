@@ -36,6 +36,39 @@ CONTRACT_FIELDS = ("case_id", "status", "editable_source", "export_artifact",
                    "content_map", "compliance_checks", "exceptions")
 
 
+def contract_field_names(case):
+    """Read the case's output contract field list. Never invents one.
+
+    Returns (fields, source_key). Empty list means "no contract in this case".
+    """
+    if not isinstance(case, dict):
+        return [], None
+    for key in ("output_contract", "result_contract", "expected_output",
+                "output_fields", "contract"):
+        v = case.get(key)
+        if isinstance(v, dict):
+            sub = v.get("fields") if isinstance(v.get("fields"), (dict, list)) else None
+            if isinstance(sub, dict):
+                return [str(k) for k in sub.keys()], key
+            if isinstance(sub, list):
+                return [str(x) for x in sub if isinstance(x, str)], key
+            if isinstance(v.get("required"), list):
+                return [str(x) for x in v["required"]], key
+            return [str(k) for k in v.keys()], key
+        if isinstance(v, list):
+            out = []
+            for item in v:
+                if isinstance(item, str):
+                    out.append(item)
+                elif isinstance(item, dict):
+                    for k in ("name", "field", "key", "id"):
+                        if k in item:
+                            out.append(str(item[k]))
+                            break
+            return out, key
+    return [], None
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -74,6 +107,10 @@ def main():
     ap.add_argument("--inherit", default=None, help="check_inheritance.py 的 JSON")
     ap.add_argument("--evidence-check", dest="evidence_check", default=None)
     ap.add_argument("--template", default=None)
+    ap.add_argument("--case", default=None,
+                    help="case.json；提供时按其 output_contract 的字段清单对齐 result.json 根层字段")
+    ap.add_argument("--content-map", dest="content_map_path", default=None,
+                    help="build_deck.py --map-out 的 content_map.json；并入逐页 before/after change_log")
     ap.add_argument("--status", default="auto",
                     choices=["auto", "ok", "partial", "failed"])
     ap.add_argument("--note", default="")
@@ -87,9 +124,47 @@ def main():
     render = load(args.render) or {}
     evcheck = load(args.evidence_check) or {}
     inherit = load(args.inherit) or {}
+    case_obj = load(args.case) or {}
+    case_fields, case_src = contract_field_names(case_obj)
+    contract_fields = list(case_fields) if case_fields else list(CONTRACT_FIELDS)
+    content_map_doc = load(args.content_map_path) or {}
 
     slides = plan.get("slides", [])
     exceptions = []
+
+    # ---------------------------------------------------------------- change_log
+    # 逐页 before/after 由 build_deck.py --map-out 写进 content_map.json.change_log；
+    # 这里并入 result.json.change_log（可回退、可核对），不再只有"组装"一条。
+    change_entries = [{"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                       "action": "assembled result.json (contract fields on root)"}]
+    build_cl = content_map_doc.get("change_log") or {}
+    if build_cl:
+        change_entries.append({
+            "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "action": "deck build (%s)" % build_cl.get("mode"),
+            "starting_deck": build_cl.get("starting_deck"),
+            "output_pages": build_cl.get("output_pages"),
+            "planned_pages": build_cl.get("planned_pages"),
+            "canvas": build_cl.get("canvas"),
+        })
+        for pg in (build_cl.get("edited") or []):
+            for ch in (pg.get("changes") or []):
+                change_entries.append({
+                    "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                    "slide": pg.get("slide"),
+                    "slide_id": pg.get("slide_id"),
+                    "placeholder_idx": ch.get("placeholder_idx"),
+                    "name": ch.get("name"),
+                    "kind": ch.get("kind"),
+                    "before": ch.get("before"),
+                    "after": ch.get("after"),
+                    "changed": ch.get("changed"),
+                    "bullets_stripped": bool(ch.get("bullets_stripped")),
+                })
+    if args.content_map_path and not build_cl:
+        exceptions.append({"item": "content_map has no change_log",
+                           "reason": "content_map.json 未包含 build_deck.py 的 change_log",
+                           "impact": "逐页 before/after 修改记录缺失"})
 
     # ---------------------------------------------------------------- artifacts
     pdf_path = None
@@ -299,10 +374,15 @@ def main():
         "evidence_map": evidence.get("slides", {}),
         "artifacts": [deck_art, pdf_art] + preview_arts,
         "uncertainty": exceptions,
-        "change_log": [{"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                        "action": "assembled result.json (contract fields on root)"}],
+        "change_log": change_entries,
         "skill": {"name": "paper2deck", "version": "0.2.0"},
     }
+
+    # 按 case.json 的 output_contract 对齐根层字段：没产出的字段显式写 null，
+    # 由末尾的合同自检记 missing/hollow 并把 status 降级（不冒充已交付）。
+    for f in contract_fields:
+        if f not in result:
+            result[f] = None
 
     # 合同字段自检。
     # ★ 旧实现把 7 个字段写死在字面量里，再判 `f in result` → `missing` **结构上恒空**，
@@ -326,7 +406,7 @@ def main():
             return all(_hollow(x) for x in v.values()) if v else True
         return False
 
-    for f in CONTRACT_FIELDS:
+    for f in contract_fields:
         if f not in result:
             missing.append(f)
             continue
@@ -338,12 +418,14 @@ def main():
             if not isinstance(v, dict) or sub not in v or _hollow(v.get(sub)):
                 hollow.append({"field": f, "why": "缺少必需子键或子键为空：%s" % sub})
 
-    present = [f for f in CONTRACT_FIELDS if f not in missing]
+    present = [f for f in contract_fields if f not in missing]
+    result["summary"]["contract_fields_source"] = (
+        "case.json:%s" % case_src if case_fields else "builtin_default")
     result["summary"]["contract_fields_present"] = present
     result["summary"]["contract_fields_missing"] = missing
     result["summary"]["contract_fields_hollow"] = hollow
     blob = {}
-    for f in CONTRACT_FIELDS:
+    for f in contract_fields:
         blob.setdefault(json.dumps(result.get(f), ensure_ascii=False, sort_keys=True), []).append(f)
     collisions = [v for v in blob.values() if len(v) > 1]
     if collisions:

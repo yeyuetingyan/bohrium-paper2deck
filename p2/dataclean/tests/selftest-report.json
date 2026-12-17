@@ -118,7 +118,7 @@
     {
       "check": "E1 字典读到：markdown 表格解析出 6 个指标",
       "status": "pass",
-      "detail": "rc=0 found=True n=6 path=D:\\波尔工作区\\bohrium\\p2\\dataclean\\examples\\faulty\\dictionary.md"
+      "detail": "rc=0 found=True n=6 path=examples\\faulty\\dictionary.md"
     },
     {
       "check": "E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
