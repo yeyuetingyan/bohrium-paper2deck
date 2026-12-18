@@ -37,11 +37,18 @@ scripts/
   palette_select.py             分类调色板选择器（带反证实测）
   chart_rules.json              图型规则表（改这里适配新任务）
   unit-scope.json               单位证据登记表
-references/
+参考文档：
   chart-selection.md            图型规则与角色判定的口径
   encoding-and-annotation.md    误差线/分箱/相关/图注/单位的算法口径
   readability-and-export.md     可辨性阈值、版式、像素层与导出规格
   honesty.md                    诚实性铁律与"不做/不声称"清单
+  contract-extensions.md        R2 输出扩展字段语义
+templates/
+  spec.template.json            work/spec.json 最小模板
+  task_spec.template.json       任务→spec 假设记录模板
+  report_outline.md             交付报告结构模板
+schema/
+  result.schema.json            result.json 顶层契约（含 R2 扩展）
 examples/
   demo/                         合成示例 1（45 行 3 组，含缺失）
   wide/                         合成示例 2（60 行 7 列宽表）
@@ -50,6 +57,8 @@ tests/
   selftest.py                   107 条断言（含逐元素负向注入、降级路径、案例强制图型、回归组 I）
   check_skill_md.py             14 条断言：SKILL.md 与代码/文档口径一致性检查
 ```
+
+R2 在 `result.json` 增加 `task_spec_assumptions` / `baseline_comparison` / `format_gaps` / `layout_adjustment` 四个契约扩展字段；不改变原有 48 条核验、硬伤定义与三状态。字段语义见 `references/contract-extensions.md`。
 
 > 自检**不往包里写报告**：`--json` 传包内路径时会自动改写到临时目录，
 > 因为题面明令「不许交正式测试输出」（`Do not submit prepared answers or formal test outputs`）。

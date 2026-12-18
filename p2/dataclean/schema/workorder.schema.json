@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/paper-data-clean/workorder.schema.json",
+  "title": "paper-data-clean workorder.json",
+  "description": "工单可以是 JSON 对象（items/steps/tasks/actions）、JSON 数组或纯文本；本 schema 描述结构化条目形态。",
+  "type": ["object", "array"],
+  "if": {"type": "object"},
+  "then": {
+    "anyOf": [
+      {"required": ["items"], "properties": {"items": {"$ref": "#/$defs/itemList"}}},
+      {"required": ["steps"], "properties": {"steps": {"$ref": "#/$defs/itemList"}}},
+      {"required": ["tasks"], "properties": {"tasks": {"$ref": "#/$defs/itemList"}}},
+      {"required": ["actions"], "properties": {"actions": {"$ref": "#/$defs/itemList"}}},
+      {"required": ["text"], "properties": {"text": {"type": "string"}}},
+      {"required": ["content"], "properties": {"content": {"type": "string"}}}
+    ],
+    "additionalProperties": true
+  },
+  "else": {"$ref": "#/$defs/itemList"},
+  "$defs": {
+    "itemList": {
+      "type": "array",
+      "items": {
+        "type": ["object", "string"],
+        "properties": {
+          "action": {"type": "string"},
+          "step": {"type": "string"},
+          "task": {"type": "string"},
+          "instruction": {"type": "string"},
+          "text": {"type": "string"},
+          "description": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

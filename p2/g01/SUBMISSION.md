@@ -56,16 +56,13 @@ input/
 | `result.json` | `case_id` + `output_contract` 全部字段 |
 | `report.md` | 人读交付说明 |
 
-### 明确不处理的情况
+### 边界与回退
 
-- **位图/PDF 输入**：本包要读图稿的几何与文字层，输入必须是 SVG。
-  遇到 `.png` / `.pdf` 会如实记进"找过哪里"与限制清单，**不假装读到了**。
-- **不生成科学内容**：不推断对象、不补数据、不换算单位、不翻译术语。
-  术语表被探测到也只记文件清单，不套用到图上。
-- **不做"局部重绘、非目标像素不变"**：那是另一类任务（在原图上贴补丁）。
-  本包走的是"按样式单重画整套"，所以要靠保留项核对来证明原有内容还在。
+- **位图/PDF 输入**：本包主线读取 SVG 的几何与文字层；输入含 `.png`/`.jpg`/`.pdf` 时会在 `input_report.json:raster_inputs` 与 `result.json.uncertainty` 如实登记清单与哈希，**不伪装成可编辑 SVG**。只有按 `references/image-model-protocol.md` 调用生图/视觉工具或先外部转为 SVG 素材后，才进入本管线。
+- **不生成科学内容**：不推断对象、不补数据、不换算单位、不翻译术语。术语表用于对象类型匹配，不改写原标签。
+- **不做"局部重绘、非目标像素不变"**：那是另一类任务（在原图上贴补丁）。本包走的是"按样式单重画整套"，所以要靠保留项核对来证明原有内容还在。
 - **不做领域判断**：不说"这个对象该不该出现""这个指标该不该测"。
-- **不用扩散/生图模型来保持一致性**：一致性靠配置与确定性渲染。
+- **生图模型是可选增强**：平台提供工具时按 `references/image-model-protocol.md` 生成/替换素材并登记；没有工具时确定性 SVG 渲染，不伪造调用。一致性始终靠配置与确定性渲染。
 
 ### 为什么值得做
 
@@ -100,9 +97,13 @@ input/
 | `scripts/series_check.py` | **第 3 步**：跨图一致性 + 交付配置可复现性 + 对象素材 + 保留项 + 像素反抽，共 35 条检查 |
 | `scripts/series_assemble.py` | **第 4 步**：`result.json` + `style_spec.json` + `asset_map.json` + `report.md` + `series_code.py` |
 | `scripts/palette_select.py` | 现算一组色觉障碍安全且灰度可分的类别色 |
-| `references/*.md` | 四份规范：样式单、检查与阈值依据、素材复用、保留项 |
+| `scripts/image_gen_client.py` | 可选生图适配器：只读探测/显式配置/`--dry-run` 不联网；无配置返回 `available=false` |
+| `references/*.md` | 五份规范：样式单、检查与阈值依据、素材复用、保留项、生图模型协议 |
+| `templates/*.json` | 样式单/素材映射/计划模板 |
+| `schema/*.schema.json` | 样式单与 result.json 的 JSON Schema |
+| `examples/plans/*.json` | `full-compose`（素材组合新增）与 `restyle-assets`（仅统一风格）示例计划 |
 | `examples/make_fixture.py` | 现场合成四个公开案例形状 + 五类坏输入的测试夹具（**只写文本**） |
-| `tests/selftest.py` | 246 条断言的端到端自检（十三组，含四组负向注入/降级注入） |
+| `tests/selftest.py` | 274 条断言的端到端自检（十四组，含四组负向注入/降级注入） |
 | `tests/check_skill_md.py` | 核对 `SKILL.md` 的断言与本包代码是否真的对得上 |
 | `tests/audit_imports.py` | 静态把关：包内非标准库 import 必须都在 `try/except` 里并配有降级记账 |
 

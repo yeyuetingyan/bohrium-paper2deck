@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paper2deck.local/schema/artifact.schema.json",
+  "title": "TemplateDeckAdapter 交付结果契约（result.json）",
+  "description": "make_result.py 产出的 result.json 的机器可读契约。根层必须出现 output_contract 列出的字段（默认 7 个：case_id / status / editable_source / export_artifact / content_map / compliance_checks / exceptions）；case.json 指定的额外合同字段允许出现在根层。诊断字段（summary / claims / evidence_map / artifacts / uncertainty / workorder / change_log / skill / artifact_schema）不替代合同字段。result.json 根层的 artifact_schema 字段指向本文件。",
+  "type": "object",
+  "required": [
+    "case_id",
+    "status",
+    "editable_source",
+    "export_artifact",
+    "content_map",
+    "compliance_checks",
+    "exceptions"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "输入 case.json 的 case_id；不得留空"
+    },
+    "status": {
+      "enum": ["ok", "partial", "failed"],
+      "description": "ok=全部 hard 检查通过且合同字段完整；partial=有 hard 违约/合同字段 hollow/工单被拒；failed=可编辑演示文件缺失"
+    },
+    "editable_source": {
+      "description": "可编辑主产物（presentation.pptx）的定位与完整性。缺产物时写 null 并让 status 降级/降为 failed；ok 时不得为 null",
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/artifact" }
+      ]
+    },
+    "export_artifact": {
+      "type": "object",
+      "required": ["pdf", "previews", "renderer", "render_status"],
+      "additionalProperties": true,
+      "properties": {
+        "pdf": {
+          "description": "真实导出的 PDF 预览；没有渲染器时如实写 null 并在 exceptions 说明",
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/artifact" }
+          ]
+        },
+        "previews": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/artifact" }
+        },
+        "renderer": {
+          "type": ["string", "null"],
+          "description": "libreoffice / wps-com / null"
+        },
+        "render_status": {
+          "type": ["string", "null"],
+          "description": "ok / no_renderer / error"
+        }
+      }
+    },
+    "content_map": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/content_map_item" },
+      "description": "页级内容→主张→来源映射；空数组会被合同自检判 hollow"
+    },
+    "compliance_checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/check" },
+      "description": "逐条判据（check / status / detail / severity）；hard 的 fail 会把 status 降为 partial"
+    },
+    "exceptions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/exception" },
+      "description": "问题清单；空数组 [] 表示没有要报的问题（合法值），不是缺字段"
+    },
+    "uncertainty": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/exception" },
+      "description": "与 exceptions 同形（make_result.py 当前输出同一份问题清单）"
+    },
+    "schema": {
+      "type": "string",
+      "const": "paper2deck/result/v2"
+    },
+    "artifact_schema": {
+      "type": "object",
+      "required": ["id", "version", "path"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "const": "paper2deck/artifact/v1" },
+        "version": { "type": "string" },
+        "path": { "type": "string", "description": "相对 Skill 包根：schema/artifact.schema.json" },
+        "description": { "type": "string" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "slides": { "type": "integer", "minimum": 0 },
+        "slides_with_evidence": { "type": "integer", "minimum": 0 },
+        "slides_with_notes": { "type": "integer", "minimum": 0 },
+        "hard_failed": { "type": "array", "items": { "type": "string" } },
+        "contract_fields_source": { "type": "string" },
+        "contract_fields_present": { "type": "array", "items": { "type": "string" } },
+        "contract_fields_missing": { "type": "array", "items": { "type": "string" } },
+        "contract_fields_hollow": { "type": "array" },
+        "contract_field_collisions": { "type": "array" }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slide", "claim"],
+        "additionalProperties": true,
+        "properties": {
+          "slide": { "type": "integer", "minimum": 1 },
+          "slide_id": { "type": ["string", "null"] },
+          "claim": { "type": "string" },
+          "evidence": { "type": "array" },
+          "has_notes": { "type": "boolean" }
+        }
+      }
+    },
+    "evidence_map": {
+      "type": "object",
+      "description": "build_deck --evidence / 降级路径产出的 evidence-map/v1 的 slides 块"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "workorder": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["items_total", "items_unresolved", "by_state"],
+          "additionalProperties": true,
+          "properties": {
+            "source": { "type": ["string", "null"] },
+            "report_path": { "type": ["string", "null"] },
+            "report_source": { "type": ["string", "null"] },
+            "items_total": { "type": "integer", "minimum": 0 },
+            "items_unresolved": { "type": "integer", "minimum": 0 },
+            "items_unresolved_not_done": { "type": "integer", "minimum": 0 },
+            "blocking": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": ["string", "null"] },
+                  "state": { "type": ["string", "null"] }
+                }
+              }
+            },
+            "not_applicable": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": ["string", "null"] },
+                  "reason": { "type": ["string", "null"] }
+                }
+              }
+            },
+            "by_state": { "type": "object" }
+          }
+        }
+      ]
+    },
+    "change_log": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/change_entry" },
+      "description": "可回退、可核对的修改记录（assembled 条目 + 构建阶段逐占位符 before/after）"
+    },
+    "skill": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": true,
+      "properties": {
+        "role": { "type": "string" },
+        "media_type": { "type": "string" },
+        "path": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string" },
+        "status": { "type": "string", "description": "缺失时可为 missing" }
+      }
+    },
+    "content_map_item": {
+      "type": "object",
+      "required": ["slide", "claim"],
+      "additionalProperties": true,
+      "properties": {
+        "slide": { "type": "integer", "minimum": 1 },
+        "slide_id": { "type": ["string", "null"] },
+        "type": { "type": ["string", "null"] },
+        "claim": { "type": "string" },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "page": { "type": ["integer", "null"] },
+              "kind": { "type": ["string", "null"] },
+              "label": { "type": ["string", "null"] },
+              "quote": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "has_notes": { "type": "boolean" },
+        "figure": { "type": ["string", "null"] }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["check", "status", "detail", "severity"],
+      "additionalProperties": true,
+      "properties": {
+        "check": { "type": "string" },
+        "status": { "enum": ["pass", "fail", "unknown"] },
+        "detail": { "type": "string" },
+        "severity": { "enum": ["hard", "soft", "info"] }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "required": ["item"],
+      "additionalProperties": true,
+      "properties": {
+        "item": { "type": "string" },
+        "reason": { "type": ["string", "null"] },
+        "impact": { "type": ["string", "null"] },
+        "detail": { "type": ["string", "null"] },
+        "action": { "type": ["string", "null"] }
+      }
+    },
+    "change_entry": {
+      "type": "object",
+      "required": ["time", "action"],
+      "additionalProperties": true,
+      "properties": {
+        "time": { "type": "string" },
+        "action": { "type": "string" },
+        "slide": { "type": ["integer", "null"] },
+        "slide_id": { "type": ["string", "null"] },
+        "placeholder_idx": { "type": ["integer", "string", "null"] },
+        "name": { "type": ["string", "null"] },
+        "kind": { "type": ["string", "null"] },
+        "before": { "type": ["string", "null"] },
+        "after": { "type": ["string", "null"] },
+        "changed": { "type": ["boolean", "null"] },
+        "bullets_stripped": { "type": "boolean" }
+      }
+    }
+  }
+}

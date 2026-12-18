@@ -32,6 +32,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -595,6 +596,14 @@ def main() -> int:
     allowed_all = {u for units in allowed.values() for u in units}
     unit_dim = _build_unit_dimension(allowed)
     field_dict = set(fm.get("fields", {}).keys())
+
+    # 宽表投影的原始快照随交付输出一起交付（不是中间临时文件），方便复核/复原。
+    wide_table_present = False
+    wide_table_src = os.path.join(args.work, "wide_table.json")
+    if plan.get("wide_table_file") and os.path.exists(wide_table_src):
+        os.makedirs(args.out, exist_ok=True)
+        shutil.copyfile(wide_table_src, os.path.join(args.out, "wide_table.json"))
+        wide_table_present = True
 
     dictionary = plan.get("dictionary") or {}
     workorder = plan.get("workorder") or {}
@@ -1315,6 +1324,11 @@ def main() -> int:
     change_records_payload = {"path": "change_log.json", "count": len(changes),
                               "records": changes}
     rules_payload = list(plan.get("rules") or [])
+    files_list = ["clean.csv", "clean.json", "change_log.json", "pending.json",
+                  "report.md", "faults.json", "workorder_report.json",
+                  "verification.json"]
+    if wide_table_present:
+        files_list.append("wide_table.json")
     summary_payload = {
         "case_id": plan.get("case_id", ""), "status": None,
         "rows_in": len(rows), "rows_out": len(out_rows),
@@ -1323,6 +1337,7 @@ def main() -> int:
         "faults": len(findings), "faults_repaired": len(applied_ids),
         "sentinels": len(sent_rows), "qc_violations": len(qc_violations),
         "dictionary_metrics": len(dictionary.get("metric_list") or []),
+        "wide_projection": bool(plan.get("wide_projection")),
     }
     result = {
         "schema": K.VERSION,
@@ -1331,10 +1346,10 @@ def main() -> int:
         "result": {
             "rows_in": len(rows), "rows_out": len(out_rows),
             "value_coverage": coverage_r,
-            "files": ["clean.csv", "clean.json", "change_log.json", "pending.json",
-                      "report.md", "faults.json", "workorder_report.json",
-                      "verification.json"],
+            "files": files_list,
         },
+        "wide_projection": plan.get("wide_projection"),
+        "wide_table_file": "wide_table.json" if wide_table_present else None,
         "sources": sources_payload,
         "uncertainty": [],
         "change_records": change_records_payload,

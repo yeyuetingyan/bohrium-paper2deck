@@ -50,13 +50,16 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 | `scripts/clean_forensics.py` | **字节级取证**：BOM / 非法 UTF-8 / mojibake（cp1252 回环可验证，不是模式猜测）/ GBK 乱码特征 / 混编码 / 控制字符 / 行尾 / CSV 引号 / 截断行；每条带 `line` + `byte_offset` + `evidence_hex` + `evidence_repr` |
 | `scripts/clean_spec.py` | **容错读取现场材料**：字典（JSON 与 markdown 表格）、工单（列表/编号行/表格）、output_contract；`present` / `found` / `uncertainty` 三分 |
 | `scripts/clean_qc.py` | 每指标单位/QC 规则的**只读**核对；越界只产出报告，`values_modified` 恒为 0 |
-| `scripts/clean_prep.py` | 预处理：列映射、哨兵前置、单位现状、重复候选、取证、材料摘要 |
+| `scripts/clean_prep.py` | 预处理：列映射、哨兵前置、单位现状、重复候选、取证、材料摘要；宽表自动投影（`clean_wide.py`） |
+| `scripts/clean_wide.py` | 宽表 → 长表确定性投影：指标列/单位来源/`wide` 谱系与 `wide_table.json` 可复原快照 |
+| `scripts/check_result.py` | 只拿最终输出目录独立复核 21 项（行数守恒、原值、报告数字、契约与内建 checks） |
 | `scripts/clean_assemble.py` | 清洗 + **29/30 项核验（硬 22）** + 修复执行（可回退、且必须留下痕迹）+ 工单逐项报告 + 契约镜像 + 交付 |
-| `references/rules.md` | **规则库 R01–R19**：编号、适用条件、失效情形、冲突优先级（二期新增 R11–R19） |
+| `references/rules.md` | **规则库 R01–R20**：编号、适用条件、失效情形、冲突优先级（二期新增 R11–R20；R20 为宽表投影） |
 | `references/unit-table.md` | 单位换算表与"量级离谱不换算"的保护规则 |
 | `references/field-map.json` | 字段同义词 + 允许单位白名单（改这里即适配新数据） |
-| `examples/` | 一期合成抽取记录 + **二期故障转写件**（真实字节 + 字典 + 工单 + 契约） |
-| `tests/selftest.py` | **82 项断言**真跑全流程（一期 23 + 二期 47 + round-1 回归 12） |
+| `examples/` | 一期合成抽取记录 + **二期故障转写件**（真实字节 + 字典 + 工单 + 契约）；`minimal/` 为字节文件驱动的宽表最小示例 |
+| `schema/` | `result.schema.json` 与 `workorder.schema.json`（顶层契约参考） |
+| `tests/selftest.py` | **89 项断言**真跑全流程（一期 23 + 二期 47 + round-1 回归 12 + W 宽表 7） |
 
 **主要判断规则**：
 
@@ -91,13 +94,14 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-- **82 项断言 82/82 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
+- **89 项断言 89/89 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
   2 条降级路径）**全部保持通过，断言语义全部保留**；二期 47 项 = E(19) + F(2) + G(2) + V(24)；
   round-1 回归 12 项（K 组）= 单位表微符号与常用单位（`mg/L`、`µg/mL`/`μg/mL`、`ng/mL`、`ng/L`、
   `pg/mL`、`mmol/L`、`L`、`mL`、`µL`、`‰`）、`parse_number("1,234")` 千分位、契约
   list/list-of-dicts/JSON Schema/`null`/别名、`mg/L`+`µg/mL` 临时案例端到端与 QC 单位等价、
   损坏的 `decisions.json` 记入 `declaration_problems`、嵌套 `materials[].raw_bytes_b64`、
-  文本扫描跳过字典/工单。判据调整共两处，都在 好作品/整改记录里写明、且都是**变严**：
+  文本扫描跳过字典/工单；round-2 回归 W 组 7 项 = 宽表投影/单位来源/原表快照/哨兵/assemble 守恒/
+  标准长表负向/无字典宽表。判据调整共两处，都在 好作品/整改记录里写明、且都是**变严**：
   ① `units_allowed` 把"认不出的单位"拆给新增的 `uninterpreted_units_reported`（要求必须上报）；
   ② 老断言 C3 由"未知单位进待确认"收紧为"未知单位进待确认 **且**单位未被改写、无换算"。
 - **一期合成脏数据（11 行）**：3 组重复候选、4 处需换算、7 条问题；正常路径
@@ -165,7 +169,9 @@ python tests/selftest.py --json tests/selftest-report.json
   故障样例是为演示各类故障而**人工注入**的，未声称跑过官方 A/B 或与 gold 做过比对。
 - **规模**：验证规模在 11–17 个物理行（9–14 条逻辑记录）；更大规模只保证复杂度线性（每行常数次比对），
   没有做过压力测试。
-- **宽表未支持**：输入须为「每行一个读数」的长表（material/metric/value/unit…）；一列一个指标的
-  宽表不会自动转置，需要先转成长表（本包明确不做猜测性转置）。
+- **宽表支持范围**：缺 `metric`+`value` 列、至少两个指标列、至少一个行标识/元数据列时自动投影为长表；
+  原表完整快照保存在 `wide_table.json` 并随输出交付，投影行带 `wide` 谱系（原行号/原列/原值）。
+  只有一个指标列、缺行标识列或单位不可识别时不猜测性转置，仍在 `unmapped_columns` 报告。
+  round-2 的宽表回归只在合成案例上验证，**没有**在官方固定案例上跑过；仍须以平台实际评分为准。
 - **round-1 修复的可信度边界**：新增的 `mg/L`/`µg/mL` 等换算与契约形态解析只由自检 K 组的临时
   案例与单元级断言覆盖，**没有**在官方固定案例上跑过；仍须以平台实际评分为准。

@@ -51,6 +51,8 @@ def build_context(work, out, case):
     assets, _ = K.load_json(os.path.join(work, "assets.json"), default={})
     inv_doc, _ = K.load_json(os.path.join(work, "invariants.json"), default={})
     deg_doc, _ = K.load_json(os.path.join(work, "degradations.json"), default={})
+    img_doc, _ = K.load_json(os.path.join(work, "image_model_status.json"),
+                             default={})
     plan = plan if isinstance(plan, dict) else {}
     style_doc = style_doc if isinstance(style_doc, dict) else {}
     drawn = drawn if isinstance(drawn, dict) else {}
@@ -101,6 +103,13 @@ def build_context(work, out, case):
         "render": render,
         "out": out,
         "degradations_from_work": deg_doc.get("degradations") or [],
+        "image_model_usage": (img_doc if isinstance(img_doc, dict) else {}) or {
+            "used": False, "mode": "deterministic_svg",
+            "protocol": "references/image-model-protocol.md",
+            "local_adapter_configured": False,
+            "requests": [],
+            "note": "work/image_model_status.json 缺失；按未调用生图模型记录。",
+        },
     }
     return ctx
 
@@ -124,6 +133,8 @@ def _mirror(key, ctx):
     k = str(key).lower()
     if k == "case_id":
         return None, "由脚本自己写（规范根键，不许被合同字段覆盖）"
+    if "image_model" in k or "generation" in k or "生图" in k:
+        return ctx.get("image_model_usage") or {}, None
     if any(t in k for t in ("figure_paths", "figures", "figure_files",
                             "artifacts", "image", "drawings", "files")):
         return ctx["figures"], None
@@ -326,6 +337,21 @@ def _uncertainty(ctx):
         lim.append("输入图里有 %d 处本读取器不解析的标签（滤镜/图案/蒙版/位图等），"
                    "已逐项记在 input_report.json:unsupported，"
                    "相关视觉效果**未被复制**。" % len(uns))
+    raster = ctx["input_report"].get("raster_inputs") or []
+    if raster:
+        lim.append("输入包含 %d 个位图/PDF 文件（%s）：只登记清单与哈希，"
+                   "未将其伪装成可编辑 SVG；若需按图稿处理，按 "
+                   "references/image-model-protocol.md 调用生图/视觉工具，"
+                   "或先外部转成 SVG 素材再重跑本管线。"
+                   % (len(raster), [r.get("file") for r in raster[:6]]))
+    img = ctx.get("image_model_usage") or {}
+    if not img.get("used"):
+        lim.append("本次未调用生图模型（mode=%s；本地适配器配置=%s）："
+                   "系列一致性由确定性 SVG 渲染与 series_check.py 保证；"
+                   "若平台提供生图工具，按 references/image-model-protocol.md "
+                   "登记请求与产物后再更新 image_model_usage，不得事后伪造。"
+                   % (img.get("mode") or "deterministic_svg",
+                      bool(img.get("local_adapter_configured"))))
     unrec = ctx.get("_unrecognized_contract") or []
     if unrec:
         lim.append("output_contract 里有 %d 个字段本包无法给出对应内容，"
@@ -355,6 +381,7 @@ ALIAS_TO_CANONICAL = {
     "style_spec": "style_spec",
     "asset_map": "asset_map",
     "verification": "verification",
+    "image_model_usage": "image_model_usage",
 }
 
 
@@ -442,6 +469,7 @@ def main():
                          "summary": vdoc.get("summary"),
                          "failed_hard": vdoc.get("failed_hard"),
                          "failed_soft": vdoc.get("failed_soft")},
+        "image_model_usage": ctx.get("image_model_usage") or {},
     }
     result = {
         "case_id": plan.get("case_id") or case.get("case_id") or case.get("id"),

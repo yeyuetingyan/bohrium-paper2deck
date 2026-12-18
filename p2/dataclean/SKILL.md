@@ -29,6 +29,7 @@ description: 把多篇文献的抽取记录、或「已发表汇总表的转写�
   - `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` …：交付契约，支持字段名列表、list-of-dicts（`name`/`field`/`key`）、`{字段: 说明}`、JSON Schema（`properties`+`required`）、逗号串；显式 `null` 视为未声明
   - `source_encoding` / `encoding`：声明编码（与字节不符会被当作故障报出来）
 - `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 还要求首行像数据表头
+- **宽表也支持**：没有 `metric`+`value` 列、但有行标识列（`material`/`sample`/`材料`…）且至少两个指标列（列头像 `PCE (%)`、`Voc (V)` 或字典指标名/缩写）时，`clean_prep.py` 自动按「行 × 指标列」投影成长表；原表完整快照写 `work/wide_table.json`，并随最终交付复制到输出目录，单位只从列头括号/单元格后缀/行内 unit 列/字典唯一声明取值
 - 路径找不到时：`case.json` 同目录 → 同目录 `materials/` → `/input` → `/input/materials`；再按文件名兜底（`*dict*` / `*codebook*` / `*work*order*`）
 
 ## 流程（三步，第一步与第三步确定性）
@@ -41,15 +42,17 @@ python scripts/clean_prep.py --case /input/case.json --out /app/work
 
 产出：
 - `work/plan.json` —— 列映射、单位现状与换算建议、缺值/区间/未知单位、重复候选，以及现场材料摘要（`dictionary` / `workorder` / `output_contract`）
-- `work/rows.json` —— 逐行原始记录（含 **`line`：物理行号**，表头为 1）
+- `work/rows.json` —— 逐行原始记录（含 **`line`：物理行号**，表头为 1；宽表投影行另带 `wide`：原行号/原列/原值）
 - `work/faults.json` —— 存储/编码故障的完整取证（见下）
 - `work/issues.md` —— 人读清单
+- `work/wide_table.json`（仅在宽表投影时）—— 原宽表完整快照与投影列/单位来源账本，可据此复原
 
-这一步同时干三件新增的事：
+这一步同时干四件新增的事：
 1. **取证**（只读）：BOM、非法 UTF-8 字节、mojibake、混编码、行尾混乱、CSV 引号不配对、截断行、控制字符。每条带 `line` + `byte_offset` + `evidence_hex` + `evidence_repr`。
    CSV 结构按 **RFC4180 逻辑记录**核（引号字段可跨行）：取证与解析共用同一套记录切分，因此 `"line one\nline two"` 是**一条**记录而不是两条，也不产生幽灵行；只有当一条记录到文件末尾仍未闭合时，才报 `csv_quote_unbalanced` 并写明它跨了哪几行。
 2. **读字典/工单/契约**：`present`（声明了没有）/`found`（读到了没有）分开报；读不到就写 `uncertainty`，不假装读到。
 3. **哨兵前置**：`-999` 之类在数值解析**之前**先认成缺失，避免被当成合法读数。
+4. **宽表投影**：先判断是否缺 `metric`+`value`；若是宽表形态（≥2 个指标列 + ≥1 个行标识列），投影为长表并保留 `wide` 谱系与原表快照。标准长表不会被误投影；判定不足时不做猜测性转换，仍在 `unmapped_columns` 里报告。
 
 ### 第 2 步：Agent 裁决（唯一需要判断的一步）
 
@@ -186,7 +189,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 
 ## 规则库 / 单位表 / 字段字典
 
-- `references/rules.md`：**编号规则 R01–R19**，含适用条件、失效情形、冲突优先级（二期新增 R11 取证 / R11r 可回退修复 / R12 哨兵 / R13 单位与 QC / R14 禁令 / R15 契约镜像 / R16 现场材料三分 / R17 交付物字节与口径自证 / R18 插补基准取修复后 / R19 CSV 按 RFC4180 逻辑记录）
+- `references/rules.md`：**编号规则 R01–R20**，含适用条件、失效情形、冲突优先级（二期新增 R11 取证 / R11r 可回退修复 / R12 哨兵 / R13 单位与 QC / R14 禁令 / R15 契约镜像 / R16 现场材料三分 / R17 交付物字节与口径自证 / R18 插补基准取修复后 / R19 CSV 按 RFC4180 逻辑记录 / R20 宽表投影）
 - `references/unit-table.md`：单位换算表（含复合单位与量级前缀）
 - `references/field-map.json`：字段同义词与允许单位白名单（改这里就能适配新数据）
 
@@ -211,6 +214,8 @@ python tests/selftest.py --json tests/selftest-report.json
   （`ng/mL`、`ng/L`、`pg/mL`、`mmol/L`、`L`、`mL`、`µL`、`‰`）与量纲换算、`parse_number("1,234")` 千分位、
   契约 list/list-of-dicts/JSON Schema/`null`/别名、`mg/L`+`µg/mL` 临时案例端到端 + QC 单位等价、
   损坏的 `decisions.json` 记入 `declaration_problems`、嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单
+- **W（7 项，round-2 回归）**：宽表 3 行 × 4 指标 → 12 条长表记录；列头括号单位剥离与来源；`wide_table.json` 快照与 `wide` 行谱系；`-999` 仍按缺失；宽表进入 assemble 行数守恒且硬检查全过；标准长表不被误投影；无字典宽表按数值列识别且单元格后缀单位可拆
+- **R2 辅助脚本**：`scripts/check_result.py` 只拿最终输出目录独立复核（21 项，不依赖内存状态）；`examples/minimal/` 为字节文件驱动的宽表最小示例；`schema/` 给出 result/workorder JSON Schema
 
 ## 预算与边界
 
@@ -218,5 +223,5 @@ python tests/selftest.py --json tests/selftest-report.json
 - 只处理**表格型数据**（抽取记录或汇总表转写件）；不做 PDF 解析、不做文献检索、不判断数值的物理合理性。
 - 编码取证是**字节级**的：需要能拿到原始字节（文件或 base64）。只给结构化数组时没有字节可取证，会明确写"无字节可取证"。
 - 单位表覆盖浓度 / 质量浓度（含 `mg/L`、`µg/mL`/`μg/mL`、`ng/mL`、`ng/L`、`pg/mL`、`mmol/L`）/ 体积（`L`、`mL`、`µL`）/ 时间 / 温度 / 压力 / 质量 / 长度 / 比例（含 `‰`）等常见项；学科特有单位需扩表。
-- **宽表未支持**：只处理「每行一个读数」的长表；一列一个指标的宽表不会自动转置。
+- **宽表支持范围**：自动投影要求「缺 `metric`+`value` 列 + 至少两个指标列 + 至少一个行标识/元数据列（`material`、`sample`、`condition`、`temperature`、`experiment`、`method` 等，或明显的 ID 列）」。若只有一个指标列、没有行标识列或列头单位无法识别，不做猜测性转置；原表完整快照始终保存在 `wide_table.json`，可人工复核后再转。宽表投影不替代原值：`value_raw`/`unit_raw` 仍保留，投影行带 `wide` 谱系（原行号、原指标列、原值）。
 - `decisions.json` 损坏时不会崩，但也不猜内容：按未提供裁决处理并记入 `declaration_problems`。

@@ -34,7 +34,7 @@ python "$SKILL/tests/selftest.py"          # 现场造样例，跑完整链 + �
 python "$SKILL/tests/selftest.py" --keep   # 保留现场目录便于逐文件核对
 ```
 
-全绿返回 0（当前 88 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
+全绿返回 0（当前 93 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
 一份 `case.json`，**包内不含任何二进制文件**。命令一律加 `PYTHONDONTWRITEBYTECODE=1`，
 包目录里出现 `__pycache__` 会让平台预检失败。
 
@@ -125,6 +125,24 @@ python "$SKILL/scripts/evidence_check.py" "$W/deck_plan.json" \
 要旧的"闸门见红就停"语义（评测台做负向注入时才需要）加 `--stop-on-gate-failure`。
 `--skip-render` 只用于调试：没有 PDF 会被 `render:pdf_exported` 正确降为 `partial`。
 
+### 5b. 覆盖闸门：要求 → 页 → 证据
+
+```bash
+python "$SKILL/scripts/coverage_gate.py" --plan "$W/deck_plan.json" \
+    --evidence-map "$O/evidence_map.json" [--workorder "$W/workorder_report.json"] \
+    --out "$O/coverage_report.json"
+```
+
+只读 plan / workorder_report / evidence_map：把 plan 里的 `requirements` / `must_cover` /
+`checklist`、工单条目、`spine` 主线点与必需角色**逐条**判成
+`requirement → slide/page → evidence → pass/fail`，写进 `coverage_report.json`。
+**硬缺口返回 1**（`status=fail`、`hard_gaps` 点名），**soft 缺口只记 `warn`、返回 0**，
+不降档（工单 `refused_by_policy`/`unreadable`/`failed` 记 hard；`needs_human`/`planned`/
+`executable` 如实记 soft，与 `result.json` 的降档口径一致）。`run_all.py` 在证据闸门之后
+自动调用它：hard gap 让 pipeline 降 `partial`
+并在 `exceptions` 点名；soft gap 只记 `coverage_gate_soft`。要旧的"见红就停"语义
+同样加 `--stop-on-gate-failure`。
+
 ### 6. 构建 + 体检 + 导出 + 结果
 
 ```bash
@@ -186,10 +204,11 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
     --work "$W" --out "$O" --json "$W/pipeline.json"
 ```
 
-`run_all.py` **默认不会因为计划/证据闸门失败而停下**：它照样构建，把违规逐条写进
+`run_all.py` **默认不会因为计划/证据/覆盖闸门失败而停下**：它照样构建，把违规逐条写进
 `exceptions` 与 `compliance_checks`，让 `result.json` 如实降级 `partial`（见 §5）；
-只有加 `--stop-on-gate-failure` 才恢复旧的"见红就停"语义。渲染器缺失时降级并如实
-说明（`degraded_model_render` → `partial`）。
+覆盖闸门的 hard gap 会让 pipeline 记 `coverage_gate` 并降 `partial`，soft gap 只记
+`coverage_gate_soft`、不降档。只有加 `--stop-on-gate-failure` 才恢复旧的"见红就停"语义。
+渲染器缺失时降级并如实说明（`degraded_model_render` → `partial`）。
 
 ---
 
@@ -212,6 +231,7 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
 | 11 | **软失败只记账不降档** | `make_result.py`：soft fail 进 `compliance_checks`（`severity=soft`）与 `exceptions`，`status` 仍 `ok`（自检：长要点、截行表格）；缺 PDF / 降级渲染则 hard → `partial` | 先修 soft；修不完也如实列出，别把 soft 写成 hard 或硬报 `partial` |
 | 12 | **起始稿件就地编辑** | `build_deck.py --starting-deck`：自检断言页数、版式名、标题、图表都保留；页数不等 → `deck:starting_deck_page_mismatch` | 页数不等如实 `partial` 并列出 `unmatched_plan_slides`；打不开记 `starting_deck_open` 回退普通构建 |
 | 13 | **workorder 不静默丢项** | `workorder_run.py` → `build_deck.py --workorder-report` → `make_result.py --workorder-report`；自检覆盖 executable 应用与 refused 拒绝 | refused/unreadable 是 hard → `partial`；其余未执行项逐条进 `exceptions`，执行项有 before/after |
+| 14 | **每条要求都有落点** | `coverage_gate.py`：只读 plan / workorder_report / evidence_map，逐条给 `requirement → slide/page → evidence → pass/fail`（自检 `R_EFF` pass、`R_MISSING` hard gap rc=1、soft gap 不降档） | 硬缺口改计划补页/补证据，或把该条如实改成 `severity=soft`；软缺口只记 `warn`，不写成 `fail` |
 
 ---
 
@@ -225,6 +245,7 @@ python "$SKILL/scripts/run_all.py" --plan "$W/deck_plan.json" --paper "$PAPER" \
 | 表格行是空的 | PDF 常把宽表折行；确认 `paper_extract.py` 已把折行接回，仍空则**不要**用表内数字 |
 | 计划页数与案例冲突 | 压每拍厚度，保四拍；不要删"限制" |
 | 计划/证据闸门 fail | **照常构建 + 降级 partial + 逐条记账**；能改就改，改不完也要交 |
+| 需求没有落点（覆盖硬缺口） | `coverage_report.json` 的 `hard_gaps` 点名；补页/补证据，或确认它本就不属于本册后标 `severity=soft`（只 warn，不降档） |
 | 版面溢出 | 减要点 → 改短语 → 降层级 → 降字号到 14pt 下限；仍溢出如实报，**不静默截断、不靠 auto-fit** |
 | 模板损坏/打不开 | 走内置 16:9 + `exceptions` 写明；**不假装套了模板** |
 | 模板里没有同名版式 | 用最接近的版式并报 `layout_match=fallback`，写明替代关系 |
@@ -247,6 +268,7 @@ $O/presentation.pdf      导出件（真实渲染器；无则为几何重放的�
 $O/preview/slide-NN.png  逐页位图
 $O/evidence_map.json     页级证据映射（本题的核心交付物）
 $O/evidence_report.json  五道证据闸门的判定与违规点名
+$O/coverage_report.json  覆盖闸门：每条 requirement 的 slide / evidence / pass-fail
 $O/check.json            版面体检（溢出/字号/备注重叠/定位可见性）
 $O/render.json           渲染记录 + 字体嵌入实测
 $O/rerun.json            命令序列 + 输入哈希 + layout_fingerprint

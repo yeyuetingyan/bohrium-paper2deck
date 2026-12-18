@@ -16,6 +16,7 @@ work/paper_model.json     论文面：11–12 章节（文本 11 / PDF 路径 12
 work/plan_check.json      22 条结构检查
 out/evidence_map.json     9 页 / 18 条要点 / 18 条证据，定位覆盖 S1..S10、图1–4、表1
 out/evidence_report.json  引用 3 处、数字 24 个，五道 hard 闸门全 pass
+out/coverage_report.json  13 条要求（8 条主线点 + 5 个必需角色）全部 pass，无硬/软缺口
 out/presentation.pptx     9 页可编辑演示
 out/check.json            44 个文本框，0 溢出，最大备注重叠 0.083，最小字号 10pt
 out/preview/slide-01..09.png

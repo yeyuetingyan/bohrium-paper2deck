@@ -869,6 +869,94 @@ def main() -> int:
         and len(K12rows) == 1 and K12rows[0]["canonical"]["metric"] == "PCE",
         f"rc={rcK12} source={K12plan.get('source')} rows={len(K12rows)}")
 
+    # ---------- W 宽表自动投影（一列一个指标 → 长表，可复原）
+    wk = fresh()
+    wkcase = os.path.join(wk, "case.json")
+    wide_csv = ("material,PCE (%),Voc (V),Jsc (mA/cm2),FF (%),temperature\n"
+                "MAPbI3,23.5,1.12,24.8,78.2,25\n"
+                "MAPbI3,-999,1.08,23.1,76.5,25\n"
+                "FAPbI3,25.1,1.15,25.9,80.1,40\n")
+    with open(wkcase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "W-wide", "table": wide_csv,
+                   "dictionary": {"metrics": [
+                       {"metric": "PCE", "allowed_units": ["%"], "qc_min": 0, "qc_max": 40},
+                       {"metric": "Voc", "allowed_units": ["V"], "qc_min": 0, "qc_max": 3},
+                       {"metric": "Jsc", "allowed_units": ["mA/cm2"], "qc_min": 0, "qc_max": 50},
+                       {"metric": "FF", "allowed_units": ["%"], "qc_min": 0, "qc_max": 100}],
+                       "sentinels": ["-999"]},
+                   "output_contract": {"fields": ["status", "case_id", "cleaned_table",
+                                                  "quality_report", "change_log",
+                                                  "uncertainty", "sources"]}},
+                  f, ensure_ascii=False)
+    rcW, Wplan, Wrows, _fW = prepare_full(os.path.join(wk, "work"), wkcase)
+    Wsum = Wplan.get("wide_projection") or {}
+    add("W1 宽表被识别并投影：3 行 × 4 指标 → 12 条长表记录",
+        rcW == 0 and Wsum.get("detected") is True and len(Wrows) == 12
+        and Wsum.get("row_count_in") == 3 and Wsum.get("row_count_out") == 12,
+        f"rc={rcW} rows={len(Wrows)} summary={Wsum.get('row_count_in')}x{Wsum.get('value_columns')}")
+    add("W2 列头括号单位被剥离并记录来源，指标名按字典归一",
+        all(r["canonical"].get("metric") in ("PCE", "Voc", "Jsc", "FF") for r in Wrows)
+        and Wrows[0]["canonical"].get("unit") == "%"
+        and any(m.get("unit_source") == "header" and m.get("header_unit") == "V"
+                for m in (Wsum.get("metric_columns") or [])),
+        f"metrics={sorted({r['canonical'].get('metric') for r in Wrows})} "
+        f"units={sorted({r['canonical'].get('unit') for r in Wrows})}")
+    add("W3 宽表行保留原行号/原列/原值，且可定位到 wide_table.json 快照",
+        Wrows[0].get("wide", {}).get("source_line") == 2
+        and Wrows[0]["wide"].get("metric_column") == "PCE (%)"
+        and Wrows[0]["wide"].get("value_original") == "23.5"
+        and os.path.exists(os.path.join(wk, "work", "wide_table.json"))
+        and Wplan.get("wide_table_file") == "wide_table.json",
+        f"wide={Wrows[0].get('wide')} file={Wplan.get('wide_table_file')}")
+    add("W4 宽表中 -999 仍按缺失哨兵处理（不作为合法读数）",
+        any(r["canonical"].get("metric") == "PCE" and r["canonical"].get("material") == "MAPbI3"
+            and r["canonical"].get("value") == "-999" and r["sentinel"]["hit"] is True
+            for r in Wrows),
+        f"sentinel hits={sum(1 for r in Wrows if r['sentinel']['hit'])}")
+    # 真正跑一遍 assemble
+    Wdec = os.path.join(wk, "work", "decisions.json")
+    with open(Wdec, "w", encoding="utf-8", newline="\n") as f:
+        f.write("{}")
+    WrcA, Wres = assemble(os.path.join(wk, "work"), os.path.join(wk, "out"), wkcase)
+    add("W5 宽表投影后进入 assemble，行数守恒且硬检查全过",
+        WrcA == 0 and Wres.get("status") == "ok"
+        and (Wres.get("result") or {}).get("rows_in") == 12
+        and (Wres.get("result") or {}).get("rows_out") == 12
+        and (Wres.get("wide_projection") or {}).get("detected") is True
+        and os.path.exists(os.path.join(wk, "out", "wide_table.json"))
+        and all(c.get("status") == "pass" for c in (Wres.get("checks") or [])),
+        f"rc={WrcA} status={Wres.get('status')} result={Wres.get('result')} "
+        f"failed={[c.get('check') for c in (Wres.get('checks') or []) if c.get('status') != 'pass']}")
+
+    # 负向：标准长表（已有 metric+value）绝不被当成宽表
+    wk2 = fresh()
+    wk2case = os.path.join(wk2, "case.json")
+    with open(wk2case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "W-long", "table": "material,metric,value,unit\n"
+                   "MAPbI3,PCE,23.5,%\nMAPbI3,Voc,1.12,V\n"}, f, ensure_ascii=False)
+    rcW2, W2plan, W2rows, _fW2 = prepare_full(os.path.join(wk2, "work"), wk2case)
+    add("W6 标准长表不被误投影（wide_projection=None）",
+        rcW2 == 0 and W2plan.get("wide_projection") is None and len(W2rows) == 2
+        and not os.path.exists(os.path.join(wk2, "work", "wide_table.json")),
+        f"rc={rcW2} wide={W2plan.get('wide_projection')} rows={len(W2rows)}")
+
+    # 无字典时：数值列 + 列头单位仍可识别；单元格自带单位也能拆
+    wk3 = fresh()
+    wk3case = os.path.join(wk3, "case.json")
+    with open(wk3case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "W-nodict",
+                   "table": "sample,PCE (%),Voc\nA,23.5%,1.12 V\nB,24.1%,1.15 V\n"},
+                  f, ensure_ascii=False)
+    rcW3, W3plan, W3rows, _fW3 = prepare_full(os.path.join(wk3, "work"), wk3case)
+    add("W7 无字典宽表按列头/数值形态识别，单元格后缀单位可拆",
+        rcW3 == 0 and (W3plan.get("wide_projection") or {}).get("detected") is True
+        and len(W3rows) == 4
+        and [r["canonical"].get("value") for r in W3rows] == ["23.5", "1.12", "24.1", "1.15"]
+        and [r["canonical"].get("unit") for r in W3rows] == ["%", "V", "%", "V"],
+        f"rc={rcW3} rows={len(W3rows)} "
+        f"vals={[r['canonical'].get('value') for r in W3rows]} "
+        f"units={[r['canonical'].get('unit') for r in W3rows]}")
+
     passed = sum(1 for c in checks if c["status"] == "pass")
     report = {"checks": checks, "total": len(checks), "passed": passed,
               "failed": len(checks) - passed, "ok": passed == len(checks)}

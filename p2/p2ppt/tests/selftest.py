@@ -396,6 +396,22 @@ def main():
                    for s in (emap or {}).get("slides", []) for e in s["evidence"]),
                "every entry carries a label + page")
 
+        # coverage gate wired into run_all: clean run emits the sidecar report and
+        # adds no coverage exception (the sample plan's spine + roles all land)
+        cov_clean = jload(os.path.join(O, "coverage_report.json")) or {}
+        expect("run_all_emits_clean_coverage_report",
+               ((pipe or {}).get("outputs") or {}).get("coverage_report")
+               == "coverage_report.json"
+               and cov_clean.get("status") == "ok"
+               and cov_clean.get("hard_gaps") == []
+               and cov_clean.get("soft_gaps") == []
+               and (cov_clean.get("summary") or {}).get("total", 0) >= 5
+               and not any(e.get("item") in ("coverage_gate", "coverage_gate_soft")
+                           for e in (pipe or {}).get("exceptions", [])),
+               f"outputs={((pipe or {}).get('outputs') or {}).get('coverage_report')} "
+               f"status={cov_clean.get('status')} summary={cov_clean.get('summary')} "
+               f"exceptions={[e.get('item') for e in (pipe or {}).get('exceptions', [])]}")
+
         render = jload(os.path.join(O, "render.json"))
         chk = jload(os.path.join(O, "check.json"))
         expect("render_artifact_real", (render or {}).get("pages") == 9,
@@ -1048,6 +1064,67 @@ def main():
                f"effective={os.path.exists(os.path.join(W, 'work_int', 'deck_plan.effective.json'))} "
                f"plan_unchanged={(plan_after.get('slides') or [{}])[1].get('claim') == plan['slides'][1]['claim']} "
                f"wo={(rint.get('workorder') or {}).get('summary')}")
+
+        print("== 5c. coverage gate (requirement -> slide -> evidence)")
+        cov_plan = copy.deepcopy(plan)
+        cov_plan["requirements"] = [
+            {"id": "R_EFF", "text": "报告最优钝化条件下的效率提升，并用表 1 作证据",
+             "keywords": ["效率", "钝化"], "evidence": ["表1"]},
+            {"id": "R_MISSING", "text": "器件在双 85（85 摄氏度、85% 相对湿度）下通过 2000 小时老化测试",
+             "keywords": ["双 85", "2000 小时", "相对湿度"]},
+        ]
+        cov_plan_path = jdump(cov_plan, os.path.join(W, "plan_coverage_neg.json"))
+        cov_out = os.path.join(W, "coverage_neg.json")
+        rc, out, err = run("coverage_gate.py", "--plan", cov_plan_path,
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--out", cov_out)
+        cr = jload(cov_out) or {}
+        by_id = {r.get("id"): r for r in cr.get("requirements") or []}
+        eff = by_id.get("R_EFF") or {}
+        miss = by_id.get("R_MISSING") or {}
+        expect("coverage_gate_real_requirement_passes",
+               eff.get("status") == "pass" and eff.get("slide") == 6
+               and any(e.get("label") == "表1" for e in eff.get("evidence") or []),
+               f"R_EFF={eff.get('status')} slide={eff.get('slide')} "
+               f"evidence={[e.get('label') for e in eff.get('evidence') or []]} "
+               f"reason={eff.get('reason')}")
+        expect("coverage_gate_missing_requirement_is_hard_gap",
+               rc == 1 and cr.get("status") == "fail"
+               and "R_MISSING" in (cr.get("hard_gaps") or [])
+               and miss.get("status") == "fail" and miss.get("severity") == "hard",
+               f"rc={rc} status={cr.get('status')} hard_gaps={cr.get('hard_gaps')} "
+               f"R_MISSING={miss.get('status')}/{miss.get('severity')}")
+        soft_plan = copy.deepcopy(plan)
+        soft_plan["requirements"] = [
+            {"id": "R_SOFT", "text": "补充成本与寿命外推的讨论",
+             "keywords": ["成本", "外推"], "severity": "soft"},
+        ]
+        soft_plan_path = jdump(soft_plan, os.path.join(W, "plan_coverage_soft.json"))
+        soft_cov = os.path.join(W, "coverage_soft.json")
+        rc, out, err = run("coverage_gate.py", "--plan", soft_plan_path,
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--out", soft_cov)
+        cs = jload(soft_cov) or {}
+        expect("coverage_gate_soft_gap_warns_without_failing",
+               rc == 0 and cs.get("status") == "warn"
+               and "R_SOFT" in (cs.get("soft_gaps") or [])
+               and not cs.get("hard_gaps"),
+               f"rc={rc} status={cs.get('status')} soft={cs.get('soft_gaps')} "
+               f"hard={cs.get('hard_gaps')}")
+        cov_int = jload(os.path.join(W, "out_int", "coverage_report.json")) or {}
+        by_wo = {r.get("id"): r for r in cov_int.get("requirements") or []
+                 if r.get("source") == "workorder"}
+        expect("coverage_gate_tracks_workorder_items",
+               by_wo.get("W01", {}).get("status") == "pass"
+               and by_wo.get("W01", {}).get("slide") == 2
+               and by_wo.get("W03", {}).get("status") == "pass"
+               and by_wo.get("W04", {}).get("status") == "fail"
+               and "W04" in (cov_int.get("hard_gaps") or []),
+               f"W01={by_wo.get('W01', {}).get('status')}@"
+               f"{by_wo.get('W01', {}).get('slide')} "
+               f"W03={by_wo.get('W03', {}).get('status')} "
+               f"W04={by_wo.get('W04', {}).get('status')} "
+               f"hard={cov_int.get('hard_gaps')}")
 
         print("== 6. rerun record reproduces the same layout")
         rerun = jload(os.path.join(O, "rerun.json"))

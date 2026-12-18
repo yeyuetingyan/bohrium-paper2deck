@@ -116,6 +116,14 @@ def _mirror_value(key, val, ctx):
         return ctx["column_names"], None
     if k in ("units", "unit"):
         return ctx["units"], None
+    if k in ("task_spec_assumptions", "assumptions", "task_assumptions"):
+        return ctx.get("task_spec_assumptions"), None
+    if k in ("baseline_comparison", "baseline", "comparison_baseline"):
+        return ctx.get("baseline_comparison"), None
+    if k in ("format_gaps", "format_coverage", "missing_formats"):
+        return ctx.get("format_gaps"), None
+    if k in ("layout_adjustment", "layout", "layout_report"):
+        return ctx.get("layout_adjustment"), None
     if k in ("missing_information", "missing_fields", "missing"):
         return ctx.get("missing_information_ph"), None
     if k in ("conclusion", "conclusions", "answers", "answer", "analysis",
@@ -341,6 +349,11 @@ def main():
             "significance": "没有复算过的统计检验不画显著性标记；draw 里若带星号仅核对标注存在",
         },
     }
+    # R2 契约扩展：确定性任务→spec 假设、基线比较、格式缺口、版式调整证据。
+    ctx["task_spec_assumptions"] = _task_spec_assumptions(plan, spec, drawn, case)
+    ctx["baseline_comparison"] = _baseline_comparison(plan, spec, drawn, ver, status)
+    ctx["format_gaps"] = _format_gaps(spec, figure_paths, ver)
+    ctx["layout_adjustment"] = _layout_adjustment(spec, drawn, ver)
     code_path = build_code(args.work, args.out, ctx, spec)
     ctx["code_path"] = os.path.relpath(code_path, args.out)
     ctx["code_sha"] = K.sha256_file(code_path)
@@ -498,6 +511,10 @@ def main():
         "renamed_contract_fields": [u for u in unresolved if u.get("value_at")],
         "changes": ctx["changes"],
         "spec_source": drawn.get("spec_source"),
+        "task_spec_assumptions": ctx["task_spec_assumptions"],
+        "baseline_comparison": ctx["baseline_comparison"],
+        "format_gaps": ctx["format_gaps"],
+        "layout_adjustment": ctx["layout_adjustment"],
     }
     # 合同要 missing_information 本身时，镜像最终算好的那一份（不是空占位）
     for key in list(mirrored):
@@ -576,6 +593,147 @@ def _n_ledger(drawn):
                             if drawn.get("bars") else
                             ({b["label"]: b.get("n") for b in drawn.get("boxes", [])}
                              if drawn.get("boxes") else None))}
+
+
+def _task_spec_assumptions(plan, spec, drawn, case):
+    """确定性列出本次出图用到的任务→spec 假设（不猜、不写死案例）。"""
+    out = []
+    task = plan.get("task") or {}
+    if task.get("found"):
+        out.append({"name": "task", "value": task.get("source"),
+                    "basis": "实际读取 task.md", "assumed": False})
+    else:
+        out.append({"name": "task", "value": None,
+                    "basis": "未找到 task.md；仅使用 case.json 与规则表",
+                    "assumed": True})
+    cp = plan.get("chart_proposal") or {}
+    goal = cp.get("goal")
+    out.append({"name": "analysis_goal", "value": goal,
+                "basis": cp.get("goal_source") or "chart_proposal",
+                "assumed": not bool(cp.get("goal_source"))})
+    target = plan.get("target") or {}
+    group = plan.get("group") or {}
+    out.append({"name": "target", "value": target.get("column"),
+                "basis": target.get("source") or "未声明，按规则推断",
+                "assumed": target.get("source") not in ("task.md", "case.json", "hint")})
+    out.append({"name": "group", "value": group.get("column"),
+                "basis": group.get("source") or "规则推断（任务/case 未显式指定）",
+                "assumed": bool(group.get("column")) and
+                group.get("source") not in ("task.md", "case.json", "hint")})
+    spec_src = drawn.get("spec_source")
+    out.append({"name": "spec_source", "value": spec_src,
+                "basis": ("work/spec.json 覆盖" if spec_src == "agent"
+                          else "未提供 work/spec.json，采用规则提议"),
+                "assumed": spec_src != "agent"})
+    units = plan.get("units") or {}
+    if not units.get("per_column"):
+        out.append({"name": "units", "value": None,
+                    "basis": "来源未提供可核对的单位；轴标签不写单位",
+                    "assumed": True})
+    else:
+        out.append({"name": "units", "value": units.get("per_column"),
+                    "basis": units.get("scope_note") or "来源单位证据",
+                    "assumed": False})
+    q = plan.get("quality") or {}
+    if q.get("missing_total"):
+        out.append({"name": "missing_policy", "value": "complete_case",
+                    "basis": f"缺失 {q.get('missing_total')} 处；只做 complete-case 并记账",
+                    "assumed": False})
+    return out
+
+
+def _baseline_comparison(plan, spec, drawn, ver, status):
+    cp = plan.get("chart_proposal") or {}
+    proposed = cp.get("chart")
+    chosen = drawn.get("chart_type")
+    requested = (spec.get("chart") or {}).get("type")
+    override = (spec.get("chart") or {}).get("override_reason")
+    changed = proposed != chosen
+    return {
+        "baseline": {
+            "name": "rule_proposed_without_spec_override",
+            "chart": proposed,
+            "goal": cp.get("goal"),
+            "why": cp.get("why"),
+        },
+        "chosen": {
+            "chart": chosen,
+            "reason": (spec.get("chart") or {}).get("reason"),
+            "override_reason": override,
+            "requested": requested,
+        },
+        "comparison": {
+            "changed_from_baseline": changed,
+            "changed_because": override if changed else None,
+            "fallback_from_requested": bool(requested and chosen and requested != chosen),
+        },
+        "verification": {
+            "status": status,
+            "failed_hard": ver.get("failed_hard") or [],
+            "advisory_count": len(ver.get("failed_soft") or []),
+        },
+        "note": "baseline 是规则表自动提议，不是另一套实测结果；比较只说明本次选择与提议的差异。",
+    }
+
+
+def _format_gaps(spec, figure_paths, ver):
+    exp = spec.get("export") or {}
+    requested = exp.get("formats") or sorted(figure_paths)
+    delivered = sorted(figure_paths)
+    missing = [f for f in requested if f not in figure_paths]
+    all_checks = ver.get("items", [])
+    skipped = [it.get("check") for it in all_checks if it.get("result") == "skip"]
+    soft = ver.get("failed_soft") or []
+    advisory = [x.get("check") if isinstance(x, dict) else str(x) for x in soft]
+    return {
+        "requested": requested,
+        "delivered": delivered,
+        "missing": missing,
+        "format_complete": not missing,
+        "export_settings": {"png_dpi": exp.get("png_dpi"),
+                            "width_in": exp.get("width_in"),
+                            "height_in": exp.get("height_in"),
+                            "min_font_pt": exp.get("min_font_pt")},
+        "advisory_checks": advisory,
+        "skipped_checks": skipped,
+        "note": "missing 只列请求但未落盘的格式；advisory/skipped 分别是软伤与未执行（不适用）的检查。",
+    }
+
+
+def _layout_adjustment(spec, drawn, ver):
+    exp = spec.get("export") or {}
+    min_font = exp.get("min_font_pt")
+    texts = drawn.get("texts") or []
+    observed_min = min([t.get("fontsize") for t in texts
+                        if isinstance(t.get("fontsize"), (int, float))] or [None])
+    pairs = next((it.get("measured", {}).get("pairs_overlapping")
+                  for it in ver.get("items", [])
+                  if it.get("check") == "no_label_overlap"), None)
+    width = exp.get("width_in")
+    rec = []
+    if pairs and pairs > 0:
+        rec.append("标签有重叠：旋转/减少标签或换图型/放大画布；不要把字号缩到 min_font 以下")
+    if (observed_min is not None and min_font is not None
+            and observed_min < min_font):
+        rec.append("最小字号低于 min_font_pt：提高字号并重排，而不是压缩文本")
+    if isinstance(width, (int, float)) and width > 3.5:
+        rec.append("单栏投稿图建议 ≤3.5 in；若任务要求单栏宽度，缩小画布并复跑核验")
+    needed = bool((pairs and pairs > 0) or
+                  (observed_min is not None and min_font is not None
+                   and observed_min < min_font) or
+                  (isinstance(width, (int, float)) and width > 3.5))
+    return {
+        "needed": needed,
+        "auto_applied": False,
+        "evidence": {
+            "label_overlap_pairs": pairs,
+            "observed_min_font_pt": observed_min,
+            "min_font_pt": min_font,
+            "width_in": width,
+        },
+        "recommendations": rec,
+        "note": "本包不偷偷改用户 spec；记录观测、判定是否需要调整并给出可执行建议。",
+    }
 
 
 if __name__ == "__main__":

@@ -57,8 +57,8 @@ def run(script, args, cwd, allow_rc=(0,), extra_env=None):
     env["PYTHONIOENCODING"] = "utf-8"
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
-    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                          env=env, cwd=cwd)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, cwd=cwd)
     rep = {}
     # 优先取 --json 文件，其次取 stdout 的最后一行 JSON
     for i, a in enumerate(args):
@@ -172,6 +172,16 @@ def baseline(ctx):
         stages.append({"stage": name, "rc": r["rc"], "report": r["report"]})
         return r
 
+    # ---- discover 基线夹具：一个四类输入齐全、命名规范的目录（每类恰好 1 个候选）
+    disc_full = os.path.join(W, "disc_full")
+    os.makedirs(disc_full, exist_ok=True)
+    for src, dst in ((paths["template"], "template.pptx"),
+                     (paths["starting_deck"], "starting-deck.pptx"),
+                     (paths["paper"], "paper.json"),
+                     (paths["workorder"], "slide-workorder.json"),
+                     (paths["case"], "case.json")):
+        shutil.copyfile(src, os.path.join(disc_full, dst))
+
     stage("template_autopsy", os.path.join(SCRIPTS, "template_autopsy.py"),
           [paths["template"], "--out", "template_map.json"])
     stage("workorder_run", os.path.join(SCRIPTS, "workorder_run.py"),
@@ -234,6 +244,18 @@ def baseline(ctx):
            "--content-map", os.path.join("..", "output", "content_map.json"),
            "--template", "template.pptx",
            "--out", os.path.join("..", "output", "result.json")])
+    # 残留占位符扫描：干净基线必须 pass（有残留会红的那半在 build_cases 里做注入）
+    stage("scan_placeholders", os.path.join(SCRIPTS, "scan_placeholders.py"),
+          ["--deck", os.path.join("..", "output", "presentation.pptx"),
+           "--plan", "slot_plan.json",
+           "--result", os.path.join("..", "output", "result.json"),
+           "--json", os.path.join("..", "output", "placeholder_scan.json")])
+    # 输入自动发现：命名规整的目录里四类输入各一 → 全部 found
+    stage("discover", os.path.join(SCRIPTS, "discover.py"),
+          ["--root", disc_full, "--out", "discovery.json"])
+    # 最小可跑示例（examples/minimal）：干净计划应当全绿
+    stage("minimal_example", os.path.join(SKILL, "examples", "minimal", "run_example.py"),
+          ["--out", os.path.join("..", "output", "minimal_example")])
     return stages
 
 
@@ -242,6 +264,7 @@ def build_cases(ctx, R):
     """R: 基线报告字典。返回 assertions 列表。"""
     W, O = ctx["W"], ctx["O"]
     root = ctx["root"]
+    paths = ctx["fixture"]
     deck = os.path.join(O, "presentation.pptx")
     paper = os.path.join(W, "paper.json")
     plan = os.path.join(W, "slot_plan.json")
@@ -1309,6 +1332,266 @@ def build_cases(ctx, R):
         "调用方**没传** --workorder-report 时（评测台的 recipe 正是如此），"
         "make_result 必须自己就地找到 work/workorder_report.json 并把未落地条目写进 exceptions ——"
         "否则 result.json 的 exceptions=[] 会让 status=ok 读起来像「工单全做了」")
+
+    # ================ R2：残留占位符扫描（成对：干净 pass / 有残留 fail）
+    def clean_scan_base(rep):
+        sts = statuses(rep, "placeholder_residue")
+        ok = rep.get("status") == "pass" and rep.get("hit_count") == 0 and sts == ["pass"]
+        return ok, "干净基线 scan: status=%s hit_count=%s checks=%s" % (
+            rep.get("status"), rep.get("hit_count"), sts)
+
+    # 脏 deck：往第 3 页塞一段带 7 种占位符的文本（页面仍能打开、页数也没变，只有占位符扫描会红）
+    dirty_deck = mutate.pptx_variant(
+        deck, os.path.join(O, "dirty_placeholder_deck.pptx"),
+        lambda prs: mutate.inject_text_on_slide(
+            prs, 2, "lorem ipsum TODO TBD xxx [insert 图] <placeholder> 待补充"))
+    add("placeholders.deck_residue_red", "placeholder_residue", clean_scan_base,
+        os.path.join(SCRIPTS, "scan_placeholders.py"),
+        ["--deck", dirty_deck, "--plan", plan,
+         "--json", os.path.join(O, "dirty_placeholder_scan.json")],
+        lambda rep: (
+            rep.get("status") == "fail"
+            and rep.get("hit_count", 0) >= 7
+            and {"lorem_ipsum", "todo", "tbd", "xxx", "insert_bracket",
+                 "placeholder_tag", "zh_placeholder"}
+            <= {h.get("pattern") for h in rep.get("hits") or []}
+            and all(h.get("source") == "deck" and h.get("slide") == 3
+                    for h in rep.get("hits") or []),
+            "status=%s hit_count=%s patterns=%s" % (
+                rep.get("status"), rep.get("hit_count"),
+                sorted({h.get("pattern") for h in rep.get("hits") or []}))),
+        "最终 deck 的页文本里塞进 lorem/TODO/TBD/xxx/[insert]/<placeholder>/待补充 —— "
+        "占位符扫描必须判 fail 并点名第 3 页与命中的模式；干净基线 pass")
+
+    # 脏 plan：把 TBD 写进第 2 页要点
+    def add_tbd(pl):
+        pl["slides"][1]["bullets"][0]["text"] += " TBD"
+    mutate.plan_variant(plan, os.path.join(W, "dirty_plan_tbd.json"), add_tbd)
+    add("placeholders.plan_residue_red", "placeholder_residue", clean_scan_base,
+        os.path.join(SCRIPTS, "scan_placeholders.py"),
+        ["--plan", "dirty_plan_tbd.json",
+         "--json", os.path.join(O, "dirty_plan_tbd_scan.json")],
+        lambda rep: (
+            rep.get("status") == "fail"
+            and any(h.get("source") == "plan" and h.get("slide") == 2
+                    and h.get("pattern") == "tbd"
+                    for h in rep.get("hits") or []),
+            "status=%s hits=%s" % (rep.get("status"),
+                                   [(h.get("source"), h.get("slide"), h.get("pattern"))
+                                    for h in rep.get("hits") or []][:3])),
+        "计划第 2 页要点里残留 TBD —— 构建前就该红（plan 也是输入，不能把占位符带进成稿）")
+
+    # 脏 result：content_map 的主张里残留 lorem ipsum
+    with open(os.path.join(O, "result.json"), encoding="utf-8") as f:
+        dirty_res_doc = json.load(f)
+    dirty_res_doc["content_map"][1]["claim"] = "lorem ipsum 占位主张"
+    mutate.write_json(dirty_res_doc, os.path.join(O, "dirty_placeholder_result.json"))
+    add("placeholders.result_residue_red", "placeholder_residue", clean_scan_base,
+        os.path.join(SCRIPTS, "scan_placeholders.py"),
+        ["--result", os.path.join(O, "dirty_placeholder_result.json"),
+         "--json", os.path.join(O, "dirty_result_scan.json")],
+        lambda rep: (
+            rep.get("status") == "fail"
+            and any(h.get("source") == "result" and h.get("slide") == 2
+                    and h.get("pattern") == "lorem_ipsum"
+                    for h in rep.get("hits") or []),
+            "status=%s hits=%s" % (rep.get("status"),
+                                   [(h.get("source"), h.get("slide"), h.get("pattern"))
+                                    for h in rep.get("hits") or []][:3])),
+        "result.json 的 content_map[1].claim 残留 lorem ipsum —— 结果文件本身也要被扫")
+
+    # 输入打不开：不是"没扫到 = 通过"
+    add("placeholders.missing_input_not_pass", "placeholder_residue", clean_scan_base,
+        os.path.join(SCRIPTS, "scan_placeholders.py"),
+        ["--deck", os.path.join(W, "does-not-exist.pptx"),
+         "--json", os.path.join(O, "missing_scan.json")],
+        lambda rep: (
+            rep.get("status") == "error" and rep.get("hit_count") == 0
+            and any(c.get("check") == "placeholder_residue" and c.get("status") == "fail"
+                    for c in rep.get("compliance_checks") or []),
+            "status=%s reason=%s" % (rep.get("status"), rep.get("reason"))),
+        "deck 路径不存在时 status=error（rc=2）、合规项判 fail —— 未核不能写成通过")
+
+    # make_result 集成：把 TODO 写进计划，最终 result.json 必须 partial + placeholder_residue fail
+    def add_todo(pl):
+        pl["slides"][1]["bullets"][0]["text"] += " TODO: 补一句"
+    dirty_plan_todo = mutate.plan_variant(plan, os.path.join(W, "dirty_plan_todo.json"), add_todo)
+
+    def mr_clean_base(rep):
+        sts = statuses(rep, "placeholder_residue")
+        return (rep.get("status") == "ok" and sts == ["pass"],
+                "基线 result: status=%s placeholder_residue=%s" % (rep.get("status"), sts))
+
+    mr_args = clean_result_args(deck, "bad_result_placeholder.json")
+    mr_args[mr_args.index("--plan") + 1] = "dirty_plan_todo.json"
+    add("placeholders.make_result_hard_fails", "placeholder_residue_make_result",
+        mr_clean_base,
+        os.path.join(SCRIPTS, "make_result.py"), mr_args,
+        lambda rep: (
+            rep.get("status") == "partial"
+            and statuses(rep, "placeholder_residue") == ["fail"]
+            and (rep.get("placeholder_scan") or {}).get("hit_count", 0) >= 1
+            and any(h.get("pattern") == "todo"
+                    for h in ((rep.get("placeholder_scan") or {}).get("hits") or [])),
+            "status=%s placeholder_residue=%s hits=%s" % (
+                rep.get("status"), statuses(rep, "placeholder_residue"),
+                (rep.get("placeholder_scan") or {}).get("hit_count"))),
+        "make_result 自己扫最终 deck+plan：计划里残留 TODO 时，result.json 的 "
+        "placeholder_residue 判 hard fail、status 降 partial —— 残留不许一路走到 ok")
+
+    # ================ R2：输入自动发现（discover.py）
+    def mkdir_with(name, files):
+        d = os.path.join(W, name)
+        os.makedirs(d, exist_ok=True)
+        for dst, src in files.items():
+            p = os.path.join(d, dst)
+            if src is None:
+                with open(p, "w", encoding="utf-8", newline="\n") as f:
+                    f.write("{}")
+            else:
+                shutil.copyfile(src, p)
+        return d
+
+    def disc_base(rep):
+        res = rep.get("results") or {}
+        roles = ("template", "starting_deck", "paper", "workorder")
+        ok = (rep.get("status") == "complete"
+              and all((res.get(r) or {}).get("status") == "found" for r in roles))
+        return ok, "discover 基线(disc_full): status=%s found=%s" % (
+            rep.get("status"), sorted((rep.get("found") or {}).keys()))
+
+    add("discover.all_roles_found", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_full", "--case", "disc_full/case.json",
+         "--out", os.path.join(W, "disc_full2.json")],
+        lambda rep: (
+            rep.get("status") == "complete"
+            and os.path.basename((rep.get("found") or {}).get("template", "")) == "template.pptx"
+            and os.path.basename((rep.get("found") or {}).get("starting_deck", "")) == "starting-deck.pptx"
+            and os.path.basename((rep.get("found") or {}).get("paper", "")) == "paper.json"
+            and os.path.basename((rep.get("found") or {}).get("workorder", "")) == "slide-workorder.json"
+            and (rep.get("case") or {}).get("status") == "found",
+            "status=%s found=%s" % (rep.get("status"),
+                                    {k: os.path.basename(v) for k, v in (rep.get("found") or {}).items()})),
+        "规范目录里四类输入各一 → discover 全部 found、status=complete（不靠猜）")
+
+    mkdir_with("disc_ambig", {"template.pptx": paths["template"],
+                              "target-template.pptx": paths["template"]})
+    add("discover.ambiguous_not_guessed", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_ambig", "--out", os.path.join(W, "disc_ambig.json")],
+        lambda rep: (
+            ((rep.get("results") or {}).get("template") or {}).get("status") == "ambiguous"
+            and ((rep.get("results") or {}).get("template") or {}).get("path") is None
+            and len(((rep.get("results") or {}).get("template") or {}).get("candidates") or []) == 2
+            and "--template" in (((rep.get("results") or {}).get("template") or {}).get("next_action") or "")
+            and "template" not in (rep.get("found") or {}),
+            "template=%s candidates=%s" % (
+                (((rep.get("results") or {}).get("template") or {}).get("status")),
+                len((((rep.get("results") or {}).get("template") or {}).get("candidates") or [])))),
+        "两个模板同级候选（template.pptx / target-template.pptx）→ 判 ambiguous、path=null，"
+        "**不挑一个猜**，next_action 提示显式传 --template")
+
+    os.makedirs(os.path.join(W, "disc_empty"), exist_ok=True)
+    add("discover.empty_reports_not_found", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_empty", "--out", os.path.join(W, "disc_empty.json")],
+        lambda rep: (
+            all(((rep.get("results") or {}).get(r) or {}).get("status") == "not_found"
+                and ((rep.get("results") or {}).get(r) or {}).get("path") is None
+                and ((rep.get("results") or {}).get(r) or {}).get("next_action")
+                for r in ("template", "starting_deck", "paper", "workorder")),
+            "statuses=%s" % {r: ((rep.get("results") or {}).get(r) or {}).get("status")
+                             for r in ("template", "starting_deck", "paper", "workorder")}),
+        "空目录 → 四类输入全部 not_found、path=null，并各自给出如实降级的 next_action")
+
+    add("discover.explicit_missing_no_fallback", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_full", "--template", "nope-template.pptx",
+         "--out", os.path.join(W, "disc_explicit_missing.json")],
+        lambda rep: (
+            ((rep.get("results") or {}).get("template") or {}).get("status") == "not_found"
+            and ((rep.get("results") or {}).get("template") or {}).get("source") == "explicit"
+            and ((rep.get("results") or {}).get("template") or {}).get("path") is None
+            and not (((rep.get("results") or {}).get("template") or {}).get("candidates") or [])
+            and "template" not in (rep.get("found") or {})
+            and "starting_deck" in (rep.get("found") or {}),
+            "template=%s found=%s" % (
+                ((rep.get("results") or {}).get("template") or {}).get("status"),
+                sorted((rep.get("found") or {}).keys()))),
+        "显式 --template 指向不存在的文件 → not_found(source=explicit)，"
+        "**不拿目录里现成的 template.pptx 顶替**（错文件比没文件更糟）")
+
+    disc_hint = mkdir_with("disc_hint", {"template.pptx": paths["template"],
+                                         "target-template.pptx": paths["template"]})
+    with open(os.path.join(disc_hint, "case.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "hint", "template": "target-template.pptx"}, f,
+                  ensure_ascii=False, indent=1)
+    add("discover.case_hint_priority", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_hint", "--out", os.path.join(W, "disc_hint.json")],
+        lambda rep: (
+            (((rep.get("results") or {}).get("template") or {}).get("status") == "found"
+             and os.path.basename(((rep.get("results") or {}).get("template") or {}).get("path") or "")
+             == "target-template.pptx"
+             and str(((rep.get("results") or {}).get("template") or {}).get("source") or "").startswith("case.json")),
+            "template=%s source=%s" % (
+                os.path.basename((((rep.get("results") or {}).get("template") or {}).get("path") or "")),
+                ((rep.get("results") or {}).get("template") or {}).get("source"))),
+        "case.json 点名的模板优先于目录扫描：即使目录里还有 template.pptx，也选 case 引用的那份")
+
+    mkdir_with("disc_report", {"workorder_report.json": None})
+    add("discover.workorder_report_not_input", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_report", "--out", os.path.join(W, "disc_report.json")],
+        lambda rep: (
+            ((rep.get("results") or {}).get("workorder") or {}).get("status") == "not_found"
+            and not (((rep.get("results") or {}).get("workorder") or {}).get("candidates") or []),
+            "workorder=%s candidates=%s" % (
+                ((rep.get("results") or {}).get("workorder") or {}).get("status"),
+                (((rep.get("results") or {}).get("workorder") or {}).get("candidates") or []))),
+        "只有 workorder_report.json（本包自己的报告，不是工单）→ workorder 判 not_found，"
+        "不把报告当输入")
+
+    mkdir_with("disc_other", {"random-deck.pptx": paths["template"]})
+    add("discover.unknown_pptx_not_guessed", "discover_complete", disc_base,
+        os.path.join(SCRIPTS, "discover.py"),
+        ["--root", "disc_other", "--out", os.path.join(W, "disc_other.json")],
+        lambda rep: (
+            ((rep.get("results") or {}).get("template") or {}).get("status") == "not_found"
+            and ((rep.get("results") or {}).get("starting_deck") or {}).get("status") == "not_found",
+            "template=%s starting_deck=%s" % (
+                ((rep.get("results") or {}).get("template") or {}).get("status"),
+                ((rep.get("results") or {}).get("starting_deck") or {}).get("status"))),
+        "一个叫 random-deck.pptx 的未知 pptx → 既不判模板也不判起始稿件（可能是产物/草稿），"
+        "不猜角色")
+
+    # ================ R2：最小可跑示例（examples/minimal/run_example.py）
+    def example_base(rep):
+        readings = rep.get("readings") or {}
+        ok = (rep.get("status") == "ok"
+              and len(rep.get("steps") or []) == 4
+              and all(s.get("rc") == 0 for s in rep.get("steps") or [])
+              and readings.get("slides") == 6
+              and readings.get("placeholder_scan_status") == "pass")
+        return ok, "最小示例基线: status=%s steps=%s readings=%s" % (
+            rep.get("status"),
+            [(s.get("step"), s.get("rc")) for s in rep.get("steps") or []],
+            {k: readings.get(k) for k in ("slides", "placeholder_scan_status",
+                                          "placeholder_hits")})
+
+    add("example.minimal_clean_vs_todo", "minimal_example", example_base,
+        os.path.join(SKILL, "examples", "minimal", "run_example.py"),
+        ["--plan", dirty_plan_todo, "--out", os.path.join(O, "minimal_example_dirty")],
+        lambda rep: (
+            rep.get("status") == "failed"
+            and any(s.get("step") == "scan_placeholders" and s.get("rc") == 1
+                    and (s.get("hit_count") or 0) > 0 for s in rep.get("steps") or []),
+            "status=%s steps=%s" % (
+                rep.get("status"),
+                [(s.get("step"), s.get("rc"), s.get("hit_count")) for s in rep.get("steps") or []])),
+        "examples/minimal 可跑：干净计划 4 步全 rc=0（6 页、占位符扫描 pass）；"
+        "往计划塞一个 TODO 后示例在 scan_placeholders 一步 rc=1 —— 示例能跑且检查真的会红")
     return cases
 
 
@@ -1522,6 +1805,11 @@ def base_report_for(check, R):
         "plan_assist_case_slide_count": "plan_assist",
         "contract_fields_source": "make_result",
         "change_log": "make_result",
+        # R2：残留占位符扫描 / 输入自动发现 / 最小示例
+        "placeholder_residue": "scan_placeholders",
+        "placeholder_residue_make_result": "make_result",
+        "discover_complete": "discover",
+        "minimal_example": "minimal_example",
     }
     return R.get(mapping.get(check, ""), {})
 

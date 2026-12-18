@@ -33,6 +33,20 @@ description: 把论文或研究材料组织成**可编辑、证据可追溯**的
 | `/input/editing/starting-deck.pptx`（或 `starting-deck.pptx`） | **要在它上面改**的起始稿件 | 无则从模板新建 |
 | 论文 PDF / 纯文本材料 | 内容与数字的唯一事实来源 | 没有源材料 → 数字与引文**一律 `not_checked`** |
 
+**先跑自动发现探针（`scripts/discover.py`）** —— 没显式给路径时，它按
+「显式参数 > case/workorder 里的路径引用 > 目录扫描」找模板、起始稿件、paper、工单：
+
+```bash
+python "$SKILL/scripts/discover.py" --root /input --out "$W/discovery.json"
+```
+
+- `results.<role>.status`：`found`（唯一命中）/ `ambiguous`（同级多候选，**不猜**，按 `next_action`
+  用 `--template` / `--starting-deck` / `--paper` / `--workorder` 显式指定）/
+  `not_found`（按 `next_action` 如实降级，不编）。
+- 显式路径不存在时判 `not_found(source=explicit)`，**不拿目录里别的文件顶替**；
+  产物目录（`output/`、`work/`、`tmp/`、`preview/`）与 `*_report.json` 不是输入，不扫。
+- 只有 `found` 才直接用；下面的人工探针保留作交叉核对。
+
 先跑一次探针，把 `/input` 的公开路径实际列出来（找不到的不要假装在）：
 
 ```bash
@@ -184,6 +198,9 @@ python "$SKILL/scripts/render_preview.py"    "$O/presentation.pptx" --out "$O/pr
   --json "$O/render.json"
 python "$SKILL/scripts/check_render.py"      "$O/presentation.pptx" --render "$O/render.json" \
   --json "$O/render_check.json"
+# 残留占位符（lorem / TODO / TBD / xxx / [insert] / <placeholder> / 待填写 …）
+python "$SKILL/scripts/scan_placeholders.py" --deck "$O/presentation.pptx" \
+  --plan "$W/slot_plan.json" --result "$O/result.json" --json "$O/placeholder_scan.json"
 ```
 
 ### 9. 组装结果 → `result.json`
@@ -204,6 +221,10 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
   `/input/case.json` 存在时自动读取，都读不到才退回内置 7 字段）。
 - `--content-map "$O/content_map.json"`：把 `content_map.json.change_log` 的逐页 `before`/`after`
   并入 `result.json.change_log`；给了 `--content-map` 但其中没有 `change_log` 会记一条 exception，不静默。
+- `placeholder_residue`：`make_result.py` 会读 `--placeholder-scan`（未给则找
+  `placeholder_scan.json`，再没有就**就地扫**最终 deck + 计划）。命中
+  lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待填写 等 → hard fail、
+  `status=partial`，逐条进 `exceptions` 与 `placeholder_scan.hits`。
 
 任一 hard 检查没过，`status` 自动降为 `partial` 并写进 `exceptions`。**这是功能，不是失败**：
 一份声称 `ok` 却带 hard 违约的 result.json 才是真的该被扣分。
@@ -306,6 +327,20 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
 > `result.json.degraded` / `uncertainty` / `exceptions`。有 PDF 却读不了（缺 PyMuPDF）时
 > `render_pdf_reverified` 判 **hard 失败** —— "没验过"不许写成"通过"。
 
+### V8 成品里还有没有残留占位符（`scan_placeholders.py`）
+
+- **查**：最终 deck 的每页文本 + 讲稿（`a:t` 段落，跨 run 拼回）、计划的页标题/主张/要点/
+  `placeholders`/notes/图注/表格、`result.json` 的 `content_map[].claim`，是否命中
+  lorem ipsum / TODO / TBD / TBC / FIXME / PLACEHOLDER / xxx / `[insert …]` /
+  `<placeholder>` / `{{…}}` / 待填写·待补充·待替换 等占位模式。
+- **怎么查**：纯 stdlib 读 pptx 的 zip + XML（**不依赖 python-pptx**，缺库时照样能查），
+  只看会出现在交付物里的文本（**不扫**母版/版式的 `Click to edit …` 引导语，
+  **不扫** `evidence.quote` 原文引用）；命中记录 `source / slide / field / pattern / match`。
+  退出码 0 = 无残留，1 = 有残留，2 = 输入打不开（status=error，**不是通过**）。
+- **不过怎么办**：把占位符替换成真实内容或删除后重跑；**不交付带占位符的半成品**。
+  若命中确实属于原文引用，改写/注明后再重跑。`make_result.py` 的 `placeholder_residue`
+  是同一套模式的 hard 判据，结果里会留 `placeholder_scan` 账本。
+
 ### V0 这个包自己还能不能跑（`tests/selftest.py`）
 
 ```bash
@@ -329,6 +364,8 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 | case.json 要求固定 N 页，计划/产物不是 N 页 | `validate_plan --case` 报 `case slide_count`；`check_deck`/`make_result` 报页数不符；加页或并页到 N，**不偷偷删页** |
 | 模板里没有合适的版式 | 用同母版下更宽松的版式，并在 `exceptions` 写明替代关系与理由 |
 | 占位符不够放 | 换版式；仍不行如实报 `placeholder_filled` fail |
+| 成稿/计划残留占位符（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待填） | `scan_placeholders.py` / `make_result` 的 `placeholder_residue` 判 hard fail；替换或删除后重跑，**不交付半成品** |
+| 没显式给模板/起始稿/paper 路径 | 先跑 `discover.py`：只对 `found` 直接用；`ambiguous` 不猜、显式指定；`not_found` 按 next_action 如实降级（模板→内置版式+exceptions；起始稿→新建；paper→`not_checked`） |
 | 文本框溢出 | 删要点/改短句 → 降层级 → 降字号（有下限）→ 仍溢出就报 |
 | 字号解析不出（继承链断） | `overflow_estimatable=unknown`，**不得判为通过** |
 | 图片被拉伸 | 等比缩放或裁切并记录裁切框 |
@@ -425,7 +462,7 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 | `references/evidence-rules.md` | 证据/数字/图表的溯源规则与口径 |
 | `references/scoring-map.md` | 评分点 → 文件/字段 对照表 |
 | `references/outline-patterns.md` | 页序骨架与每页叙事角色的常见组合 |
-| `examples/` | 示例计划 / 材料抽取 / case（**示例数据，不是任何固定案例的答案**） |
+| `examples/` | 示例计划 / 材料抽取 / case（**示例数据，不是任何固定案例的答案**）；`examples/minimal/` 是**可一键跑的最小示例**（输入→调用→示意输出 `sample_output.json`，非正式结果） |
 | `schema/` | plan 与 result 的 JSON Schema |
 
 边界：只处理**文本型**素材（扫描件需先 OCR）；复杂多栏/公式图片化时章节切分可能偏粗，需人核对中间产物；

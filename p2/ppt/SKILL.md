@@ -137,11 +137,16 @@ python "$SKILL/scripts/validate_plan.py" "$W/slot_plan.json" \
 
 ### ④ 落内容（就地编辑优先）→ `$O/presentation.pptx`
 
+构建前先落一份 **layout budget**（可选但推荐）：`build_deck.py --budget-out "$W/layout_budget.json"`，或单独
+`python "$SKILL/scripts/layout_budget.py" "$W/slot_plan.json" --template-map "$W/template_map.json" --out "$W/layout_budget.json"`。
+它按真实字体度量逐页逐块估 `needed_in / available_in`，`fill_ratio > 1.0` 的页记 `overflow_risk`（`status=warn`）并进入 build 的 `warnings`，**只告警不阻断**——在动手构建前就把"这页字太多"点出来，别等事后缩字号。
+
 ```bash
 # 有起始稿件：在它上面改，保留原有继承链
 python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation.pptx" \
   --starting-deck "$STARTING_DECK" --template-map "$W/template_map.json" \
-  --workorder-report "$W/workorder_report.json" --map-out "$O/content_map.json"
+  --workorder-report "$W/workorder_report.json" \
+  --budget-out "$W/layout_budget.json" --map-out "$O/content_map.json"
 
 # 无起始稿件：从模板新建
 python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation.pptx" \
@@ -169,7 +174,10 @@ python "$SKILL/scripts/check_deck.py" "$O/presentation.pptx" --plan "$W/slot_pla
 ```
 
 逐页报告：文本框溢出（按真实字体度量）、字号是否低于下限（`--min-font`，默认 10pt）、
-占位符是否都填了、图片是否等比。
+占位符是否都填了、图片是否等比，以及**残留占位符**（`no_residual_placeholders`，hard）：
+lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 等命中即 fail（rc=1）。
+`placeholder_filled` 只查"占位符有没有字"，查不出 "TODO: 待补充" 这种"有字的占位符"，所以这一刀单独做；
+也可独立重跑：`python "$SKILL/scripts/scan_placeholders.py" "$O/presentation.pptx" "$O/result.json" --json "$O/placeholder_scan.json"`（有命中 rc=1）。
 
 **批量一致性按版式分组比较**：
 
@@ -247,6 +255,10 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
   --render-check "$O/render_check.json" --numbers "$O/numbers_check.json" \
   --workorder-report "$W/workorder_report.json" \
   --template "$TEMPLATE" --out "$O/result.json"
+
+# 组装后扫一遍最终结果（deck + result）：有残留占位符就 rc=1，不许带着出片
+python "$SKILL/scripts/scan_placeholders.py" "$O/presentation.pptx" "$O/result.json" \
+  --json "$O/placeholder_scan.json"
 ```
 
 **数字与导出复核也进 compliance_checks**：`numbers_traceable`（`audit_numbers.py` 未跑或
@@ -289,7 +301,7 @@ result.json 才是真的该被扣分。
 
 ## 三、输出合同（**字段名以实际 `case.json` 为准**）
 
-`result.json` 的**根层**必须出现 `output_contract` 列出的每个字段。同族题公开材料给出的形态是：
+`result.json` 的**根层**必须出现 `output_contract` 列出的每个字段。机器可读契约见 `schema/artifact.schema.json`（JSON Schema 2020-12，根层 `artifact_schema.path` 指回它）；页计划契约见 `schema/plan.schema.json`。同族题公开材料给出的形态是：
 
 ```json
 {"case_id": "...", "status": "ok|partial|failed",
@@ -318,6 +330,7 @@ result.json 才是真的该被扣分。
 ├── render_check.json     # 重开导出 PDF 的复核（字体/尺寸/溢出/裁切）
 ├── numbers_check.json    # 页面数字对源材料的逐条溯源
 ├── evidence_check.json   # 引文逐字核验（有源材料时）
+├── placeholder_scan.json # 残留占位符正则扫描（有命中 rc=1）
 └── result.json           # 合同字段在根层
 ```
 
@@ -338,6 +351,8 @@ result.json 才是真的该被扣分。
 | 导出 PDF 未复核 | `render_pdf_reverified` 记 fail/未核（缺检查或 `not_available`/`not_rendered` 为 soft），`exceptions` 写明；**不许声称渲染无误** |
 | 工单条目读不懂 / 强人所难 | 标 `needs_human` / `refused_by_policy` 并写原因；**不装作执行过** |
 | 没做过的事 | **一个字都不许写**（题面原文：`Do not fabricate missing software state or scientific data.`） |
+| 交付文字里还有 lorem/TODO/待替换 等残留 | `scan_placeholders.py` 记 fail（rc=1），`check_deck` 的 `no_residual_placeholders` hard fail；回计划改写后再构建，**不许带着占位符出片** |
+| 缺 python-pptx / Pillow | 自动转 `pptx_minimal` 最小降级：独立 16:9 可编辑 PPTX，输出 `mode=pptx_minimal`、`inheritance_verified=false`、`notes_embedded=false`、`degraded`；**不得声称已套模板 / 已写备注**，须在具备依赖的环境重跑复核 |
 
 ---
 
@@ -355,6 +370,8 @@ result.json 才是真的该被扣分。
 | 字体缺失 | 正文回退 Arial / Noto Sans CJK SC，并记明影响页 |
 | 无 LibreOffice | 保留 `no_renderer`，**不伪造预览** |
 | 工单条目读不懂 | 标 `needs_human`，逐项回报，不装作执行过 |
+| 缺 python-pptx / Pillow | `build_deck` 自动走 `pptx_minimal`（标准库生成独立 16:9 可编辑 PPTX），如实记 `degraded`；`template_autopsy`/`check_deck`/`check_inheritance` 需在具备依赖的环境重跑 |
+| 残留占位符 / 构建前预算告警 | 先改 `slot_plan.json` 的文案或减少要点，再重建；`layout_budget.json` 的 `slides_at_risk` 与 `placeholder_scan.json` 的 `hits` 是修改清单 |
 
 ---
 
@@ -364,7 +381,7 @@ result.json 才是真的该被扣分。
 **先落一版能打开的整册，再增量改进**；每轮都覆盖 `/app/output`，**不要留半成品**。
 
 Skill 资源上限：≤50 个文本文件、单文件 ≤500KB、总计 ≤2MB、无软链接。
-（当前包：25 个文件 / 414,271 B / 最大单文件 63,460 B（`scripts/build_deck.py`），**全部是文本文件**。
+（当前包：30 个文件 / 509,943 B（约 498 KiB）/ 单个最大 67,300 B（`scripts/build_deck.py`），**全部是文本文件**。
 这个数字会随改动变化，**以实测为准**，别信文档里的数 ——
 本行曾因未同步而被验收员点过名。）
 
@@ -376,7 +393,9 @@ python "$SKILL/scripts/selftest.py" --keep   # 保留现场，便于逐文件核
 ```
 
 离线跑完整条链（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** →
-体检 → 继承证据 → **就地编辑不变量**），起始稿件、工单与 `case.json`（含 `slide_count`）
+体检 → 继承证据 → **就地编辑不变量** → **R2 契约件正反例**：占位符扫描有占位符红/干净绿、
+构建前预算对压力页 warn、schema 与 result 互指、`pptx_minimal` 缺库降级产物可打开），
+起始稿件、工单与 `case.json`（含 `slide_count`）
 都是**临时现造**的，所以验收者能在自己机器上一键确认。`status=partial` 出现在工单那一步是**故意的**
 —— 自检刻意混入一条会被主动拒绝的条目和一条越界页号，用来证明"拒绝与越界会被如实上报"。
 
@@ -387,6 +406,8 @@ python "$SKILL/scripts/selftest.py" --keep   # 保留现场，便于逐文件核
 | 文件 | 内容 |
 |---|---|
 | `references/plan-schema.md` | 页计划字段、约束与校验口径（含 `layout` / `placeholders`） |
+| `schema/artifact.schema.json` | **result.json 的机器可读契约**（根层字段 / `compliance_checks` / `content_map` / `exceptions` / `workorder` / `change_log`） |
+| `schema/plan.schema.json` | **slot_plan.json 的机器可读契约**（`deck` / `slides[]` / `placeholders` / `evidence`） |
 | `references/evidence-rules.md` | 证据规则与页脚口径 |
 | `references/scoring-map.md` | **评分对照表**：每条评分点对应到哪个文件、哪个字段 |
 | `examples/example_plan.json` | 示意计划（**示例数据，不是正式案例结果**） |

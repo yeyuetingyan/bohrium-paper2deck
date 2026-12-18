@@ -10,6 +10,9 @@
   4. build_deck.py          — **就地编辑**起始稿件（不新建页、不换母版）
   5. check_deck.py          — 溢出/字号下限/占位符填充/等比/批量一致性
   6. check_inheritance.py   — 母版/版式继承关系的可查证据
+  7. r2_contract_checks     — 残留占位符扫描（脏样本红/干净绿）/ 构建前 layout budget
+                              （普通页绿/压力页 warn）/ 结构化 schema 指向 /
+                              pptx_minimal 缺库降级（模拟 python-pptx 缺失）
 
 链路里用的起始稿件与工单**在临时目录现造**（不预置答案、不依赖真实论文），
 所以验收者可以在自己机器上一键确认这条链能跑通：
@@ -38,11 +41,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 
 
-def run(stage, args, tmp):
+def run(stage, args, tmp, env_extra=None):
     cmd = [sys.executable] + args
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    if env_extra:
+        env.update(env_extra)
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           errors="replace", env=env, cwd=tmp)
     out = (proc.stdout or "").strip()
@@ -186,6 +191,7 @@ def main(argv=None):
     os.makedirs(out, exist_ok=True)
     stages = []
     caution = []
+    r2_checks = []
     try:
         # 模板现场造（包内不含二进制，见 make_template docstring）
         template = make_template(os.path.join(tmp, "template.pptx"))
@@ -227,6 +233,7 @@ def main(argv=None):
                 "--starting-deck", os.path.join(tmp, "starting-deck.pptx"),
                 "--template-map", tmap,
                 "--workorder-report", os.path.join(work, "workorder_report.json"),
+                "--budget-out", os.path.join(work, "layout_budget.json"),
                 "--map-out", os.path.join(out, "content_map.json")], tmp))
         if stages[-1]["passed"]:
             stages.append(run("check_deck", [
@@ -268,6 +275,197 @@ def main(argv=None):
                 stages.append({"stage": "in_place_invariants", "returncode": 3,
                                "verdict": "fail", "passed": False,
                                "stdout_tail": "", "stderr_tail": repr(e)})
+        # ---------- 第 9 阶段：R2 契约件（正反例都要证）----------
+        def _r2(name, ok, detail):
+            r2_checks.append({"name": name, "passed": bool(ok), "detail": detail})
+
+        def _load(p):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                return None
+
+        if deck and plan and all(s["passed"] for s in stages):
+            # ① 构建前 layout budget：build_deck --budget-out 已在构建前落盘
+            bpath = os.path.join(work, "layout_budget.json")
+            bdoc = _load(bpath)
+            _r2("layout_budget_prebuild",
+                bool(bdoc and bdoc.get("schema") == "layout-budget/v1"
+                     and bdoc.get("stage") == "pre_build"
+                     and (bdoc.get("summary") or {}).get("slides") == n_pages),
+                "schema=%s stage=%s slides=%s status=%s" % (
+                    (bdoc or {}).get("schema"), (bdoc or {}).get("stage"),
+                    ((bdoc or {}).get("summary") or {}).get("slides"),
+                    (bdoc or {}).get("status")))
+
+            # ② 压力计划：超长文本必须被预算标成风险页（证明预算不是恒定 pass）
+            stress_plan = os.path.join(work, "stress_plan.json")
+            with open(stress_plan, "w", encoding="utf-8", newline="\n") as f:
+                json.dump({"slides": [{
+                    "id": "x1", "type": "title", "title": "压力测试",
+                    "placeholders": {"0": "压力测试标题" * 12,
+                                     "1": "很长的一行正文文字" * 160}}]},
+                    f, ensure_ascii=False, indent=1)
+            stress_out = os.path.join(work, "layout_budget_stress.json")
+            st_b = run("layout_budget(stress)", [
+                os.path.join(HERE, "layout_budget.py"), stress_plan,
+                "--out", stress_out], tmp)
+            st_doc = _load(stress_out)
+            _r2("layout_budget_stress_warn",
+                st_b["returncode"] == 0 and st_doc is not None
+                and st_doc.get("status") == "warn"
+                and 1 in ((st_doc.get("summary") or {}).get("slides_at_risk") or []),
+                "rc=%s status=%s at_risk=%s" % (
+                    st_b["returncode"], (st_doc or {}).get("status"),
+                    ((st_doc or {}).get("summary") or {}).get("slides_at_risk")))
+
+            # ③ 干净 deck：残留占位符扫描绿
+            scan_json = os.path.join(out, "placeholder_scan.json")
+            sc_clean = run("scan_placeholders(clean)", [
+                os.path.join(HERE, "scan_placeholders.py"), deck,
+                "--json", scan_json], tmp)
+            sc_doc = _load(scan_json)
+            _r2("placeholder_scan_clean_green",
+                sc_clean["returncode"] == 0 and sc_doc is not None
+                and sc_doc.get("status") == "pass"
+                and sc_doc.get("hits_total") == 0,
+                "rc=%s status=%s hits=%s" % (
+                    sc_clean["returncode"], (sc_doc or {}).get("status"),
+                    (sc_doc or {}).get("hits_total")))
+
+            # ④ 脏 deck：塞入 TODO / 待替换 → 扫描器与 check_deck 都必须红
+            dirty_deck = os.path.join(tmp, "dirty-deck.pptx")
+            try:
+                from shutil import copyfile
+                from pptx import Presentation as _P
+                copyfile(deck, dirty_deck)
+                _prs = _P(dirty_deck)
+                _first = None
+                for _sh in _prs.slides[0].shapes:
+                    if _sh.has_text_frame:
+                        _first = _sh
+                        break
+                _first.text_frame.text = "TODO: 待替换标题 lorem ipsum"
+                _prs.save(dirty_deck)
+            except Exception as e:
+                _r2("dirty_deck_built", False, repr(e))
+            dirty_scan = run("scan_placeholders(dirty)", [
+                os.path.join(HERE, "scan_placeholders.py"), dirty_deck,
+                "--json", os.path.join(tmp, "dirty_scan.json")], tmp)
+            dsd = _load(os.path.join(tmp, "dirty_scan.json"))
+            _r2("placeholder_scan_dirty_red",
+                dirty_scan["returncode"] == 1 and dsd is not None
+                and dsd.get("status") == "fail" and (dsd.get("hits_total") or 0) > 0,
+                "rc=%s status=%s hits=%s" % (
+                    dirty_scan["returncode"], (dsd or {}).get("status"),
+                    (dsd or {}).get("hits_total")))
+            dchk = os.path.join(tmp, "dirty_check.json")
+            dirty_check = run("check_deck(dirty)", [
+                os.path.join(HERE, "check_deck.py"), dirty_deck, "--plan", plan,
+                "--template-map", tmap, "--json", dchk], tmp)
+            dcd = _load(dchk)
+            dcl = {c.get("check"): c.get("status")
+                   for c in ((dcd or {}).get("compliance_checks") or [])}
+            _r2("check_deck_dirty_red",
+                dirty_check["returncode"] == 1
+                and dcl.get("no_residual_placeholders") == "fail",
+                "rc=%s no_residual_placeholders=%s" % (
+                    dirty_check["returncode"], dcl.get("no_residual_placeholders")))
+
+            # ⑤ 组装 result.json：schema 指向 + 合同字段齐全 + 脏 result 扫描红
+            result_path = os.path.join(out, "result.json")
+            mk = run("make_result", [
+                os.path.join(HERE, "make_result.py"), "--case-id", "selftest",
+                "--case", case_path, "--deck", deck, "--plan", plan,
+                "--check", os.path.join(out, "check.json"),
+                "--inherit", os.path.join(out, "inherit.json"),
+                "--content-map", os.path.join(out, "content_map.json"),
+                "--workorder-report", os.path.join(work, "workorder_report.json"),
+                "--template", template, "--out", result_path], tmp)
+            rdoc = _load(result_path)
+            schema_path = os.path.join(SKILL, "schema", "artifact.schema.json")
+            sdoc = _load(schema_path)
+            pschema = _load(os.path.join(SKILL, "schema", "plan.schema.json"))
+            _r2("artifact_schema_valid_and_linked",
+                bool(sdoc and pschema and sdoc.get("$schema")
+                     and (sdoc.get("required") or []) == [
+                         "case_id", "status", "editable_source", "export_artifact",
+                         "content_map", "compliance_checks", "exceptions"]
+                     and (pschema.get("required") or []) == ["slides"]
+                     and rdoc and isinstance(rdoc.get("artifact_schema"), dict)
+                     and rdoc["artifact_schema"].get("path") == "schema/artifact.schema.json"
+                     and all(k in rdoc for k in sdoc.get("required") or [])
+                     and mk["returncode"] == 0),
+                "schema_ok=%s result_linked=%s make_rc=%s" % (
+                    bool(sdoc and pschema),
+                    (rdoc or {}).get("artifact_schema", {}).get("path")
+                    if isinstance((rdoc or {}).get("artifact_schema"), dict) else None,
+                    mk["returncode"]))
+            dirty_result = os.path.join(tmp, "dirty_result.json")
+            try:
+                with open(dirty_result, "w", encoding="utf-8", newline="\n") as f:
+                    dd = json.loads(json.dumps(rdoc))
+                    dd["content_map"][0]["claim"] = "lorem ipsum 待补充"
+                    json.dump(dd, f, ensure_ascii=False, indent=1)
+                dr = run("scan_placeholders(dirty_result)", [
+                    os.path.join(HERE, "scan_placeholders.py"), dirty_result,
+                    "--json", os.path.join(tmp, "dirty_result_scan.json")], tmp)
+                drd = _load(os.path.join(tmp, "dirty_result_scan.json"))
+                _r2("result_placeholder_scan_dirty_red",
+                    dr["returncode"] == 1 and drd is not None
+                    and drd.get("status") == "fail",
+                    "rc=%s status=%s" % (dr["returncode"], (drd or {}).get("status")))
+            except Exception as e:
+                _r2("result_placeholder_scan_dirty_red", False, repr(e))
+
+            # ⑥ pptx_minimal 降级：模拟 python-pptx 缺失（PYTHONPATH 前置假包）
+            blockdir = os.path.join(tmp, "nopkg")
+            os.makedirs(blockdir, exist_ok=True)
+            with open(os.path.join(blockdir, "pptx.py"), "w",
+                      encoding="utf-8", newline="\n") as f:
+                f.write("raise ImportError('simulated missing python-pptx')\n")
+            minimal_deck = os.path.join(out, "presentation_minimal.pptx")
+            minimal_out = os.path.join(out, "minimal_build.json")
+            env_min = {"PYTHONPATH": blockdir + os.pathsep
+                       + os.environ.get("PYTHONPATH", "")}
+            mn = run("build_deck(pptx_minimal)", [
+                os.path.join(HERE, "build_deck.py"), plan, "--out", minimal_deck,
+                "--map-out", os.path.join(out, "content_map_minimal.json")],
+                tmp, env_extra=env_min)
+            try:
+                from pptx import Presentation as _P2
+                mp = _P2(minimal_deck)
+                mslides = len(mp.slides)
+                mtexts = sum(1 for s in mp.slides for sh in s.shapes
+                             if sh.has_text_frame and sh.text_frame.text.strip())
+            except Exception as e:
+                mslides, mtexts = -1, -1
+            _r2("pptx_minimal_fallback_works",
+                mn["returncode"] == 0
+                and '"mode": "pptx_minimal"' in mn["stdout_tail"]
+                and mslides == n_pages and mtexts > 0,
+                "rc=%s slides=%s text_shapes=%s contain_mode=%s" % (
+                    mn["returncode"], mslides, mtexts,
+                    '"mode": "pptx_minimal"' in mn["stdout_tail"]))
+            sc_min = run("scan_placeholders(minimal)", [
+                os.path.join(HERE, "scan_placeholders.py"), minimal_deck], tmp)
+            _r2("minimal_deck_placeholder_clean",
+                sc_min["returncode"] == 0,
+                "rc=%s" % sc_min["returncode"])
+
+            r2_ok = bool(r2_checks) and all(c["passed"] for c in r2_checks)
+            stages.append({
+                "stage": "r2_contract_checks",
+                "returncode": 0 if r2_ok else 3,
+                "verdict": "ok" if r2_ok else "fail",
+                "passed": r2_ok,
+                "stdout_tail": "; ".join(
+                    "%s=%s" % (c["name"], "PASS" if c["passed"] else "FAIL")
+                    for c in r2_checks),
+                "stderr_tail": "",
+                "checks": r2_checks,
+            })
         caution.append("本自检不含渲染预览：渲染依赖本机是否有 LibreOffice/WPS；"
                        "缺渲染器时须在 result.json 里如实标 no_renderer。")
         caution.append("工单自检刻意混入一条被主动拒绝的条目与一条越界页号，"
@@ -285,6 +483,7 @@ def main(argv=None):
         "cautions": caution,
         "tmp_dir": tmp if args.keep else None,
         "detail": failed,
+        "r2_contract_checks": r2_checks,
     }
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8", newline="\n") as f:

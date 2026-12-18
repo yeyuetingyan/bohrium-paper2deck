@@ -18,7 +18,7 @@
 | 评分点 | 分值 | 作证方式 |
 |---|---|---|
 | 质量增益 | 15 | 闸门是可执行的：把要点文字改成论文里没有的数字（31.7%）→ `number_provenance` 点名；把单位改成 A → `unit_integrity` 点名。**这些在 `tests/selftest.py` 里是实测过的负向注入**，不是声明 |
-| 效率增益 | 5 | 一条命令跑完 8 步（`run_all.py`；有工单时多一步 `workorder_run`）；`plan_assist.py` 可从论文模型生成合格骨架，模板/起始稿件/工单自动发现，人工只需审计划与 `plan_check.json` 的 fail 项 |
+| 效率增益 | 5 | 一条命令跑完 9 步（`run_all.py`，含覆盖闸门；有工单时多一步 `workorder_run`）；`plan_assist.py` 可从论文模型生成合格骨架，模板/起始稿件/工单自动发现，人工只需审计划与 `plan_check.json` 的 fail 项 |
 | 增益可验证性 | 5 | `rerun.json`：命令序列 + 输入 sha256 + 产物 sha256 + `layout_fingerprint`（字节不可复现，版式可复现，验证命令随记录给出） |
 
 ## 创新增益 15 分

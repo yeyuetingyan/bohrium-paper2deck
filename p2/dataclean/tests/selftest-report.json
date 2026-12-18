@@ -118,7 +118,7 @@
     {
       "check": "E1 字典读到：markdown 表格解析出 6 个指标",
       "status": "pass",
-      "detail": "rc=0 found=True n=6 path=D:\\肥鱼工作区\\波尔比赛\\bohrium\\tmp\\round1-2026-12-17\\dataclean-test\\pkg\\examples\\faulty\\dictionary.md"
+      "detail": "rc=0 found=True n=6 path=D:\\肥鱼工作区\\波尔比赛\\bohrium\\p2\\dataclean\\examples\\faulty\\dictionary.md"
     },
     {
       "check": "E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
@@ -409,10 +409,45 @@
       "check": "K12 扫描文本输入时跳过字典/工单/散文（.txt），只选带数据表头的表",
       "status": "pass",
       "detail": "rc=0 source=file:materials\\z_data.txt rows=1"
+    },
+    {
+      "check": "W1 宽表被识别并投影：3 行 × 4 指标 → 12 条长表记录",
+      "status": "pass",
+      "detail": "rc=0 rows=12 summary=3x4"
+    },
+    {
+      "check": "W2 列头括号单位被剥离并记录来源，指标名按字典归一",
+      "status": "pass",
+      "detail": "metrics=['FF', 'Jsc', 'PCE', 'Voc'] units=['%', 'V', 'mA/cm2']"
+    },
+    {
+      "check": "W3 宽表行保留原行号/原列/原值，且可定位到 wide_table.json 快照",
+      "status": "pass",
+      "detail": "wide={'source_row': 1, 'source_line': 2, 'metric_column': 'PCE (%)', 'metric_header': 'PCE (%)', 'value_original': '23.5', 'unit_source': 'header'} file=wide_table.json"
+    },
+    {
+      "check": "W4 宽表中 -999 仍按缺失哨兵处理（不作为合法读数）",
+      "status": "pass",
+      "detail": "sentinel hits=1"
+    },
+    {
+      "check": "W5 宽表投影后进入 assemble，行数守恒且硬检查全过",
+      "status": "pass",
+      "detail": "rc=0 status=ok result={'rows_in': 12, 'rows_out': 12, 'value_coverage': 0.9167, 'files': ['clean.csv', 'clean.json', 'change_log.json', 'pending.json', 'report.md', 'faults.json', 'workorder_report.json', 'verification.json', 'wide_table.json']} failed=[]"
+    },
+    {
+      "check": "W6 标准长表不被误投影（wide_projection=None）",
+      "status": "pass",
+      "detail": "rc=0 wide=None rows=2"
+    },
+    {
+      "check": "W7 无字典宽表按列头/数值形态识别，单元格后缀单位可拆",
+      "status": "pass",
+      "detail": "rc=0 rows=4 vals=['23.5', '1.12', '24.1', '1.15'] units=['%', 'V', '%', 'V']"
     }
   ],
-  "total": 82,
-  "passed": 82,
+  "total": 89,
+  "passed": 89,
   "failed": 0,
   "ok": true
 }

@@ -1,0 +1,54 @@
+{
+ "_note": "最小示例的示意输出：输入为 examples/minimal/plan.json（自检合成数据，非真实论文，非任何固定案例的结果）。本示例只演示 计划→成稿→体检→占位符扫描；完整核验链见 tests/e2e.py。",
+ "status": "ok",
+ "input": "examples/minimal/plan.json",
+ "steps": [
+  {
+   "step": "validate_narrative",
+   "rc": 0,
+   "status": "pass",
+   "errors": 0,
+   "warnings": 0
+  },
+  {
+   "step": "build_deck",
+   "rc": 0,
+   "status": "ok",
+   "mode": "builtin_layouts",
+   "output_pages": 6,
+   "warnings": [
+    "未提供模板，使用内置版式"
+   ],
+   "reason": null
+  },
+  {
+   "step": "check_deck",
+   "rc": 0,
+   "status": "pass",
+   "errors": 0,
+   "warnings": 0
+  },
+  {
+   "step": "scan_placeholders",
+   "rc": 0,
+   "status": "pass",
+   "hit_count": 0,
+   "texts_scanned": 55
+  }
+ ],
+ "outputs": {
+  "presentation.pptx": 44019,
+  "narrative_check.json": "narrative_check.json",
+  "check.json": "check.json",
+  "placeholder_scan.json": "placeholder_scan.json"
+ },
+ "readings": {
+  "slides": 6,
+  "narrative_status": "pass",
+  "check_status": "pass",
+  "check_hard_failed": [],
+  "placeholder_scan_status": "pass",
+  "placeholder_hits": 0,
+  "texts_scanned_by_placeholder_scan": 55
+ }
+}

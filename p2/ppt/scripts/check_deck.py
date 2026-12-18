@@ -30,6 +30,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_deck import wrap_count  # noqa: E402
+from scan_placeholders import find_hits  # noqa: E402
 
 from pptx import Presentation
 from pptx.util import Emu
@@ -373,6 +374,7 @@ def main():
                          "detail": "%d 页与计划一致" % actual, "severity": "hard"})
 
     footer_seen, title_seen = [], []
+    placeholder_hits = []          # 残留占位符（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）
     all_ok_layers = True
 
     for idx, slide in enumerate(prs.slides):
@@ -385,11 +387,14 @@ def main():
         if slide.has_notes_slide:
             notes = (slide.notes_slide.notes_text_frame.text or "").strip()
         info["notes_chars"] = len(notes)
+        slide_texts = [("notes", notes)] if notes else []
 
         title_text = ""
         for shp in slide.shapes:
             if shp.has_text_frame:
                 info["text_boxes"] += 1
+                if (shp.text_frame.text or "").strip():
+                    slide_texts.append(("shape %r" % shp.name, shp.text_frame.text))
                 for p in shp.text_frame.paragraphs:
                     for r in p.runs:
                         if r.font.size:
@@ -401,6 +406,11 @@ def main():
                         title_text = t
             if shp.shape_type == 13 or getattr(shp, "image", None):
                 info["images"] += 1
+            if getattr(shp, "has_table", False) and shp.has_table:
+                for ri, row in enumerate(shp.table.rows, 1):
+                    for ci, cell in enumerate(row.cells, 1):
+                        if (cell.text or "").strip():
+                            slide_texts.append(("table r%d c%d" % (ri, ci), cell.text))
 
         # ---- 版式是否真在模板里
         lay_name = slide.slide_layout.name if slide.slide_layout else None
@@ -547,6 +557,19 @@ def main():
             if kind not in ("title", "closing") and not notes:
                 warnings.append("slide %d: missing speaker notes" % no)
 
+        # ---- 残留占位符：占位符"有字"不等于"不是占位符"，单独按正则扫一遍
+        ph_hits = []
+        for loc, txt in slide_texts:
+            for h in find_hits(txt):
+                ph_hits.append({"slide": no, "location": loc,
+                                "pattern": h["pattern"], "match": h["match"]})
+        if ph_hits:
+            info["placeholder_residue"] = ph_hits
+            placeholder_hits.extend(ph_hits)
+            errors.append("slide %d: 残留占位符 %s"
+                          % (no, ["%s@%s" % (h["match"], h["location"])
+                                  for h in ph_hits[:4]]))
+
         fs = footer_signature(slide)
         if fs:
             fs2 = dict(fs)
@@ -628,6 +651,15 @@ def main():
                  "detail": ("无溢出" if not overflow_pages
                             else "第 %s 页有文本溢出（按字体度量估算，非精确测量）"
                                  % overflow_pages),
+                                 "severity": "hard"})
+    hard.append({"check": "no_residual_placeholders",
+                 "status": "pass" if not placeholder_hits else "fail",
+                 "detail": ("未命中残留占位符模式（lorem/TODO/TBD/xxx/[insert]/"
+                            "<placeholder>/待替换 等）" if not placeholder_hits
+                            else "命中 %d 处：%s" % (
+                                len(placeholder_hits),
+                                ["slide %s %r" % (h["slide"], h["match"])
+                                 for h in placeholder_hits[:6]])),
                  "severity": "hard"})
 
     if args.paper and os.path.exists(args.paper) and plan:

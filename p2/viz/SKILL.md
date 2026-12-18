@@ -156,6 +156,17 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 - `labels.caption` 留 `null` 就用自动图注；自己写也行，但里面的数字必须能追到来源，
   否则软伤 `caption_numbers_traceable`。
 
+## R2 契约扩展（输出字段）
+
+`viz_assemble.py` 在原有字段之外固定附加四项（不改变 48 条核验与三状态判定）：
+
+- `task_spec_assumptions`：任务/案例→spec 的确定性假设清单（name/value/basis/assumed）；task.md 缺失、未写 spec.json、单位无来源、规则推断等如实标 `assumed=true`。
+- `baseline_comparison`：规则表自动提议（baseline）与实际采用（chosen）的差异、覆盖理由、fallback 与核验状态；baseline 不是另一套实测结果。
+- `format_gaps`：请求格式 vs 实际落盘格式、缺失格式、导出设置、软伤与 skip 检查（只列真正缺口，不把 skip 当失败）。
+- `layout_adjustment`：标签重叠、最小字号与单栏宽度的观测证据及可执行建议；`auto_applied=false`（不偷偷改用户 spec）。
+
+对应模板与 schema：`templates/spec.template.json`、`templates/task_spec.template.json`、`templates/report_outline.md`、`schema/result.schema.json`；字段语义见 `references/contract-extensions.md`。原有 `work/spec.json` 写法、48 条检查与三状态口径不变。
+
 ## Validation（48 条，脚本执行并逐条落盘）
 
 硬伤（16 条：**只覆盖"没产物"与"图在撒谎"**，出现即 `blocked` + rc 2）：

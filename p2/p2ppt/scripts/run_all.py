@@ -210,6 +210,47 @@ def main():
             C.emit(report, args.json)
             return 1
 
+    # ---- 3b coverage gate: every stated requirement (plan requirements, workorder
+    # items, spine points, required roles) must land on a slide with evidence.
+    # Read-only over plan/workorder/evidence_map; writes coverage_report.json.
+    # Hard gaps downgrade (like the plan/evidence gates); soft gaps are declared
+    # without downgrading.  A missing evidence map makes coverage unverifiable.
+    cov = os.path.join(O, "coverage_report.json")
+    cov_cmd = [os.path.join(HERE, "coverage_gate.py"), "--plan", plan_path_used,
+               "--evidence-map", emap, "--out", cov]
+    if wo_report and os.path.exists(wo_report):
+        cov_cmd += ["--workorder", wo_report]
+    ok, _ = run("coverage_gate", cov_cmd, report, hard=False)
+    cov_obj, _ = C.read_json(cov)
+    cov_obj = cov_obj if isinstance(cov_obj, dict) else {}
+    cov_summary = cov_obj.get("summary") or {}
+    cov_hard = cov_obj.get("hard_gaps") or []
+    cov_soft = cov_obj.get("soft_gaps") or []
+    report["coverage"] = {
+        "status": cov_obj.get("status"),
+        "summary": cov_summary,
+        "hard_gaps": cov_hard,
+        "soft_gaps": cov_soft,
+        "report": os.path.basename(cov) if os.path.exists(cov) else None,
+    }
+    if not ok:
+        report["exceptions"].append({
+            "item": "coverage_gate",
+            "reason": "hard coverage gap(s): %s" % (
+                ", ".join(cov_hard) if cov_hard else "coverage_gate did not run"),
+            "impact": "requirement(s) have no landing slide/evidence; "
+                      "pipeline status downgraded to partial"})
+        report["status"] = "partial"
+        gate_red = True
+        if args.stop_on_gate_failure:
+            C.emit(report, args.json)
+            return 1
+    elif cov_soft:
+        report["exceptions"].append({
+            "item": "coverage_gate_soft",
+            "reason": "soft coverage gap(s): %s" % ", ".join(cov_soft),
+            "impact": "declared, not hidden; soft gaps do not downgrade status"})
+
     # ---- 4 build
     deck = os.path.join(O, "presentation.pptx")
     build = os.path.join(W, "build.json")
@@ -321,6 +362,7 @@ def main():
                                      ("evidence_map", emap), ("check", chk),
                                      ("render", render), ("result", result),
                                      ("rerun", rr), ("build_parameters", params_path),
+                                     ("coverage_report", cov),
                                      ("workorder_report", wo_report))}
     if os.path.exists(result):
         res, _ = C.read_json(result)

@@ -18,6 +18,7 @@
 | F | 降级路径：缺 case.json / 缺 task.md / 坏 JSON / 空 SVG / 坏 SVG / 缺素材 | 20 |
 | G | 诚实性：每条检查带 measured、skip 不算 pass、状态与磁盘一致 | 10 |
 | H | 包体自查：文件数 / 单文件 / 总量 / 纯文本 / 无 __pycache__ | 21 |
+| M | 生图协议/模板/schema/位图登记（不联网） | 28 |
 
 **负向注入的期望不是"随便报点错"**，而是"rc=2 且**指名的那条检查**出现在
 failed_hard（或软伤）里，且详情里点到了那张图/那个素材/那个保留项"。
@@ -1403,6 +1404,158 @@ def group_L(t, tmp_root):
     return t
 
 
+def group_M(t, tmp_root):
+    """M. 生图协议/模板/schema/位图登记（R2 新增，不联网）。"""
+    G = "M"
+    for rel in (
+            "references/image-model-protocol.md",
+            "templates/style_config.template.json",
+            "templates/asset_mapping.template.json",
+            "templates/series_plan.template.json",
+            "examples/plans/full-compose.json",
+            "examples/plans/restyle-assets.json",
+            "schema/style.schema.json",
+            "schema/result.schema.json",
+            "scripts/image_gen_client.py"):
+        t.check(G, "M1_exists_%s" % os.path.basename(rel),
+                os.path.exists(os.path.join(PKG, rel)), rel)
+    for rel in (
+            "templates/style_config.template.json",
+            "templates/asset_mapping.template.json",
+            "templates/series_plan.template.json",
+            "examples/plans/full-compose.json",
+            "examples/plans/restyle-assets.json",
+            "schema/style.schema.json",
+            "schema/result.schema.json"):
+        obj = load(os.path.join(PKG, rel))
+        t.check(G, "M2_json_%s" % os.path.basename(rel),
+                isinstance(obj, (dict, list)), rel)
+    st = load(os.path.join(PKG, "templates/style_config.template.json")) or {}
+    t.check(G, "M3_style_template_keys",
+            all(k in st for k in ("palette", "typography", "stroke",
+                                  "canvas", "object")),
+            list(st.keys()))
+    plan = load(os.path.join(PKG, "templates/series_plan.template.json")) or {}
+    t.check(G, "M4_plan_template_figures",
+            isinstance(plan.get("figures"), list) and plan["figures"]
+            and plan["figures"][0].get("objects"), "figures")
+    full = load(os.path.join(PKG, "examples/plans/full-compose.json")) or {}
+    t.check(G, "M5_full_compose_plan",
+            full.get("plan_kind") == "full-compose"
+            and isinstance(full.get("figures"), list)
+            and len(full["figures"][0].get("objects") or []) == 3,
+            "objects=3")
+    restyle = load(os.path.join(PKG, "examples/plans/restyle-assets.json")) or {}
+    t.check(G, "M6_restyle_assets_plan",
+            restyle.get("plan_kind") == "restyle-assets"
+            and all(o.get("asset") for o in
+                    (restyle.get("figures") or [{}])[0].get("objects") or []),
+            "assets bound")
+
+    # image_gen_client: 用干净环境测 unavailable / probe / dry-run（不联网）
+    import image_gen_client as IMG
+    clean_env = {k: v for k, v in os.environ.items()
+                 if not k.startswith(("IMAGE_MODEL", "OPENAI"))}
+    cfg_ok = os.path.join(tmp_root, "imgcfg.json")
+    K.dump_json(cfg_ok, {"endpoint": "http://127.0.0.1:9/v1",
+                         "api_key_env": "G01_TEST_IMG_KEY",
+                         "model": "test-model"})
+    p = subprocess.run([PY, os.path.join(SCRIPTS, "image_gen_client.py"),
+                        "--probe"], capture_output=True, text=True,
+                       encoding="utf-8", env=clean_env)
+    probe0 = {}
+    try:
+        probe0 = json.loads(p.stdout)
+    except Exception:
+        pass
+    t.check(G, "M7_probe_unavailable",
+            p.returncode == 0 and probe0.get("available") is False
+            and probe0.get("reason") in ("no_endpoint_or_key_config",
+                                         "missing_endpoint",
+                                         "missing_api_key"),
+            probe0.get("reason"))
+    env_ok = dict(clean_env)
+    env_ok["G01_TEST_IMG_KEY"] = "not-a-real-secret"
+    p2 = subprocess.run([PY, os.path.join(SCRIPTS, "image_gen_client.py"),
+                         "--probe", "--config", cfg_ok],
+                        capture_output=True, text=True, encoding="utf-8",
+                        env=env_ok)
+    probe1 = {}
+    try:
+        probe1 = json.loads(p2.stdout)
+    except Exception:
+        pass
+    t.check(G, "M8_probe_configured",
+            p2.returncode == 0 and probe1.get("available") is True
+            and probe1.get("api_key_configured") is True
+            and "not-a-real-secret" not in (p2.stdout or ""),
+            probe1.get("reason"))
+    out_img = os.path.join(tmp_root, "img-out.png")
+    p3 = subprocess.run([PY, os.path.join(SCRIPTS, "image_gen_client.py"),
+                         "--prompt", "draw one flat icon", "--out", out_img,
+                         "--config", cfg_ok, "--dry-run"],
+                        capture_output=True, text=True, encoding="utf-8",
+                        env=env_ok)
+    dr = {}
+    try:
+        dr = json.loads(p3.stdout)
+    except Exception:
+        pass
+    t.check(G, "M9_dry_run_no_network",
+            p3.returncode == 0 and dr.get("status") == "dry_run"
+            and dr.get("kind") == "generations"
+            and str(dr.get("endpoint") or "").endswith("/images/generations")
+            and not os.path.exists(out_img),
+            dr.get("status"))
+    p4 = subprocess.run([PY, os.path.join(SCRIPTS, "image_gen_client.py"),
+                         "--prompt", "x", "--out", out_img],
+                        capture_output=True, text=True, encoding="utf-8",
+                        env=clean_env)
+    fail4 = {}
+    try:
+        fail4 = json.loads(p4.stdout)
+    except Exception:
+        pass
+    t.check(G, "M10_unavailable_fails_cleanly",
+            p4.returncode == 2
+            and str(fail4.get("reason") or "").startswith(
+                "image_model_unavailable:")
+            and not os.path.exists(out_img),
+            fail4.get("reason"))
+
+    # 位图登记：把一张 dummy PNG/PDF 放进输入，prep 不崩且如实记录
+    base = os.path.join(tmp_root, "M_raster")
+    inp = os.path.join(base, "input")
+    work = os.path.join(base, "work")
+    out = os.path.join(base, "out")
+    shutil.copytree(os.path.join(EXAMPLES, "demo"), inp)
+    with open(os.path.join(inp, "inputs", "series", "extra.png"), "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n")
+    with open(os.path.join(inp, "inputs", "series", "extra.pdf"), "wb") as fh:
+        fh.write(b"%PDF-1.4\n")
+    res = pipeline(inp, work, out)
+    t.check(G, "M11_raster_extra_pipeline_ok",
+            res["prep"][0] == 0 and res["assemble"][0] in (0, 2),
+            "prep=%s assemble=%s" % (res["prep"][0], res["assemble"][0]))
+    rep = load(os.path.join(work, "input_report.json")) or {}
+    t.check(G, "M12_raster_inputs_recorded",
+            len(rep.get("raster_inputs") or []) == 2
+            and all(r.get("kind") in ("image", "pdf")
+                    for r in rep.get("raster_inputs") or []),
+            [r.get("file") for r in rep.get("raster_inputs") or []])
+    result = load(os.path.join(out, "result.json")) or {}
+    im = result.get("image_model_usage") or {}
+    t.check(G, "M13_result_image_model_usage",
+            im.get("used") is False and im.get("mode") == "deterministic_svg"
+            and im.get("protocol") == "references/image-model-protocol.md",
+            im.get("mode"))
+    lim = " ".join((result.get("uncertainty") or {}).get("limits") or [])
+    t.check(G, "M14_uncertainty_mentions_raster_and_model",
+            "位图/PDF" in lim and "未调用生图模型" in lim,
+            lim[:160])
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", default=None)
@@ -1445,6 +1598,8 @@ def main():
             group_L(t, tmp_root)
         if only is None or "H" in only:
             group_H(t)
+        if only is None or "M" in only:
+            group_M(t, tmp_root)
     finally:
         if not args.keep:
             shutil.rmtree(tmp_root, ignore_errors=True)

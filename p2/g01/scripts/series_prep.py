@@ -34,6 +34,7 @@ import series_style as S        # noqa: E402
 import series_plan as P         # noqa: E402
 import svg_objects as O         # noqa: E402
 import svg_writer as W          # noqa: E402
+import image_gen_client as IMG  # noqa: E402
 
 
 def main():
@@ -54,14 +55,33 @@ def main():
         })
 
     data = I.ingest(args.input, issues)
+    raster_inputs = data.get("raster_inputs") or []
+    img_cfg = os.path.join(args.input, "image_model.json")
+    img_probe = IMG.probe_status(img_cfg if os.path.isfile(img_cfg) else None)
+    image_model_status = {
+        "used": False,
+        "mode": "deterministic_svg",
+        "protocol": "references/image-model-protocol.md",
+        "local_adapter_configured": bool(img_probe.get("available")),
+        "probe": img_probe,
+        "requests": [],
+        "note": ("本包确定性 SVG 路径不依赖生图模型；若运行环境提供了生图/视觉工具，"
+                 "按 references/image-model-protocol.md 调用并把请求/产物登记到 "
+                 "work/image_model_plan.json 与 work/image_model_raw/，再更新本文件的 "
+                 "used/requests 字段（不得伪造调用）。"),
+    }
 
     if not data.get("figures"):
         K.fail_out("no_figures", {
             "reason": "在输入里没有找到任何可读的图稿 SVG",
             "looked_in": data.get("looked_in"),
             "svg_found": [os.path.basename(p) for p in data["files"].get("svg", [])],
+            "raster_inputs": raster_inputs,
             "hint": "支持 inputs/ materials/ data/ figures/ 及其下一层；"
-                    "若图稿是位图或 PDF，本包不处理（见 SKILL.md 边界）",
+                    "若只有 PNG/JPG/PDF 等位图输入，本包不会伪造可编辑 SVG 层："
+                    "请按 references/image-model-protocol.md 调用平台生图/视觉工具，"
+                    "或先用外部工具转为 SVG 素材后再走本确定性管线；"
+                    "输入含位图时会在 input_report/uncertainty 如实登记。",
             "issues": issues.as_list(),
         })
 
@@ -207,6 +227,8 @@ def main():
         "declared_assets_in_prose": data.get("declared_assets_in_prose") or [],
         "declared_counts_in_prose": data.get("declared_counts_in_prose") or [],
         "ambiguous_svgs": data.get("ambiguous_svgs") or [],
+        "raster_inputs": raster_inputs,
+        "image_model_usage": image_model_status,
         "limits": [],
     }
 
@@ -228,6 +250,8 @@ def main():
         "style_source": data.get("style_source"),
         "asset_ledger": data.get("asset_ledger"),
         "asset_maps": data.get("asset_maps"),
+        "raster_inputs": raster_inputs,
+        "image_model": image_model_status,
         "figures": [{"id": ir["id"], "path": ir["path"], "sha256": ir["sha256"],
                      "viewbox": ir["viewbox"],
                      "n_elements": len(ir["elements"]),
@@ -254,6 +278,8 @@ def main():
     K.dump_json(os.path.join(args.out, "degradations.json"),
                 {"degradations": K.degradations(),
                  "capabilities": K.probe_capabilities()})
+    K.dump_json(os.path.join(args.out, "image_model_status.json"),
+                image_model_status)
 
     out = {
         "ok": True,

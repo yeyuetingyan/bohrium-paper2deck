@@ -681,6 +681,12 @@ def load_workorder(case, case_path) -> dict:
         res["warnings"].append("workorder_not_found")
         return res
     res["path"] = path
+    # 从文件读到的 JSON 工单在 _read_file 里是文本；先尝试解析成 list/dict，
+    # 否则会把 `{` / `"items": [` 当成工单条目（JSON 文件工单形同虚设）。
+    if isinstance(content, str):
+        _j = _parse_json_text(content.strip())
+        if _j is not None:
+            content = _j
     if isinstance(content, list):
         res["format"] = "json_list"
         for it in content:

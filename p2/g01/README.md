@@ -54,18 +54,29 @@ g01/
     series_check.py         第 3 步（跨图一致性 + 配置可复现性 + 保留项 + 像素反抽）
     series_assemble.py      第 4 步（result.json + 可复用配置 + 报告）
     palette_select.py       现算一组色觉障碍安全的类别色
+    image_gen_client.py     可选生图适配器（只读探测/显式配置；无配置不联网）
   references/
     style-spec.md           样式单规范（本包最重要的配置契约）
     checks.md               检查清单与阈值依据
     asset-reuse.md          素材复用与映射规范
     preserve-rules.md       保留项规范
+    image-model-protocol.md 生图模型调用/提示词/回退/核验协议
+  templates/
+    style_config.template.json   样式单模板
+    asset_mapping.template.json  素材映射模板
+    series_plan.template.json    计划模板
+  schema/
+    style.schema.json       样式单 JSON Schema
+    result.schema.json      交付结果 JSON Schema
   examples/
     make_fixture.py         现场合成测试案例（只写 .svg/.json/.csv 文本）
     demo/                   一个可直接跑的完整输入样例（01-03 形状，纯文本）
+    plans/full-compose.json 素材组合新增图示例
+    plans/restyle-assets.json 仅统一风格/替换素材示例
     case-01-01.md           案例形状说明
     case-01-02-03-04.md     案例形状说明
   tests/
-    selftest.py             246 条断言的端到端自检（十三组）
+    selftest.py             274 条断言的端到端自检（十四组）
     check_skill_md.py       核对 SKILL.md 的断言与代码是否一致
     audit_imports.py        静态把关：非标准库 import 是否都已降级保护
 ```

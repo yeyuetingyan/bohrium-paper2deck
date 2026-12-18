@@ -748,6 +748,27 @@ def _as_list(v):
     return [v]
 
 
+def _raster_inputs(paths):
+    """记录 PNG/JPG/PDF 等非 SVG 输入：只做清单与哈希，绝不假装已解析成 SVG。"""
+    out = []
+    for p in paths or []:
+        base = os.path.basename(p)
+        ext = os.path.splitext(base)[1].lower()
+        kind = "pdf" if ext == ".pdf" else "image"
+        try:
+            sha = K.sha256_file(p)
+        except OSError:
+            sha = None
+        try:
+            size = os.path.getsize(p)
+        except OSError:
+            size = None
+        out.append({"path": p, "file": base, "kind": kind, "sha256": sha,
+                    "bytes": size,
+                    "handling": "reference_only_not_parsed_as_svg"})
+    return out
+
+
 def pick_style(style_docs, case, issues: K.Issues):
     """决定用哪份样式单：案例给的优先，没有就抽一份。"""
     if style_docs:
@@ -809,6 +830,7 @@ def ingest(input_dir, issues: K.Issues, out_dir=None):
     result["ambiguous_svgs"] = ambiguous
     result["n_figure_files"] = len(figures)
     result["n_asset_files"] = len(assets)
+    result["raster_inputs"] = _raster_inputs(found.get("other", []))
     result["asset_maps"] = [{"path": p, "pairs": flatten_asset_map(o)[0],
                              "unmapped": flatten_asset_map(o)[1]}
                             for p, o in maps]

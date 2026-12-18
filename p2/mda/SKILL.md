@@ -96,7 +96,19 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
    查：`result.json.anomalies` 里每条的 `type/severity/handling` 都有值；`status` 与严重级一致（有 blocking 就必须是 `blocked`）。
    不过：若注入了空表/坏库/无权限却发现 `anomalies` 为空，说明识别点被绕过，属硬伤。
 
-自检脚本（覆盖 54 项，含 11 类异常注入、2 类篡改注入与 31 项修复回归）：
+## 契约件与模板（R2 补充）
+
+以下文件供 Agent 在运行时按现场输入填写/参考，不是第二套管线；数字仍必须由 `numbers.json` 登记回填。
+
+- `templates/clean_plan.template.json`：`case.json` 的最小计划形态（数据集、target/group、constraints、output_contract）
+- `templates/stats_plan.template.json`：目标/分组、检验偏好、效应量与报告位数（`method=auto` 时实际选择仍由 `mda_stats.py` 写 `decision`）
+- `templates/figure_plan.template.json`：图型、轴、分组与选型理由（实际导出由 `mda_viz.py` 完成）
+- `templates/report_template.md`：报告 9 节结构与 `<<Nxxx>>` 占位符示例
+- `templates/output_contract.template.json`：常见契约字段清单
+- `references/method_selection.md`、`references/caption_statistics.md`、`references/qa_checklist.md`、`references/missing_codes.csv`、`references/unit_conversions.csv`：方法选择速查、图注统计要素、交付前 QA、缺失码与显式单位换算表
+- `schema/result.schema.json`：`result.json` 顶层契约（`schema/id/status/row_counts/contract/anomalies/...`）
+
+**自检脚本（覆盖 54 项，含 11 类异常注入、2 类篡改注入与 31 项修复回归）**：
 
 ```bash
 python tests/selftest.py            # 期望输出：共 54 项：通过 54，失败 0；退出码 0
@@ -123,7 +135,9 @@ python tests/selftest.py            # 期望输出：共 54 项：通过 54，�
 SKILL.md                    本文件（入口）
 README.md                   安装/复跑/用真实数据复跑
 SUBMISSION.md               任务、方案、实测效果
-references/                 字段字典、清洗规则、异常处置、环境依赖、契约解析、创新点
+references/                 字段字典、清洗规则、异常处置、环境依赖、契约解析、创新点；R2 增补方法选择/图注统计/QA/缺失码/单位换算速查
+templates/                  R2 契约件：clean/stats/figure 计划、报告模板、output_contract 模板
+schema/                     R2 result.json 顶层 schema
 scripts/                    run_analysis + 10 个模块（只用标准库）
 examples/                   最小示例、示意输出、数据生成器
 tests/selftest.py           54 项自检（端到端 + 负向注入 + 修复回归 + 包体）

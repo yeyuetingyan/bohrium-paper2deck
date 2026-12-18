@@ -112,6 +112,17 @@
       }
     },
     "workorder": {"type": ["object", "null"]},
+    "placeholder_scan": {
+      "type": ["object", "null"],
+      "description": "残留占位符扫描账本（scan_placeholders.py / make_result 内置）：status / hit_count / hits / source；compliance_checks 里对应 placeholder_residue",
+      "properties": {
+        "source": {"type": ["string", "null"]},
+        "status": {"type": ["string", "null"]},
+        "hit_count": {"type": "integer"},
+        "hits": {"type": "array"}
+      },
+      "additionalProperties": true
+    },
     "degraded": {"type": "array"},
     "summary": {"type": "object"}
   },

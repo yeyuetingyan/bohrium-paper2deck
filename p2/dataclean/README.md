@@ -8,9 +8,10 @@
 
 | 步骤 | 脚本 | 产物 |
 |---|---|---|
-| 1 预处理（确定性） | `scripts/clean_prep.py` | `plan.json`（列映射 / 单位 / 问题 / 重复候选 / 现场材料摘要）、`rows.json`（带物理行号）、`faults.json`（存储编码取证）、`issues.md` |
+| 1 预处理（确定性） | `scripts/clean_prep.py` | `plan.json`（列映射 / 单位 / 问题 / 重复候选 / 现场材料摘要 / `wide_projection`）、`rows.json`（带物理行号与 `wide` 谱系）、`faults.json`（存储编码取证）、`issues.md`；宽表时另写 `wide_table.json` 原表快照 |
 | 2 裁决（Agent） | 写 `work/decisions.json` | 区间取值、合并、单位覆盖、**存储故障修复声明** |
-| 3 清洗 + 核验（确定性） | `scripts/clean_assemble.py` | `clean.csv`、`clean.json`、`change_log.json`、`pending.json`、`report.md`、`faults.json`、`workorder_report.json`、`result.json`、`verification.json` |
+| 3 清洗 + 核验（确定性） | `scripts/clean_assemble.py` | `clean.csv`、`clean.json`、`change_log.json`、`pending.json`、`report.md`、`faults.json`、`workorder_report.json`、`result.json`、`verification.json`；宽表时附带 `wide_table.json` |
+| 4 独立复核（可选） | `scripts/check_result.py` | 只读最终输出目录，复核 21 项一致性/可追溯性并返回 rc |
 
 ## 现场材料（运行时才出现，字段名不固定）
 
@@ -23,6 +24,12 @@
 输入表可以来自 `case.json` 顶层（`table`/`raw_bytes_b64`/`rows`）或嵌套在 `materials[]`/`inputs` 里
 （如 `materials[].raw_bytes_b64`）；扫描 `materials/` 文本文件时会跳过字典/工单/README/task 类文件，
 `.txt` 还要求首行像数据表头（不把散文里的逗号当 CSV）。
+
+**宽表**（一列一个指标，例如 `material,PCE (%),Voc (V),Jsc (mA/cm2),FF (%)`）也会被自动识别：
+没有 `metric`+`value` 列、至少两个指标列、至少一个行标识/元数据列时，按「行 × 指标列」投影为长表；
+列头括号/单元格后缀/行内 `unit` 列/字典唯一声明的单位按优先级取用并记录来源；
+原表完整快照写 `wide_table.json` 并随输出交付，投影行带 `wide` 谱系（原行号/原列/原值）。
+标准长表不会被误投影；判定条件不足时不做猜测性转置。
 
 三件材料都可能**声明了却读不到**。这时程序写 `present=true / found=false + uncertainty`，
 并在 `dictionary_read` 核验上直接 `blocked` —— **不假装读过**。
@@ -157,6 +164,8 @@ K 组 12 项（round-1 回归：`mg/L` 与 `µg/mL`/`μg/mL` 两种微符号、�
 `mg/L`+`µg/mL` 临时案例端到端与 QC 单位等价、损坏的 `decisions.json` 记入 `declaration_problems`、
 嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单）。
 
+W 组 7 项（round-2：宽表投影、单位来源、原表快照、哨兵、assemble 守恒、标准长表负向、无字典宽表）。
+
 ## 目录
 
 ```
@@ -169,9 +178,11 @@ scripts/clean_kit.py              单位表、区间解析、字段归一、缺�
 scripts/clean_forensics.py        存储/编码故障取证（只读）
 scripts/clean_spec.py             数据字典 / 清洗工单 / 输出契约的容错读取
 scripts/clean_qc.py               每指标单位 / QC 规则的只读核对
-scripts/clean_prep.py             预处理（含 R06 同义建议）
+scripts/clean_prep.py             预处理（含 R06 同义建议与宽表投影）
+scripts/clean_wide.py             宽表 → 长表确定性投影与单位/谱系账本
+scripts/check_result.py           只拿最终输出目录的独立复核器（21 项）
 scripts/clean_assemble.py         清洗 + 核验 + 修复执行 + 契约镜像 + 交付
-references/rules.md               规则库 R01–R19（编号/适用条件/失效情形/优先级）
+references/rules.md               规则库 R01–R20（编号/适用条件/失效情形/优先级）
 references/unit-table.md          单位换算表与量级保护
 references/field-map.json         字段同义词 + 允许单位白名单
 examples/case.json                合成抽取记录（11 行，一期场景）
@@ -180,7 +191,10 @@ examples/faulty/case.json         故障转写件（base64 原始字节 + 字典
 examples/faulty/dictionary.md     数据字典样例（markdown 表格）
 examples/faulty/workorder.md      清洗工单样例（9 条，含一条插补请求）
 examples/faulty/decisions.json    修复声明 + 合并声明样例
-tests/selftest.py                 82 项断言
+examples/minimal/                 字节文件驱动的宽表最小示例（data.csv/dictionary.md/rules.json/case.json）
+schema/result.schema.json         result.json 顶层契约（供集成方校验）
+schema/workorder.schema.json      结构化 workorder 契约
+tests/selftest.py                 89 项断言
 tests/selftest-report.json        最近一次自检结果
 ```
 
@@ -191,5 +205,5 @@ tests/selftest-report.json        最近一次自检结果
 - 同义不同物只做建议，不落表
 - 编码取证需要原始字节；只给结构化数组时明确写"无字节可取证"，不编造故障
 - 单位表需按学科扩（改 `clean_kit.py` 的 `UNITS` + `field-map.json` 的 `allowed_units`）
-- **宽表未支持**：输入须为「每行一个读数」的长表（material/metric/value/unit…）；一列一个指标的宽表需先转长表，本包不自动转置
+- **宽表支持**：缺 `metric`+`value` 列、至少两个指标列、至少一个行标识/元数据列时自动投影为长表；原表快照 `wide_table.json` 与 `wide` 谱系保留。只有一个指标列、缺行标识列或单位不可识别时不猜测性转置，仍在 `unmapped_columns` 报告
 - `decisions.json` 损坏/字段类型不对时不会崩，但也不会猜其内容：按未提供裁决处理并把问题记进 `declaration_problems`

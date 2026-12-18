@@ -52,6 +52,9 @@ scripts/
   validate_plan.py          页计划硬门：版式名与占位符 idx 真在模板里 + --case 精确 slide_count
   build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；产出 content_map.change_log
   check_deck.py             溢出/字号下限/占位符填充/等比/按版式分组的一致性
+  scan_placeholders.py      残留占位符正则扫描（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）
+  layout_budget.py          构建前 layout budget（逐页逐块 fill_ratio → layout_budget.json）
+  pptx_minimal.py           缺 python-pptx/Pillow 时的 stdlib-only 最小降级（独立 16:9 PPTX）
   check_render.py           重开导出 PDF：页宽高比/字体内嵌/文字包围盒/图片裁切（PyMuPDF 软降级）
   check_inheritance.py      模板血缘：主题语义哈希 + 母版形状几何/填充/线色（模板 ⊆ 产物）
   render_preview.py         LibreOffice 优先、WPS 回退；缺渲染器如实 no_renderer
@@ -59,7 +62,8 @@ scripts/
   audit_numbers.py          页面数字对源材料逐条溯源（无源材料记 not_checked）
   _deps.py                  可选依赖软导入与降级登记
   extract_paper.py / plan_assist.py / verify_evidence.py   论文抽取、计划骨架、引文逐字核验（从 PDF 起手时）
-  selftest.py               离线一键自检：现场造模板/起始稿件/工单/case，跑完整 8 个阶段
+  selftest.py               离线一键自检：现场造模板/起始稿件/工单/case，跑完整 9 个阶段
+schema/                     artifact.schema.json（result.json 契约）/ plan.schema.json（slot_plan.json 契约）
 references/                 plan-schema / outline-patterns / evidence-rules / scoring-map
 examples/                   示意 plan 与 paper（示例数据，非正式案例结果）
 ```
@@ -89,6 +93,16 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
    与 `exceptions`，缺库/缺源材料时如实记未核（`not_available` / `not_checked`）。
 9. **诚实降级**：起始稿件/模板打不开、无渲染器、PyMuPDF 缺失、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
    与 `status` 联动，不静默成功。
+10. **残留占位符单独一刀**：`placeholder_filled` 只查占位符有没有字，查不出 "TODO: 待补充"；
+    `check_deck.py` 增 `no_residual_placeholders`（hard fail，rc=1），独立 `scan_placeholders.py`
+    扫最终 deck + result（JSON 只扫交付内容字段，不扫引文/旧值/说明）；自检同时证脏样本红、干净绿。
+11. **构建前 layout budget**：`build_deck.py --budget-out` / `layout_budget.py` 在构建前按真实字体度量
+    估每页每块 `needed_in / available_in`，落 `layout_budget.json`；压力页 `status=warn` + `slides_at_risk`，
+    只告警不阻断（`--strict` 可选 rc=1）。
+12. **契约可机读 + 缺库可降级**：`schema/artifact.schema.json` 与 `schema/plan.schema.json`（JSON Schema 2020-12），
+    `result.json.artifact_schema.path` 指回前者；缺 `python-pptx`/`Pillow` 时 `build_deck.py` 不崩在 import 行上，
+    转 `pptx_minimal.py` 生成独立 16:9 可编辑 PPTX，如实记 `mode=pptx_minimal` / `inheritance_verified=false` /
+    `notes_embedded=false` / `degraded`（不声称套了模板）。
 
 ## 好效果
 
@@ -96,11 +110,11 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 
 | 验证 | 结果 |
 |---|---|
-| `python scripts/selftest.py --json ...` | **rc=0，status=pass，8/8 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants）；起始稿件、工单与 `case.json` 现场现造 |
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 9 项子检查全过：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净；起始稿件、工单与 `case.json` 现场现造 |
 | 本轮回归探针（2026-12-17，隔离副本） | 工单 refused 条目进 `result.exceptions`（显式 + plan 同目录自动发现）；自定义合同 `extra_field` 显式 null/hollow；`slide_count` 不匹配 `validate_plan --case` rc=1；空 `exceptions=[]` 合法且 `status=ok`；`check_render` 真 PDF rc=0 / 无 PDF `not_rendered` / 缺 PyMuPDF `not_available`；`audit_numbers` rc=0 |
 | 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
 | 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
-| 包体预检 | 25 个文件全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| 包体预检 | 30 个文件 / 509,943 B（约 498 KiB）/ 单文件最大 67,300 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
 | GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；提交前把本包同步到仓库副本（本轮只改本地包，未触碰 repo-sync） |
 
 ### 仍会失败 / 已知限制（诚实栏）

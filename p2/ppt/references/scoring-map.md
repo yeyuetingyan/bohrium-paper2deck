@@ -33,7 +33,7 @@
 
 | 评分点 | 我们的做法 | 证据位置（可当场验证） |
 |---|---|---|
-| 任务完成度 15 | 模板 → 可编辑 PPTX + 真实导出的 PDF/PNG + 页级内容映射 + 7 合同字段的结果 JSON，全链路一条命令可复跑 | `S/scripts/selftest.py` 一条命令跑完 **8 个阶段**；`O/result.json` 的 `summary` |
+| 任务完成度 15 | 模板 → 可编辑 PPTX + 真实导出的 PDF/PNG + 页级内容映射 + 7 合同字段的结果 JSON（`schema/artifact.schema.json` 机读契约），全链路一条命令可复跑 | `S/scripts/selftest.py` 一条命令跑完 **9 个阶段**；`O/result.json` 的 `summary`、`artifact_schema` |
 | 结果正确性 15 | **就地编辑优先**：在组织方给的起始稿件上改，母版/版式继承是稿件原本就有的；页内容按模板槽位落位；页面数字逐条对源材料溯源 | `S/scripts/build_deck.py`（`mode: in_place_edit`）；`O/presentation.pptx`；`W/slot_plan.json`；`O/numbers_check.json` |
 | 完整性 5 | 页数等于案例指定值（`fixed slide count` 硬约束，`validate_plan.py --case` 按 `slide_count` 精确核对）；主线四段齐全；缺哪段被点名 | `W/plan_check.json` 的 `slide_count_matches_case`；`O/check.json` 的 `slide_count_matches_plan`、`slide_count_within_max`；`O/result.json` 的 `exceptions` |
 | 可核验性 5 | 版心/字号/等比/一致性逐页体检；导出 PDF 重开复核（宽高比/字体内嵌/文字出界/图片裁切）并逐条记入结果 | `O/check.json` 的 `compliance_checks`、`per_slide`；`O/render_check.json`；`O/preview/*.png`；`O/result.json` 的 `render_pdf_reverified` |
@@ -59,8 +59,8 @@
 | 评分点 | 我们的做法 | 证据位置 |
 |---|---|---|
 | 调用易用性 3 | 一个自测命令验证整条链；参数缺省有兜底 | `S/scripts/selftest.py`；`S/SKILL.md` §一 |
-| 稳定性 4 | 每个脚本有明确退出码与 `status`；渲染走 LibreOffice→WPS 双路回退 | `O/check.json`、`O/render.json` 的 `status`/`reason` |
-| 异常处理 3 | 起始稿件打不开、模板打不开/不存在、无渲染器、PyMuPDF 缺失、缺源材料、工单读不懂，**各有明确降级路径且如实写进 warnings/exceptions**，绝不伪造 | `S/SKILL.md` §五；`O/result.json` 的 `exceptions`；`O/render_check.json` 的 `degraded`；`O/numbers_check.json` 的 `status=not_checked` |
+| 稳定性 4 | 每个脚本有明确退出码与 `status`；渲染走 LibreOffice→WPS 双路回退；缺 python-pptx/Pillow 时 `pptx_minimal` 最小降级仍交出可打开 PPTX | `O/check.json`、`O/render.json` 的 `status`/`reason`；`mode=pptx_minimal` 的 build 输出 |
+| 异常处理 3 | 起始稿件打不开、模板打不开/不存在、无渲染器、PyMuPDF 缺失、缺源材料、工单读不懂、残留占位符、缺 python-pptx/Pillow，**各有明确降级/失败路径且如实写进 warnings/exceptions**，绝不伪造 | `S/SKILL.md` §五；`O/result.json` 的 `exceptions`；`O/render_check.json` 的 `degraded`；`O/numbers_check.json` 的 `status=not_checked`；`O/placeholder_scan.json`；`W/layout_budget.json` |
 
 ## 五、生态贡献 10 分
 

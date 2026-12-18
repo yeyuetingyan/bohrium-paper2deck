@@ -213,6 +213,10 @@ def main():
                     help="check_render.py 的 render_check.json（重开 PDF 的核对）")
     ap.add_argument("--workorder-report", dest="workorder_report", default=None,
                     help="workorder_run.py 的 workorder_report.json（未执行/被拒条目要进 exceptions）")
+    ap.add_argument("--placeholder-scan", dest="placeholder_scan", default=None,
+                    help="scan_placeholders.py 的 placeholder_scan.json；未给时按"
+                         "「cwd/计划目录找 placeholder_scan.json → 就地扫 deck+plan」回退，"
+                         "占位符残留（lorem/TODO/xxx/[insert]/<placeholder> 等）是硬伤")
     ap.add_argument("--case", default=None,
                     help="case.json；提供时按其 output_contract 的字段清单对齐 result.json 根层字段"
                          "（未给且 /input/case.json 存在时自动读取）")
@@ -260,6 +264,27 @@ def main():
                 wo_source_kind = "auto-discovered"
                 break
     wo = load(wo_path) or {}
+
+    # ★ 占位符残留扫描：显式给了就用；没给先找 placeholder_scan.json（cwd → 计划目录），
+    #   再没有就**就地扫**最终 deck + plan（scan_placeholders.py 是纯 stdlib，不依赖 python-pptx）。
+    #   旧实现只查"占位符填没填"，不管填进去的是不是 `TODO`/`lorem ipsum` —— 残留会一路放行到 ok。
+    ps = load(args.placeholder_scan) or {}
+    ps_source = "explicit" if ps else None
+    ps_report_path = args.placeholder_scan if ps else None
+    if not ps:
+        for cand in (os.path.join(os.getcwd(), "placeholder_scan.json"),
+                     os.path.join(os.path.dirname(os.path.abspath(args.plan)),
+                                  "placeholder_scan.json")):
+            if os.path.exists(cand):
+                loaded = load(cand)
+                if loaded:
+                    # ★ 自动找到的报告可能是**上一份 deck** 的：它扫的 deck 与本次参数不同就
+                    #   不能拿来给本次判 pass（否则旧报告替新产物背书），继续找 / 就地重扫。
+                    scanned_deck = (loaded.get("scanned") or {}).get("deck")
+                    if scanned_deck and os.path.abspath(scanned_deck) != os.path.abspath(args.deck):
+                        continue
+                    ps, ps_source, ps_report_path = loaded, "auto-discovered", cand
+                    break
 
     slides = plan.get("slides", [])
     exceptions = []
@@ -570,6 +595,38 @@ def main():
         add("narrative_chain_valid", False,
             "validate_narrative.py 未运行 —— 主线/页序/讲稿**未核**", "hard")
 
+    # ★ 占位符残留（lorem / TODO / TBD / xxx / [insert] / <placeholder> / 待填写 …）：
+    #   交付的 deck 或计划里只要还有一处，就是半成品，判 hard 失败。
+    if not ps and deck_art.get("openable") and (deck_art.get("kind") or "").endswith("pptx"):
+        try:
+            import scan_placeholders as _sp
+            ps = _sp.scan(deck_path=args.deck, plan_path=args.plan)
+            ps_source = "inline"
+        except Exception as e:                       # noqa: BLE001
+            ps = {"status": "error", "hits": [], "hit_count": 0,
+                  "reason": "%s: %s" % (type(e).__name__, e)}
+            ps_source = "inline"
+    if ps:
+        phits = ps.get("hits") or []
+        add("placeholder_residue", ps.get("status") == "pass",
+            "scan_status=%s hit_count=%s source=%s hits=%s"
+            % (ps.get("status"), ps.get("hit_count", len(phits)), ps_source,
+               ["%s slide %s %r" % (h.get("source"), h.get("slide"), h.get("match"))
+                for h in phits[:6]] if phits else "[]"),
+            "hard")
+        for h in phits[:10]:
+            exceptions.append({
+                "item": "placeholder residue (%s): %r" % (h.get("source"), h.get("match")),
+                "reason": ("slide %s " % h.get("slide") if h.get("slide") else "")
+                          + (h.get("context") or ""),
+                "impact": "成稿/计划里残留占位符（%s）—— 替换成真实内容或删除后才能交付"
+                          % h.get("pattern"),
+            })
+    else:
+        add("placeholder_residue", False,
+            "未运行占位符扫描（没有 placeholder_scan.json，且产物不是可读 pptx）：**未核**。"
+            "请先跑 scripts/scan_placeholders.py --deck … --plan … --result …", "hard")
+
     # ---------------------------------------------------------------- 工单条目
     # ★ 这是"真实情况在中间产物里，而对外报告读起来全好"的典型：
     #   工单里没执行/被拒的条目原来只活在 work/workorder_report.json，
@@ -826,6 +883,14 @@ def main():
                                for i in wo_pending
                                if (i.get("state") or "") == WO_NOT_APPLICABLE],
             "by_state": wo_summary,
+        }),
+        # 残留占位符扫描账本：交付的 deck / 计划里有没有半成品文案
+        "placeholder_scan": (None if not ps else {
+            "source": ps_source,
+            "report_path": rel(ps_report_path, outdir) if ps_report_path else None,
+            "status": ps.get("status"),
+            "hit_count": ps.get("hit_count", len(ps.get("hits") or [])),
+            "hits": (ps.get("hits") or [])[:50],
         }),
         "change_log": change_entries,
         "skill": {"name": "paper2deck", "version": "0.2.0"},

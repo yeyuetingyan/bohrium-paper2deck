@@ -1,6 +1,6 @@
 ---
 name: scientific-series-figure-unifier
-description: 把「一张论文里的多张插图」做成风格统一的系列图：读 /input 下案例给的图稿、参考样式与素材 → 抽出一份机器可读的**样式单**（配色/字号层级/线宽/图标/对象画法） → 用该样式单**确定性渲染**整套图稿（可编辑 SVG + PNG 预览） → 从落盘的 SVG 与 PNG **反抽实测值**做跨图一致性核对与保留项核对，不一致就指名报错 → 交付可继续复用的 `style_spec.json` 与 `asset_map.json` 以及符合平台约定的 `result.json`。当任务要求「系列图统一风格」「多张插图配色/字体/图标一致」「复用给定素材画图」「新增或替换一张图时沿用已确认的样式」「核对该保留的科学内容没被改动」时使用。
+description: 把「一张论文里的多张插图」做成风格统一的系列图：读 /input 下案例给的图稿、参考样式与素材 → 抽出一份机器可读的**样式单**（配色/字号层级/线宽/图标/对象画法） → 用该样式单**确定性渲染**整套图稿（可编辑 SVG + PNG 预览）；平台提供生图模型/视觉工具时按 references/image-model-protocol.md 生成或替换素材并登记，无工具时走确定性 SVG 回退 → 从落盘的 SVG 与 PNG **反抽实测值**做跨图一致性核对与保留项核对，不一致就指名报错 → 交付可继续复用的 `style_spec.json` 与 `asset_map.json` 以及符合平台约定的 `result.json`。当任务要求「系列图统一风格」「多张插图配色/字体/图标一致」「复用给定素材画图」「新增或替换一张图时沿用已确认的样式」「核对该保留的科学内容没被改动」时使用。
 ---
 
 # scientific-series-figure-unifier
@@ -29,7 +29,7 @@ description: 把「一张论文里的多张插图」做成风格统一的系列�
 
 ## Workflow
 
-四步，全部是确定性脚本。**Agent 只需要在第二步之后按需覆盖样式**。
+四步，全部是确定性脚本。**Agent 只需要在第二步之后按需覆盖样式**；如果运行环境提供了生图模型/视觉工具，额外按 `references/image-model-protocol.md` 生成或替换素材并登记（没有该工具时跳过，不影响下面四步）。
 
 包内自带一个可直接跑的输入样例（`examples/demo/`，纯文本，01-03 形状，
 含 2 张图稿 + 样式单 + 素材映射 + 3 份素材 SVG），照下面的命令替换
@@ -76,6 +76,14 @@ python scripts/series_assemble.py --work /app/work --out /app/output --input /in
 同一个 `object_type` 在系列每一张图里必然同色 —— 色槽由类型名稳定哈希得出，
 也可被样式单的 `object_type_colors` 钉死。
 
+#### 平台提供生图模型/视觉工具时（可选增强）
+
+- 适用：新增/替换素材或图标、位图/PDF 输入重绘、按参考图局部重绘；不用于修改科学数值、标签、坐标或数据关系。
+- 先写 `work/image_model_plan.json`（请求 id、purpose、target、参考图、prompt、输出路径、工具名），提示词模板见 `references/image-model-protocol.md`（样式锁来自 `style.json`，要求不生成文字、数字、单位；文字由 SVG 渲染器写）。
+- 调用结果存 `work/image_model_raw/`；只有转成可核验的 SVG 素材并登记到 `assets_map.json` 后才进入 `series_prep.py → series_render.py → series_check.py`。未转 SVG 的位图只能作为参考，**不能声称已进入一致性检查**。
+- 记录到 `work/image_model_status.json`（`used`、`mode`、`protocol`、`requests`、输出 sha256）。没有可用工具时写 `used=false`、`mode=deterministic_svg`，继续确定性路径，不得伪造调用。
+- 环境提供 OpenAI 兼容图像端点时可用 `scripts/image_gen_client.py`：`--probe` 只读配置、`--dry-run` 不联网、`--config`/`--prompt`/`--out` 显式配置；没有配置就返回不可用。
+
 ### 第 3 步 `series_check.py` —— 从产物反抽，逐条核对
 
 **这一步是本题的核心交付。** 它读 `out/figures/*.svg` 与 `*.png`，
@@ -105,6 +113,8 @@ python scripts/series_assemble.py --work /app/work --out /app/output --input /in
   被 `assets_map` 点名的判为素材，分不清的两边都记并说明。
 - 样式单：`style.json` / `*.style.json` / case.json 内联，同样支持同义键。
 - 素材映射：`assets_map.json` / `*map*.json`，三种形状都认。
+- 额外模板与 schema：`templates/style_config.template.json`、`templates/asset_mapping.template.json`、`templates/series_plan.template.json`；`schema/style.schema.json`、`schema/result.schema.json`。示例计划见 `examples/plans/full-compose.json`（素材组合新增）与 `examples/plans/restyle-assets.json`（仅统一风格/替换素材）。
+- 位图/PDF 输入：`probe_inputs` 会把 `.png/.jpg/.jpeg/.pdf` 等记进 `input_report.json:raster_inputs` 与 `result.json.uncertainty`；它们不会被伪装成可编辑 SVG。
 
 ## Validation
 
@@ -263,10 +273,15 @@ PY
 python tests/selftest.py --only H
 ```
 
+```bash
+# V8 生图适配器（只读探测；没有显式配置时应 available=false，不联网）
+python scripts/image_gen_client.py --probe
+```
+
 补充：全量自检
 
 ```bash
-python tests/selftest.py            # 246 条断言，rc=0 即全过
+python tests/selftest.py            # 274 条断言，rc=0 即全过
 python tests/selftest.py --only C   # 只跑跨图一致性负向注入（试金石）
 python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见下）
 ```
@@ -298,7 +313,8 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 | 症状 | 动作 |
 |---|---|
 | `reason=no_input`（rc2） | `--input` 指向的目录不存在；确认传的是 `/input` |
-| `reason=no_figures`（rc2） | 输入里没有可读的图稿 SVG。`detail.svg_found` 列出找到的 SVG，`detail.looked_in` 列出找过哪些目录。**位图/PDF 输入本包不处理**，不要假装处理了 |
+| `reason=no_figures`（rc2） | 输入里没有可读的图稿 SVG。`detail.svg_found` 列出找到的 SVG，`detail.looked_in` 列出找过哪些目录，`detail.raster_inputs` 列出位图/PDF。若只有位图/PDF：按 `references/image-model-protocol.md` 调用平台生图/视觉工具或先外部转为 SVG，**不要伪造可编辑层** |
+| 生图模型未配置/不可用 | 按 `references/image-model-protocol.md` 走确定性 SVG 路径；`result.json.image_model_usage` 写 `used=false`/`mode=deterministic_svg`，不伪造 prompt、响应或生成文件。`scripts/image_gen_client.py --probe` 可只读查看本地显式配置 |
 | `reason=missing_plan` / `missing_style`（rc2） | 没先跑 `series_prep.py`，或 work 目录传错 |
 | `figure_unreadable`（hard） | 该 SVG 的 XML 不合法或不是 SVG 根；`measured.path` 点名文件。修输入，不要跳过 |
 | `asset_unreadable`（hard） | 素材读不出，无法作为素材使用。确认素材文件是合法 SVG |
@@ -321,9 +337,8 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 
 ## 边界（明确不做的事）
 
-- **不用扩散/生图模型来"保持一致性"。** 一致性靠配置与确定性渲染，不靠模型发挥。
-- **不处理位图/PDF 输入**：输入图稿必须是 SVG（本包要读它的几何与文字层）。
-  遇到 `.png` / `.pdf` 会如实记进 `looked_in` 与限制，不假装读到了。
+- **生图模型是可选增强，不是一致性的来源。** 平台提供生图工具时按 `references/image-model-protocol.md` 生成/替换素材并登记；没有工具时走确定性 SVG 渲染，**不伪造调用**。一致性始终由样式单与确定性渲染保证。
+- **位图/PDF 输入不冒充可编辑 SVG。** 输入含 `.png`/`.jpg`/`.pdf` 时只登记清单与哈希，并在 `input_report.json:raster_inputs` 与 `result.json.uncertainty` 如实说明；只有转成 SVG 素材后才进入本管线，处理路径见 `references/image-model-protocol.md`。
 - **不生成科学内容**：不推断对象、不补数据、不换算单位、不翻译术语。
 - **不做像素级保真**：自带 PNG 栅格化器是降级实现（曲线按 24 段折线展平），
   用于像素存在性与主色反抽，不作像素级真值。
@@ -333,7 +348,7 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 ## 自检
 
 ```bash
-python tests/selftest.py          # 246 条断言，rc=0 即全过
+python tests/selftest.py          # 274 条断言，rc=0 即全过
 python tests/check_skill_md.py    # SKILL.md 的断言与本包代码对齐
 ```
 

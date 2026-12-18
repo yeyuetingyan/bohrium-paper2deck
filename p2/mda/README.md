@@ -109,7 +109,9 @@ scripts/
   mda_verify.py     八项回算自检（可独立 CLI）
   mda_manifest.py   证据清单
   mda_guard.py      七类异常识别与降级登记
-references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点
+references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点；R2 增补方法选择、图注统计、QA、缺失码、单位换算
+templates/          R2 契约件：clean/stats/figure 计划、report 模板、output_contract 模板
+schema/             R2 result.json 顶层 schema
 examples/           最小案例、示意输出、数据生成器
 tests/selftest.py   54 项自检
 evidence/baseline_vs_skill/  公平对照实验（脚本 + 结果表）

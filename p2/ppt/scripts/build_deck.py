@@ -25,21 +25,38 @@ import re
 import sys
 import traceback
 
-from pptx import Presentation
-from pptx.util import Inches, Pt, Emu
-from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
-from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
-from PIL import Image, ImageFont
+# ★ 第三方依赖软导入：正常环境走 python-pptx + Pillow；缺任一库时**不崩在
+#   import 行上**，记下 _DEPS_ERROR，由 main() 转走 pptx_minimal 最小降级
+#   （独立 16:9 可编辑 PPTX，无模板继承，如实记 degraded；见 scripts/pptx_minimal.py）。
+_DEPS_ERROR = None
+try:
+    from pptx import Presentation
+    from pptx.util import Inches, Pt, Emu
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+    from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
+    from PIL import Image, ImageFont
+except Exception as _e:                      # ImportError，或依赖自身初始化失败
+    _DEPS_ERROR = "%s: %s" % (type(_e).__name__, _e)
+
+    class _MissingEnum:
+        """占位命名空间：让模块级函数默认参数（MSO_SHAPE.RECTANGLE 等）能求值为 None。"""
+        def __getattr__(self, name):
+            return None
+
+    Presentation = None
+    Inches = Pt = Emu = RGBColor = None
+    PP_ALIGN = MSO_ANCHOR = MSO_SHAPE = PP_PLACEHOLDER = _MissingEnum()
+    Image = ImageFont = None
 
 # ---------------------------------------------------------------- typography
-NAVY = RGBColor(0x14, 0x2B, 0x45)
-INK = RGBColor(0x1A, 0x1A, 0x1A)
-GRAY = RGBColor(0x5A, 0x64, 0x70)
-LIGHT = RGBColor(0xE8, 0xEC, 0xF1)
-ACCENT = RGBColor(0x0F, 0x6E, 0x7E)
-WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-BG = RGBColor(0xFA, 0xFB, 0xFC)
+NAVY = RGBColor(0x14, 0x2B, 0x45) if RGBColor else None
+INK = RGBColor(0x1A, 0x1A, 0x1A) if RGBColor else None
+GRAY = RGBColor(0x5A, 0x64, 0x70) if RGBColor else None
+LIGHT = RGBColor(0xE8, 0xEC, 0xF1) if RGBColor else None
+ACCENT = RGBColor(0x0F, 0x6E, 0x7E) if RGBColor else None
+WHITE = RGBColor(0xFF, 0xFF, 0xFF) if RGBColor else None
+BG = RGBColor(0xFA, 0xFB, 0xFC) if RGBColor else None
 
 LATIN_FONT = "Arial"
 EA_FONT = "Noto Sans CJK SC"
@@ -1187,6 +1204,9 @@ def main():
                     help="workorder_run.py 的报告；给出时**真执行**其中的 executable 条目，"
                          "并把 before/after 回填")
     ap.add_argument("--evidence", default=None)
+    ap.add_argument("--budget-out", dest="budget_out", default=None,
+                    help="构建前 layout budget 的落盘路径（如 work/layout_budget.json）；"
+                         "在真正 build 之前估算每页文字是否溢出，不阻断构建")
     ap.add_argument("--strict", action="store_true")
     args = ap.parse_args()
 
@@ -1215,6 +1235,49 @@ def main():
     if max_slides and len(slides) > max_slides:
         warnings.append(f"slides {len(slides)} > max_slides {max_slides}; trimmed")
         slides = slides[:max_slides]
+
+    # ★ 构建前 layout budget：在真正 build 之前估一遍每页文字是否会溢出，
+    #   落一份 layout_budget.json 让人看得见「构建前已估」。只告警不阻断。
+    budget_summary = None
+    if args.budget_out:
+        try:
+            from layout_budget import estimate as _budget_estimate
+            _b = _budget_estimate(plan, template_map_path=args.template_map)
+            _bd = os.path.dirname(os.path.abspath(args.budget_out))
+            if _bd and not os.path.isdir(_bd):
+                os.makedirs(_bd, exist_ok=True)
+            with open(args.budget_out, "w", encoding="utf-8", newline="\n") as _f:
+                json.dump(_b, _f, ensure_ascii=False, indent=1)
+            _s = _b.get("summary") or {}
+            budget_summary = {"status": _b.get("status"), "out": args.budget_out,
+                              "slides_at_risk": _s.get("slides_at_risk"),
+                              "max_fill_ratio": _s.get("max_fill_ratio")}
+            if _b.get("status") == "warn":
+                warnings.append("layout_budget: 第 %s 页构建前估出溢出风险（见 %s）；"
+                                "建议先改文案/减少要点，别靠事后缩字号"
+                                % (_s.get("slides_at_risk"), args.budget_out))
+        except Exception as e:
+            warnings.append("layout_budget 预检失败（不阻断构建）：%r" % e)
+
+    # ★ 缺 python-pptx / Pillow：不直接失败，转最小降级（独立可编辑 16:9 PPTX，
+    #   无模板继承、无备注，degraded 如实记录；正常环境不会走这里）。
+    if _DEPS_ERROR:
+        try:
+            from pptx_minimal import build_minimal_from_plan
+            _plan = dict(plan)
+            _plan["slides"] = slides
+            res = build_minimal_from_plan(_plan, args.out, reason=_DEPS_ERROR,
+                                          map_out=args.map_out,
+                                          evidence_out=args.evidence)
+            if budget_summary:
+                res["layout_budget"] = budget_summary
+            print(json.dumps(res, ensure_ascii=False))
+            return 0 if res.get("status") == "ok" else 2
+        except Exception as e:
+            print(json.dumps({"status": "error", "reason": "minimal fallback failed: %r" % e,
+                              "degraded": [{"library": "python-pptx / Pillow",
+                                            "reason": _DEPS_ERROR}]}, ensure_ascii=False))
+            return 2
 
     total = len(slides)
     evidence_map = {}
@@ -1386,6 +1449,7 @@ def main():
                       "unmatched_plan_slides": len(change_log.get("unmatched") or []),
                       "surplus_deck_pages": len(change_log.get("surplus_deck_pages") or []),
                       "workorder_applied": change_log.get("workorder_applied"),
+                      "layout_budget": budget_summary,
                       "canvas": change_log.get("canvas"),
                       "warnings": warnings,
                       "body_sizes": size_report}, ensure_ascii=False))

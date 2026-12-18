@@ -1,6 +1,6 @@
 # SUBMISSION — 学术 PPT 生成与编辑（`ppt-6ad93034`）
 
-作品：**AcademicDeckEvidenceMapper**（`SKILL.md` + 14 个脚本 + 4 篇 reference + 3 个示例 + 5 个测试/自查）
+作品：**AcademicDeckEvidenceMapper**（`SKILL.md` + 16 个脚本 + 4 篇 reference + 4 个示例（含 `examples/minimal/` 可跑最小输出）+ 5 个测试/自查）
 题目要求：组织页面，**也保留证据映射**。本包的方向选的是题面第 5 项
 **「模板约束与导出渲染」**，并把第 1 项的"页级主张与讲解顺序"做成可执行判据一起交付。
 
@@ -32,6 +32,8 @@
 `SKILL.md` 里是 9 步可照抄的命令；一句话版本（设 `SKILL` 为本目录）：
 
 ```bash
+# 0 输入自动发现（没显式给路径时找模板/起始稿件/paper/工单；同级多候选判 ambiguous 不猜）
+python "$SKILL/scripts/discover.py" --root /input --out work/discovery.json
 # 1 抽材料 → 2 起草 → 3 解剖模板 → 4 读工单 → 5 校验计划 → 6 校验叙事
 python "$SKILL/scripts/extract_paper.py" paper.pdf --out work/paper.json --figdir work/figures
 python "$SKILL/scripts/plan_assist.py"   work/paper.json --case /input/case.json --out work/plan_draft.json
@@ -51,6 +53,8 @@ python "$SKILL/scripts/verify_evidence.py" work/plan.json --paper work/paper.jso
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template template.pptx --json out/inherit.json
 python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
 python "$SKILL/scripts/check_render.py"   out/presentation.pptx --render out/render.json --json out/render_check.json
+python "$SKILL/scripts/scan_placeholders.py" --deck out/presentation.pptx --plan work/plan.json \
+  --result out/result.json --json out/placeholder_scan.json
 # 9 组装（合同字段按 case.json 对齐；content_map.change_log 并入；任一 hard 没过 → partial）
 python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json \
   --deck out/presentation.pptx --plan work/plan.json \
@@ -70,7 +74,7 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json
 |---|---|
 | 输入 | `case.json`（固定页数 `slide_count` / 受众 / 时长 / `output_contract`）、论文 PDF 或纯文本材料（`/input/material.json` 若含 `page_text`/`sections`/`figures` 可直接当 `paper.json`）、目标模板或起始稿件、可选工单 |
 | 中间产物 | `paper.json`、`slot_plan.json`、`template_map.json`、`workorder_report.json` |
-| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源+`change_log`）、六份检查报告、`result.json`（按 `case.json` 的 `output_contract` 对齐的合同字段在根层 + `change_log`） |
+| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源+`change_log`）、七份检查报告（含 `placeholder_scan.json`）、`result.json`（按 `case.json` 的 `output_contract` 对齐的合同字段在根层 + `change_log`） |
 
 ### 关键流程（每步都能独立跑、都带退出码）
 
@@ -100,8 +104,9 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json
 ### 端到端实测（一条命令可复跑）
 
 ```bash
-python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，16 步
-python tests/selftest.py                    # 67 条成对断言（好产物 pass / 坏产物 fail）
+python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，17 步
+python tests/selftest.py                    # 80 条成对断言（好产物 pass / 坏产物 fail）
+python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 步全 rc=0
 ```
 
 `tests/e2e.py` 实测（2026-12-15 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
@@ -132,7 +137,7 @@ python tests/selftest.py                    # 67 条成对断言（好产物 pas
 
 ### 与基础 Agent 的对照（同输入同模板）
 
-本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 67 条成对断言里的代表项：
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 80 条成对断言里的代表项：
 左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
 
 | 注入的坏产物 | 判据 / 实测输出 |
@@ -272,6 +277,32 @@ python tests/selftest.py                    # 67 条成对断言（好产物 pas
 
 以上每项都有成对断言钉住（selftest 63 → 67 条：case 固定页数不等、`plan_assist` 读 `slide_count`、
 自定义合同多字段→`null`+`partial`、`content_map` 无 `change_log` 记 exception）。
+
+### 第五处（R2）：残留占位符 / 输入自动发现 / 最小示例
+
+对照调研点名的三个缺口（不重写既有六道核验）：
+
+1. **`scripts/scan_placeholders.py`（残留占位符扫描）**：纯 stdlib 读 pptx 的 zip + XML
+   （不依赖 python-pptx，缺库照样能查），扫最终 deck 的页文本 + 讲稿、计划的页面字段、
+   `result.content_map[].claim`；模式覆盖 lorem ipsum / TODO / TBD / TBC / FIXME / PLACEHOLDER /
+   xxx / `[insert …]` / `<placeholder>` / `{{…}}` / 待填写·待补充·待替换。命中 → `status=fail`（rc=1）
+   并记录 `source / slide / field / pattern / match`；输入打不开 → rc=2、`status=error`（**不是通过**）。
+   `make_result.py` 新增 `--placeholder-scan`，未给时按「cwd/计划目录找 `placeholder_scan.json` →
+   就地扫 deck+plan」回退；结果里新增 hard 检查 `placeholder_residue` 与 `placeholder_scan` 账本，
+   残留 → `status=partial` 并逐条进 `exceptions`。
+2. **`scripts/discover.py`（输入自动发现）**：没显式给路径时按「显式参数 > case/workorder 内路径引用 >
+   目录扫描」找模板 / 起始稿件 / paper / 工单；同级多候选判 `ambiguous`（`path=null`，不猜）、
+   找不到判 `not_found` 并写明**如实降级**的 `next_action`；显式路径不存在时**不拿目录里别的文件顶替**；
+   产物目录（`output/`、`work/`、`tmp/`、`preview/`）与 `*_report.json` 不当输入；未知 pptx 不猜角色。
+3. **`examples/minimal/`（最小可跑示例）**：`plan.json`（6 页纯文本计划）+ `run_example.py`
+   （`validate_narrative → build_deck → check_deck → scan_placeholders` 一键跑）+
+   `sample_output.json`（本机实跑示意输出：4 步 rc=0、6 页、55 段文本、0 命中、44019 B）。
+   另有 `examples/minimal/README.md` 说明"能证明/不能证明什么"。
+
+**实测（2026-12-18 本机）**：`tests/selftest.py` **80/80、rc=0**（+13 条：占位符 5、discover 7、
+最小示例 1；全部成对：干净 pass / 注入后 fail）；`tests/e2e.py` **17 步全 rc=0**（新增
+`B14.scan_placeholders`，干净产物 0 命中）；注入 7 种占位符到 deck 第 3 页 → 7 处命中、
+`placeholder_residue=fail`。
 
 ### 已知短板（如实列，不藏）
 

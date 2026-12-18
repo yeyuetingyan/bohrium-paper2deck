@@ -301,6 +301,10 @@ def main():
                "product pages=%d errors=%s" % (len(slides), check.get("errors")))
     from_check("slide_count_matches_plan", False,
                "product pages=%d planned=%d" % (len(slides), len(slides)))
+    # 残留占位符（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）—— check.json
+    # 由 check_deck.py 的 no_residual_placeholders 提供；未提供按保守判定（未核）。
+    from_check("no_residual_placeholders", False,
+               "残留占位符扫描未提供（check.json 未含 no_residual_placeholders）", "hard")
     # `placeholder_filled` 只在**没有** check_inheritance 时补一条（那份报告里没有）
     if not (inherit and ti.get("slides_with_unfilled_placeholder") is not None):
         from_check("placeholder_filled", False, "占位符填充未核")
@@ -538,6 +542,14 @@ def main():
         "exceptions": exceptions,
         # ---- paper2deck 自己的诊断字段（不替代上面）----
         "schema": "paper2deck/result/v2",
+        # 机器可读契约：result.json 的根层字段与各诊断块形状见 schema/artifact.schema.json
+        "artifact_schema": {
+            "id": "paper2deck/artifact/v1",
+            "version": "1.0",
+            "path": "schema/artifact.schema.json",
+            "description": "result.json 的机器可读契约（JSON Schema 2020-12）；"
+                           "根层字段、compliance_checks / content_map / exceptions 形状见该文件",
+        },
         "summary": {
             "slides": len(slides),
             "slides_with_evidence": sum(1 for s in slides if s.get("evidence")),

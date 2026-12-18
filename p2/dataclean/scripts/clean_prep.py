@@ -32,6 +32,7 @@ import clean_kit as K  # noqa: E402
 import clean_forensics as F  # noqa: E402
 import clean_qc as QC  # noqa: E402
 import clean_spec as SPEC  # noqa: E402
+import clean_wide as W  # noqa: E402
 
 TARGET_UNITS = {
     "concentration": "mM",
@@ -435,6 +436,23 @@ def _cid(case, path):
     return os.path.basename(os.path.dirname(os.path.abspath(path)))
 
 
+def _map_columns(columns, fields):
+    """列名 → 规范字段。返回 (mapping, unmapped)。"""
+    mapping, unmapped = {}, []
+    for col in columns:
+        nc = K.norm_key(col)
+        hit = None
+        for canon, syns in fields.items():
+            if nc in {K.norm_key(s) for s in syns} or nc == K.norm_key(canon):
+                hit = canon
+                break
+        if hit:
+            mapping[col] = hit
+        else:
+            unmapped.append(col)
+    return mapping, unmapped
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", required=True)
@@ -487,19 +505,21 @@ def main() -> int:
         return 2
 
     # ---------- 列名 → 规范字段
+    orig_header = list(header)
+    orig_raw_rows = raw_rows
     columns = [c for c in header if c not in ("", None)]
-    mapping, unmapped = {}, []
-    for col in columns:
-        nc = K.norm_key(col)
-        hit = None
-        for canon, syns in fields.items():
-            if nc in {K.norm_key(s) for s in syns} or nc == K.norm_key(canon):
-                hit = canon
-                break
-        if hit:
-            mapping[col] = hit
-        else:
-            unmapped.append(col)
+    mapping, unmapped = _map_columns(columns, fields)
+
+    # ---------- 宽表自动投影（只在没有 metric+value 的普通长表形态时触发）
+    wide_info = None
+    if not ("metric" in mapping.values() and "value" in mapping.values()):
+        wide_info = W.detect_project(header, raw_rows, mapping, dictionary, allowed,
+                                     METRIC_ABBREV, fields)
+        if wide_info:
+            header = wide_info["header"]
+            raw_rows = wide_info["rows"]
+            columns = [c for c in header if c not in ("", None)]
+            mapping, unmapped = _map_columns(columns, fields)
 
     # 行号 → 该行的 mojibake 故障（用于解释「为什么这个单位认不出」）
     moji_by_line = {}
@@ -545,6 +565,8 @@ def main() -> int:
             "value_parsed": parsed,
             "sentinel": {"hit": sent_hit, "token": sent_token},
         }
+        if rr.get("wide"):
+            rec["wide"] = rr["wide"]
         out_rows.append(rec)
 
         if not sent_hit:
@@ -641,6 +663,9 @@ def main() -> int:
         "source_encoding": enc,
         "declared_encoding": declared,
         "row_count": len(out_rows),
+        "row_count_input": len(orig_raw_rows),
+        "wide_projection": wide_info["summary"] if wide_info else None,
+        "wide_table_file": "wide_table.json" if wide_info else None,
         "columns": columns,
         "field_mapping": mapping,
         "unmapped_columns": unmapped,
@@ -713,8 +738,23 @@ def main() -> int:
             "R14 不推断总体统计量、不插补缺失/无效原值（题面禁令）",
             "R15 output_contract 字段必须镜像到 result.json 根层",
             "R16 现场材料（字典/工单/契约）必须按 present/found/uncertainty 三分如实报告",
+            "R20 宽表（一列一个指标）在缺 metric+value 时按行标识×指标列投影成长表；原表快照保存在 wide_table.json，单位来源逐列记录，不猜单位",
         ],
     }
+    if wide_info:
+        # 完整保留原宽表快照，便于人工/脚本复原；不把投影结果当成原始唯一证据。
+        K.write_json(os.path.join(args.out, "wide_table.json"), {
+            "schema_version": K.VERSION,
+            "kind": "wide_table_snapshot",
+            "source": src,
+            "source_kind": kind,
+            "header": orig_header,
+            "rows": [{"source_row": i + 1,
+                      "line": rr.get("line"),
+                      "cells": rr.get("cells", {})}
+                     for i, rr in enumerate(orig_raw_rows)],
+            "wide_projection": wide_info["summary"],
+        })
     K.write_json(os.path.join(args.out, "plan.json"), plan)
     K.write_json(os.path.join(args.out, "rows.json"), out_rows)
     K.write_json(os.path.join(args.out, "faults.json"), forensics)
@@ -722,6 +762,22 @@ def main() -> int:
     # ---------------------------------------------------------------- issues.md
     lines = ["# 清洗预处理清单", "", f"- 来源：`{src}`（{kind}）",
              f"- 行数：{len(out_rows)}", ""]
+    if wide_info:
+        ws = wide_info["summary"]
+        lines += ["## 宽表投影（wide → long）", "",
+                  f"- 输入 {ws['row_count_in']} 行 × {ws['value_columns']} 个指标列 → 输出 {ws['row_count_out']} 条长表记录",
+                  f"- 原表快照：`wide_table.json`（可复原）", "",
+                  "| 原列 | 指标 | 指标来源 | 列头单位 | 单位来源 | 字典单位 |",
+                  "|---|---|---|---|---|---|"]
+        for m in ws["metric_columns"]:
+            lines.append(f"| `{m['column']}` | `{m['metric']}` | {m['metric_source']} "
+                         f"| `{m['header_unit'] or '—'}` | {m['unit_source'] or '—'} "
+                         f"| `{m['dictionary_unit'] or '—'}` |")
+        lines.append("")
+        if ws.get("ignored_columns"):
+            lines.append("- 未参与投影的列：" + "、".join(
+                f"`{x['column']}`({x['reason']})" for x in ws["ignored_columns"]))
+            lines.append("")
     lines += ["## 现场材料（字典 / 工单 / 输出契约）", ""]
     lines += SPEC.summary_lines(dictionary, workorder, contract)
     lines += ["", "## 存储/编码取证", ""]
@@ -785,6 +841,9 @@ def main() -> int:
         "dictionary_metrics": len(dictionary.get("metric_list") or []),
         "workorder_items": len(workorder.get("items") or []),
         "contract_fields": len(contract.get("order") or []),
+        "wide_projection": bool(wide_info),
+        "wide_metrics": len(wide_info["metric_columns"]) if wide_info else 0,
+        "wide_rows_in": len(orig_raw_rows) if wide_info else 0,
         "work": os.path.abspath(args.out),
     }, ensure_ascii=False))
     return 0

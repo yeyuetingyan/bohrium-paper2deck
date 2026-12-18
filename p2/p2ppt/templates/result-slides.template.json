@@ -1,0 +1,128 @@
+{
+ "_template": {
+  "name": "result-slides.template.json",
+  "purpose": "论文转学术 PPT 的结构化结果模板：把一次真实运行的结果按此骨架填写，字段与 make_result.py 生成的 result.json 对齐；coverage_report 是 run_all.py 经 coverage_gate.py 产出的旁路覆盖报告。",
+  "placeholder": "尖括号 <...> 表示运行时必须替换成真实值；数组只给一条示例元素，按实际页数/条数增减。不要把占位符原样当结果提交，也不要填写未实测的数字。",
+  "status_rule": "只有 hard 失败或主产物缺失才写 partial/failed；soft 失败如实列入 compliance_checks 与 exceptions，status 仍可为 ok。",
+  "related_files": ["out/result.json", "out/evidence_map.json", "out/evidence_report.json", "out/coverage_report.json", "work/plan_check.json", "out/check.json", "out/render.json", "out/rerun.json"]
+ },
+ "case_id": "<case.json 的 case_id；没有则写 unknown-case>",
+ "status": "<ok | partial | failed>",
+ "generated_by": "make_result.py",
+ "mainline": {
+  "problem": {
+   "text": "<论文要解决的问题>",
+   "source": {"kind": "<figure|table|section|equation|data>", "label": "<S1>", "quote": "<论文原文逐字片段>"}
+  },
+  "approach": {
+   "text": "<核心做法>",
+   "source": {"kind": "<figure|table|section|equation|data>", "label": "<S3>", "quote": "<论文原文逐字片段>"}
+  },
+  "evidence": [
+   {"text": "<关键证据一句>", "source": {"kind": "figure", "label": "<图2>"}}
+  ],
+  "conclusion": {
+   "text": "<论文自己的结论>",
+   "source": {"kind": "<figure|table|section|equation|data>", "label": "<S9>", "quote": "<论文原文逐字片段>"}
+  },
+  "limitations": [
+   {"text": "<论文承认的限制>", "source": {"kind": "section", "label": "<S10>", "quote": "<论文原文逐字片段>"}}
+  ]
+ },
+ "editable_source": {
+  "path": "presentation.pptx",
+  "bytes": "<int>",
+  "sha256": "<sha256>",
+  "format": "pptx",
+  "editable": true,
+  "editable_note": "text, notes and shapes remain per-slide editable in PowerPoint/WPS; no image-only slides"
+ },
+ "export_artifact": {
+  "pdf": {"path": "presentation.pdf", "bytes": "<int>", "sha256": "<sha256>"},
+  "previews": ["<preview/slide-01.png>"],
+  "renderer": "<LibreOffice | WPS | PowerPoint | model_geometry_replay>",
+  "render_status": "<native_export | degraded_model_render>",
+  "font_embedding_ok": "<true|false|null>",
+  "fonts_not_embedded": []
+ },
+ "evidence_map": {
+  "path": "evidence_map.json",
+  "sha256": "<sha256>",
+  "slides": "<int>",
+  "evidence_entries": "<int>",
+  "locators_used": ["<图1 | 表1 | S1>"],
+  "pages_cited": ["<int: paper page>"],
+  "citations_checked": "<int>",
+  "numbers_checked": "<int>",
+  "gates": {
+   "citation_exists": "<pass|fail>",
+   "quote_grounded": "<pass|fail>",
+   "number_provenance": "<pass|fail>",
+   "unit_integrity": "<pass|fail>",
+   "schematic_not_shown_as_data": "<pass|fail>"
+  }
+ },
+ "coverage_report": {
+  "path": "coverage_report.json",
+  "status": "<ok | warn | fail>",
+  "requirements_total": "<int>",
+  "passed": "<int>",
+  "hard_gaps": ["<requirement id>"],
+  "soft_gaps": ["<requirement id>"],
+  "note": "run_all.py 在证据闸门之后调用 coverage_gate.py 写出该旁路报告；hard_gaps 非空会让 pipeline status 降为 partial，soft_gaps 不降档。"
+ },
+ "content_map": [
+  {
+   "slide": "<int: deck page>",
+   "role": "<title|background|problem|method|evidence|result|conclusion|limitation|outlook>",
+   "support_level": "<main|supporting>",
+   "layout": "<title|title_bullets|title_table|...>",
+   "claim": "<一页一个主张句>",
+   "locators": [
+    {"kind": "<figure|table|section|equation|data>", "label": "<图2>", "page": "<int: paper page>", "quote": "<原文片段>"}
+   ],
+   "evidence_count": "<int>",
+   "notes_chars": "<number: weighted chars in notes>"
+  }
+ ],
+ "notes_review": {
+  "slides": "<int: content slides>",
+  "slides_with_notes": "<int>",
+  "max_overlap_with_slide_text": "<float <= 0.45>",
+  "threshold": 0.45,
+  "method": "character-bigram overlap of notes against all slide text, measured from the saved pptx"
+ },
+ "compliance_checks": [
+  {"check": "<plan|evidence|deck>:<check name>", "status": "<pass|fail>", "severity": "<hard|soft>", "detail": "<measured detail>"}
+ ],
+ "exceptions": [
+  {"item": "<exception item>", "reason": "<why>", "impact": "<what it means for delivery>"}
+ ],
+ "change_log": [
+  {"kind": "<template|starting_deck|slide_mapping|workorder|build_exception>", "...": "<fields as produced>"}
+ ],
+ "rerun": {
+  "layout_fingerprint": "<sha256-like fingerprint>",
+  "inputs": [{"path": "<input basename>", "sha256": "<sha256>"}],
+  "outputs": [{"path": "<output basename>", "sha256": "<sha256>"}],
+  "commands": ["<exact command>"]
+ },
+ "workorder": {
+  "source": "<workorder path or inline key>",
+  "status": "<ok | partial>",
+  "summary": {"done": "<int>", "needs_human": "<int>", "refused_by_policy": "<int>", "not_applicable": "<int>"},
+  "unresolved_count": "<int>",
+  "items": [{"id": "<W01>", "state": "<done|...>", "text": "<item>", "reason": "<why>"}]
+ },
+ "uncertainty": ["<what could not be verified>"],
+ "files": ["presentation.pptx", "presentation.pdf", "evidence_map.json"],
+ "contract_report": {
+  "contract_source_key": "<key in case.json, or null>",
+  "contract_fields": ["<editable_source>", "..."],
+  "field_resolution": {"<editable_source>": "<editable_source>"},
+  "contract_fields_missing": [],
+  "contract_fields_hollow": [],
+  "contract_fields_unmapped": [],
+  "note": "when case.json carries no machine-readable contract, this block is empty and no contract compliance is claimed"
+ }
+}

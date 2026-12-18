@@ -1,6 +1,7 @@
 # plan.json 规范
 
 `build_deck.py` 的输入。所有字段大小写敏感，路径相对 `plan.json` 所在目录。
+机器可读版本见 `schema/plan.schema.json`（JSON Schema 2020-12）。
 
 > 也可以先用 `plan_assist.py <paper.json> --out plan.json` 生成一份**已通过校验的骨架**，再让模型改写措辞、补 `notes`。骨架里的要点都在写入前用"去空白近似匹配"回查过页文本，查不到的不产出；`assist.json` 会列出 `next_steps` 与 `warnings`（例如某章未识别、某表注定位不到）。
 

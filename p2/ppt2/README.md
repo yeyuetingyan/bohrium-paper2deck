@@ -13,8 +13,9 @@
 ## 60 秒上手
 
 ```bash
-python tests/selftest.py        # rc=0：正向链路全绿 + 67 条成对断言（每条都会在坏产物上失败）
+python tests/selftest.py        # rc=0：正向链路全绿 + 80 条成对断言（每条都会在坏产物上失败）
 python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.json，打印全部实测数值
+python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：6 页计划→成稿→体检→占位符扫描
 ```
 
 不需要真实论文、不需要联网、不需要 Office：模板/起始稿件/材料/图都在临时目录里**现造**。
@@ -26,10 +27,10 @@ python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.j
 | 路径 | 内容 |
 |---|---|
 | `SKILL.md` | 9 步 Workflow + 7 条 Validation（查什么/怎么查/不过怎么办）+ Failure modes |
-| `scripts/` | 14 个脚本 + `_deps.py`（可选依赖软导入），每个都能单跑，都有 `--json` 与退出码约定 |
+| `scripts/` | 16 个脚本 + `_deps.py`（可选依赖软导入），每个都能单跑，都有 `--json` 与退出码约定 |
 | `references/` | `plan-schema.md`（字段与阈值）、`evidence-rules.md`（证据/数字/图表口径）、`scoring-map.md`（评分点→证据）、`outline-patterns.md`（骨架→role） |
 | `schema/` | `plan.schema.json` / `result.schema.json`（描述性，非运行时依赖） |
-| `examples/` | 示例计划 / 材料抽取 / case（**示例数据，不是任何固定案例的答案**） |
+| `examples/` | 示例计划 / 材料抽取 / case（**示例数据，不是任何固定案例的答案**）；`examples/minimal/` 是可一键跑的**最小输出样例**（`plan.json` → `run_example.py` → `sample_output.json`，非正式结果） |
 | `tests/` | `selftest.py`（成对断言）、`mutate.py`（负向注入）、`fixtures.py`（现造案例）、`e2e.py`（端到端演示） |
 
 ### 缺库时的行为（容器里必看）
@@ -55,6 +56,7 @@ python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.j
 | `plan_assist.py` | 出页序**骨架**（证据锚点回查过；读 `case.json` 的 `slide_count`） | `plan_draft.json` |
 | `template_autopsy.py` | 解剖模板：母版/版式/占位符 idx 与几何/主题字体与色/画布 | `template_map.json` |
 | `workorder_run.py` | 读工单逐条判终态（`executable`/`refused_by_policy`/`needs_human`/…） | `workorder_report.json` |
+| `discover.py` | 没显式给路径时自动发现模板 / 起始稿件 / paper / 工单：显式 > case·workorder 引用 > 目录扫描；同级多候选判 `ambiguous` 不猜，缺失给 `next_action` 如实降级 | `discovery.json` |
 | `validate_plan.py` | 版式名与占位符 idx 是否真在模板里 + 图表诚实性 + `--case` 固定页数精确核对 | `plan_check.json` |
 | `validate_narrative.py` | 主线四要素、role 覆盖与顺序、密度、主张、讲稿与时长、图注编号 | `narrative_check.json` |
 | `audit_numbers.py` | 页面上每个数字回源材料核（三级归类 + 反向核验 + 声明式例外） | `numbers_check.json` |
@@ -64,7 +66,8 @@ python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.j
 | `check_inheritance.py` | 母版血缘（主题语义哈希 + 模板 ⊆ 产物） | `inherit.json` |
 | `render_preview.py` | WPS COM / LibreOffice 导出 PDF + 逐页 PNG | `render.json` + `preview/` |
 | `check_render.py` | **重开 PDF**：页数/尺寸/字体内嵌/文字包围盒/图片裁切 | `render_check.json` |
-| `make_result.py` | 组装 `result.json`（按 `case.json` 的 `output_contract` 对齐根层合同字段 + `--content-map` 并入 change_log + 防呆 + 自动降级 + 工单未落地条目进 exceptions） | `result.json` |
+| `scan_placeholders.py` | 残留占位符扫描（纯 stdlib 读 pptx zip/XML）：lorem/TODO/TBD/xxx/`[insert]`/`<placeholder>`/待填 等，扫 deck 页文本+讲稿、计划、`result.content_map[].claim` | `placeholder_scan.json`（0 干净 / 1 有残留 / 2 输入打不开） |
+| `make_result.py` | 组装 `result.json`（按 `case.json` 的 `output_contract` 对齐根层合同字段 + `--content-map` 并入 change_log + 防呆 + 自动降级 + 工单未落地条目进 exceptions + 残留占位符硬检查 `placeholder_residue`） | `result.json` |
 
 ## 为什么这些检查值得存在
 
@@ -82,9 +85,10 @@ python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.j
 
 ## 复现与实测
 
-`tests/e2e.py` 在一次运行里跑完 16 步（rc 全 0），打印：抽出的章节/图/页数、骨架页数、
+`tests/e2e.py` 在一次运行里跑完 17 步（rc 全 0），打印：抽出的章节/图/页数、骨架页数、
 各检查 `status`、数字分类计数、产物页数与 `pages_match_plan`、血缘状态、导出 PDF 的
-页数/宽高比/字体表/越界文字数/被裁图片数、`result.json` 的 status 与合规项数、产物体积。
+页数/宽高比/字体表/越界文字数/被裁图片数、`result.json` 的 status 与合规项数、
+占位符扫描状态与命中数、产物体积。
 本机一份完整实测数值见 `SUBMISSION.md` 的「好效果」。
 
 ## 环境与边界

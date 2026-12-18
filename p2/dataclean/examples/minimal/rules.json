@@ -1,0 +1,6 @@
+{
+  "items": [
+    {"action": "report missing sentinel -999 and do not impute"},
+    {"action": "check metric units against dictionary; report out-of-range without rewriting"}
+  ]
+}

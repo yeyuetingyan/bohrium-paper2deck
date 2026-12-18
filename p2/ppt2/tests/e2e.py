@@ -158,6 +158,10 @@ def main(argv=None):
            "--workorder-report", "workorder_report.json",
            "--content-map", "../output/content_map.json",
            "--template", "template.pptx", "--out", "../output/result.json"])
+    stage("B14.scan_placeholders", os.path.join(SCRIPTS, "scan_placeholders.py"),
+          ["--deck", "../output/presentation.pptx", "--plan", "slot_plan_final.json",
+           "--result", "../output/result.json",
+           "--json", "../output/placeholder_scan.json"])
 
     R = {s["stage"]: s["report"] for s in stages}
     result_json = {}
@@ -216,11 +220,16 @@ def main(argv=None):
                                    (result_json.get("compliance_checks") or [])
                                    if c.get("severity") == "hard" and c.get("status") != "pass"],
             "result_exceptions": len(result_json.get("exceptions") or []),
+            "placeholder_scan": (R.get("B14.scan_placeholders") or {}).get("status"),
+            "placeholder_hits": (R.get("B14.scan_placeholders") or {}).get("hit_count"),
+            "placeholder_texts_scanned": ((R.get("B14.scan_placeholders") or {})
+                                          .get("scanned") or {}).get("texts"),
         },
         "artifacts": {
             "pptx_bytes": size(os.path.join(out, "presentation.pptx")),
             "pdf_bytes": size(os.path.join(out, "preview", "presentation.pdf")),
             "result_bytes": size(os.path.join(out, "result.json")),
+            "placeholder_scan_bytes": size(os.path.join(out, "placeholder_scan.json")),
         },
         "stages": [{"stage": s["stage"], "rc": s["rc"]} for s in stages],
     }

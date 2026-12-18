@@ -1,0 +1,9 @@
+{
+  "case_id": "minimal-file-case",
+  "task": "从材料清洗文件读取宽表，投影为长表后清理；示例仅用于展示文件输入形态，不是正式案例答案。",
+  "dictionary": "dictionary.md",
+  "workorder": "rules.json",
+  "output_contract": {
+    "fields": ["status", "case_id", "cleaned_table", "quality_report", "change_log", "uncertainty", "sources"]
+  }
+}

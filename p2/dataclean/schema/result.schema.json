@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/paper-data-clean/result.schema.json",
+  "title": "paper-data-clean result.json (top-level contract)",
+  "type": "object",
+  "required": ["schema", "case_id", "status", "result", "checks", "cleaned_table",
+               "quality_report", "change_log", "uncertainty", "sources"],
+  "properties": {
+    "schema": {"type": "string"},
+    "case_id": {"type": "string"},
+    "status": {"enum": ["ok", "partial", "blocked", "failed"]},
+    "result": {
+      "type": "object",
+      "required": ["rows_in", "rows_out", "files"],
+      "properties": {
+        "rows_in": {"type": "integer", "minimum": 0},
+        "rows_out": {"type": "integer", "minimum": 0},
+        "value_coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "files": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "wide_projection": {
+      "type": ["object", "null"],
+      "properties": {
+        "detected": {"const": true},
+        "mode": {"const": "wide_to_long"},
+        "row_count_in": {"type": "integer", "minimum": 0},
+        "row_count_out": {"type": "integer", "minimum": 0},
+        "value_columns": {"type": "integer", "minimum": 2},
+        "reversible": {"type": "boolean"},
+        "restore_from": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "cleaned_table": {
+      "type": ["object", "string"],
+      "description": "clean.csv 路径/行数；按 output_contract 可镜像到根层"
+    },
+    "quality_report": {
+      "type": ["object", "string"],
+      "description": "report.md 路径/摘要"
+    },
+    "change_log": {
+      "type": ["object", "string"],
+      "description": "change_log.json 路径/变更数"
+    },
+    "change_records": {
+      "type": "object",
+      "properties": {"count": {"type": "integer", "minimum": 0}},
+      "additionalProperties": true
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check", "status"],
+        "properties": {
+          "check": {"type": "string"},
+          "status": {"enum": ["pass", "fail", "warn", "not_applicable"]},
+          "detail": {}
+        },
+        "additionalProperties": true
+      }
+    },
+    "uncertainty": {"type": "array", "items": {"type": "string"}},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source"],
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
