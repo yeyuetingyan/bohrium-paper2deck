@@ -16,7 +16,8 @@
   V5 行数守恒        results/ledger.json 的 conserved 必须为 true
   V6 契约字段        result.json 含 case_id；契约字段不为 null（除非登记为 unresolved）
   V7 图表落盘        每个图表记录里的 svg/png 路径都真实存在且非空
-  V8 证据清单        evidence/manifest.json 存在，且 inputs[] 每项都有 sha256
+  V8 证据清单        evidence/manifest.json 存在，inputs[] 每项都有 sha256，
+                     且 evidence/inputs/ 原始快照逐字节哈希一致
 
 退出码：0 全绿；1 有失败。--json 输出机器可读结果。
 """
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -433,9 +435,34 @@ def verify(output_dir: str) -> dict:
         man = _load_json(man_path)
         inputs = man.get("inputs") or []
         no_hash = [i.get("path") for i in inputs if not i.get("sha256")]
-        add("V8 证据清单", bool(inputs) and not no_hash,
-            f"{len(inputs)} 个输入均有 sha256；产物 {man.get('n_outputs')} 个" if inputs and not no_hash
-            else f"inputs 为空或缺哈希: {no_hash}")
+        snaps = man.get("input_snapshots") or []
+        bad_snaps = []
+        for s in snaps:
+            rel = s.get("snapshot")
+            p = os.path.join(output_dir, rel) if rel else ""
+            if s.get("error") or not rel or not os.path.exists(p):
+                bad_snaps.append({"snapshot": rel, "why": "missing_or_error",
+                                  "error": s.get("error")})
+                continue
+            hh = hashlib.sha256()
+            try:
+                with open(p, "rb") as fh:
+                    for block in iter(lambda: fh.read(1 << 20), b""):
+                        hh.update(block)
+                h = hh.hexdigest()
+            except OSError as exc:
+                bad_snaps.append({"snapshot": rel, "why": f"unreadable: {exc}"})
+                continue
+            if h != s.get("sha256") or not s.get("matches_source"):
+                bad_snaps.append({"snapshot": rel, "why": "sha_mismatch",
+                                  "actual": h, "expected": s.get("sha256")})
+        ok_v8 = bool(inputs) and not no_hash and bool(snaps) and not bad_snaps
+        add("V8 证据清单", ok_v8,
+            (f"{len(inputs)} 个输入均有 sha256；原始快照 {len(snaps)} 个"
+             f"（哈希与源一致：{sum(1 for s in snaps if s.get('matches_source'))}）；"
+             f"产物 {man.get('n_outputs')} 个")
+            if ok_v8 else
+            (f"inputs 为空或缺哈希: {no_hash}；快照 {len(snaps)} 个，问题: {bad_snaps}"))
 
     ok = all(c["status"] != "fail" for c in checks)
     return {"ok": ok, "checks": checks, "output_dir": output_dir,

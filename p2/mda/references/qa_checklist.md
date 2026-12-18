@@ -11,6 +11,7 @@
 - [ ] `results/cleaned.csv` 行数等于 `result.row_counts.output_rows`。
 - [ ] `figures/` 至少有一个 SVG；`result.figures[]` 的文件路径都落盘。
 - [ ] `evidence/manifest.json` 记录输入哈希、产物哈希、代码版本。
+- [ ] `evidence/inputs/` 有输入原始字节快照，且 `result.raw_snapshot.all_match_source == true`（逐字节哈希与源一致）。
 
 ## B. 数值与口径
 

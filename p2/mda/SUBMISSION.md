@@ -16,7 +16,7 @@
 **适用对象**：需要把实验记录整理成可复核结论的课题组、需要以 Agent 批量处理同结构数据的平台、以及要把"数据分析过程"本身当作交付物的评审场景。
 
 **典型输入**：`/input/case.json`（数据集登记 + 输出契约 + 约束）、`/input/task.md`（任务说明，常点名要比较的变量）、以及 CSV/TSV/JSON/SQLite/无表头 `.data` 数据文件。
-**期望产出**：清洗表、统计结果、图表、报告、规则表、行数账本、证据清单、`result.json`（含顶层 `sources`、`output_files`/`artifacts`、`quality_report` 与变更记录）。
+**期望产出**：清洗表、统计结果、图表、报告、规则表、行数账本、证据清单（含 `evidence/inputs/` 原始输入逐字节快照）、`result.json`（含顶层 `sources`、`raw_snapshot`、`output_files`/`artifacts`、`quality_report` 与变更记录）。
 
 **明确不处理**：图像/信号/文本语料；需要训练预测模型的任务；需要联网取数；Excel 二进制（`.xls/.xlsx`，依赖 openpyxl，本包不引入，遇到会报 `unsupported_format` 并给转换建议）。
 
@@ -106,10 +106,10 @@ python evidence/baseline_vs_skill/run_experiment.py --out /tmp/mda_exp
 
 **效率要说实话**：单次机时本 Skill 更慢（+1~4 秒，多做哈希、账本、回算）。效率增益体现在**减少返工**——基线在 7 个注入场景里 7 次需要人回去收拾（2 次崩溃、5 次静默给了错结论），本 Skill 是 0 次。
 
-### 3. 自检覆盖（54 项，全绿）
+### 3. 自检覆盖（55 项，全绿）
 
 ```bash
-python tests/selftest.py    # 共 54 项：通过 54，失败 0，跳过 0；rc=0
+python tests/selftest.py    # 共 55 项：通过 55，失败 0，跳过 0；rc=0
 ```
 
 - A 端到端 4 项（iris/wine/concrete 同结构 + 脏数据演示，各 10 张图、8/8 自检）

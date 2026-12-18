@@ -958,6 +958,42 @@ def group_e(root: str) -> None:
           f"groups={wine_rj['analysis_goal']['groups']} figs={fig_ids31[:5]}… "
           f"selected={wine_rj['sources'][0].get('sqlite', {}).get('selected_table')}")
 
+    # E32 原始快照：output/evidence/inputs/ 必须有原始输入字节，逐字节哈希与源一致，
+    # 并在 result.json（input/evidence/raw_snapshot/sources）与 manifest 中可定位。
+    import hashlib as _hl32
+    demo_out32 = os.path.join(root, "_out", "demo")
+    demo_rj32 = load_json(os.path.join(demo_out32, "result.json"))
+    rs32 = demo_rj32.get("raw_snapshot") or {}
+    snaps32 = rs32.get("files") or []
+    bad32 = []
+    for s in snaps32:
+        rel = s.get("snapshot")
+        snap_path = os.path.join(demo_out32, rel) if rel else ""
+        src_path = s.get("source") or ""
+        if (s.get("error") or not rel or not os.path.isfile(snap_path)
+                or not os.path.isfile(src_path)):
+            bad32.append({"snapshot": rel, "why": "missing"})
+            continue
+        h_snap = _hl32.sha256(open(snap_path, "rb").read()).hexdigest()
+        h_src = _hl32.sha256(open(src_path, "rb").read()).hexdigest()
+        if h_snap != h_src or h_snap != s.get("sha256") or not s.get("matches_source"):
+            bad32.append({"snapshot": rel, "why": "sha_mismatch"})
+    man32 = load_json(os.path.join(demo_out32, "evidence", "manifest.json"))
+    src_snap32 = [(x.get("snapshot"), x.get("snapshot_sha256"))
+                  for x in (demo_rj32.get("sources") or [])]
+    ev_snap32 = demo_rj32.get("evidence", {}).get("input_snapshots") or []
+    ok32 = (bool(snaps32) and not bad32
+            and rs32.get("dir") == "evidence/inputs"
+            and rs32.get("all_match_source") is True
+            and len(man32.get("input_snapshots") or []) == len(snaps32)
+            and len(ev_snap32) == len(snaps32)
+            and all(x[0] and x[1] for x in src_snap32)
+            and any((x.get("original_name") == "measurements.csv") for x in snaps32))
+    check("E32 原始快照逐字节落盘并可定位", ok32,
+          f"snapshots={len(snaps32)} bad={bad32} dir={rs32.get('dir')} "
+          f"manifest={len(man32.get('input_snapshots') or [])} "
+          f"source_refs={len(src_snap32)}")
+
 
 # --------------------------------------------------------------------------- #
 # D. 包体

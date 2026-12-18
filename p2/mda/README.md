@@ -6,7 +6,7 @@
 - 入口：`SKILL.md`
 - 设计说明与实测效果：`SUBMISSION.md`
 - 规则 / 字段字典 / 异常处置 / 环境：`references/`
-- 自检：`tests/selftest.py`（54 项，含 11 类异常注入、2 类篡改注入与 31 项修复回归）
+- 自检：`tests/selftest.py`（55 项，含 11 类异常注入、2 类篡改注入与 32 项修复回归）
 - 对照实验：`evidence/baseline_vs_skill/`
 
 ## 环境
@@ -113,7 +113,7 @@ references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点
 templates/          R2 契约件：clean/stats/figure 计划、report 模板、output_contract 模板
 schema/             R2 result.json 顶层 schema
 examples/           最小案例、示意输出、数据生成器
-tests/selftest.py   54 项自检
+tests/selftest.py   55 项自检
 evidence/baseline_vs_skill/  公平对照实验（脚本 + 结果表）
 ```
 

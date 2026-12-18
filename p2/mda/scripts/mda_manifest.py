@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import shutil
 import sys
 import time
 from typing import Any, Dict, Iterable, List, Optional
@@ -51,6 +52,58 @@ def describe_file(path: str, root: str = "") -> dict:
     return rec
 
 
+def snapshot_inputs(paths: Iterable[str], output_dir: str,
+                    snapshot_dir_rel: str = "evidence/inputs") -> List[dict]:
+    """把运行时输入文件的原始字节复制到 output/evidence/inputs/。
+
+    题面要求"原始快照"。manifest 里的 sha256 只能证明"当时的路径指向过某个
+    哈希"，不能证明"交出去的产物里保留了那份原始字节"；本函数把输入原样复制
+    到产物内（不改编码、不重排、不裁剪），并记录来源、快照相对路径、字节数与
+    双方 sha256。复制失败不静默：记录 error，由调用方决定是否降级。
+    """
+    snap_dir = os.path.join(output_dir, *snapshot_dir_rel.split("/"))
+    records: List[dict] = []
+    used = set()
+    try:
+        os.makedirs(snap_dir, exist_ok=True)
+    except OSError as exc:
+        return [{"source": p, "error": f"{type(exc).__name__}: {exc}"}
+                for p in paths]
+    for p in paths:
+        if not p:
+            continue
+        src = p
+        if not os.path.isfile(src):
+            records.append({"source": src, "error": "source not found"})
+            continue
+        base = os.path.basename(src) or "input"
+        name = base
+        stem, ext = os.path.splitext(base)
+        i = 1
+        while name in used:
+            name = f"{stem}_{i}{ext}"
+            i += 1
+        used.add(name)
+        dest = os.path.join(snap_dir, name)
+        rec: Dict[str, Any] = {
+            "source": src,
+            "snapshot": f"{snapshot_dir_rel}/{name}",
+            "original_name": base,
+        }
+        try:
+            same_file = os.path.exists(dest) and os.path.samefile(src, dest)
+            if not same_file:
+                shutil.copyfile(src, dest)
+            rec["bytes"] = os.path.getsize(dest)
+            rec["sha256"] = _sha256(dest)
+            rec["source_sha256"] = _sha256(src)
+            rec["matches_source"] = bool(rec["sha256"]) and rec["sha256"] == rec["source_sha256"]
+        except OSError as exc:
+            rec["error"] = f"{type(exc).__name__}: {exc}"
+        records.append(rec)
+    return records
+
+
 def library_versions() -> dict:
     out = {"python": sys.version.split()[0]}
     for mod in ("numpy", "matplotlib", "pandas", "scipy"):
@@ -83,6 +136,7 @@ def code_inventory(scripts_dir: str) -> List[dict]:
 def build_manifest(inputs: Iterable[str], output_dir: str, scripts_dir: str,
                    started_at: float, stage_times: Optional[Dict[str, float]] = None,
                    extra: Optional[dict] = None,
+                   snapshots: Optional[Iterable[dict]] = None,
                    exclude: Iterable[str] = ("result.json",
                                              "evidence/manifest.json")) -> dict:
     """生成证据清单。
@@ -92,6 +146,22 @@ def build_manifest(inputs: Iterable[str], output_dir: str, scripts_dir: str,
     形成无法自洽的环。排除项会记录在 self_referential_excluded 里，不做隐藏。
     """
     exclude_set = {e.replace("\\", "/") for e in exclude}
+    snapshots_list = list(snapshots or [])
+    snap_by_source: Dict[str, dict] = {}
+    for s in snapshots_list:
+        src = s.get("source")
+        if src:
+            snap_by_source[os.path.normcase(os.path.abspath(src))] = s
+    input_records = []
+    for p in inputs:
+        rec = describe_file(p)
+        snap = snap_by_source.get(os.path.normcase(os.path.abspath(p)))
+        if snap:
+            rec["snapshot"] = snap.get("snapshot")
+            rec["snapshot_sha256"] = snap.get("sha256")
+            if snap.get("error"):
+                rec["snapshot_error"] = snap.get("error")
+        input_records.append(rec)
     outputs: List[dict] = []
     excluded: List[str] = []
     for root, dirs, files in os.walk(output_dir):
@@ -113,7 +183,8 @@ def build_manifest(inputs: Iterable[str], output_dir: str, scripts_dir: str,
         "python_executable": sys.executable,
         "platform": platform.platform(),
         "libraries": library_versions(),
-        "inputs": [describe_file(p) for p in inputs],
+        "inputs": input_records,
+        "input_snapshots": snapshots_list,
         "code": code_inventory(scripts_dir),
         "outputs": outputs,
         "n_outputs": len(outputs),

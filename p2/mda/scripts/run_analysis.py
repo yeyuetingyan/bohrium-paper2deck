@@ -828,8 +828,13 @@ def _change_records(ctx: dict, guard) -> List[dict]:
 # --------------------------------------------------------------------------- #
 # 收尾：manifest + result.json
 # --------------------------------------------------------------------------- #
-def _build_sources(dataset_records: List[dict], case: dict, ctx: dict) -> List[dict]:
+def _build_sources(dataset_records: List[dict], case: dict, ctx: dict,
+                   snapshots: Optional[List[dict]] = None) -> List[dict]:
     """顶层 sources：每个输入数据源的路径、哈希、行数、列名与 SQLite 选表依据。"""
+    snap_by_source = {}
+    for s in (snapshots or []):
+        if s.get("source"):
+            snap_by_source[os.path.normcase(os.path.abspath(s["source"]))] = s
     specs = {}
     for spec in case.get("datasets") or []:
         p = spec.get("path")
@@ -887,6 +892,11 @@ def _build_sources(dataset_records: List[dict], case: dict, ctx: dict) -> List[d
                 item["declared_group_by"] = spec.get("group_by")
         if rec.get("error"):
             item["error"] = rec.get("error")
+        snap = snap_by_source.get(key) if key else None
+        if snap:
+            item["snapshot"] = snap.get("snapshot")
+            if snap.get("sha256"):
+                item["snapshot_sha256"] = snap.get("sha256")
         out.append(item)
     return out
 
@@ -934,6 +944,27 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
     mda_guard.write_json(os.path.join(results_dir, "datasets.json"),
                          {"datasets": dataset_records,
                           "alignment": ctx.get("alignment")}, guard)
+
+    # 原始快照：把输入原始字节复制到 output/evidence/inputs/，供独立复核。
+    # 题面明确要求"原始快照"；只有 sha256 没有快照时，输入被覆盖/移动后无法复核。
+    snapshot_paths = list(dict.fromkeys(input_paths))
+    input_dir = case.get("input_dir")
+    if input_dir:
+        for fn in ("case.json", "task.md"):
+            p = os.path.join(input_dir, fn)
+            if os.path.isfile(p) and p not in snapshot_paths:
+                snapshot_paths.append(p)
+    try:
+        snapshots = mda_manifest.snapshot_inputs(snapshot_paths, output_dir)
+    except Exception as exc:  # 快照失败不得静默，也不得让主流程崩溃
+        snapshots = []
+        guard.record("input_snapshot_failed", f"原始快照复制失败: {exc}", stage="S9",
+                     detail={"type": type(exc).__name__, "message": str(exc)})
+    for _s in snapshots:
+        if _s.get("error"):
+            guard.record("input_snapshot_failed",
+                          f"原始快照复制失败（{_s.get('source')}）: {_s.get('error')}",
+                          stage="S9", detail=dict(_s))
 
     # 显式产出代码清单（证据链要求"代码"）
     code = [{"path": "scripts/" + fn,
@@ -991,7 +1022,8 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         "conserved": ledger.conserved,
         "ledger_stages": len(ledger.stages),
     }
-    sources = _build_sources(dataset_records, case, ctx)
+    sources = _build_sources(dataset_records, case, ctx, snapshots)
+    manifest_input_paths = list(snapshot_paths) if snapshot_paths else list(input_paths)
     output_files = _relative_output_files(output_dir, extra=("result.json",))
     anomalies_now = guard.to_list()
     quality_report = _quality_report(status, verification, row_counts,
@@ -1016,10 +1048,18 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "case_json_present": bool(case.get("case_json")),
             "task_md_present": case["task_md_present"],
             "datasets": dataset_records,
+            "snapshots": snapshots,
             "warnings": case["warnings"],
         },
         "datasets": dataset_records,
         "sources": sources,
+        "raw_snapshot": {
+            "dir": ("evidence/inputs" if snapshots else None),
+            "n_files": len(snapshots),
+            "all_match_source": bool(snapshots) and all(
+                s.get("matches_source") for s in snapshots),
+            "files": snapshots,
+        },
         "cleaned_table": {
             "path": ctx.get("cleaned_rel"),
             "rows": ctx.get("n_final_rows"),
@@ -1043,6 +1083,8 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         "evidence": {
             "manifest": "evidence/manifest.json",
             "input_sha256": {d.get("name"): d.get("sha256") for d in dataset_records},
+            "input_snapshots": snapshots,
+            "raw_snapshot_dir": ("evidence/inputs" if snapshots else None),
             "ledger": "results/ledger.json",
             "statistics": "results/statistics.json",
             "datasets": "results/datasets.json",
@@ -1110,10 +1152,11 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
 
     # manifest：先于自检写（V8 要读它），自指的两个文件不做哈希
     manifest = mda_manifest.build_manifest(
-        input_paths, output_dir, HERE, t0, stage_times,
+        manifest_input_paths, output_dir, HERE, t0, stage_times,
         extra={"case_id": ctx.get("case_id"),
                "n_dataset_records": len(dataset_records),
-               "checkpoints": ckpt.summary()})
+               "checkpoints": ckpt.summary()},
+        snapshots=snapshots)
     mda_guard.write_json(os.path.join(evidence_dir, "manifest.json"), manifest, guard)
     result["versions"]["libraries"] = manifest.get("libraries")
 
@@ -1178,10 +1221,11 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
 
     # manifest 在最终报告重写之后重建，保证 outputs 里 report.md 的哈希是最新版本
     manifest = mda_manifest.build_manifest(
-        input_paths, output_dir, HERE, t0, stage_times,
+        manifest_input_paths, output_dir, HERE, t0, stage_times,
         extra={"case_id": ctx.get("case_id"),
                "n_dataset_records": len(dataset_records),
-               "checkpoints": ckpt.summary()})
+               "checkpoints": ckpt.summary()},
+        snapshots=snapshots)
     mda_guard.write_json(os.path.join(evidence_dir, "manifest.json"), manifest, guard)
     result["versions"]["libraries"] = manifest.get("libraries")
 

@@ -146,11 +146,24 @@
       "properties": {
         "manifest": {"type": "string"},
         "input_sha256": {"type": "object"},
+        "input_snapshots": {"type": "array", "items": {"type": "object"}},
+        "raw_snapshot_dir": {"type": ["string", "null"]},
         "ledger": {"type": "string"},
         "statistics": {"type": "string"},
         "datasets": {"type": "string"},
-        "verification": {"type": "string"},
-        "checkpoints": {"type": "array"}
+        "verification": {"type": ["string", "object"]},
+        "checkpoints": {"type": "object"}
+      },
+      "additionalProperties": true
+    },
+    "raw_snapshot": {
+      "type": "object",
+      "required": ["dir", "n_files", "all_match_source", "files"],
+      "properties": {
+        "dir": {"type": ["string", "null"]},
+        "n_files": {"type": "integer", "minimum": 0},
+        "all_match_source": {"type": "boolean"},
+        "files": {"type": "array", "items": {"type": "object"}}
       },
       "additionalProperties": true
     },

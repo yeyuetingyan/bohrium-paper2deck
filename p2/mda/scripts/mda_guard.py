@@ -42,6 +42,7 @@ SEVERITY = {
     "chart_failed": "degrading",
     "report_placeholder_unresolved": "degrading",
     "self_check_failed": "degrading",
+    "input_snapshot_failed": "degrading",
     "serialization_error": "blocking",
     "duplicate_column_name": "degrading",
     "preamble_skipped": "informational",
