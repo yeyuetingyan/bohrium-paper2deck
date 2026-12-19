@@ -88,6 +88,8 @@ D:\Python\python.exe bohrium\p2\ppt\scripts\make_result.py `
 
 按你“不用改，说明即可”的要求，本轮**未改 `p2/p2ppt`**。若你要求把“缺 map/工单报告不可读”也降为 soft，请回复；我再改 `coverage_gate.py` 并重跑该包 274 条自检、包体预检、同步推送与干跑（需同时约定：无 map 时下游 requirements 的 evidence 判定不能当作“通过”，否则会变成无条件放行）。
 
+**后续（2026-12-19 同日）**：主控已判 P7 要改；已按“缺 map/工单报告不可读 → unknown/soft、逐条 requirement `unknown/not_verified`、result 根层写‘覆盖未核（soft）’、真硬缺口仍 fail/hard”完成整改并复跑，读数见 `P7-RECHECK-2026-12-19.md`（p2ppt 自检 98/98、包体 29/520,235 B、repo `569a230`、干跑 rc=0）。
+
 ---
 
 ## 四、同步与提交状态
