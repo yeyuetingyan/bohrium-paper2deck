@@ -40,7 +40,7 @@ D:\Python\python.exe ...\make_result.py `
 
 | 夹具 | 整改后读数 |
 |---|---|
-| `fixtures/txt-generic`（`a,b\n1,2\n3,4`） | prep rc=0；assemble rc=0；`status=partial`；`failed_hard=[]`（旧旧版一致，不再 failed/no_rows） |
+| `fixtures/txt-generic`（`a,b\n1,2\n3,4`） | prep rc=0；assemble rc=0；`status=partial`；`failed_hard=[]`（与旧版一致，不再 failed/no_rows） |
 | `fixtures/prose-dict` | assemble rc=0；`status=ok`；`dictionary.present=false`、`found=false`；`failed_hard=[]`；uncertainty 含“自动发现的字典未采用（soft）” |
 | `fixtures/table-dict` | `status=ok`；`dictionary.present=true`、`found=true`、`metrics=1`（新增能力保留） |
 | `fixtures/nullcontract` | `status=ok`（旧修复保留） |

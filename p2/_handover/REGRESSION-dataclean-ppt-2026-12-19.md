@@ -254,3 +254,12 @@ R1 侧换包路径。两者 selftest 均 `status=pass`、8/8 stage、rc=0（`ppt
 | ppt | `workorder_report` 仅显式读取；`refused_by_policy`/`unreadable` 不 hard、不改变 status；`workorder_items_resolved` 降 soft 或仅 info | `audit_numbers`、`check_render`、`--case` 精确页数（保留检查但避免静默失败）、R2 版式预算/占位符 |
 
 > 这两处修复都是“收回 R1 改坏的已有行为”，不是新增答案；修复后应重跑各自 selftest、包体预检与 repo-sync 同步。
+
+---
+
+## 6. 2026-12-19 审核整改落实
+
+按 `REVIEW-T1-T5-2026-12-19.md`：
+- §4.1 复现命令已补 `--render` 与 `--evidence-check` 并复核（`ppt-base=ok` / `ppt-r1=partial`）。
+- dataclean D1/D2 与 ppt P1/P1b/P2/P3/P4 已落到 R2 代码并推送 GitHub（`a29966f`）：dataclean 自检 **92/92**、包体 30/429,813 B；ppt 自检 **9/9 阶段 + 12/12 子检查**、包体 30/523,036 B；两包干跑 rc=0。
+- 逐项改动、夹具复跑读数与干跑哈希见 `C-GROUP-RECHECK-2026-12-19.md`；待 lead 确认后再正式提交 C 组。
