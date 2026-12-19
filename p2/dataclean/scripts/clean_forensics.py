@@ -196,6 +196,20 @@ def detect(raw: bytes, source: str = "", declared_encoding: str = None) -> dict:
         out["clean"] = False
         return out
 
+    utf16_bom = raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff")
+    utf16_text = None
+    audit_raw = raw
+    if utf16_bom:
+        try:
+            utf16_text = raw.decode("utf-16")
+            # UTF-16 的 BOM 与代码单元交错产生的 NUL 是容器层，不是数据里的控制字符。
+            # 统一转成 UTF-8 代理字节后，后续“解码后审计”沿用同一套行号/CSV 规则。
+            audit_raw = utf16_text.encode("utf-8")
+            out["detected_encoding"] = "utf-16-le" if raw.startswith(b"\xff\xfe") else "utf-16-be"
+            out["audit_basis"] = "utf-16-decoded"
+        except UnicodeDecodeError:
+            utf16_text = None
+
     # ---------- BOM
     bom = None
     if raw.startswith(b"\xef\xbb\xbf"):
@@ -205,47 +219,59 @@ def detect(raw: bytes, source: str = "", declared_encoding: str = None) -> dict:
     elif raw.startswith(b"\xfe\xff"):
         bom = ("bom_utf16be", 2, "UTF-16 BE BOM (FE FF)")
     if bom:
-        add(bom[0], "high",
-            f"文件头有 {bom[2]}：存储层故障。多数解析器会把它并入首列名，"
-            "使第一列无法映射（本包用 utf-8-sig 读入后不致污染，但故障仍按原样记录，不静默丢弃）",
+        bom_detail = (f"文件头有 {bom[2]}：存储层故障。多数解析器会把它并入首列名，"
+                      "使第一列无法映射")
+        if utf16_bom and utf16_text is not None:
+            bom_detail += "；本包先按 UTF-16 解码再做解码后审计，不把 NUL 误报成控制字符"
+        else:
+            bom_detail += "（本包用 utf-8-sig 读入后不致污染，但故障仍按原样记录，不静默丢弃）"
+        add(bom[0], "high", bom_detail,
             line=1, byte_offset=0, evidence=raw[:bom[1]],
-            evidence_text=raw[:bom[1]].decode("utf-8", "replace"),
+            evidence_text="\\ufeff" if utf16_bom else raw[:bom[1]].decode("utf-8", "replace"),
             repairable=True, repair={"op": "strip_bom", "to": ""})
 
     # ---------- 真编码判定
     text_strict = None
-    try:
-        text_strict = raw.decode("utf-8-sig")
-        out["detected_encoding"] = "utf-8"
-    except UnicodeDecodeError as e:
-        out["detected_encoding"] = None
-        before = raw[:e.start]
-        # 行号要把 CR、LF、CRLF 都算进去：只数 \n 会把混了 CR 的文件数错行
-        line_no = (before.count(b"\n") + before.count(b"\r")
-                   - before.count(b"\r\n")) + 1
-        add("invalid_utf8_bytes", "high",
-            f"偏移 {e.start} 处字节不是合法 UTF-8（{e.reason}）：文件不是纯 UTF-8，"
-            "或混入了其它编码的片段",
-            line=line_no, byte_offset=e.start,
-            evidence=raw[max(0, e.start - 4):e.start + 8],
-            evidence_text=raw[max(0, e.start - 4):e.start + 8].decode("utf-8", "replace"))
-        for enc in ("cp1252", "gb18030", "latin-1"):
-            try:
-                raw.decode(enc)
-            except UnicodeDecodeError:
-                continue
-            out["detected_encoding"] = f"{enc} (猜测)"
-            add("codec_guess", "medium",
-                f"整份字节按 {enc} 可完整解码：可能原本就是 {enc}，也可能是 UTF-8 被错读",
-                line=None, byte_offset=0, evidence=raw[:16],
-                evidence_text=raw[:16].decode(enc, "replace"), confidence="medium")
-            break
-        if declared_encoding:
+    if utf16_bom and utf16_text is not None:
+        text_strict = utf16_text
+        if declared_encoding and not str(declared_encoding).lower().replace("_", "-").startswith("utf-16"):
             add("encoding_mismatch_declared", "high",
-                f"case.json 声明编码 {declared_encoding}，但字节不满足该编码（先按 UTF-8 试解失败）",
+                f"case.json 声明编码 {declared_encoding}，但原始字节是 UTF-16（带 BOM）；"
+                "按 UTF-16 解码后审计",
                 line=None, byte_offset=0, evidence=raw[:16])
+    else:
+        try:
+            text_strict = raw.decode("utf-8-sig")
+            out["detected_encoding"] = "utf-8"
+        except UnicodeDecodeError as e:
+            out["detected_encoding"] = None
+            before = raw[:e.start]
+            # 行号要把 CR、LF、CRLF 都算进去：只数 \n 会把混了 CR 的文件数错行
+            line_no = (before.count(b"\n") + before.count(b"\r")
+                       - before.count(b"\r\n")) + 1
+            add("invalid_utf8_bytes", "high",
+                f"偏移 {e.start} 处字节不是合法 UTF-8（{e.reason}）：文件不是纯 UTF-8，"
+                "或混入了其它编码的片段",
+                line=line_no, byte_offset=e.start,
+                evidence=raw[max(0, e.start - 4):e.start + 8],
+                evidence_text=raw[max(0, e.start - 4):e.start + 8].decode("utf-8", "replace"))
+            for enc in ("cp1252", "gb18030", "latin-1"):
+                try:
+                    raw.decode(enc)
+                except UnicodeDecodeError:
+                    continue
+                out["detected_encoding"] = f"{enc} (猜测)"
+                add("codec_guess", "medium",
+                    f"整份字节按 {enc} 可完整解码：可能原本就是 {enc}，也可能是 UTF-8 被错读",
+                    line=None, byte_offset=0, evidence=raw[:16],
+                    evidence_text=raw[:16].decode(enc, "replace"), confidence="medium")
+                break
+            if declared_encoding:
+                add("encoding_mismatch_declared", "high",
+                    f"case.json 声明编码 {declared_encoding}，但字节不满足该编码（先按 UTF-8 试解失败）",
+                    line=None, byte_offset=0, evidence=raw[:16])
 
-    if declared_encoding and text_strict is not None:
+    if declared_encoding and text_strict is not None and not utf16_bom:
         norm = declared_encoding.lower().replace("_", "-")
         if norm not in ("utf-8", "utf8", "utf-8-sig"):
             try:
@@ -256,12 +282,15 @@ def detect(raw: bytes, source: str = "", declared_encoding: str = None) -> dict:
                     line=None, byte_offset=0, evidence=raw[:16])
 
     if text_strict is None:
-        text = raw.decode("utf-8-sig", errors="replace")
+        text = audit_raw.decode("utf-8-sig", errors="replace")
     else:
         text = text_strict
 
-    lines = split_lines(raw)
+    lines = split_lines(audit_raw)
     out["line_count"] = len(lines)
+    if utf16_bom and utf16_text is not None:
+        out["note"] = ("输入是 UTF-16 BOM：先按 UTF-16 解码，再在解码文本上做审计；"
+                       "行号与字符证据对应解码文本，BOM 仍作为输入存储故障记录")
 
     # ---------- 行尾
     eol_counts = {}
@@ -287,7 +316,7 @@ def detect(raw: bytes, source: str = "", declared_encoding: str = None) -> dict:
             line=1, byte_offset=None, evidence=b"\r\n", evidence_text="\\r\\n",
             repairable=True, repair={"op": "normalize_eol", "to": "LF"})
 
-    if raw and raw[-1:] not in (b"\n", b"\r"):
+    if audit_raw and audit_raw[-1:] not in (b"\n", b"\r"):
         last = lines[-1]
         add("missing_final_newline", "info",
             f"末行（第 {last['line']} 行）没有行尾符：某些解析器会丢最后一行",
@@ -377,8 +406,9 @@ def detect(raw: bytes, source: str = "", declared_encoding: str = None) -> dict:
         head_ln = lines[head["start_line"] - 1]["body"]
         if head_text.count(";") > max(head_text.count(","), head_text.count("\t")):
             add("delimiter_semicolon", "medium",
-                f"表头更像分号分隔（';' {head_text.count(';')} 个，',' "
-                f"{head_text.count(',')} 个）：按逗号切会把整行塞进一列",
+                f"表头是分号分隔（';' {head_text.count(';')} 个，',' "
+                f"{head_text.count(',')} 个）：解析器已按分号读取，交付 CSV 统一为逗号；"
+                "原始分隔符作为格式/存储取证记录",
                 line=head["start_line"], byte_offset=byte_at.get(head["start_line"], 0),
                 evidence=head_ln[:40], evidence_text=head_text[:40])
         dup = [c for c in header_cells if header_cells.count(c) > 1]

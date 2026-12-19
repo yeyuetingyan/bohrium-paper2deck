@@ -23,13 +23,12 @@ description: 把多篇文献的抽取记录、或「已发表汇总表的转写�
 ## 输入
 
 - `/input/case.json`：
-  - 数据表：`table` / `csv`（字符串）、`rows` / `records` / `data` / `items`（数组），或 `raw_bytes_b64`（**原始字节**的 base64，用于带存储故障的转写件）；也可嵌套在 `materials[]` / `inputs` 里（如 `materials[].raw_bytes_b64`）
-  - `dictionary` / `data_dictionary` / `codebook` / `schema` …：数据字典，值可以是**路径字符串**也可以是内联对象；支持 JSON 与 markdown 表格
-  - `workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` …：清洗工单，逐项指令
-  - `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` …：交付契约，支持字段名列表、list-of-dicts（`name`/`field`/`key`）、`{字段: 说明}`、JSON Schema（`properties`+`required`）、逗号串；显式 `null` 视为未声明
+  - 数据表：`table` / `csv`（字符串或 `table` 对象数组）、`rows` / `records` / `data` / `items`（数组）、`data` 路径字符串，或 `raw_bytes_b64`（**原始字节**的 base64，用于带存储故障的转写件）；也可嵌套在 `materials[]` / `inputs` 里（如 `materials[].raw_bytes_b64` / `materials[].path`）
+  - 原始字节编码：声明编码 → UTF-8(sig)（**声明 utf-8 也剥 BOM**）→ UTF-16 LE/BE BOM（先解码再做解码后审计）→ cp1252/gb18030；CSV 支持逗号/制表符/**分号**（分号表按分号解析，交付标准逗号 CSV）
+  - 字典 / 工单 / 输出契约：`dictionary` / `data_dictionary` / `codebook` / `schema` …；`workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` …；`output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` …；值可以是**路径字符串**也可以是内联对象；支持 JSON、markdown 表格与 **CSV 字典表**
   - `source_encoding` / `encoding`：声明编码（与字节不符会被当作故障报出来）
-- `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 与 `.csv` 一样宽松读入（`a,b` 也接受），只跳过无分隔符或明显散文的文本
-- **宽表也支持**：没有 `metric`+`value` 列、但有行标识列（`material`/`sample`/`材料`…）且至少两个指标列（列头像 `PCE (%)`、`Voc (V)` 或字典指标名/缩写）时，`clean_prep.py` 自动按「行 × 指标列」投影成长表；原表完整快照写 `work/wide_table.json`，并随最终交付复制到输出目录，单位只从列头括号/单元格后缀/行内 unit 列/字典唯一声明取值
+- `/input/materials/`、`data/`、`inputs/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 与 `.csv` 一样宽松读入（`a,b` 也接受），只跳过无分隔符或明显散文的文本；引号外的空行跳过（物理行号保留）
+- **宽表也支持**：没有 `metric`+`value` 列、但有行标识列（`material`/`sample`/`材料`…）且至少两个指标列（列头像 `PCE (%)`、`Voc (V)` 或字典指标名/缩写）时，`clean_prep.py` 自动按「行 × 指标列」投影成长表；`Unnamed: *`/`index`/`row.names` 索引列忽略并记账；原表完整快照写 `work/wide_table.json`，并随最终交付复制到输出目录，单位只从列头括号/单元格后缀/行内 unit 列/字典唯一声明取值；长表 `value` 单元格的合法单位后缀（`23.4%`/`1.15 V`/`±` 区间）会被拆出用于解析，但 `value_raw` 原串保留
 - 路径找不到时：`case.json` 同目录 → 同目录 `materials/` → `/input` → `/input/materials`；再按文件名兜底（`*dict*` / `*codebook*` / `*work*order*`）
 
 ## 流程（三步，第一步与第三步确定性）
@@ -199,7 +198,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**92 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，七组内容：
+**101 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，八组内容：
 
 - **A/B/C/D（23 项，与一期等价）**：正常路径、5 组"故意做错"的裁决（合并不存在的候选、区间取值不写理由、未知单位、不给裁决、空表）、2 条降级路径
 - **E（19 项）**：故障转写件——读字典（6 指标）与工单（9 条）、8 类故障检出、证据完整性、无声明则不修、声明了就真修且可回退、原值不被改写、哨兵不填补、QC 越界只报告、单位越界只报告、工单逐项状态（含拒绝插补 / 拒绝不安全修复 / needs_human）、契约镜像、诚实性声明
@@ -215,6 +214,7 @@ python tests/selftest.py --json tests/selftest-report.json
   契约 list/list-of-dicts/JSON Schema/`null`/别名、`mg/L`+`µg/mL` 临时案例端到端 + QC 单位等价、
   损坏的 `decisions.json` 记入 `declaration_problems`、嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单
 - **W（7 项，round-2 回归）**：宽表 3 行 × 4 指标 → 12 条长表记录；列头括号单位剥离与来源；`wide_table.json` 快照与 `wide` 行谱系；`-999` 仍按缺失；宽表进入 assemble 行数守恒且硬检查全过；标准长表不被误投影；无字典宽表按数值列识别且单元格后缀单位可拆
+- **X（9 项，R3 边界回归）**：UTF-16LE/BE BOM 解码后审计、分号+小数逗号+BOM、长表值内单位后缀/±、零单位哨兵守卫、`Unnamed: 0` 索引宽表、CSV 字典与 `V / mV`、`result` 列名与契约别名、`data` 路径与 `table` 对象数组
 - **R2 辅助脚本**：`scripts/check_result.py` 只拿最终输出目录独立复核（21 项，不依赖内存状态）；`examples/minimal/` 为字节文件驱动的宽表最小示例；`schema/` 给出 result/workorder JSON Schema
 
 ## 预算与边界

@@ -61,6 +61,16 @@ def load_field_map(explicit=None):
     return {"fields": {}, "allowed_units": {}}
 
 
+def _allowed_flat(allowed):
+    out = []
+    for units in (allowed or {}).values():
+        for u in units or []:
+            s = str(u).strip()
+            if s and s not in out:
+                out.append(s)
+    return out
+
+
 def _decode(raw: bytes, declared: str = None):
     """解码原始字节：严格编码优先；都不行时**不**用单字节编码把整份文件重解释。
 
@@ -70,6 +80,19 @@ def _decode(raw: bytes, declared: str = None):
     反而制造出更多 mojibake。这里宁可保留替换字符，把故障原样交给取证。
     返回 (text, encoding, fell_back)。
     """
+    # UTF-16 BOM 是容器层编码标记：必须先按 UTF-16 解码，不能拿单字节编码硬解，
+    # 否则每两个字节里的 NUL 会被当成 control_char，整张表映射为空。
+    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+        try:
+            return raw.decode("utf-16"), "utf-16-le" if raw.startswith(b"\xff\xfe") else "utf-16-be", True
+        except UnicodeDecodeError:
+            pass
+    if raw.startswith(b"\xef\xbb\xbf"):
+        try:
+            # 声明为 utf-8 时也必须剥 BOM；否则首列名会变成 \ufeffmaterial。
+            return raw.decode("utf-8-sig"), "utf-8-sig", True
+        except UnicodeDecodeError:
+            pass
     order = ([declared] if declared else []) + ["utf-8-sig"]
     for enc in order:
         try:
@@ -200,11 +223,8 @@ def _looks_tabular(text, strict=False):
     if len(lines) < 2:
         return False
     first = lines[0]
-    if "\t" in first and first.count("\t") >= first.count(","):
-        delim = "\t"
-    elif "," in first:
-        delim = ","
-    else:
+    delim = K.csv_delimiter(first)
+    if first.count(delim) < 1:
         return False
     cols = [c.strip().strip('"').strip("'").lower() for c in first.split(delim)]
     if len(cols) < 2 or len(lines[1].split(delim)) < 2:
@@ -229,6 +249,89 @@ def _looks_tabular(text, strict=False):
              "property", "condition", "measurement", "analyte", "parameter", "variable",
              "result", "材料", "指标", "数值", "单位", "样品")
     return sum(1 for c in cols if any(h in c for h in hints)) >= 1
+
+
+def _input_dirs(case_path):
+    base = os.path.dirname(os.path.abspath(case_path)) if case_path else "."
+    out = []
+    for d in (base, os.path.join(base, "materials"), os.path.join(base, "data"),
+              os.path.join(base, "inputs"), "/input", "/input/materials"):
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def _resolve_input_path(name, case_path):
+    if not isinstance(name, str):
+        return None
+    s = name.strip()
+    if not s or "\n" in s or len(s) > 400:
+        return None
+    if re.match(r"^(?:https?|file)://", s, re.I):
+        return None
+    cands = [s] if os.path.isabs(s) else [
+        os.path.normpath(os.path.join(d, s)) for d in _input_dirs(case_path)]
+    for p in cands:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _load_file_source(path, label):
+    """读一个明确的输入文件（路径/材料清单指向），返回 resolve_source 的 7 元组或 None。"""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".json":
+        j = K.read_json(path, default=None)
+        if isinstance(j, list) and j and isinstance(j[0], dict):
+            return "list", "", b"", None, None, label, j
+        if isinstance(j, dict):
+            for rk in ("rows", "records", "data", "items"):
+                rv = j.get(rk)
+                if isinstance(rv, list) and rv and isinstance(rv[0], dict):
+                    return "list", "", b"", None, None, label, rv
+            for bk in BYTE_KEYS:
+                b64 = j.get(bk)
+                if isinstance(b64, str) and b64.strip():
+                    try:
+                        raw2 = base64.b64decode("".join(b64.split()))
+                    except Exception:
+                        return None
+                    text2, enc2, _fb = _decode(raw2)
+                    return "bytes", text2, raw2, enc2, None, label, None
+        return None
+    text, enc, _fb = _decode(raw)
+    if not _looks_tabular(text, strict=False):
+        return None
+    return "bytes", text, raw, enc, None, label, None
+
+
+def _nested_path_refs(obj, path="", depth=0):
+    """在 materials/inputs 等容器里找显式文件路径引用（相对 case.json 解析）。"""
+    out = []
+    if depth > 4 or obj is None:
+        return out
+    if isinstance(obj, dict):
+        if _is_aux_candidate(obj, path):
+            return out
+        for key in ("path", "file", "filename", "file_path", "relative_path", "href"):
+            v = obj.get(key)
+            if isinstance(v, str) and v.strip() and not re.search(r"[*?]", v):
+                out.append((v, f"{path}.{key}" if path else key))
+        for k, v in obj.items():
+            if k in ("dictionary", "data_dictionary", "workorder", "work_order",
+                     "output_contract", "output_spec"):
+                continue
+            if isinstance(v, (dict, list)):
+                out.extend(_nested_path_refs(v, f"{path}.{k}" if path else str(k), depth + 1))
+    elif isinstance(obj, list):
+        for i, it in enumerate(obj):
+            out.extend(_nested_path_refs(it, f"{path}[{i}]", depth + 1))
+    return out
 
 
 def resolve_source(case, case_path):
@@ -261,7 +364,19 @@ def resolve_source(case, case_path):
             if isinstance(v, str) and ("\n" in v) and ("," in v or "\t" in v):
                 return "text", v, v.encode("utf-8"), "utf-8", None, f"case.json:{key}", None
 
-        for key in ("rows", "records", "data", "items"):
+        # 顶层数据路径字符串（如 "data": "data/table.csv"）
+        for key in ("data", "table", "source_data", "raw_data", "data_file", "file"):
+            v = case.get(key)
+            if isinstance(v, str) and v.strip() and "\n" not in v:
+                p = _resolve_input_path(v, case_path)
+                if p and not AUX_NAME_RE.search(os.path.basename(p)):
+                    base = os.path.dirname(os.path.abspath(case_path))
+                    rel = f"file:{os.path.relpath(p, base)}"
+                    got = _load_file_source(p, f"case.json:{key} -> {rel}")
+                    if got is not None:
+                        return got
+
+        for key in ("rows", "records", "data", "items", "table"):
             v = case.get(key)
             if isinstance(v, list) and v and isinstance(v[0], dict):
                 return "list", "", b"", None, None, f"case.json:{key}", v
@@ -297,6 +412,19 @@ def resolve_source(case, case_path):
         if kind_c == "list":
             return "list", "", b"", None, None, f"case.json:{path}", obj["rows"]
 
+    # materials[]/inputs[] 中的显式路径（如 {"path": "data/table.csv"}）
+    for ref, ref_path in _nested_path_refs(case):
+        if AUX_NAME_RE.search(os.path.basename(ref)):
+            continue
+        p = _resolve_input_path(ref, case_path)
+        if not p:
+            continue
+        base = os.path.dirname(os.path.abspath(case_path))
+        rel = f"file:{os.path.relpath(p, base)}"
+        got = _load_file_source(p, f"case.json:{ref_path} -> {rel}")
+        if got is not None:
+            return got
+
     # 嵌套 inputs / materials 直接就是「行对象数组」的情形
     if isinstance(case, dict):
         data_cols = {"material", "metric", "value", "unit", "sample", "condition",
@@ -313,7 +441,9 @@ def resolve_source(case, case_path):
     # 注意：`materials/` 必须相对 **case 所在目录** 解析。原来的写法用的是裸相对路径
     # "materials"，等于相对当前工作目录找 —— 从别处调用脚本时永远找不到，会误报 no_rows。
     dirs = []
-    for d in (os.path.join(base, "materials"), "/input/materials", base, "/input"):
+    for d in (os.path.join(base, "materials"), os.path.join(base, "data"),
+              os.path.join(base, "inputs"), "/input/materials", "/input",
+              base):
         if d not in dirs:
             dirs.append(d)
     for d in dirs:
@@ -545,6 +675,7 @@ def main() -> int:
 
     out_rows, issues, conv, dup_keys = [], [], [], {}
     sentinel_hits, qc_preview = [], []
+    allowed_flat = _allowed_flat(allowed)
 
     for i, rr in enumerate(raw_rows, 1):
         rid = f"R{i:03d}"
@@ -561,6 +692,8 @@ def main() -> int:
         if K.text(raw_value).strip() != "":
             sent_hit, sent_token = K.is_sentinel(raw_value, s_pool)
 
+        parse_text = raw_value
+        unit_inferred = ""
         if sent_hit:
             parsed = {"kind": "sentinel", "raw": raw_value, "token": sent_token}
             sentinel_hits.append({"row_id": rid, "line": line_no, "field": "value",
@@ -570,6 +703,27 @@ def main() -> int:
                            "detail": f"命中缺失哨兵 {sent_token!r}：按缺失处理，绝不填补"})
         else:
             parsed = K.parse_number(raw_value)
+            # 长表 value 单元格常与单位混排（`23.4%` / `1.15 V` / `24.8 ± 0.3 mA/cm2`）。
+            # 只在数值前缀可解析、后缀命中已知单位时拆分；value_raw 仍保留原串。
+            if parsed.get("kind") == "text":
+                v2, u2 = K.split_value_unit(raw_value, allowed_flat)
+                if v2 and u2:
+                    p2 = K.parse_number(v2)
+                    if p2.get("kind") in ("scalar", "range", "pm"):
+                        compatible = False
+                        if not raw_unit.strip():
+                            compatible = True
+                        else:
+                            ru = K.norm_unit_text(raw_unit).lower()
+                            uu = K.norm_unit_text(u2).lower()
+                            cu1 = K.unit_info(raw_unit)[0]
+                            cu2 = K.unit_info(u2)[0]
+                            compatible = (ru == uu or bool(cu1 and cu2 and cu1 == cu2))
+                        if compatible:
+                            parse_text = v2
+                            parsed = p2
+                            if not raw_unit.strip():
+                                unit_inferred = u2
 
         rec = {
             "row_id": rid,
@@ -579,6 +733,8 @@ def main() -> int:
             "input": {k: v for k, v in rr["cells"].items()},
             "canonical": canon,
             "value_parsed": parsed,
+            "value_parse_text": parse_text,
+            "unit_inferred": unit_inferred,
             "sentinel": {"hit": sent_hit, "token": sent_token},
         }
         if rr.get("wide"):
@@ -598,10 +754,16 @@ def main() -> int:
                 issues.append({"row_id": rid, "line": line_no, "kind": "non_numeric_value",
                                "field": "value",
                                "detail": f"无法解析为数值：{parsed['raw'][:40]}"})
+        if unit_inferred:
+            issues.append({"row_id": rid, "line": line_no, "kind": "unit_inferred_from_value",
+                           "field": "unit",
+                           "detail": f"值单元格自带单位 {unit_inferred}：已拆出用于解析/换算；"
+                                     "value_raw 仍保留原始串"})
 
         # --- 单位
-        if raw_unit:
-            cu, dim, factor, offset, reason = K.unit_info(raw_unit)
+        eff_unit = raw_unit if raw_unit.strip() else unit_inferred
+        if eff_unit:
+            cu, dim, factor, offset, reason = K.unit_info(eff_unit)
             if not cu:
                 # V1：hint 只能读「已经给出修复协议」的 finding。mojibake_gbk 按设计不自动还原
                 # （repair=None），原实现无条件下标取 mf['repair']['to'] → TypeError、rc=1、零产物。
@@ -614,16 +776,16 @@ def main() -> int:
                     else:
                         hint += (f"；该行另有 {mf['kind']} 故障 {mf['id']}"
                                  f"（{mf['evidence_repr']}）：不自动还原，需对照原文确认")
-                if _in_whitelist(raw_unit, allowed):
+                if _in_whitelist(eff_unit, allowed):
                     # 白名单里登记过、但本换算表没有目标单位的学科特有单位（V / mA/cm2 / cm-3…）：
                     # 它就是该量纲的规范写法，原样保留即可 —— 记为信息项，不算未知单位。
                     issues.append({"row_id": rid, "line": line_no, "kind": "unit_kept_as_is",
                                    "field": "unit",
-                                   "detail": f"单位 {raw_unit} 在白名单内但无可换算目标：原样保留，不换算"})
+                                   "detail": f"单位 {eff_unit} 在白名单内但无可换算目标：原样保留，不换算"})
                 else:
                     issues.append({"row_id": rid, "line": line_no, "kind": "unknown_unit",
                                    "field": "unit",
-                                   "detail": f"单位无法识别：{raw_unit}（{reason}）{hint}"})
+                                   "detail": f"单位无法识别：{eff_unit}（{reason}）{hint}"})
             else:
                 target = TARGET_UNITS.get(dim) if isinstance(dim, str) else None
                 if target and cu != target and parsed["kind"] in ("scalar", "range", "pm"):
@@ -633,7 +795,8 @@ def main() -> int:
         if dictionary.get("found"):
             ent, how = QC.lookup(dictionary.get("metrics", {}), canon.get("metric", ""), K)
             val = parsed.get("value") if parsed["kind"] == "scalar" else None
-            chk = QC.check(ent, val, raw_unit, K)
+            chk = QC.check(ent, val, eff_unit, K,
+                           is_missing=bool(sent_hit or parsed.get("kind") == "missing"))
             chk["row_id"] = rid
             chk["line"] = line_no
             chk["metric_raw"] = canon.get("metric", "")

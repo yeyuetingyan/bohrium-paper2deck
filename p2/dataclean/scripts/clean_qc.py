@@ -44,10 +44,12 @@ def _unit_sig(u, kit):
     return (dim, round(float(fac), 12), round(float(off or 0.0), 12))
 
 
-def check(entry, value, unit, kit):
+def check(entry, value, unit, kit, is_missing=False):
     """核对一行。
 
     value/unit 用清洗后的（标准单位）值；unit 为空时按原单位算作不可比。
+    `is_missing=True` 只用于缺失/哨兵行：这些行没有可检查的读数，空单位不应再报
+    unit_not_allowed（零单位哨兵守卫）；非数值/截断行仍按原逻辑报告。
     返回 dict，永远不修改 value。
     """
     res = {
@@ -70,8 +72,15 @@ def check(entry, value, unit, kit):
     allowed = res["allowed_units"]
     if allowed:
         if not unit:
-            res["unit_ok"] = False
-            res["unit_message"] = f"该指标要求单位 {allowed}，但这一行没有单位"
+            if value is None and is_missing:
+                # 零单位哨兵守卫：缺失/哨兵行本身没有可检查的读数，
+                # 单位为空不应再被记成 unit_not_allowed（否则同一条缺失会重复告警）。
+                res["unit_ok"] = None
+                res["unit_message"] = "该行没有有效数值且单位为空：单位检查不适用"
+                res["notes"].append("零单位哨兵/缺失行：不做单位违规判定，保持缺失语义")
+            else:
+                res["unit_ok"] = False
+                res["unit_message"] = f"该指标要求单位 {allowed}，但这一行没有单位"
         else:
             cu, _ = _canon_unit(unit, kit)
             allowed_canon, allowed_sigs = [], set()

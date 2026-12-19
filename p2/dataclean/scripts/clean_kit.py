@@ -216,6 +216,49 @@ def parse_number(v):
     return {"kind": "text", "raw": raw}
 
 
+def split_value_unit(raw, allowed_flat=None):
+    """把「数值表达式 + 已知单位后缀」拆成 (数值文本, 单位原文)。
+
+    只拆前后都能验证的单元格：前半段必须能被 parse_number 解析为
+    scalar/range/pm，后半段必须是单位表/白名单里的已知单位。
+    典型：`23.4%`、`1.15 V`、`24.8 ± 0.3 mA/cm2`、`1.10–1.20 V`、`3.2e16 cm-3`。
+    不猜未知后缀，也不处理带单位列但后缀冲突的单元格（调用方决定是否报冲突）。
+    """
+    s = text(raw).strip()
+    if not s:
+        return "", ""
+    if parse_number(s).get("kind") in ("scalar", "range", "pm", "missing"):
+        return s, ""
+    toks = set(UNITS)
+    for k, v in UNIT_ALIASES.items():
+        toks.add(k)
+        toks.add(v)
+    for u in allowed_flat or ():
+        u = text(u).strip()
+        if u:
+            toks.add(u)
+            toks.add(u.replace("µ", "μ"))
+            toks.add(u.replace("μ", "µ"))
+    for tok in sorted(toks, key=len, reverse=True):
+        if not tok or len(s) <= len(tok) or not s.endswith(tok):
+            continue
+        prefix = s[:-len(tok)].strip()
+        if not prefix:
+            continue
+        # 单位后缀不能紧贴在一个更长的单词中（例如材料名 MAPbI3 末尾的 I3）。
+        # 允许数字或空白结尾，也允许 `)`/`]` 这类数值表达式的右括号。
+        prev = s[-len(tok) - 1]
+        if prev.isalnum() and tok[0].isalpha() and tok not in ("%", "‰"):
+            # 只有当前缀本身能解析成数值表达式时，才允许 `23.4V` 这种紧贴写法；
+            # 这同时排除 `MAPbI3` 这类非数值文本。
+            if parse_number(prefix).get("kind") not in ("scalar", "range", "pm"):
+                continue
+        p = parse_number(prefix)
+        if p.get("kind") in ("scalar", "range", "pm"):
+            return prefix, s[-len(tok):]
+    return "", ""
+
+
 def convert(value: float, from_unit: str, to_unit: str):
     """换算并返回 (value, formula) 或 (None, reason)。
 
@@ -401,7 +444,18 @@ def scan_csv_records(lines):
 
 
 def csv_delimiter(first_line: str) -> str:
-    return "\t" if first_line.count("\t") > first_line.count(",") else ","
+    """按表头中出现次数最多的候选分隔符判断（逗号/制表符/分号）。
+
+    保留旧的逗号、制表符行为；新增分号 CSV（也用于带小数逗号的欧式表）。
+    平票时优先逗号，其次制表符，避免普通说明文字里的分号误判。
+    """
+    counts = {
+        ",": first_line.count(","),
+        "\t": first_line.count("\t"),
+        ";": first_line.count(";"),
+    }
+    best = max(counts, key=lambda d: (counts[d], d == ",", d == "\t"))
+    return best if counts[best] > 0 else ","
 
 
 def parse_csv_lines(raw: str):

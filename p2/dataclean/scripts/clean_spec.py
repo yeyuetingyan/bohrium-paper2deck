@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import re
@@ -129,7 +131,9 @@ def _split_units(cell):
     s = unicodedata.normalize("NFKC", str(cell)).strip()
     if not s:
         return []
-    parts = re.split(r"[,;|、/]| or |\|", s) if "/" not in s else re.split(r"[,;|、]| or ", s)
+    # 逗号/分号/竖线/顿号分隔；`V / mV` 这种带空格的斜杠也拆开，
+    # 但保留 `mg/L`、`mA/cm2` 这类无空格复合单位不拆。
+    parts = re.split(r"[,;|、]| or |\s+/\s+", s)
     return [p.strip().strip("`") for p in parts if p.strip()]
 
 
@@ -154,6 +158,31 @@ def _md_tables(text):
         else:
             i += 1
     return tables
+
+
+def _csv_table(text):
+    """读取 CSV/TSV/分号分隔的字典表（无 markdown 管道时使用）。"""
+    lines = [ln for ln in (text or "").splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return None
+    head = lines[0]
+    delim = ","
+    if head.count("\t") > head.count(",") and head.count("\t") > head.count(";"):
+        delim = "\t"
+    elif head.count(";") > head.count(","):
+        delim = ";"
+    try:
+        rows = list(csv.reader(io.StringIO("\n".join(lines)), delimiter=delim))
+    except csv.Error:
+        return None
+    rows = [[str(c).strip() for c in r] for r in rows]
+    rows = [r for r in rows if any(c for c in r)]
+    if len(rows) < 2:
+        return None
+    header, body = rows[0], rows[1:]
+    if not any(_col_field(h) == "metric" for h in header):
+        return None
+    return header, body
 
 
 def _col_field(header_cell: str):
@@ -242,6 +271,11 @@ def _read_file(path):
             raw = f.read()
     except OSError:
         return None
+    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
     for enc in ("utf-8-sig", "cp1252", "gb18030"):
         try:
             return raw.decode(enc)
@@ -542,6 +576,15 @@ def load_dictionary(case, case_path) -> dict:
     if isinstance(obj, (dict, list)):
         res["format"] = "json"
         metrics, sentinels, shape = _dict_from_json(obj)
+        # 兼容 { "dictionary"/"data_dictionary"/"data": { "metrics": ... } } 包装对象
+        if not metrics and isinstance(obj, dict):
+            for wk in ("dictionary", "data_dictionary", "data", "codebook", "schema", "spec"):
+                sub = obj.get(wk)
+                if isinstance(sub, (dict, list)):
+                    m2, s2, sh2 = _dict_from_json(sub)
+                    if m2:
+                        metrics, sentinels, shape = m2, (s2 or sentinels), sh2
+                        break
     else:
         text = content if isinstance(content, str) else ""
         tables = _md_tables(text)
@@ -561,9 +604,16 @@ def load_dictionary(case, case_path) -> dict:
                 res["uncertainty"].append("读到了 markdown 表格，但没有可识别的「指标」列"
                                           "（尝试过 metric/indicator/property/指标/字段 等列名）")
         else:
-            res["format"] = "text"
-            res["uncertainty"].append("字典文件既不是 JSON 也没有 markdown 表格："
-                                      "已保存原文但未解析出任何指标规则")
+            csv_table = _csv_table(text)
+            if csv_table:
+                res["format"] = "csv_table"
+                metrics, sentinels, meta = _dict_from_table(*csv_table)
+                res["warnings"].extend(meta.get("warnings", []))
+                res["fields"] = meta.get("columns", {})
+            else:
+                res["format"] = "text"
+                res["uncertainty"].append("字典文件既不是 JSON 也没有 markdown 表格："
+                                          "已保存原文但未解析出任何指标规则")
 
     for m in metrics:
         k = _norm(m["metric"])

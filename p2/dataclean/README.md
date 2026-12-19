@@ -17,17 +17,24 @@
 
 | 材料 | 候选键 | 读法 |
 |---|---|---|
-| 数据字典 | `dictionary` / `data_dictionary` / `codebook` / `schema` … | JSON（dict-of-dicts / list-of-dicts）或 markdown 表格；列名按同义词匹配（`metric`/`指标`、`allowed_units`/`允许单位`、`qc_min`/`下限`…） |
+| 数据字典 | `dictionary` / `data_dictionary` / `codebook` / `schema` … | JSON（dict-of-dicts / list-of-dicts / 包装对象）或 markdown / CSV 表格；列名按同义词匹配（`metric`/`指标`、`allowed_units`/`允许单位`、`qc_min`/`下限`…），`allowed_units` 支持逗号/分号/`V / mV` |
 | 清洗工单 | `workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` … | 列表 / `items` / 编号行 / bullet / `- [ ]` / 带 `action` 列的表格 |
 | 输出契约 | `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` … | 字段名列表 / list-of-dicts（`name`/`field`/`key`）/ `{字段: 说明}` / JSON Schema（`properties`+`required`）/ 逗号串；显式 `null` 视为未声明 |
 
-输入表可以来自 `case.json` 顶层（`table`/`raw_bytes_b64`/`rows`）或嵌套在 `materials[]`/`inputs` 里
-（如 `materials[].raw_bytes_b64`）；扫描 `materials/` 文本文件时会跳过字典/工单/README/task 类文件，
+输入表可以来自 `case.json` 顶层（`table`/`raw_bytes_b64`/`rows`，或 `data`/`table` 路径字符串，
+也可 `table` 为对象数组）或嵌套在 `materials[]`/`inputs` 里（如 `materials[].raw_bytes_b64` 或
+`materials[].path`）；扫描 `materials/`、`data/`、`inputs/` 文本文件时会跳过字典/工单/README/task 类文件。
+原始字节按声明编码 → UTF-8(sig)（含 BOM 自动剥离）→ UTF-16 LE/BE BOM → cp1252/gb18030 解码；
+表格支持逗号、制表符与**分号**分隔（分号表会按分号解析后交付标准逗号 CSV，并在取证中记录）；
+引号外的空行按跳过处理（不计入数据行，物理行号仍保留）。
 `.txt` 也按同一宽松规则读入（`a,b\n1,2` 这种简单表头可读）；只有无分隔符或明显散文（句子单元格、无数字值）才跳过。
+长表 `value` 单元格带单位后缀（`23.4%`、`1.15 V`、`24.8 ± 0.3 mA/cm2`）时，纯解析用值/单位拆分，
+但 `value_raw` 始终保留原始串。
 
 **宽表**（一列一个指标，例如 `material,PCE (%),Voc (V),Jsc (mA/cm2),FF (%)`）也会被自动识别：
 没有 `metric`+`value` 列、至少两个指标列、至少一个行标识/元数据列时，按「行 × 指标列」投影为长表；
 列头括号/单元格后缀/行内 `unit` 列/字典唯一声明的单位按优先级取用并记录来源；
+`Unnamed: *` / `index` / `row.names` 等 pandas 索引列会被忽略并记入 `ignored_columns`，不会变成伪指标；
 原表完整快照写 `wide_table.json` 并随输出交付，投影行带 `wide` 谱系（原行号/原列/原值）。
 标准长表不会被误投影；判定条件不足时不做猜测性转置。
 
@@ -50,7 +57,7 @@
 `clean_forensics.py` 做**字节级**取证，每条 finding 带
 `line` + `byte_offset` + `evidence_hex` + `evidence_repr`：
 
-`bom_utf8` · `invalid_utf8_bytes` · `encoding_mismatch_declared` · `mixed_encoding` · `codec_guess` ·
+`bom_utf8` · `bom_utf16le` · `bom_utf16be` · `invalid_utf8_bytes` · `encoding_mismatch_declared` · `mixed_encoding` · `codec_guess` ·
 `decode_replacement` · `mojibake`（`Î¼`→`µ`） · `mojibake_gbk` · `control_char` ·
 `line_ending_mixed` · `line_ending_crlf` · `missing_final_newline` ·
 `csv_quote_unbalanced` · `truncated_row` · `field_count_mismatch` · `delimiter_semicolon` ·
@@ -86,6 +93,7 @@
 
 - 单位不在该指标允许列表 → `pending(unit_not_in_metric_dictionary)`，**不改写单位**
 - 值超出 `qc_min/qc_max` → `pending(qc_out_of_range)`，**值原样留在表里**
+- 缺失/哨兵行本身没有可检查的读数，若单位为空不再误报成单位违规（`qc_status=not_applicable`）
 - 没有字典 / 指标不在字典 / 单位不可比 → 明确写"无规则"，**不发明默认区间**
 
 ## 列语义（别把两个口径拼在一起读）
@@ -154,7 +162,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**92 项断言**（92/92 通过），分七组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
+**101 项断言**（101/101 通过），分八组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
 E 组 19 项（故障转写件：字典/工单/故障取证/修复可回退/哨兵/QC/契约镜像/诚实性）、
 F 组 2 项（声明了字典却读不到 → blocked）、G 组 2 项（数据来自 `materials/` 下的 `.csv` 字节文件 + 内联 JSON 字典）、
 V 组 24 项（两轮独立验收 11 条否决项的回归：V1 崩溃 / V2 假声明 / V3 跨量纲覆盖 / V4 不可达修复 /
@@ -166,6 +174,10 @@ K 组 12 项（round-1 回归：`mg/L` 与 `µg/mL`/`μg/mL` 两种微符号、�
 嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单）。
 
 W 组 7 项（round-2：宽表投影、单位来源、原表快照、哨兵、assemble 守恒、标准长表负向、无字典宽表）。
+
+X 组 9 项（R3 边界输入：UTF-16LE/BE BOM 解码后审计、分号+小数逗号+BOM、长表值内单位后缀/±、
+零单位哨兵守卫、带 `Unnamed: 0` 索引的宽表、CSV 字典与 `V / mV`、`result` 列名与契约别名、
+显式 `data` 路径与 `table` 对象数组）。
 
 ## 目录
 
@@ -195,7 +207,7 @@ examples/faulty/decisions.json    修复声明 + 合并声明样例
 examples/minimal/                 字节文件驱动的宽表最小示例（data.csv/dictionary.md/rules.json/case.json）
 schema/result.schema.json         result.json 顶层契约（供集成方校验）
 schema/workorder.schema.json      结构化 workorder 契约
-tests/selftest.py                 92 项断言
+tests/selftest.py                 101 项断言
 tests/selftest-report.json        最近一次自检结果
 ```
 

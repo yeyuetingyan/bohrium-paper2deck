@@ -30,6 +30,10 @@ _ID_LIKE_HEADER_RE = re.compile(
     r"batch|group|label|name|material|sample|compound|substance|"
     r"编号|序号|样品|材料|物质|批次|组别|名称)$", re.I)
 
+# pandas/matrix 导出的匿名索引列：既不是指标，也不应当作数值列投影
+_INDEX_LIKE_HEADER_RE = re.compile(
+    r"^(?:unnamed(?::?\s*\d+)?|index|idx|row\.?names?|#|__index.*)$", re.I)
+
 # 这些列即使全为数值，也更像维度/元数据；若未命中字典别名，不当作指标列
 _DIMENSION_HEADER_RE = re.compile(
     r"(?:^|[_\s-])(?:year|date|time|timestamp|id|idx|index|no|number|row|"
@@ -221,6 +225,9 @@ def detect_project(header, raw_rows, mapping, dictionary, allowed_units=None,
     meta_col_names = {c for c, _ in meta_cols}
     for c in columns:
         if c in meta_col_names or c == unit_col:
+            continue
+        if _INDEX_LIKE_HEADER_RE.match(K.text(c).strip()) and not alias.get(_norm(c)):
+            ignored.append({"column": c, "reason": "index_like_header"})
             continue
         label, h_unit, h_src = _split_header_unit(c, allowed_flat)
         norm_label = _norm(label)

@@ -178,8 +178,11 @@ def main() -> int:
     we = fresh()
     rcE, Eplan, Erows, Efaults = prepare_full(we, FCASE)
     dE = Eplan["dictionary"]
+    _dpath = dE.get("path") or ""
+    if os.path.isabs(_dpath):
+        _dpath = os.path.relpath(_dpath, ROOT).replace("\\", "/")
     add("E1 字典读到：markdown 表格解析出 6 个指标", rcE == 0 and dE["found"] and dE["metrics_count"] == 6,
-        f"rc={rcE} found={dE['found']} n={dE['metrics_count']} path={dE['path']}")
+        f"rc={rcE} found={dE['found']} n={dE['metrics_count']} path={_dpath}")
     pce = dE["metrics"].get("pce") or {}
     add("E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
         pce.get("allowed_units") == ["%"] and pce.get("qc_min") == 0 and pce.get("qc_max") == 100, pce)
@@ -1008,6 +1011,178 @@ def main() -> int:
         f"rc={rcW3} rows={len(W3rows)} "
         f"vals={[r['canonical'].get('value') for r in W3rows]} "
         f"units={[r['canonical'].get('unit') for r in W3rows]}")
+
+    # ---------- X 组：R3 边界输入形态（UTF-16/分号/值内单位/索引宽表/零单位哨兵/材料解析）
+    xdict = {"metrics": [
+        {"metric": "PCE", "allowed_units": ["%", "fraction"], "qc_min": 0, "qc_max": 100},
+        {"metric": "Voc", "allowed_units": ["V", "mV"], "qc_min": 0, "qc_max": 3},
+        {"metric": "Jsc", "allowed_units": ["mA/cm2"], "qc_min": 0, "qc_max": 60},
+        {"metric": "FF", "allowed_units": ["%"], "qc_min": 0, "qc_max": 100}]}
+
+    # X1 UTF-16 LE/BE 原始字节：解码后审计，不产生 NUL 误报
+    x1 = fresh()
+    x1case = os.path.join(x1, "case.json")
+    xraw = ("material,metric,value,unit,condition\n"
+            "CsPbI3,PCE,23.4,%,1 sun\nCsPbI3,Voc,1.15,V,1 sun\n").encode("utf-16")
+    with open(x1case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X1-utf16le", "raw_bytes_b64": base64.b64encode(xraw).decode(),
+                   "dictionary": xdict}, f, ensure_ascii=False)
+    rcX1, X1plan, X1rows, X1faults = prepare_full(os.path.join(x1, "work"), x1case)
+    x1k = set((X1faults.get("summary") or {}).get("by_kind", {}))
+    add("X1 UTF-16LE BOM 原始字节按 UTF-16 解码后审计（行数/字段/单位正确，无 NUL 误报）",
+        rcX1 == 0 and len(X1rows) == 2 and X1rows[0]["canonical"].get("material") == "CsPbI3"
+        and X1rows[0]["canonical"].get("metric") == "PCE"
+        and "bom_utf16le" in x1k
+        and not ({"invalid_utf8_bytes", "control_char", "decode_replacement"} & x1k),
+        f"rc={rcX1} rows={len(X1rows)} kinds={sorted(x1k)}")
+    x1be = b"\xfe\xff" + ("material,metric,value,unit\nCsPbI3,PCE,23.4,%\n").encode("utf-16-be")
+    x1bcase = os.path.join(x1, "case_be.json")
+    with open(x1bcase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X1-utf16be", "raw_bytes_b64": base64.b64encode(x1be).decode(),
+                   "dictionary": xdict}, f, ensure_ascii=False)
+    rcX1b, _p, X1brows, X1bf = prepare_full(os.path.join(x1, "work_be"), x1bcase)
+    add("X2 UTF-16BE BOM 同样解码；字典/QC 字段可用",
+        rcX1b == 0 and len(X1brows) == 1 and X1brows[0]["canonical"].get("metric") == "PCE"
+        and "bom_utf16be" in set((X1bf.get("summary") or {}).get("by_kind", {})),
+        f"rc={rcX1b} rows={len(X1brows)} kinds={(X1bf.get('summary') or {}).get('by_kind')}")
+
+    # X3 分号 + 小数逗号 + UTF-8 BOM（声明 utf-8 时也必须剥 BOM）
+    x3 = fresh()
+    x3raw = ("\ufeffmaterial;metric;value;unit;condition\r\n"
+             "CsPbI3;PCE;23,4;%;1 sun\r\nCsPbI3;Voc;1,15;V;1 sun\r\n").encode("utf-8")
+    x3case = os.path.join(x3, "case.json")
+    with open(x3case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X3-semicolon", "raw_bytes_b64": base64.b64encode(x3raw).decode(),
+                   "source_encoding": "utf-8", "dictionary": xdict}, f, ensure_ascii=False)
+    rcX3, X3plan, X3rows, X3f = prepare_full(os.path.join(x3, "work"), x3case)
+    add("X3 分号分隔 + 小数逗号 + BOM（声明 utf-8）解析为真实字段与数值",
+        rcX3 == 0 and len(X3rows) == 2 and X3rows[0]["canonical"].get("material") == "CsPbI3"
+        and X3rows[0]["value_parsed"].get("value") == 23.4
+        and X3rows[0]["canonical"].get("unit") == "%"
+        and "delimiter_semicolon" in set((X3f.get("summary") or {}).get("by_kind", {})),
+        f"rc={rcX3} cols={X3plan.get('columns')} parsed={X3rows[:1]}")
+
+    # X4 长表 value 单元格带单位后缀（含 ± 区间）
+    x4 = fresh()
+    x4case = os.path.join(x4, "case.json")
+    with open(x4case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X4-suffix",
+                   "table": "material,metric,value,unit,condition\n"
+                            "CsPbI3,PCE,23.4%,,1 sun\n"
+                            "CsPbI3,Voc,1.15 V,,1 sun\n"
+                            "CsPbI3,Jsc,24.8 ± 0.3 mA/cm2,,1 sun\n",
+                   "dictionary": xdict}, f, ensure_ascii=False)
+    rcX4, X4plan, X4rows, _f = prepare_full(os.path.join(x4, "work"), x4case)
+    add("X4 长表值内单位后缀被拆出（value_raw 保留原串，scalar/pm 正确）",
+        rcX4 == 0 and len(X4rows) == 3
+        and X4rows[0]["canonical"].get("value") == "23.4%"
+        and X4rows[0]["value_parsed"].get("kind") == "scalar"
+        and X4rows[0]["value_parsed"].get("value") == 23.4
+        and X4rows[0].get("unit_inferred") == "%"
+        and X4rows[1].get("unit_inferred") == "V"
+        and X4rows[2]["value_parsed"].get("kind") == "pm"
+        and X4rows[2].get("unit_inferred") == "mA/cm2",
+        f"rc={rcX4} parsed={[r.get('value_parsed') for r in X4rows]} "
+        f"units={[r.get('unit_inferred') for r in X4rows]}")
+
+    # X5 零单位哨兵：不把缺失/哨兵误报成 unit_not_allowed
+    x5 = fresh()
+    x5case = os.path.join(x5, "case.json")
+    with open(x5case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X5-zero-sentinel",
+                   "table": "material,metric,value,unit,condition\n"
+                            "CsPbI3,PCE,-999,,1 sun\nCsPbI3,Voc,n.d.,,1 sun\n"
+                            "CsPbI3,Jsc,24.8,mA/cm2,1 sun\n",
+                   "dictionary": xdict}, f, ensure_ascii=False)
+    rcX5, _p, _r, _f = prepare_full(os.path.join(x5, "work"), x5case)
+    rcX5a, X5res = assemble(os.path.join(x5, "work"), os.path.join(x5, "out"), x5case)
+    x5rows = json.load(open(os.path.join(x5, "out", "clean.json"), encoding="utf-8"))["rows"]
+    x5pend = json.load(open(os.path.join(x5, "out", "pending.json"), encoding="utf-8"))["pending"]
+    add("X5 零单位哨兵守卫：值保持 missing_sentinel，QC 不再误报 unit_not_allowed",
+        rcX5 == 0 and rcX5a == 0 and all(r["value"] is None and r["value_status"] == "missing_sentinel"
+                                        and r["qc_status"] == "not_applicable" for r in x5rows[:2])
+        and X5res["qc"]["unit_violations"] == 0
+        and not any(p.get("kind") == "unit_not_in_metric_dictionary" for p in x5pend),
+        f"qc={X5res.get('qc')} statuses={[r.get('qc_status') for r in x5rows[:2]]}")
+
+    # X6 带 pandas Unnamed 索引列的宽表：索引列不进入指标
+    x6 = fresh()
+    with open(os.path.join(x6, "data.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("Unnamed: 0,material,PCE (%),Voc (V),Jsc (mA/cm2),FF (%)\n"
+                "0,CsPbI3,23.5,1.12,24.1,78.2\n1,MAPbI3,21.2,1.08,23.0,76.0\n")
+    x6case = os.path.join(x6, "case.json")
+    x6dict = {"metrics": [
+        {"metric": "PCE", "allowed_units": ["%"], "qc_min": 0, "qc_max": 100},
+        {"metric": "Voc", "allowed_units": ["V"], "qc_min": 0, "qc_max": 3},
+        {"metric": "Jsc", "allowed_units": ["mA/cm2"], "qc_min": 0, "qc_max": 60},
+        {"metric": "FF", "allowed_units": ["%"], "qc_min": 0, "qc_max": 100}]}
+    with open(x6case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X6-wide-index", "dictionary": x6dict}, f, ensure_ascii=False)
+    rcX6, X6plan, X6rows, _f = prepare_full(os.path.join(x6, "work"), x6case)
+    x6sum = X6plan.get("wide_projection") or {}
+    add("X6 宽表 Unnamed 索引列被忽略：2 行 × 4 指标 = 8 条，不产生伪指标",
+        rcX6 == 0 and x6sum.get("detected") is True and len(X6rows) == 8
+        and all(r["canonical"].get("metric") != "Unnamed: 0" for r in X6rows)
+        and any(i.get("reason") == "index_like_header" for i in (x6sum.get("ignored_columns") or [])),
+        f"rc={rcX6} rows={len(X6rows)} metrics={sorted({r['canonical'].get('metric') for r in X6rows})}")
+
+    # X7 CSV 字典 + 斜杠分隔允许单位
+    x7 = fresh()
+    with open(os.path.join(x7, "data.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("material,metric,value,unit\nCsPbI3,Voc,1.15,V\n")
+    with open(os.path.join(x7, "dictionary.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("metric,allowed_units,qc_min,qc_max\nVoc,\"V / mV\",0,3\n")
+    x7case = os.path.join(x7, "case.json")
+    with open(x7case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X7-dict-csv", "dictionary": "dictionary.csv"}, f, ensure_ascii=False)
+    rcX7, X7plan, _r, _f = prepare_full(os.path.join(x7, "work"), x7case)
+    rcX7a, X7res = assemble(os.path.join(x7, "work"), os.path.join(x7, "out"), x7case)
+    x7by = json.load(open(os.path.join(x7, "out", "clean.json"), encoding="utf-8"))["rows"]
+    add("X7 CSV 字典可读且 `V / mV` 拆成允许单位，Voc 不再误报 unit_not_allowed",
+        rcX7 == 0 and rcX7a == 0 and X7plan["dictionary"]["found"] is True
+        and X7plan["dictionary"]["metrics_count"] == 1
+        and X7res["qc"]["unit_violations"] == 0 and x7by[0]["qc_status"] == "ok",
+        f"dict={X7plan.get('dictionary', {}).get('metrics_count')} qc={X7res.get('qc')}")
+
+    # X8 契约别名 + 长表 value=result 列名
+    x8 = fresh()
+    x8case = os.path.join(x8, "case.json")
+    with open(x8case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X8-alias",
+                   "table": "material,metric,result,unit\nCsPbI3,PCE,23.4,%\n",
+                   "dictionary": xdict,
+                   "output_contract": {"cleaned_csv": "清洗表", "data_quality": "质量报告"}},
+                  f, ensure_ascii=False)
+    rcX8, X8plan, X8rows, _f = prepare_full(os.path.join(x8, "work"), x8case)
+    rcX8a, X8res = assemble(os.path.join(x8, "work"), os.path.join(x8, "out"), x8case)
+    add("X8 result 列名映射到 value；cleaned_csv/data_quality 契约字段解析出值",
+        rcX8 == 0 and rcX8a == 0 and X8rows[0]["value_parsed"].get("value") == 23.4
+        and "result" in X8plan["field_mapping"]
+        and X8res.get("cleaned_csv") is not None and X8res.get("data_quality") is not None
+        and not (X8res.get("output_contract") or {}).get("unresolved"),
+        f"mapping={X8plan.get('field_mapping')} unres={(X8res.get('output_contract') or {}).get('unresolved')}")
+
+    # X9 显式路径 / table 对象数组输入
+    x9 = fresh()
+    os.makedirs(os.path.join(x9, "data"))
+    with open(os.path.join(x9, "data", "table.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("material,metric,value,unit\nCsPbI3,PCE,23.4,%\n")
+    x9case = os.path.join(x9, "case.json")
+    with open(x9case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X9-path", "data": "data/table.csv", "dictionary": xdict},
+                  f, ensure_ascii=False)
+    rcX9, X9plan, X9rows, _f = prepare_full(os.path.join(x9, "work"), x9case)
+    x9b = fresh()
+    x9bcase = os.path.join(x9b, "case.json")
+    with open(x9bcase, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "X9-table-list",
+                   "table": [{"material": "CsPbI3", "metric": "PCE", "value": 23.4, "unit": "%"}],
+                   "dictionary": xdict}, f, ensure_ascii=False)
+    rcX9b, X9bplan, X9brows, _f = prepare_full(os.path.join(x9b, "work"), x9bcase)
+    add("X9 顶层 data 路径与 table 对象数组均能定位为数据源",
+        rcX9 == 0 and len(X9rows) == 1 and X9rows[0]["value_parsed"].get("value") == 23.4
+        and rcX9b == 0 and len(X9brows) == 1 and X9brows[0]["canonical"].get("material") == "CsPbI3",
+        f"path=[{rcX9},{len(X9rows)}] list=[{rcX9b},{len(X9brows)}]")
 
     passed = sum(1 for c in checks if c["status"] == "pass")
     report = {"checks": checks, "total": len(checks), "passed": passed,

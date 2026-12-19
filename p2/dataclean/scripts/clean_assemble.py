@@ -319,6 +319,7 @@ CONTRACT_ALIASES = {
     "row_count": lambda ctx: ctx["rows_out"],
     "rows_in": lambda ctx: ctx["rows_in"],
     "clean_csv": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
+    "cleaned_csv": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "clean_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "cleaned_table": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
     "cleaned_data": lambda ctx: {"path": "clean.csv", "rows": ctx["rows_out"]},
@@ -341,15 +342,23 @@ CONTRACT_ALIASES = {
                                    "faults": ctx["n_faults"], "qc": ctx["qc"]},
     "data_quality_report": lambda ctx: {"path": "report.md", "pending": ctx["n_pending"],
                                         "faults": ctx["n_faults"], "qc": ctx["qc"]},
+    "data_quality": lambda ctx: {"path": "report.md", "pending": ctx["n_pending"],
+                                 "faults": ctx["n_faults"], "qc": ctx["qc"]},
+    "quality": lambda ctx: {"path": "report.md", "pending": ctx["n_pending"],
+                            "faults": ctx["n_faults"], "qc": ctx["qc"]},
     "quality_report_md": lambda ctx: "report.md",
     "faults": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
+    "fault_report": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
+    "storage_fault_report": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
     "storage_faults": lambda ctx: {"path": "faults.json", "count": ctx["n_faults"]},
     "workorder_report": lambda ctx: "workorder_report.json",
     "verification": lambda ctx: "verification.json",
     "verification_report": lambda ctx: "verification.json",
     "files": lambda ctx: ctx["files"],
+    "output_files": lambda ctx: ctx["files"],
     "artifacts": lambda ctx: ctx["files"],
     "outputs": lambda ctx: ctx["files"],
+    "deliverables": lambda ctx: ctx["files"],
     "value_coverage": lambda ctx: ctx["coverage"],
     "dictionary": lambda ctx: ctx["dictionary"],
     "workorder": lambda ctx: ctx["workorder"],
@@ -692,6 +701,8 @@ def main() -> int:
         canon = dict(orig)
         parsed = dict(rec.get("value_parsed", {}))
         sentinel = dict(rec.get("sentinel") or {})
+        unit_inferred = K.text(rec.get("unit_inferred", "")).strip()
+        parse_text = K.text(rec.get("value_parse_text") or orig.get("value", ""))
         rid_repairs = repairs_by_row.get(rid, [])
         # V10：同一 finding 只应记一次。声明去重已在上游做（_match_repairs），这里再兜一道，
         # 保证「storage_repairs」和 no_silent_repair 自报的 applied 数用的是同一个口径。
@@ -710,6 +721,7 @@ def main() -> int:
             if old in cur:
                 canon[fld] = cur.replace(old, new, 1)
                 if fld == "value":
+                    parse_text = canon[fld]
                     h, tok = K.is_sentinel(canon[fld], plan.get("sentinel_pool") or ())
                     if h:
                         sentinel = {"hit": True, "token": tok}
@@ -721,6 +733,13 @@ def main() -> int:
         for col, field in field_ovr.items():
             if col in rec.get("input", {}):
                 canon[field] = K.text(rec["input"][col]).strip()
+                if field == "value" and not sentinel.get("hit"):
+                    parse_text = canon[field]
+                    parsed = K.parse_number(parse_text)
+                    h, tok = K.is_sentinel(parse_text, plan.get("sentinel_pool") or ())
+                    if h:
+                        sentinel = {"hit": True, "token": tok}
+                        parsed = {"kind": "sentinel", "raw": parse_text, "token": tok}
 
         raw_value = K.text(canon.get("value", ""))
         # 原值：永远来自 rec["canonical"]（prep 解析出的原始单元格），修复不改它
@@ -747,7 +766,9 @@ def main() -> int:
             "repair_fields": sorted({rp["field"] for rp in rid_repairs}),
         }
 
-        unit_eff = K.text(canon.get("unit", ""))
+        unit_eff = K.text(canon.get("unit", "")).strip()
+        if not unit_eff and unit_inferred and not unit_raw_original.strip():
+            unit_eff = unit_inferred
         # --- V3：人工单位覆盖也要过白名单 + 量纲校验，不许凭 decisions.json 一句话就改写
         if rid in unit_ovr:
             ovr = unit_ovr[rid] if isinstance(unit_ovr[rid], dict) else {"unit": unit_ovr[rid]}
@@ -878,7 +899,8 @@ def main() -> int:
             raw_num = parsed.get("value") if (kind == "scalar" and not sentinel.get("hit")) else None
             if value_status == "point_estimate":
                 raw_num = value_out
-            qc_res = QC.check(ent, raw_num, unit_eff, K)
+            qc_res = QC.check(ent, raw_num, unit_eff, K,
+                              is_missing=bool(sentinel.get("hit") or kind == "missing"))
             qc_res.update({"row_id": rid, "line": rec.get("line"),
                            "metric_raw": K.text(canon.get("metric", "")), "match": how,
                            "value_raw": raw_value, "unit_raw": unit_eff})
@@ -901,7 +923,10 @@ def main() -> int:
                 qc_violations.append({"row_id": rid, "violation": qc_res["violation"],
                                       "detail": desc})
             if not qc_status:
-                qc_status = "ok" if (qc_res.get("qc_applied") or qc_res.get("unit_ok")) else "not_declared"
+                if qc_res.get("unit_ok") is None and raw_num is None:
+                    qc_status = "not_applicable"
+                else:
+                    qc_status = "ok" if (qc_res.get("qc_applied") or qc_res.get("unit_ok")) else "not_declared"
         else:
             qc_status = "no_dictionary"
 
@@ -926,7 +951,9 @@ def main() -> int:
             "value_raw": value_raw_original,
             "unit_raw": unit_raw_original,
             "value_repaired": raw_value if raw_value != value_raw_original else "",
-            "unit_repaired": unit_eff if unit_eff != unit_raw_original else "",
+            "unit_repaired": (unit_eff if (unit_eff != unit_raw_original
+                                           and not (unit_inferred and not unit_raw_original.strip()))
+                              else ""),
             "value": value_out,
             "unit": unit_raw_scale,
             "value_std": value_std,

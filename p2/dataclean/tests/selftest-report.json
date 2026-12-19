@@ -118,7 +118,7 @@
     {
       "check": "E1 字典读到：markdown 表格解析出 6 个指标",
       "status": "pass",
-      "detail": "rc=0 found=True n=6 path=D:\\肥鱼工作区\\波尔比赛\\bohrium\\p2\\dataclean\\examples\\faulty\\dictionary.md"
+      "detail": "rc=0 found=True n=6 path=examples/faulty/dictionary.md"
     },
     {
       "check": "E2 字典给出每指标允许单位与 QC 上下限（PCE：% / 0–100）",
@@ -459,10 +459,55 @@
       "check": "W7 无字典宽表按列头/数值形态识别，单元格后缀单位可拆",
       "status": "pass",
       "detail": "rc=0 rows=4 vals=['23.5', '1.12', '24.1', '1.15'] units=['%', 'V', '%', 'V']"
+    },
+    {
+      "check": "X1 UTF-16LE BOM 原始字节按 UTF-16 解码后审计（行数/字段/单位正确，无 NUL 误报）",
+      "status": "pass",
+      "detail": "rc=0 rows=2 kinds=['bom_utf16le']"
+    },
+    {
+      "check": "X2 UTF-16BE BOM 同样解码；字典/QC 字段可用",
+      "status": "pass",
+      "detail": "rc=0 rows=1 kinds={'bom_utf16be': 1}"
+    },
+    {
+      "check": "X3 分号分隔 + 小数逗号 + BOM（声明 utf-8）解析为真实字段与数值",
+      "status": "pass",
+      "detail": "rc=0 cols=['material', 'metric', 'value', 'unit', 'condition'] parsed=[{'row_id': 'R001', 'line': 2, 'lines': [2], 'multiline': False, 'input': {'material': 'CsPbI3', 'metric': 'PCE', 'value': '23,4', 'unit': '%', 'condition': '1 sun'}, 'canonical': {'material': 'CsPbI3', 'metric': 'PCE', 'value': '"
+    },
+    {
+      "check": "X4 长表值内单位后缀被拆出（value_raw 保留原串，scalar/pm 正确）",
+      "status": "pass",
+      "detail": "rc=0 parsed=[{'kind': 'scalar', 'value': 23.4, 'raw': '23.4'}, {'kind': 'scalar', 'value': 1.15, 'raw': '1.15'}, {'kind': 'pm', 'mid': 24.8, 'plus': 0.3, 'low': 24.5, 'high': 25.1, 'raw': '24.8 ± 0.3'}] units=['%', 'V', 'mA/cm2']"
+    },
+    {
+      "check": "X5 零单位哨兵守卫：值保持 missing_sentinel，QC 不再误报 unit_not_allowed",
+      "status": "pass",
+      "detail": "qc={'rows_evaluated': 3, 'metrics_declared': 3, 'metrics_missing': 0, 'unit_violations': 0, 'qc_applied': 1, 'qc_violations': 0, 'by_violation': {'below_min': 0, 'above_max': 0}, 'values_modified': 0} statuses=['not_applicable', 'not_applicable']"
+    },
+    {
+      "check": "X6 宽表 Unnamed 索引列被忽略：2 行 × 4 指标 = 8 条，不产生伪指标",
+      "status": "pass",
+      "detail": "rc=0 rows=8 metrics=['FF', 'Jsc', 'PCE', 'Voc']"
+    },
+    {
+      "check": "X7 CSV 字典可读且 `V / mV` 拆成允许单位，Voc 不再误报 unit_not_allowed",
+      "status": "pass",
+      "detail": "dict=1 qc={'rows_evaluated': 1, 'metrics_declared': 1, 'metrics_missing': 0, 'unit_violations': 0, 'qc_applied': 1, 'qc_violations': 0, 'by_violation': {'below_min': 0, 'above_max': 0}, 'values_modified': 0}"
+    },
+    {
+      "check": "X8 result 列名映射到 value；cleaned_csv/data_quality 契约字段解析出值",
+      "status": "pass",
+      "detail": "mapping={'material': 'material', 'metric': 'metric', 'result': 'value', 'unit': 'unit'} unres=[]"
+    },
+    {
+      "check": "X9 顶层 data 路径与 table 对象数组均能定位为数据源",
+      "status": "pass",
+      "detail": "path=[0,1] list=[0,1]"
     }
   ],
-  "total": 92,
-  "passed": 92,
+  "total": 101,
+  "passed": 101,
   "failed": 0,
   "ok": true
 }
