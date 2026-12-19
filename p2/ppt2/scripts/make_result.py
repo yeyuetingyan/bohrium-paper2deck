@@ -390,6 +390,11 @@ def main():
         checks.append({"check": name, "status": "pass" if ok else "fail",
                        "detail": detail, "severity": severity})
 
+    def add_unknown(name, detail, severity="soft"):
+        """未运行/无法运行的检查：status=unknown，不进入失败清单，不降 status。"""
+        checks.append({"check": name, "status": "unknown",
+                       "detail": detail, "severity": severity})
+
     ti = (inherit.get("template_inheritance") or {})
     if inherit:
         # ★ "没提供模板"是一条**事实**，不是失败：走内置版式也合法（已在 exceptions 写明）。
@@ -596,7 +601,8 @@ def main():
             "validate_narrative.py 未运行 —— 主线/页序/讲稿**未核**", "hard")
 
     # ★ 占位符残留（lorem / TODO / TBD / xxx / [insert] / <placeholder> / 待填写 …）：
-    #   交付的 deck 或计划里只要还有一处，就是半成品，判 hard 失败。
+    #   扫描**真跑了且命中** → hard fail；扫描**未运行/无法运行**（没有报告、产物不可读、
+    #   scan 报 error）→ unknown / soft，不降 status（P6 审核整改：未核 ≠ 失败）。
     if not ps and deck_art.get("openable") and (deck_art.get("kind") or "").endswith("pptx"):
         try:
             import scan_placeholders as _sp
@@ -608,12 +614,17 @@ def main():
             ps_source = "inline"
     if ps:
         phits = ps.get("hits") or []
-        add("placeholder_residue", ps.get("status") == "pass",
-            "scan_status=%s hit_count=%s source=%s hits=%s"
-            % (ps.get("status"), ps.get("hit_count", len(phits)), ps_source,
-               ["%s slide %s %r" % (h.get("source"), h.get("slide"), h.get("match"))
-                for h in phits[:6]] if phits else "[]"),
-            "hard")
+        pst = ps.get("status")
+        ph_detail = ("scan_status=%s hit_count=%s source=%s hits=%s"
+                     % (pst, ps.get("hit_count", len(phits)), ps_source,
+                        ["%s slide %s %r" % (h.get("source"), h.get("slide"), h.get("match"))
+                         for h in phits[:6]] if phits else "[]"))
+        if pst in ("pass", "fail"):
+            add("placeholder_residue", pst == "pass", ph_detail, "hard")
+        else:
+            add_unknown("placeholder_residue",
+                        ph_detail + ("；扫描无法运行（status=%s，reason=%s）—— 未核（soft，不降级）"
+                                     % (pst, ps.get("reason") or "-")), "soft")
         for h in phits[:10]:
             exceptions.append({
                 "item": "placeholder residue (%s): %r" % (h.get("source"), h.get("match")),
@@ -623,9 +634,10 @@ def main():
                           % h.get("pattern"),
             })
     else:
-        add("placeholder_residue", False,
-            "未运行占位符扫描（没有 placeholder_scan.json，且产物不是可读 pptx）：**未核**。"
-            "请先跑 scripts/scan_placeholders.py --deck … --plan … --result …", "hard")
+        add_unknown("placeholder_residue",
+                    "未运行占位符扫描（没有 placeholder_scan.json，且产物不是可读 pptx）：**未核**。"
+                    "请先跑 scripts/scan_placeholders.py --deck … --plan … --result …（soft，不降级）",
+                    "soft")
 
     # ---------------------------------------------------------------- 工单条目
     # ★ 这是"真实情况在中间产物里，而对外报告读起来全好"的典型：

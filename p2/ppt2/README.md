@@ -13,7 +13,7 @@
 ## 60 秒上手
 
 ```bash
-python tests/selftest.py        # rc=0：正向链路全绿 + 80 条成对断言（每条都会在坏产物上失败）
+python tests/selftest.py        # rc=0：正向链路全绿 + 81 条成对断言（每条都会在坏产物上失败）
 python tests/e2e.py --out tmp/demo   # 从一份合成论文 PDF 走到 result.json，打印全部实测数值
 python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：6 页计划→成稿→体检→占位符扫描
 ```
@@ -67,7 +67,7 @@ python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：6 �
 | `render_preview.py` | WPS COM / LibreOffice 导出 PDF + 逐页 PNG | `render.json` + `preview/` |
 | `check_render.py` | **重开 PDF**：页数/尺寸/字体内嵌/文字包围盒/图片裁切 | `render_check.json` |
 | `scan_placeholders.py` | 残留占位符扫描（纯 stdlib 读 pptx zip/XML）：lorem/TODO/TBD/xxx/`[insert]`/`<placeholder>`/待填 等，扫 deck 页文本+讲稿、计划、`result.content_map[].claim` | `placeholder_scan.json`（0 干净 / 1 有残留 / 2 输入打不开） |
-| `make_result.py` | 组装 `result.json`（按 `case.json` 的 `output_contract` 对齐根层合同字段 + `--content-map` 并入 change_log + 防呆 + 自动降级 + 工单未落地条目进 exceptions + 残留占位符硬检查 `placeholder_residue`） | `result.json` |
+| `make_result.py` | 组装 `result.json`（按 `case.json` 的 `output_contract` 对齐根层合同字段 + `--content-map` 并入 change_log + 防呆 + 自动降级 + 工单未落地条目进 exceptions + 残留占位符硬检查 `placeholder_residue`；扫描无法运行时记 unknown/soft） | `result.json` |
 
 ## 为什么这些检查值得存在
 

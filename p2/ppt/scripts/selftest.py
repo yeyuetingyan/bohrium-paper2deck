@@ -460,6 +460,43 @@ def main(argv=None):
                         (rdoc or {}).get("status"), hard_wo, w04,
                         wchecks.get("numbers_traceable", {}).get("status")))
 
+                # P5：check.json 缺 no_residual_placeholders 键 → unknown/soft，不 hard
+                with open(os.path.join(out, "check.json"), encoding="utf-8") as f:
+                    _chk_missing = json.load(f)
+                _chk_missing["compliance_checks"] = [
+                    c for c in (_chk_missing.get("compliance_checks") or [])
+                    if c.get("check") != "no_residual_placeholders"]
+                miss_chk = os.path.join(tmp, "check_missing_residue.json")
+                with open(miss_chk, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(_chk_missing, f, ensure_ascii=False, indent=1)
+                miss_out = os.path.join(tmp, "result_missing_residue.json")
+                mr_missing = run("make_result(missing residue check)", [
+                    os.path.join(HERE, "make_result.py"), "--case-id", "selftest",
+                    "--case", case_path, "--deck", deck, "--plan", plan,
+                    "--check", miss_chk,
+                    "--inherit", os.path.join(out, "inherit.json"),
+                    "--content-map", os.path.join(out, "content_map.json"),
+                    "--workorder-report", os.path.join(work, "workorder_report.json"),
+                    "--template", template, "--out", miss_out], tmp)
+                mdoc = _load(miss_out)
+                mchecks = {c.get("check"): c
+                           for c in ((mdoc or {}).get("compliance_checks") or [])}
+                miss_ok = (
+                    mr_missing["returncode"] == 0 and mdoc is not None
+                    and mchecks.get("no_residual_placeholders", {}).get("status") == "unknown"
+                    and mchecks.get("no_residual_placeholders", {}).get("severity") == "soft"
+                    and "no_residual_placeholders" not in
+                        ((mdoc.get("summary") or {}).get("hard_failed") or [])
+                    and not any(str(e.get("item", "")).startswith(
+                        "compliance check failed: no_residual_placeholders")
+                        for e in (mdoc.get("exceptions") or [])))
+                _r2("missing_residual_scan_not_hard", miss_ok,
+                    "rc=%s status=%s residue=%s/%s hard=%s" % (
+                        mr_missing["returncode"], (mdoc or {}).get("status"),
+                        mchecks.get("no_residual_placeholders", {}).get("status"),
+                        mchecks.get("no_residual_placeholders", {}).get("severity"),
+                        (mdoc or {}).get("summary", {}).get("hard_failed")))
+
                 short_plan = os.path.join(tmp, "slot_plan_short.json")
                 with open(plan, encoding="utf-8") as f:
                     _sp = json.load(f)
@@ -500,6 +537,7 @@ def main(argv=None):
             except Exception as e:
                 _r2("make_result_ignores_implicit_workorder", False, repr(e))
                 _r2("workorder_refused_and_unchecked_not_hard", False, repr(e))
+                _r2("missing_residual_scan_not_hard", False, repr(e))
                 _r2("short_plan_autopad_at_build", False, repr(e))
 
             # ⑥ pptx_minimal 降级：模拟 python-pptx 缺失（PYTHONPATH 前置假包）

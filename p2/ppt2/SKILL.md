@@ -224,7 +224,9 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
 - `placeholder_residue`：`make_result.py` 会读 `--placeholder-scan`（未给则找
   `placeholder_scan.json`，再没有就**就地扫**最终 deck + 计划）。命中
   lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待填写 等 → hard fail、
-  `status=partial`，逐条进 `exceptions` 与 `placeholder_scan.hits`。
+  `status=partial`，逐条进 `exceptions` 与 `placeholder_scan.hits`；
+  **扫描未运行/无法运行（报告 status=error 或产物不可读且无法就地扫）→
+  `unknown`/`soft`，不 hard、不降 `status`（P6 审核整改：未核 ≠ 失败）。**
 
 任一 hard 检查没过，`status` 自动降为 `partial` 并写进 `exceptions`。**这是功能，不是失败**：
 一份声称 `ok` 却带 hard 违约的 result.json 才是真的该被扣分。
@@ -339,7 +341,8 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
   退出码 0 = 无残留，1 = 有残留，2 = 输入打不开（status=error，**不是通过**）。
 - **不过怎么办**：把占位符替换成真实内容或删除后重跑；**不交付带占位符的半成品**。
   若命中确实属于原文引用，改写/注明后再重跑。`make_result.py` 的 `placeholder_residue`
-  是同一套模式的 hard 判据，结果里会留 `placeholder_scan` 账本。
+  是同一套模式的 hard 判据（真扫到残留时 fail/hard；扫描未运行/无法运行记 unknown/soft），
+  结果里会留 `placeholder_scan` 账本。
 
 ### V0 这个包自己还能不能跑（`tests/selftest.py`）
 

@@ -105,7 +105,7 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json
 
 ```bash
 python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，17 步
-python tests/selftest.py                    # 80 条成对断言（好产物 pass / 坏产物 fail）
+python tests/selftest.py                    # 81 条成对断言（好产物 pass / 坏产物 fail）
 python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 步全 rc=0
 ```
 
@@ -137,7 +137,7 @@ python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 �
 
 ### 与基础 Agent 的对照（同输入同模板）
 
-本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 80 条成对断言里的代表项：
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 81 条成对断言里的代表项：
 左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
 
 | 注入的坏产物 | 判据 / 实测输出 |
@@ -299,10 +299,11 @@ python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 �
    `sample_output.json`（本机实跑示意输出：4 步 rc=0、6 页、55 段文本、0 命中、44019 B）。
    另有 `examples/minimal/README.md` 说明"能证明/不能证明什么"。
 
-**实测（2026-12-18 本机）**：`tests/selftest.py` **80/80、rc=0**（+13 条：占位符 5、discover 7、
-最小示例 1；全部成对：干净 pass / 注入后 fail）；`tests/e2e.py` **17 步全 rc=0**（新增
-`B14.scan_placeholders`，干净产物 0 命中）；注入 7 种占位符到 deck 第 3 页 → 7 处命中、
-`placeholder_residue=fail`。
+**实测（2026-12-19 本机，P6 审核整改后）**：`tests/selftest.py` **81/81、rc=0**（+14 条：占位符 6、discover 7、
+最小示例 1；全部成对：干净 pass / 注入后 fail）；P6：显式 `placeholder_scan` 报 `status=error`（无法运行）→
+`placeholder_residue=unknown/soft`、`status=ok`、无 `compliance check failed`，真扫到残留仍 fail/hard；
+`tests/e2e.py` **17 步全 rc=0**（新增 `B14.scan_placeholders`，干净产物 0 命中）；注入 7 种占位符到 deck
+第 3 页 → 7 处命中、`placeholder_residue=fail`。
 
 ### 已知短板（如实列，不藏）
 

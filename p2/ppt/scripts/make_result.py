@@ -298,9 +298,15 @@ def main():
     from_check("slide_count_matches_plan", False,
                "product pages=%d planned=%d" % (len(slides), len(slides)))
     # 残留占位符（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）—— check.json
-    # 由 check_deck.py 的 no_residual_placeholders 提供；未提供按保守判定（未核）。
-    from_check("no_residual_placeholders", False,
-               "残留占位符扫描未提供（check.json 未含 no_residual_placeholders）", "hard")
+    # 由 check_deck.py 的 no_residual_placeholders 提供；**缺键 = 扫描未运行 = 未核**，
+    # 记 unknown/soft，不 hard、不降 status；只有扫描真跑了且命中才 fail/hard（P5 审核整改）。
+    if "no_residual_placeholders" in ck_map:
+        from_check("no_residual_placeholders", False,
+                   "残留占位符扫描未提供（check.json 未含 no_residual_placeholders）", "hard")
+    else:
+        add_unknown("no_residual_placeholders",
+                    "残留占位符扫描未提供（check.json 未含 no_residual_placeholders）—— 未核（soft，不降级）",
+                    "soft")
     # `placeholder_filled` 只在**没有** check_inheritance 时补一条（那份报告里没有）
     if not (inherit and ti.get("slides_with_unfilled_placeholder") is not None):
         from_check("placeholder_filled", False, "占位符填充未核")

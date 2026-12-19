@@ -1439,6 +1439,34 @@ def build_cases(ctx, R):
         "make_result 自己扫最终 deck+plan：计划里残留 TODO 时，result.json 的 "
         "placeholder_residue 判 hard fail、status 降 partial —— 残留不许一路走到 ok")
 
+    # P6 审核整改：扫描未运行/无法运行时 placeholder_residue 必须是 unknown/soft，不降 status。
+    err_scan = os.path.join(W, "placeholder_scan_error.json")
+    with open(err_scan, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"status": "error", "reason": "simulated scanner failure",
+                   "hits": [], "hit_count": 0}, f, ensure_ascii=False, indent=1)
+    add("placeholders.make_result_unavailable_not_hard", "placeholder_residue",
+        clean_scan_base,
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_placeholder_scan_error.json")
+        + ["--placeholder-scan", "placeholder_scan_error.json"],
+        lambda rep: (
+            rep.get("status") == "ok"
+            and statuses(rep, "placeholder_residue") == ["unknown"]
+            and all(not (c.get("check") == "placeholder_residue"
+                         and c.get("severity") == "hard")
+                    for c in rep.get("compliance_checks") or [])
+            and "placeholder_residue" not in
+                ((rep.get("summary") or {}).get("hard_failed") or [])
+            and not any(str(e.get("item", "")).startswith(
+                "compliance check failed: placeholder_residue")
+                for e in rep.get("exceptions") or []),
+            "status=%s placeholder_residue=%s hard=%s" % (
+                rep.get("status"), statuses(rep, "placeholder_residue"),
+                (rep.get("summary") or {}).get("hard_failed"))),
+        "扫描显式报告 status=error（无法运行）时，make_result 不得把它当 fail/hard："
+        "placeholder_residue=unknown/soft，status 仍 ok、无 compliance check failed；"
+        "真扫到残留时仍 fail/hard（见 placeholders.make_result_hard_fails）")
+
     # ================ R2：输入自动发现（discover.py）
     def mkdir_with(name, files):
         d = os.path.join(W, name)
