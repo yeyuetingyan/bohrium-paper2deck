@@ -3,22 +3,23 @@
  "_cap_semantics": "平台回执字段 contest_upload_quota（policy contest-rounds-v5-20261203-bohr-dec-5）实测：limit=5，used 数的是【平台已接收的提交次数】。⇒ 到 5 次后第 6 次在提交那一刻被拒（refused=true），进不了队列。『多交几次抽签』行不通。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-19 21:38（mda 171103 = 83.0 出分，榜面 78→83；九题榜面合计 702.25→707.25）",
+ "_updated": "2026-12-19 23:19（dataclean 171294 由 lead 提交；active 11→10）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
  "challenges": {
   "challenge-a0e888fa": {
    "title": "数据清洗",
-   "submitted_december": 3,
-   "remaining": 2,
+   "submitted_december": 4,
+   "remaining": 1,
    "best_score": 70.6667,
    "attempts_december": [
-    "160409 = 70.6667（12-13，仍是最好）",
-    "167605 = 66.6667（12-18 出分，R1 版，−4.0）",
-    "170498 = pending（12-19，R2 版）"
+    "160409 = 70.6667（12-13，历史最好）",
+    "167605 = 66.6667（R1，被误杀门槛）",
+    "170498 = 69.0（R2 回滚后）",
+    "171294 = 排队中（12-19 23:18 交，R3 边界修正版，30 文件 / 462,827 B；quota used 4/5）"
    ],
-   "next_submit_goal": "R1 版掉了 4 分。R2 版已就绪（宽表投影 + 独立复核 + schema），交前需权衡：可能是平台方差，也可能是 R1 改动所致"
+   "next_submit_goal": "R3 修了 UTF-16/分号/值内单位/索引宽表/CSV 字典/哨兵 QC 等边界；剩 1 次额度"
   },
   "challenge-c0e1e220": {
    "title": "统计分析",
@@ -126,7 +127,7 @@
    "next_submit_goal": "R1 版掉了 3.33 分。R2 版加了 schema/占位符扫描/布局预算/pptx_minimal；交前同样要权衡"
   }
  },
- "active_remaining_total": 11,
+ "active_remaining_total": 10,
  "rules": [
   "每题上限 5 次；实测口径：限制的是平台已接收的提交次数（见 _cap_semantics）。",
   "交前三关：本地全量自检 rc=0 → 贴近真实结构的夹具跑通 → 包体预检（≤50 文件 / ≤500KB 单文件 / ≤2MB / 纯文本 / 无 __pycache__）。",
