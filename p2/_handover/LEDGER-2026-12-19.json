@@ -3,7 +3,7 @@
  "_cap_semantics": "平台回执字段 contest_upload_quota（policy contest-rounds-v5-20261203-bohr-dec-5）实测：limit=5，used 数的是【平台已接收的提交次数】。⇒ 到 5 次后第 6 次在提交那一刻被拒（refused=true），进不了队列。『多交几次抽签』行不通。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-19 21:18（mda 171103 由 lead 亲自提交；active_remaining_total 12→11。截止时间用户更正为 2026-12-27 00:00）",
+ "_updated": "2026-12-19 21:38（mda 171103 = 83.0 出分，榜面 78→83；九题榜面合计 702.25→707.25）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -49,14 +49,14 @@
    "title": "多步数据分析Agent",
    "submitted_december": 4,
    "remaining": 1,
-   "best_score": 78.0,
+   "best_score": 83.0,
    "attempts_december": [
     "164068 = 68.3333",
-    "167297 = 78.0（12-17 交 / 12-18 出分，R1 版，+9.67）→ 榜上第 6 名，前 5 线 78.33",
-    "170492 = 71.3333（12-19，R2 版，−6.67；榜面仍保 78）",
-    "171103 = 排队中（12-19 21:16 交，边界修正版，41 文件 / 515,447 B；quota used 4/5）"
+    "167297 = 78.0（R1 版）",
+    "170492 = 71.3333（R2 版，−6.67）",
+    "171103 = 83.0 ⭐（12-19 21:16 交 / 21:35 出分，边界修正版；+11.67 over 170492，+5.0 over 78）→ 榜上约第 2 名，前 5 线 81"
    ],
-   "next_submit_goal": "若 171103 ≥78.33 可摸到单题前 5（独立一张 100）；剩 1 次额度，按取证结论再决定"
+   "next_submit_goal": "80 已达；现 83，Solid 档上限 84.5 —— 距 Strong(85) 只差 2。剩 1 次额度，留给下一轮有证据的改动"
   },
   "challenge-c6011c12": {
    "title": "G01 系列图的素材与风格统一",
