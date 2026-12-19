@@ -14,15 +14,21 @@ It is strictly read-only over three artifacts:
   * the evidence map       evidence_check.py output: page-level evidence entries
 
 Each requirement is reported as
-    requirement -> slide (deck page) -> evidence locators / paper pages -> pass|fail
+    requirement -> slide (deck page) -> evidence locators / paper pages -> pass|fail|unknown
 
 Exit codes
-  0  no hard gap (soft gaps may exist and are reported as status=warn)
+  0  no hard gap (soft gaps and unverified/unknown items may exist; status=warn)
   1  at least one hard gap -> status=fail
   2  the plan itself is unreadable
 
 Soft gaps never downgrade: `severity=soft` requirements are listed in
 `soft_gaps` and leave the exit code at 0.
+
+Missing / unreadable evidence_map or workorder report is **unknown / soft**, not
+hard: every requirement whose evidence judgment could not be verified is recorded
+as `status=unknown` + `verification=not_verified` (never pass) and listed in
+`not_verified_gaps`; `status=warn`, exit code 0.  A gate that actually ran and
+found a hard gap still fails hard (`status=fail`, exit code 1).
 
 Usage
   python coverage_gate.py --plan work/deck_plan.json \
@@ -324,7 +330,7 @@ def main():
             "evidence": kw.get("evidence") or [],
             "match": kw.get("match"),
         }
-        for k in ("workorder_state", "action", "missing"):
+        for k in ("workorder_state", "action", "missing", "verification"):
             if kw.get(k) is not None:
                 rec[k] = kw[k]
         reqs.append(rec)
@@ -333,15 +339,17 @@ def main():
     # ------------------------------------------------------------ input requirements
     if emap is None:
         record(uid_for("evidence_map", "inputs"), "evidence_map.json readable",
-               "inputs", "hard", "fail",
-               "evidence map is unavailable (%s): requirement evidence cannot be "
-               "verified" % (emap_err or "unreadable"))
+               "inputs", "soft", "unknown",
+               "evidence map is unavailable (%s): requirement evidence is "
+               "NOT VERIFIED (unknown/soft)" % (emap_err or "unreadable"),
+               verification="not_verified")
 
     if args.workorder and wo is None:
         record(uid_for("workorder", "inputs"), "workorder report readable",
-               "inputs", "hard", "fail",
-               "workorder report is unavailable (%s): its requirements cannot be "
-               "checked" % (wo_err or "unreadable"))
+               "inputs", "soft", "unknown",
+               "workorder report is unavailable (%s): its requirements are "
+               "NOT VERIFIED (unknown/soft)" % (wo_err or "unreadable"),
+               verification="not_verified")
 
     # ------------------------------------------------------------ explicit requirements
     def norm_spec(item, index, source):
@@ -758,17 +766,42 @@ def main():
                paper_pages=paper_pages(ents), evidence=ev_list(ents), match="role")
 
     # ------------------------------------------------------------ verdict
+    # evidence_map 缺失/不可读：没有任何 requirement 的 evidence 能被核过。
+    # 逐条改成 unknown/not_verified（绝不能因为"没核"而留 pass 或 fail/hard）。
+    if emap is None:
+        for r in reqs:
+            if r.get("status") != "unknown":
+                r["original_status"] = r.get("status")
+                r["original_severity"] = r.get("severity")
+                r["status"] = "unknown"
+                r["severity"] = "soft"
+                r["verification"] = "not_verified"
+                r["reason"] = ("evidence_map unavailable: NOT VERIFIED (soft); "
+                               + (r.get("reason") or ""))
     hard = [r for r in reqs if r["status"] == "fail" and r["severity"] == "hard"]
     soft = [r for r in reqs if r["status"] == "fail" and r["severity"] == "soft"]
+    not_verified = [r for r in reqs
+                    if r["status"] in ("unknown", "not_verified")
+                    or r.get("verification") == "not_verified"]
     passed = [r for r in reqs if r["status"] == "pass"]
-    status = "fail" if hard else ("warn" if soft else "ok")
+    status = "fail" if hard else ("warn" if (soft or not_verified) else "ok")
     uncertainty = []
     if case_err:
         uncertainty.append("case.json unreadable (%s): case-level requirements were "
                            "not checked" % case_err)
-    if not args.evidence_map:
+    if emap is None:
+        uncertainty.append("evidence map unavailable (%s): requirement evidence "
+                           "judgments are unknown / not_verified (soft)"
+                           % (emap_err or "unreadable"))
+    elif not args.evidence_map:
         uncertainty.append("no --evidence-map given: evidence grounding cannot be "
                            "verified")
+    if args.workorder and wo is None:
+        uncertainty.append("workorder report unavailable (%s): workorder requirements "
+                           "are unknown / not_verified (soft)"
+                           % (wo_err or "unreadable"))
+    coverage_verified = (emap is not None
+                         and not (args.workorder and wo is None))
     report = {
         "status": status,
         "generated_by": "coverage_gate.py",
@@ -778,6 +811,9 @@ def main():
                          if args.evidence_map else None),
         "workorder": (os.path.basename(args.workorder)
                       if args.workorder else None),
+        "coverage_verified": coverage_verified,
+        "verification": "verified" if coverage_verified else "not_verified",
+        "verification_note": (None if coverage_verified else "覆盖未核（soft）"),
         "required_roles_origin": roles_origin,
         "min_match_ratio": args.min_match_ratio,
         "summary": {
@@ -785,12 +821,14 @@ def main():
             "passed": len(passed),
             "failed_hard": len(hard),
             "failed_soft": len(soft),
+            "not_verified": len(not_verified),
             "not_applicable": sum(1 for r in reqs if r.get("match") == "not_applicable"),
             "slides": len(slides),
             "evidence_entries": sum(len(slide_entries(n)) for n in by_n),
         },
         "hard_gaps": [r["id"] for r in hard],
         "soft_gaps": [r["id"] for r in soft],
+        "not_verified_gaps": [r["id"] for r in not_verified],
         "requirement_sources": {
             **req_sources,
             "workorder": sum(1 for r in reqs if r["source"] == "workorder"),

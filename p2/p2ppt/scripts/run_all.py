@@ -226,11 +226,17 @@ def main():
     cov_summary = cov_obj.get("summary") or {}
     cov_hard = cov_obj.get("hard_gaps") or []
     cov_soft = cov_obj.get("soft_gaps") or []
+    cov_nv = cov_obj.get("not_verified_gaps") or []
+    cov_unverified = bool(cov_obj.get("verification") == "not_verified"
+                          or cov_nv or cov_summary.get("not_verified"))
     report["coverage"] = {
         "status": cov_obj.get("status"),
+        "verification": cov_obj.get("verification"),
+        "verified": cov_obj.get("coverage_verified"),
         "summary": cov_summary,
         "hard_gaps": cov_hard,
         "soft_gaps": cov_soft,
+        "not_verified_gaps": cov_nv,
         "report": os.path.basename(cov) if os.path.exists(cov) else None,
     }
     if not ok:
@@ -245,6 +251,14 @@ def main():
         if args.stop_on_gate_failure:
             C.emit(report, args.json)
             return 1
+    elif cov_unverified:
+        report["exceptions"].append({
+            "item": "coverage_gate_unverified",
+            "reason": "覆盖未核（soft）：%s" % (
+                "；".join(str(x) for x in (cov_obj.get("uncertainty") or [])[:2])
+                or "evidence map / workorder report unavailable"),
+            "impact": "requirement evidence judgments are unknown/not_verified; "
+                      "soft, pipeline status is not downgraded"})
     elif cov_soft:
         report["exceptions"].append({
             "item": "coverage_gate_soft",
@@ -338,7 +352,8 @@ def main():
     cmd = [os.path.join(HERE, "make_result.py"), "--case-id", case_id, "--out", result,
            "--plan", plan_path_used, "--paper-model", model_path, "--evidence-map", emap,
            "--evidence-report", erep, "--plan-check", plan_check, "--deck", deck,
-           "--check", chk, "--build", build, "--rerun", rr]
+           "--check", chk, "--build", build, "--rerun", rr,
+           "--coverage-report", cov]
     if wo_report and os.path.exists(wo_report):
         cmd += ["--workorder-report", wo_report]
     if case_path_used:

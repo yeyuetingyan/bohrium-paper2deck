@@ -88,7 +88,7 @@ scripts/
 references/                 计划 schema、证据规则、主线判据、评分对照
 templates/                  result-slides.template.json（结果模板）
 examples/                   自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py           93 条自检（含 8 处负向注入、起始稿件/工单/软失败/覆盖闸门/复跑/包体）
+tests/selftest.py           98 条自检（含 8 处负向注入、起始稿件/工单/软失败/覆盖闸门与未核/复跑/包体）
 ```
 
 ### 关键流程与判断规则
@@ -117,8 +117,11 @@ tests/selftest.py           93 条自检（含 8 处负向注入、起始稿件/
    并附 `build_parameters.json` 说明用了哪些参数。
 8. **覆盖**：`coverage_gate.py` 只读 plan / workorder_report / evidence_map，把 plan 的
    `requirements`、工单条目、`spine` 主线点与必需角色逐条判成
-   `requirement → slide/page → evidence → pass/fail`（`coverage_report.json`）。
-   硬缺口 rc=1（`hard_gaps` 点名），soft 缺口只 `warn`、不降档；`run_all.py` 已接入。
+   `requirement → slide/page → evidence → pass/fail/unknown`（`coverage_report.json`）。
+   硬缺口 rc=1（`hard_gaps` 点名），soft 缺口只 `warn`、不降档；**evidence_map 缺失/不可读
+   或工单报告不可读 → `unknown / soft`（逐条 `verification=not_verified`，绝不记 pass；
+   根层 `verification_note="覆盖未核（soft）"`，rc=0）**；`run_all.py` 已接入并把结果写进
+   `result.json` 根层 `coverage_report` 与 `uncertainty`。
 
 ### 怎么复用到新案例
 
@@ -153,10 +156,11 @@ unreadable / not_applicable`；可执行文字覆盖在闸门前应用到有效�
 
 ### 实际做过的验证（数字来自本机实跑）
 
-`tests/selftest.py`：**93/93 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
+`tests/selftest.py`：**98/98 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
 （accent1=`C00000`）的模板、`case.json`，跑完整链、8 处负向注入，以及模板自动发现、
 起始稿件就地编辑、workorder 分类/应用、覆盖闸门（真实需求对得上 / 缺失需求硬缺口 /
-soft 不降档 / 工单条目落点）、soft-only 不降档与缺失 PDF/降级渲染降档。
+soft 不降档 / 工单条目落点 / **缺 evidence_map 与工单报告不可读逐条 unknown/not_verified、
+根层写“覆盖未核（soft）”且不降档**）、soft-only 不降档与缺失 PDF/降级渲染降档。
 
 **正常路径**（样例论文，9 页）：
 - 9 页 / 18 条要点 / **18 条证据条目**（要点与证据 1:1，无空洞）；
@@ -201,7 +205,7 @@ soft 不降档 / 工单条目落点）、soft-only 不降档与缺失 PDF/降级
 
 **没有做平台对照，因此不写对照数字。** 题面写明白板与对照由平台生成，
 本包不含也不假造基准分数。本包提供的可核验材料是：
-可复跑的 93 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
+可复跑的 98 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
 
 ### 仍会失败的情况与限制
 

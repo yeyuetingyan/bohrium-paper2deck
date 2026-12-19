@@ -385,6 +385,14 @@ def main():
                        for c in (res or {}).get("change_log", [])),
                [(c.get("kind"), c.get("slide"))
                 for c in (res or {}).get("change_log", [])[:5]])
+        cov_root = (res or {}).get("coverage_report")
+        expect("result_has_verified_coverage_report",
+               isinstance(cov_root, dict)
+               and cov_root.get("status") == "ok"
+               and cov_root.get("verification") == "verified"
+               and cov_root.get("not_verified_gaps") == []
+               and (cov_root.get("requirements_total") or 0) >= 5,
+               f"coverage_report={cov_root}")
 
         emap = jload(os.path.join(O, "evidence_map.json"))
         bullets = sum(len(s["bullets"]) for s in (emap or {}).get("slides", []))
@@ -1125,6 +1133,94 @@ def main():
                f"W03={by_wo.get('W03', {}).get('status')} "
                f"W04={by_wo.get('W04', {}).get('status')} "
                f"hard={cov_int.get('hard_gaps')}")
+
+        # ---- P7: 缺 evidence_map / 工单报告不可读 → unknown/soft，绝不当作 pass
+        cov_nv_out = os.path.join(W, "coverage_nv.json")
+        rc, out, err = run("coverage_gate.py", "--plan", cov_plan_path,
+                           "--out", cov_nv_out)
+        cn = jload(cov_nv_out) or {}
+        nv_reqs = cn.get("requirements") or []
+        expect("coverage_gate_missing_map_unknown_soft",
+               rc == 0 and cn.get("status") == "warn"
+               and cn.get("hard_gaps") == [] and cn.get("soft_gaps") == []
+               and cn.get("verification") == "not_verified"
+               and cn.get("verification_note") == "覆盖未核（soft）"
+               and cn.get("coverage_verified") is False
+               and bool(nv_reqs)
+               and (cn.get("summary") or {}).get("not_verified", 0) == len(nv_reqs)
+               and all(r.get("status") in ("unknown", "not_verified")
+                       and r.get("status") != "pass"
+                       and r.get("severity") == "soft"
+                       and r.get("verification") == "not_verified"
+                       for r in nv_reqs),
+               f"rc={rc} status={cn.get('status')} ver={cn.get('verification')} "
+               f"not_verified={cn.get('summary', {}).get('not_verified')}/{len(nv_reqs)} "
+               f"sample={[(r.get('id'), r.get('status'), r.get('severity')) for r in nv_reqs[:4]]}")
+
+        cov_wo_bad = os.path.join(W, "coverage_wo_bad.json")
+        rc, out, err = run("coverage_gate.py", "--plan", plan_path,
+                           "--evidence-map", os.path.join(O, "evidence_map.json"),
+                           "--workorder", os.path.join(W, "does-not-exist-workorder.json"),
+                           "--out", cov_wo_bad)
+        cw = jload(cov_wo_bad) or {}
+        wo_in = [r for r in cw.get("requirements") or []
+                 if r.get("source") == "inputs"
+                 and "workorder" in str(r.get("id") or "")]
+        expect("coverage_gate_unreadable_workorder_unknown_soft",
+               rc == 0 and cw.get("status") == "warn"
+               and cw.get("hard_gaps") == []
+               and cw.get("verification") == "not_verified"
+               and cw.get("verification_note") == "覆盖未核（soft）"
+               and len(wo_in) == 1
+               and wo_in[0].get("status") == "unknown"
+               and wo_in[0].get("severity") == "soft"
+               and wo_in[0].get("verification") == "not_verified",
+               f"rc={rc} status={cw.get('status')} ver={cw.get('verification')} "
+               f"wo_input={wo_in} hard={cw.get('hard_gaps')}")
+
+        def run_mr_with_cov(cov_path, out_name):
+            rc2, o2, e2 = run("make_result.py", "--case-id", "SAMPLE-CASE",
+                              "--case", case, "--plan", plan_path,
+                              "--paper-model", os.path.join(W, "pm.json"),
+                              "--evidence-map", os.path.join(O, "evidence_map.json"),
+                              "--evidence-report", os.path.join(O, "evidence_report.json"),
+                              "--plan-check", os.path.join(WORK, "plan_check.json"),
+                              "--deck", deck, "--check", os.path.join(O, "check.json"),
+                              "--render", os.path.join(O, "render.json"),
+                              "--build", os.path.join(WORK, "build.json"),
+                              "--rerun", os.path.join(O, "rerun.json"),
+                              "--coverage-report", cov_path,
+                              "--out", os.path.join(W, out_name))
+            return rc2, o2, e2, jload(os.path.join(W, out_name)) or {}
+
+        rc, out, err, rcu = run_mr_with_cov(cov_nv_out, "result_cov_unverified.json")
+        cov_root_u = rcu.get("coverage_report") or {}
+        expect("result_root_writes_coverage_unverified_soft",
+               rc == 0 and rcu.get("status") == "ok"
+               and cov_root_u.get("verification") == "not_verified"
+               and cov_root_u.get("verified") is False
+               and cov_root_u.get("note") == "覆盖未核（soft）"
+               and any("覆盖未核" in str(u) for u in rcu.get("uncertainty") or [])
+               and any(e.get("item") == "coverage_gate_unverified"
+                       for e in rcu.get("exceptions") or [])
+               and any(c.get("check") == "coverage:requirements_verified"
+                       and c.get("status") == "unknown"
+                       and c.get("severity") == "soft"
+                       for c in rcu.get("compliance_checks") or []),
+               f"rc={rc} status={rcu.get('status')} cov={cov_root_u} "
+               f"uncertainty={rcu.get('uncertainty')}")
+
+        rc, out, err, rch = run_mr_with_cov(cov_out, "result_cov_hard.json")
+        cov_root_h = rch.get("coverage_report") or {}
+        expect("result_coverage_hard_gap_downgrades",
+               rch.get("status") == "partial"
+               and cov_root_h.get("status") == "fail"
+               and cov_root_h.get("verification") == "verified"
+               and any(c.get("check") == "coverage:requirements_landed"
+                       and c.get("status") == "fail"
+                       and c.get("severity") == "hard"
+                       for c in rch.get("compliance_checks") or []),
+               f"status={rch.get('status')} cov={cov_root_h}")
 
         print("== 6. rerun record reproduces the same layout")
         rerun = jload(os.path.join(O, "rerun.json"))

@@ -17,7 +17,7 @@
 | `template_*` | 模板的主题/版式被覆盖了吗？ | 主题色槽 + 字体方案 + 版式名单实测 |
 | `font_embedded` | 换机器打开字体还在吗？ | 在导出的 PDF 上逐个字体看有没有字体程序 |
 | `contract_*` | 契约字段是不是空的？ | `missing` / `hollow` / `unmapped` 任一非空即降级 |
-| `coverage_gate` | 每条要求（plan requirements / 工单 / spine / 必需角色）落到哪一页、挂哪条证据？ | 逐条给 `requirement → slide/page → evidence → pass/fail`；**硬缺口 rc=1**，soft 只 `warn` 不降档 |
+| `coverage_gate` | 每条要求（plan requirements / 工单 / spine / 必需角色）落到哪一页、挂哪条证据？ | 逐条给 `requirement → slide/page → evidence → pass/fail/unknown`；**硬缺口 rc=1**，soft/未核只 `warn` 不降档；缺 evidence_map 或工单报告不可读时逐条记 `unknown/not_verified`（绝不当作 pass） |
 
 ## 依赖
 
@@ -38,7 +38,7 @@ python -m pip install python-pptx pymupdf pillow lxml
 ```bash
 export PYTHONDONTWRITEBYTECODE=1        # 包目录里出现 __pycache__ 会让平台预检失败
 
-python tests/selftest.py                # 先跑这条：93 条自检，现场造样例，全绿 rc=0
+python tests/selftest.py                # 先跑这条：98 条自检，现场造样例，全绿 rc=0
 python tests/selftest.py --keep         # 保留临时目录，可逐文件核对
 
 python scripts/paper_extract.py paper.pdf --out work/paper_model.json   # 1 读论文面
@@ -70,7 +70,7 @@ scripts/             十四个脚本：9 个主链入口 + 模板/起始稿件�
                      plan_assist / workorder_run + layout_metrics + coverage_gate
 templates/           result-slides.template.json（结果模板：字段骨架 + 占位符约定）
 examples/            自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py    93 条自检（正常路径 + 8 处负向注入 + 起始稿件/工单/软失败 + 覆盖闸门 + 复跑 + 包体）
+tests/selftest.py    98 条自检（正常路径 + 8 处负向注入 + 起始稿件/工单/软失败 + 覆盖闸门（含未核/缺 map） + 复跑 + 包体）
 ```
 
 ## 包体与文件类型

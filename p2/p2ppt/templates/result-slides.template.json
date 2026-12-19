@@ -65,11 +65,14 @@
  "coverage_report": {
   "path": "coverage_report.json",
   "status": "<ok | warn | fail>",
+  "verification": "<verified | not_verified>",
   "requirements_total": "<int>",
   "passed": "<int>",
+  "not_verified": "<int>",
   "hard_gaps": ["<requirement id>"],
   "soft_gaps": ["<requirement id>"],
-  "note": "run_all.py 在证据闸门之后调用 coverage_gate.py 写出该旁路报告；hard_gaps 非空会让 pipeline status 降为 partial，soft_gaps 不降档。"
+  "not_verified_gaps": ["<requirement id>"],
+  "note": "run_all.py 在证据闸门之后调用 coverage_gate.py 写出该旁路报告；hard_gaps 非空会让 pipeline status 降为 partial，soft_gaps 不降档；evidence_map 缺失/不可读或工单报告不可读时 verification=not_verified、逐条 requirement=unknown/not_verified（绝不当作 pass），result 根层写“覆盖未核（soft）”、不降档。"
  },
  "content_map": [
   {

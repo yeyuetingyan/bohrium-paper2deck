@@ -129,6 +129,9 @@ def main():
     ap.add_argument("--rerun", default=None)
     ap.add_argument("--workorder-report", dest="workorder_report", default=None,
                     help="workorder_run.py report; unresolved items are named in exceptions")
+    ap.add_argument("--coverage-report", dest="coverage_report", default=None,
+                    help="coverage_gate.py report; reflected honestly in result.coverage_report "
+                         "(unknown/not_verified stays soft)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -158,6 +161,8 @@ def main():
     wo = load(wo_path) if wo_path else None
     if isinstance(wo, dict) and wo.get("status") == "absent":
         wo = None
+    cov_requested = bool(args.coverage_report)
+    cov = load(args.coverage_report)
 
     case_id = args.case_id
     if not case_id and isinstance(case, dict):
@@ -360,6 +365,76 @@ def main():
             "detail": "case.json names a workorder but no workorder_report was supplied; "
                       "its items were not verified"})
 
+    cov_section = None
+    cov_unverified = False
+    cov_hard_fail = False
+    if isinstance(cov, dict):
+        cs = cov.get("summary") or {}
+        nv = cov.get("not_verified_gaps") or []
+        nv_count = cs.get("not_verified")
+        if nv_count is None:
+            nv_count = len(nv)
+        cov_unverified = bool(cov.get("verification") == "not_verified" or nv
+                              or nv_count or cov.get("coverage_verified") is False)
+        cov_hard_fail = bool(cov.get("status") == "fail" or cov.get("hard_gaps"))
+        cov_section = {
+            "path": os.path.basename(args.coverage_report) if args.coverage_report else None,
+            "status": cov.get("status"),
+            "verification": "not_verified" if cov_unverified else "verified",
+            "verified": not cov_unverified,
+            "requirements_total": cs.get("total"),
+            "passed": cs.get("passed"),
+            "failed_hard": cs.get("failed_hard"),
+            "failed_soft": cs.get("failed_soft"),
+            "not_verified": nv_count,
+            "hard_gaps": cov.get("hard_gaps") or [],
+            "soft_gaps": cov.get("soft_gaps") or [],
+            "not_verified_gaps": nv,
+            "uncertainty": cov.get("uncertainty") or [],
+        }
+        if cov_unverified:
+            cov_section["note"] = "覆盖未核（soft）"
+            _why = ("；".join(str(x) for x in cov_section["uncertainty"][:2])
+                    or "coverage inputs unavailable")
+            compliance.append({"check": "coverage:requirements_verified",
+                               "status": "unknown", "severity": "soft",
+                               "detail": "覆盖未核（soft）：%s；逐条 requirement 的 evidence "
+                                         "判定为 unknown/not_verified" % _why})
+            exceptions.append({"item": "coverage_gate_unverified",
+                               "reason": "覆盖未核（soft）：%s" % _why,
+                               "impact": "requirement evidence judgments are unknown/not_verified; "
+                                         "soft, status not downgraded"})
+        elif cov_hard_fail:
+            cov_section["note"] = ("coverage hard gap(s): %s"
+                                   % ", ".join(cov.get("hard_gaps") or []))
+            compliance.append({"check": "coverage:requirements_landed", "status": "fail",
+                               "severity": "hard",
+                               "detail": "coverage hard gap(s): %s"
+                                         % (", ".join(cov.get("hard_gaps") or [])
+                                            or "status=fail")})
+        elif cov.get("soft_gaps"):
+            compliance.append({"check": "coverage:requirements_landed", "status": "fail",
+                               "severity": "soft",
+                               "detail": "coverage soft gap(s): %s"
+                                         % ", ".join(cov.get("soft_gaps") or [])})
+    elif cov_requested:
+        cov_unverified = True
+        cov_section = {
+            "path": os.path.basename(args.coverage_report) if args.coverage_report else None,
+            "status": "unknown", "verification": "not_verified", "verified": False,
+            "requirements_total": None, "passed": None, "failed_hard": None,
+            "failed_soft": None, "not_verified": None,
+            "hard_gaps": [], "soft_gaps": [], "not_verified_gaps": [], "uncertainty": [],
+            "note": "覆盖未核（soft）",
+        }
+        compliance.append({"check": "coverage:requirements_verified", "status": "unknown",
+                           "severity": "soft",
+                           "detail": "覆盖未核（soft）：coverage_report unreadable or not supplied"})
+        exceptions.append({"item": "coverage_gate_unverified",
+                           "reason": "覆盖未核（soft）：coverage_report unreadable or not supplied",
+                           "impact": "requirement evidence judgments are unknown/not_verified; "
+                                     "soft, status not downgraded"})
+
     hard_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "hard"]
     soft_fail = [c for c in compliance if c["status"] == "fail" and c["severity"] == "soft"]
 
@@ -455,6 +530,7 @@ def main():
         "editable_source": editable,
         "export_artifact": export,
         "evidence_map": evidence_section,
+        "coverage_report": cov_section,
         "content_map": content_map,
         "notes_review": notes_review,
         "compliance_checks": compliance,
@@ -465,8 +541,9 @@ def main():
         "uncertainty": [],
         "files": sorted({os.path.basename(p) for p in
                          [args.deck, (render or {}).get("pdf"), args.evidence_map,
-                          args.check, args.plan_check, args.evidence_report,
-                          args.paper_model, args.build, args.rerun, wo_path] if p}),
+                          args.coverage_report, args.check, args.plan_check,
+                          args.evidence_report, args.paper_model, args.build,
+                          args.rerun, wo_path] if p}),
     }
 
     # things we genuinely could not check -> uncertainty, not silence
@@ -481,6 +558,11 @@ def main():
     if render and render.get("render_status") == "degraded_model_render":
         result["uncertainty"].append("the PDF was replayed from pptx geometry, so its "
                                      "pixel layout may differ from PowerPoint's own render")
+    if cov_unverified:
+        _cov_why = ("；".join(str(x) for x in (cov_section or {}).get("uncertainty", [])[:2])
+                    or "coverage inputs unavailable")
+        result["uncertainty"].append("覆盖未核（soft）：%s；requirement evidence 判定为 "
+                                     "unknown/not_verified，不能当作通过" % _cov_why)
 
     # ---- contract fields
     fields, contract_key = contract_field_names(case)
