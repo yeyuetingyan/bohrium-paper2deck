@@ -1,0 +1,170 @@
+# T3 · R2 提交计划与逐笔「提交前说明」
+
+**日期**：2026-12-19（北京）
+**状态**：**仅计划与干跑；未正式提交任何一笔，等 lead 点头。**
+**额度**：active 可用 19（50 − 23 已交 − G04 封存 3 − S06 冻结 5）。本计划建议先花 7 笔（A 4 + B 1 + C 2），留 12 笔；`stats` 暂缓（R2 与 R1 同字节，见 §2）。
+
+---
+
+## 1. 建议组别（按优先级）
+
+| 组 | 题 | 建议 | 用额 | 理由摘要 |
+|---|---|---|---:|---|
+| A1 | 多步 Agent（`p2/mda`） | **优先交** | 1 | 78.0，离前 5 线 78.33 只差 0.33；R2 新增 raw_snapshot（题面明写“原始快照”）+ templates/schema；本机改动后自检 55/55 |
+| A2 | G01 系列图（`p2/g01`） | 交 | 1 | R2 补上题面明确要求的 image-model 协议与客户端、模板/schema；改变运行期行为 |
+| A3 | 论文转 PPT（`p2/p2ppt`） | 交 | 1 | R2 加覆盖闸门 `coverage_gate.py` 并接入 `run_all`，把工单/任务要求逐条映射到页与证据 |
+| A4 | 学术 PPT（`p2/ppt2`） | 交 | 1 | R2 加 `discover.py` 与占位符硬扫描，改变输入发现与结果校验 |
+| B | 科研数据可视化（`p2/viz`） | 可交（第 2 顺位） | 1 | R2 首次把评分表可读的 `baseline_comparison`/`task_spec_assumptions`/`format_gaps`/`layout_adjustment` 写进 result；但市场调研显示 viz 高分不靠资料量，保持谨慎 |
+| C1 | 数据清洗（`p2/dataclean`） | **先按 T1 回滚 D1/D2，再交** | 1 | R2 宽表投影（R20）对真实聚合表案例是直接产物变化；但当前 R2 仍带 `.txt` 严格拒绝/自动字典硬失败风险 |
+| C2 | 模板适配（`p2/ppt`） | **先按 T1 回滚 P1，再交** | 1 | R2 布局预算/占位符扫描/极简 PPT 降级会改变实际 deck；但当前 `workorder_items_resolved` 自动发现+拒做 hard 会把旧 `ok` 翻 `partial` |
+| — | 统计分析（`p2/stats`） | **暂缓** | 0 | `git diff 48e774d 54111df -- p2/stats` 为空：R2 与 R1 出分版（75）逐字节相同，没有“可被评分的强”的新理由；不建议花额度重交同一版 |
+
+**合计建议先交 7 笔**（A 4 + B 1 + C 2）；`stats` 留待有真实新改动再考虑。`G04` 不交、`S06` 不交（维持封存/冻结）。
+
+---
+
+## 2. 包体预检（本地 ↔ repo-sync 逐文件 MD5 一致）
+
+| 包 | 文件数 | 总字节 | 最大单文件 | `__pycache__` / 二进制 / 软链 | repo-sync 差异 |
+|---|---:|---:|---:|---|---|
+| dataclean | 30 | 422,748 | 93,877（`scripts/clean_assemble.py`） | 无 / 无 / 无 | 0 |
+| stats | 23 | 526,575 | 107,715（`tests/selftest.py`） | 无 / 无 / 无 | 0 |
+| viz | 30 | 456,532 | 76,501（`scripts/viz_render.py`） | 无 / 无 / 无 | 0 |
+| mda | 41 | 498,634 | 62,635（`scripts/run_analysis.py`） | 无 / 无 / 无 | 0（已推 `278567b`） |
+| g01 | 47 | 658,351 | 74,999（`tests/selftest.py`） | 无 / 无 / 无 | 0 |
+| ppt | 30 | 509,943 | 67,300（`scripts/build_deck.py`） | 无 / 无 / 无 | 0 |
+| ppt2 | 40 | 705,754 | 102,545（`tests/selftest.py`） | 无 / 无 / 无 | 0 |
+| p2ppt | 29 | 504,734 | 74,253（`scripts/build_deck.py`） | 无 / 无 / 无 | 0 |
+
+全部满足 ≤50 文件 / 单文件 ≤500KB / 总计 ≤2MB / 纯文本 / 无 `__pycache__` / 无软链。`mda` 的 498,634 B 是 T2 加原始快照后的最新值（handover 的 489,030 B 是改动前）；`tests/selftest.py` 55/55（见 T2）。
+
+---
+
+## 3. 自检读数
+
+| 包 | 自检读数 | 来源/备注 |
+|---|---|---|
+| mda | **55/55**，失败 0，rc=0，耗时 28.7s | 本次实跑（T2，含新增 E32 原始快照） |
+| dataclean | 89/89 | handover §8；本次未重跑（T1 建议先回滚 D1/D2，回滚后必须重跑） |
+| stats | 120/120 | handover §8；R2=R1，未变 |
+| viz | 107/107；check_skill_md 14/14 | handover §8 / `ROUND1` |
+| g01 | 274/274；check_skill_md 22/22 | handover §8 / `MARKET-RESEARCH` §5.1 |
+| ppt | 9/9 阶段 | handover §8；本次未重跑 |
+| ppt2 | 80/80 | handover §8；本次未重跑 |
+| p2ppt | 93/93 | handover §8；本次未重跑 |
+
+> 诚实标注：本次只实跑了 mda 的 55/55；其余包读数为交接文档 §8 记录的既有读数；lead 可按验收协议重跑 `tests/selftest.py`（PPT 是 `scripts/selftest.py`）。
+
+---
+
+## 4. 干跑读数（本机实际执行，全部 `--dry-run`，**未提交**）
+
+统一命令（工作区相对路径；token 未落盘）：
+
+```powershell
+playground.cmd submit --challenge-id <cid> --outputs bohrium\p2\<pkg> `
+  --trace bohrium\tmp\p2-trace\p2-main.jsonl `
+  --model deepseek-v4.1-flash --harness "DeepSeek Harness" --dry-run
+```
+
+| 题 | 干跑 rc | 耗时 | bundle_bytes | bundle_sha256 |
+|---|---:|---:|---:|---|
+| mda | 0 | 22s | 110,207,821 | `435420c32c8a1d34b4508e4f017dc3c1fd3f94f0444ee2a02694f8b10c51b608` |
+| dataclean | 0 | 21.5s | 110,045,325 | `45fc5ea9133e4fe323cf6cf284deea84d0914fe54a5fd481affacc5cde327888` |
+| stats | 0 | 19.4s | 110,246,734 | `c74b81c7360555c1b5e0b7da5c5a1455dc0609ec6855b6b0d5d67575662af3e2` |
+| viz | 0 | 20.2s | 110,113,154 | `a7bcd4e7e97822be72a0213534a725a1ada53a10dba114fc8b5b5db146c51f9f` |
+| g01 | 0 | 21.4s | 110,533,117 | `eb3de79d1533301f6450b2d05cf692ec6dbbb70037209390e30a4e2eb87396fa` |
+| ppt | 0 | 21.8s | 110,219,928 | `cac25a71c28dc5adef9f864b42ee8c7af20fd001effd7d8d53ca512815e5c880` |
+| ppt2 | 0 | 21.0s | 110,620,114 | `684d3da310d782181e98dd7eaf9a6f5eada3b547bae5f22278707b063771cf68` |
+| p2ppt | 0 | 19.7s | 110,208,608 | `2afd02c2a9fc0f2480b4db96b60a6df472a2518bb4d3e960d563adda3597b7e7` |
+
+全部 `status=dry_run`、rc=0；未生成 attempt、未消耗额度。汇总保存在 `bohrium/tmp/t3-dryrun-summary.json`。
+
+---
+
+## 5. 逐笔「提交前说明」
+
+### A1 · 多步Agent（`p2/mda`，`agent-6aefb2fd`）
+
+- **包目录**：`bohrium\p2\mda`（41 文件 / 498,634 B / 最大 62,635 B；无 pycache/二进制/软链；repo-sync 同步于 `278567b`）
+- **自检读数**：**55/55**，失败 0，rc=0（本次实跑，28.7s）
+- **包体预检**：D1 41/50，D2 无超限（最大 62,635 B），D3 486.9 KiB ≤2MB，D4 纯文本/无 pycache
+- **干跑 rc**：0（bundle 110,207,821 B，sha256 `435420c3…`）
+- **比上次出分版（167297=78.0）强在哪**：
+  1. 新增 `evidence/inputs/` 原始输入逐字节快照（输入数据 + `case.json` + `task.md`），并写入 `result.raw_snapshot`、`input.snapshots`、`evidence.input_snapshots`、`sources[].snapshot` 与 manifest；V8 自检校验快照哈希与源一致。
+  2. R2 既有 templates×5、references×5、schema；本次不改变清洗/统计/图表算法。
+- **为什么可被评分**：题面输出要求明写“质量与复现证据：**原始快照**、规则表、日志、代码和版本”；旧版只有输入哈希没有原始字节，新版隐藏案例运行时会在 `/app/output/evidence/inputs/` 产生真实文件且 `raw_snapshot.all_match_source=true`，评审/评分器无需回 `/input` 即可验证输入快照；这是产物字段与文件的实际增量，不是只改文档。目标：把 78.0 推过前 5 线 78.33，争 80+。
+
+### A2 · G01 系列图（`p2/g01`，`challenge-c6011c12`）
+
+- **包目录**：`bohrium\p2\g01`（47 文件 / 658,351 B / 最大 74,999 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：274/274；check_skill_md 22/22（交接 §8 / MARKET-RESEARCH §5.1）
+- **包体预检**：D1 47/50，D3 643 KiB，D4 通过
+- **干跑 rc**：0（bundle 110,533,117 B，sha256 `eb3de79d…`）
+- **比上次出分版（167608=76.25）强在哪**：R2 新增 `references/image-model-protocol.md`、`scripts/image_gen_client.py`、`templates/{style_config,asset_mapping,series_plan}.template.json`、`examples/plans/{full-compose,restyle-assets}.json`、`schema/{result,style}.schema.json`；`SKILL.md` 口径从“完全不用生图模型”改为“有工具时按协议调用、无工具时确定性 SVG 回退并如实记录”；`series_ingest/prep/assemble` 接入新字段。
+- **为什么可被评分**：题面明确要求“指导 AI 调用生图模型”；旧版公开否定生图模型，R2 的协议/客户端/模板会在运行时改变输入发现与输出字段（有工具则调用并核验，无工具则记录回退），直接对应题面缺口；不是纯文档增量。目标 76.25→80+。
+
+### A3 · 论文转PPT（`p2/p2ppt`，`ppt-c7b80f0d`）
+
+- **包目录**：`bohrium\p2\p2ppt`（29 文件 / 504,734 B / 最大 74,253 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：93/93（交接 §8）
+- **包体预检**：D1 29/50，D3 493 KiB，D4 通过
+- **干跑 rc**：0（bundle 110,208,608 B，sha256 `2afd02c2…`）
+- **比上次出分版（167611=71.0）强在哪**：新增 `scripts/coverage_gate.py`（811 行，工单/任务要求→页→证据覆盖闸门），`run_all.py` 接入覆盖闸门，`templates/result-slides.template.json`；新增 tests 77 行；改变输出中的 coverage/result 与未覆盖项的硬/软判定。
+- **为什么可被评分**：R1 已把 64.67→71；R2 的覆盖闸门会在实际隐藏案例上逐条核对工单/任务要求是否在页计划与证据里落地，覆盖不足会改变结果状态/报告；这是产物可见的完整性增量（不是只加文档）。目标 71→75+。
+
+### A4 · 学术PPT（`p2/ppt2`，`ppt-6ad93034`）
+
+- **包目录**：`bohrium\p2\ppt2`（40 文件 / 705,754 B / 最大 102,545 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：80/80（交接 §8）
+- **包体预检**：D1 40/50，D3 689 KiB，D4 通过
+- **干跑 rc**：0（bundle 110,620,114 B，sha256 `684d3da3…`）
+- **比上次出分版（167610=71.6667）强在哪**：新增 `scripts/discover.py`（441 行，输入/模板/素材发现）、`scripts/scan_placeholders.py`（412 行，占位符硬扫描）、`examples/minimal/`（含 run_example.py 与 sample_output.json）、`make_result.py` 契约/结果增强；selftest +292 行。
+- **为什么可被评分**：隐藏案例若素材/模板不在 SKILL 默认路径，`discover.py` 会实际找到并纳入 plan；占位符扫描会硬性检查成品是否残留 TBD/待补充并改变结果状态/报告；这是运行期产物变化。目标 71.67→75+。
+
+### B · 科研数据可视化（`p2/viz`，`challenge-9562cc8d`）
+
+- **包目录**：`bohrium\p2\viz`（30 文件 / 456,532 B / 最大 76,501 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：107/107；check_skill_md 14/14（交接 §8 / ROUND1）
+- **包体预检**：D1 30/50，D3 446 KiB，D4 通过
+- **干跑 rc**：0（bundle 110,113,154 B，sha256 `a7bcd4e7…`）
+- **比上次出分版（167607=69.67）强在哪**：R2 新增 `templates/{spec,task_spec,report_outline}`、`references/contract-extensions.md`、`schema/result.schema.json`；`viz_assemble.py` 新增并根层输出 `task_spec_assumptions`、`baseline_comparison`、`format_gaps`、`layout_adjustment`（本次在 demo 上实跑确认 4 个字段出现在 result）。
+- **为什么可被评分**：评分表有「使用增益/增益可验证性」项；R2 首次把“典型失败—本包处理—证据文件”的 `baseline_comparison`、任务 spec 假设与格式缺口写进 `result.json` 根层，评分器可直接读取；不改 48 条检查/三状态。风险：市场调研指出 viz 高分主要来自实际执行（81.33 包仅 7 文件），所以 R2 是否涨分不确定；建议只花 1 次试探，不要在 R2 后继续叠图型。另：`GITHUB_URL.txt` 保持单行 URL。
+
+### C1 · 数据清洗（`p2/dataclean`，`challenge-a0e888fa`）——**需先回滚 D1/D2**
+
+- **包目录**：`bohrium\p2\dataclean`（30 文件 / 422,748 B / 最大 93,877 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：89/89（交接 §8；当前版；回滚 D1/D2 后必须重跑并更新读数）
+- **包体预检**：D1 30/50，D3 413 KiB，D4 通过
+- **干跑 rc**：0（当前 R2：bundle 110,045,325 B，sha256 `45fc5ea9…`；**回滚后必须重干跑**）
+- **比上次出分版（167605=66.67；历史最好 160409=70.67）强在哪**：R2 新增 `clean_wide.py` 宽表投影（一列一指标聚合表）、`check_result.py` 独立复核、`examples/minimal/`、`schema/{result,workorder}.schema.json`；宽表投影直接改变真实“聚合表”案例的清洗输出行列/覆盖率。
+- **为什么可被评分**：真实固定案例按题面是“published aggregate table transcriptions”；宽表投影把“一列一指标”的聚合表转成可清洗长表并进入 result，`check_result.py` 可独立重开输出复算（20/21 项在宽表与正常示例通过），属于实际产物变化。**但按 T1，必须先回滚两个 R1 嫌疑点再交**：
+  1. `.txt` 严格表头不得把 `a,b` 这类旧版可读文件判 `no_rows`；
+  2. 自动发现 `dictionary.md` 解析失败不得设 `present`/硬 `blocked`。
+  回滚后需：重跑 89+ 自检、包体预检、repo-sync 同步推送、重跑 dry-run；不满足不交。
+
+### C2 · 模板适配（`p2/ppt`，`ppt-710fbc72`）——**需先回滚 P1**
+
+- **包目录**：`bohrium\p2\ppt`（30 文件 / 509,943 B / 最大 67,300 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：9/9 阶段（交接 §8；回滚 P1 后必须重跑）
+- **包体预检**：D1 30/50，D3 498 KiB，D4 通过
+- **干跑 rc**：0（当前 R2：bundle 110,219,928 B，sha256 `cac25a71…`；**回滚后必须重干跑**）
+- **比上次出分版（167609=63.33；历史最好 161971=66.67）强在哪**：R2 新增 `layout_budget.py`（布局预算）、`scan_placeholders.py`（占位符扫描）、`pptx_minimal.py`（依赖/渲染失败时的极简 PPT 降级）、schema×2；`build_deck.py`/`check_deck.py` 接入，实际影响 deck 布局与降级输出。
+- **为什么可被评分**：隐藏案例若模板版式/占位符/渲染器有异常，布局预算与极简降级会改变实际生成的 PPT/结果状态；不是只加文档。**按 T1 必须先回滚 P1**：`workorder_report.json` 不再自动从 plan 目录/cwd 读取，`refused_by_policy`/`unreadable` 不设 `workorder_items_resolved` hard，不把已 `ok` 的 deck 翻成 `partial`（保留账本于 exceptions/info）；可选保留 `validate_plan --case` 但需避免静默失败。回滚后重跑 9/9 阶段、包体、同步推送、重干跑后再交。
+
+### 暂缓 · 统计分析（`p2/stats`，`challenge-c0e1e220`）
+
+- **包目录**：`bohrium\p2\stats`（23 文件 / 526,575 B / 最大 107,715 B；无 pycache/二进制/软链；repo-sync 0 diff）
+- **自检读数**：120/120（交接 §8）
+- **干跑 rc**：0（bundle 110,246,734 B，sha256 `c74b81c7…`）
+- **不提交理由**：`git -C repo-sync diff 48e774d 54111df -- p2/stats` 为空 → 当前 R2 与 R1 出分版（167606=75.0）逐字节相同；没有新改动可改变平台输出，重交没有“可被评分的强”的理由，只是花一次额度赌方差。建议先保留额度；等有真实新改动再走同样三关。
+
+---
+
+## 6. 执行顺序与待办（lead 点头后）
+
+1. lead 审核 T1/T2/T3；**当前不执行任何正式 submit**。
+2. 若同意：先处理 C 组回滚（dataclean D1/D2；ppt P1） → 重跑各自 selftest / 包体预检 / repo-sync 同步推送 / 重跑 dry-run；同时确认所有包 `GITHUB_URL.txt` 单行、仓库已公开可访问。
+3. 按 A1（mda）→ A2（g01）→ A3（p2ppt）→ A4（ppt2）→ B（viz）→ C1/C2 顺序逐笔执行；**每笔提交前把本说明的更新读数（回滚后的 C 组）再次交 lead 确认**；**每笔只交一笔、记录 attempt id 与 `contest_upload_quota`**，更新 `bohrium/p2/_eval/ledger.json`。
+4. `stats` 暂缓；`G04` 不提交、`S06` 继续冻结。
+5. 所有提交命令仍按硬约束：`PLAYGROUND_TOKEN` 只从环境变量读取、不落盘；提交轨迹 `bohrium\tmp\p2-trace\p2-main.jsonl`；失败不重复消耗额度，先查 `evaluation_error` 是否平台故障。
