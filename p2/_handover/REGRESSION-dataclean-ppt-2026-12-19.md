@@ -175,8 +175,15 @@ D:\Python\python.exe bohrium\tmp\regression-2026-12-19\ppt-base\p2\ppt\scripts\m
   --case-id selftest --deck ...\output\presentation.pptx --plan ...\work\slot_plan.json `
   --check ...\output\check.json --inherit ...\output\inherit.json `
   --content-map ...\output\content_map.json --template ...\template.pptx `
-  --out bohrium\tmp\regression-2026-12-19\run-ppt-base-result2.json
+  --render ...\output\render.json --evidence-check ...\output\evcheck.json `
+  --out bohrium\tmp\regression-2026-12-19\run-ppt-base-result3.json
 ```
+
+> 2026-12-19 更正（lead 审核意见 §2）：原命令漏了 `--render ...\output\render.json` 与
+> `--evidence-check ...\output\evcheck.json` 两个参数，照原命令跑会得到 `ppt-base=partial`。
+> 补上后已复核：`ppt-base` → `status=ok, hard_failed=[]`；`ppt-r1` → `status=partial,
+> hard_failed=["workorder_items_resolved"]`，与 §4.2 的 before/after 完全一致。
+> R1 侧换 `ppt-r1` 包路径与对应输出文件即可。
 
 R1 侧换包路径。两者 selftest 均 `status=pass`、8/8 stage、rc=0（`ppt-base-selftest.json` / `ppt-r1-selftest.json`），说明随包测试没有覆盖这条回归。
 
