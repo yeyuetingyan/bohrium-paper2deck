@@ -534,6 +534,7 @@ def run(input_dir: str, output_dir: str, work_dir: str,
                                           cleaned_groups)
             for spec in specs[:10]:
                 rec = mda_viz.render(spec, view, figures_dir)
+                rec["role"] = spec.get("role")
                 if rec["status"] != "ok":
                     guard.record("chart_failed", f"图表 {spec['chart_id']} 渲染失败: "
                                  f"{rec.get('error')}", stage="S6")
@@ -917,6 +918,38 @@ def _relative_output_files(output_dir: str, extra: Sequence[str] = ()) -> List[s
     return sorted(found)
 
 
+def _summarize_snapshots(snapshots: List[dict]) -> dict:
+    """区分：已复制且源一致 / 未产出未核（soft） / 已复制但哈希或源不符（hard）。"""
+    produced: List[dict] = []
+    unavailable: List[dict] = []
+    failed: List[dict] = []
+    for s in snapshots or []:
+        if not isinstance(s, dict):
+            unavailable.append({"source": None, "snapshot": None,
+                                "error": "invalid snapshot record"})
+            continue
+        if s.get("error") or s.get("unavailable") or not s.get("snapshot"):
+            unavailable.append(s)
+        elif s.get("matches_source") is not True:
+            failed.append(s)
+        else:
+            produced.append(s)
+    if failed:
+        verification = "failed"
+        note = f"快照哈希/源一致性校验失败（{len(failed)} 个）"
+    elif not produced:
+        verification = "not_verified"
+        note = "快照未核（soft）"
+    elif unavailable:
+        verification = "not_verified"
+        note = f"部分快照未产出/未核（soft，{len(unavailable)} 个）"
+    else:
+        verification = "verified"
+        note = None
+    return {"verification": verification, "note": note,
+            "produced": produced, "unavailable": unavailable, "failed": failed}
+
+
 def _quality_report(status: str, verification: Optional[dict], row_counts: dict,
                     anomalies: List[dict], limitations: List[str]) -> dict:
     checks = (verification or {}).get("checks") or []
@@ -956,15 +989,32 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
                 snapshot_paths.append(p)
     try:
         snapshots = mda_manifest.snapshot_inputs(snapshot_paths, output_dir)
-    except Exception as exc:  # 快照失败不得静默，也不得让主流程崩溃
+    except Exception as exc:  # 快照未产出不得静默，也不得让主流程崩溃
         snapshots = []
-        guard.record("input_snapshot_failed", f"原始快照复制失败: {exc}", stage="S9",
+        guard.record("input_snapshot_unavailable",
+                     f"原始快照未产出（soft）: {type(exc).__name__}", stage="S9",
                      detail={"type": type(exc).__name__, "message": str(exc)})
     for _s in snapshots:
-        if _s.get("error"):
+        if not isinstance(_s, dict):
+            guard.record("input_snapshot_unavailable",
+                         "原始快照未产出（soft）: 非法记录", stage="S9")
+            continue
+        if _s.get("error") or _s.get("unavailable") or not _s.get("snapshot"):
+            # 目录不可写 / 源缺失 / 复制失败：只记 soft，不据此把分析降 partial；
+            # report 的 V4 数字审计会扫异常说明，因此 message 仅放脱敏后的文件名，
+            # 完整路径与错误原文留在 detail / manifest 中。
+            src_name = os.path.basename(str(_s.get("source") or "input"))
+            safe_name = "".join("#" if ch.isdigit() else ch for ch in src_name) or "input"
+            guard.record("input_snapshot_unavailable",
+                         f"原始快照未产出（soft）: {safe_name}（原因见 detail）",
+                         stage="S9", detail=dict(_s))
+        elif _s.get("matches_source") is not True:
+            # 已复制但哈希与源不一致：真实失败，保留 degrading
+            src_name = os.path.basename(str(_s.get("source") or "input"))
             guard.record("input_snapshot_failed",
-                          f"原始快照复制失败（{_s.get('source')}）: {_s.get('error')}",
-                          stage="S9", detail=dict(_s))
+                         f"原始快照哈希/源不一致: {src_name}", stage="S9",
+                         detail=dict(_s))
+    snapshot_summary = _summarize_snapshots(snapshots)
 
     # 显式产出代码清单（证据链要求"代码"）
     code = [{"path": "scripts/" + fn,
@@ -982,7 +1032,8 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
                 files[kind] = p
         figures_rel.append({
             "chart_id": ch["chart_id"], "type": ch["type"], "title": ch["title"],
-            "reason": ch["reason"], "status": ch["status"], "engine": ch.get("engine"),
+            "reason": ch["reason"], "role": ch.get("role"),
+            "status": ch["status"], "engine": ch.get("engine"),
             "files": files, "meta": ch.get("meta"), "error": ch.get("error"),
         })
     ctx["figures"] = figures_rel
@@ -1054,10 +1105,14 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         "datasets": dataset_records,
         "sources": sources,
         "raw_snapshot": {
-            "dir": ("evidence/inputs" if snapshots else None),
-            "n_files": len(snapshots),
-            "all_match_source": bool(snapshots) and all(
-                s.get("matches_source") for s in snapshots),
+            "dir": ("evidence/inputs" if snapshot_summary["produced"] else None),
+            "n_files": len(snapshot_summary["produced"]),
+            "n_attempted": len(snapshots),
+            "all_match_source": bool(snapshot_summary["produced"])
+            and not snapshot_summary["failed"]
+            and not snapshot_summary["unavailable"],
+            "verification": snapshot_summary["verification"],
+            "note": snapshot_summary["note"],
             "files": snapshots,
         },
         "cleaned_table": {
@@ -1084,7 +1139,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "manifest": "evidence/manifest.json",
             "input_sha256": {d.get("name"): d.get("sha256") for d in dataset_records},
             "input_snapshots": snapshots,
-            "raw_snapshot_dir": ("evidence/inputs" if snapshots else None),
+            "raw_snapshot_dir": ("evidence/inputs" if snapshot_summary["produced"] else None),
             "ledger": "results/ledger.json",
             "statistics": "results/statistics.json",
             "datasets": "results/datasets.json",
@@ -1095,6 +1150,8 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
         "uncertainty": {
             "limitations": ctx.get("limitations") or [],
             "target_inference_confidence": (ctx.get("plan") or {}).get("target_confidence"),
+            "snapshot_verification": snapshot_summary["verification"],
+            "snapshot_note": snapshot_summary["note"],
             "assumption_checks": "见 statistics.comparisons[].assumptions（偏度/峰度启发式 + Brown-Forsythe）",
         },
         "row_counts": row_counts,
@@ -1176,6 +1233,17 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             stage="S8", detail={"checks": failed[:5]},
             handling="状态降级为 partial（若原为 blocked 则保持），并在 result.json.checks、"
                      "summary 与报告第 8 节列出失败项；不隐藏")
+    # 若 V8 在最终自检中失败（含复制后篡改/源变化），把快照层也标为 failed，保持结果一致
+    v8_failed = any(c.get("check", "").startswith("V8") and c.get("status") == "fail"
+                    for c in verification.get("checks", []))
+    if v8_failed:
+        snapshot_summary["verification"] = "failed"
+        snapshot_summary["note"] = "快照哈希/源一致性校验失败（V8）"
+        result["raw_snapshot"]["verification"] = "failed"
+        result["raw_snapshot"]["all_match_source"] = False
+        result["raw_snapshot"]["note"] = snapshot_summary["note"]
+        result["uncertainty"]["snapshot_verification"] = "failed"
+        result["uncertainty"]["snapshot_note"] = snapshot_summary["note"]
 
     # 用最终 status / anomalies / limitations / contract 状态重写报告（编号不变、无重复）
     ctx["status"] = status

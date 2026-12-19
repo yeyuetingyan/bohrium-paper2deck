@@ -162,7 +162,10 @@
       "properties": {
         "dir": {"type": ["string", "null"]},
         "n_files": {"type": "integer", "minimum": 0},
+        "n_attempted": {"type": "integer", "minimum": 0},
         "all_match_source": {"type": "boolean"},
+        "verification": {"enum": ["verified", "not_verified", "failed"]},
+        "note": {"type": ["string", "null"]},
         "files": {"type": "array", "items": {"type": "object"}}
       },
       "additionalProperties": true

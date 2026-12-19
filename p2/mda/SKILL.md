@@ -57,7 +57,7 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
    python scripts/mda_verify.py --output /app/output
    ```
    八项检查全 `PASS` 才算交付（逐字比对报告数字与产物重算值）。
-6. **交接**：把 `report.md` 与 `result.json` 一起给出去，并说明 `evidence/manifest.json` 记录了输入哈希与代码版本、`evidence/inputs/` 保留了输入原始字节快照，任何人可用第 2 步的同一命令复跑。
+6. **交接**：把 `report.md` 与 `result.json` 一起给出去，并说明 `evidence/manifest.json` 记录了输入哈希与代码版本、`evidence/inputs/` 保留了输入原始字节快照，任何人可用第 2 步的同一命令复跑。若环境导致快照未产出，看 `raw_snapshot.verification == "not_verified"` 与 `uncertainty.snapshot_note`（soft 未核，不据此把 status 降级）。
 
 ## 关键判断规则（照这个来，不要临场发挥）
 
@@ -109,10 +109,10 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
 - `references/method_selection.md`、`references/caption_statistics.md`、`references/qa_checklist.md`、`references/missing_codes.csv`、`references/unit_conversions.csv`：方法选择速查、图注统计要素、交付前 QA、缺失码与显式单位换算表
 - `schema/result.schema.json`：`result.json` 顶层契约（`schema/id/status/row_counts/contract/anomalies/...`）
 
-**自检脚本（覆盖 55 项，含 11 类异常注入、2 类篡改注入与 32 项修复回归）**：
+**自检脚本（覆盖 60 项，含 11 类异常注入、篡改/快照注入与 37 项修复回归）**：
 
 ```bash
-python tests/selftest.py            # 期望输出：共 55 项：通过 55，失败 0；退出码 0
+python tests/selftest.py            # 期望输出：共 60 项：通过 60，失败 0；退出码 0
 ```
 
 ## Failure modes
@@ -141,6 +141,6 @@ templates/                  R2 契约件：clean/stats/figure 计划、报告模
 schema/                     R2 result.json 顶层 schema
 scripts/                    run_analysis + 10 个模块（只用标准库）
 examples/                   最小示例、示意输出、数据生成器
-tests/selftest.py           55 项自检（端到端 + 负向注入 + 修复回归 + 包体）
+tests/selftest.py           60 项自检（端到端 + 负向注入 + 修复回归 + 包体）
 evidence/baseline_vs_skill/ 公平对照实验（可复跑）
 ```

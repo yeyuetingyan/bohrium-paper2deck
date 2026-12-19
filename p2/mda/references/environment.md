@@ -57,7 +57,7 @@ python -m pip install matplotlib     # 仅此一项可选依赖
 
 ## 5. 可复现性
 
-- 输入：`evidence/manifest.json` 记录每个输入文件的 `sha256`、字节数、mtime；`evidence/inputs/` 保留输入原始字节的逐字节快照（含输入数据、`case.json`、`task.md`），manifest 的 `inputs[].snapshot` 与 `input_snapshots[]` 给出快照路径和双方哈希。
+- 输入：`evidence/manifest.json` 记录每个输入文件的 `sha256`、字节数、mtime；`evidence/inputs/` 保留输入原始字节的逐字节快照（含输入数据、`case.json`、`task.md`），manifest 的 `inputs[].snapshot` 与 `input_snapshots[]` 给出快照路径和双方哈希。`result.raw_snapshot.verification` 为 `verified` / `not_verified`（环境/路径导致未产出，soft，不降 status） / `failed`（哈希或源不一致）；`manifest.inputs[].sha256` 与 `snapshot_sha256` 必须一致。
 - 代码：同一份 manifest 记录每个脚本的 `sha256` 与行数。
 - 版本：`code_version`（`mda-skill/1.0.0`）、`rules_version`（`cleaning-rules@1.0.0`）、`schema`（`mda-result/1.0`）、Python 版本、库版本。
 - 产物：manifest 对除 `result.json` 与自身以外的产物逐一算哈希（这两个是自指的，已在 `self_referential_excluded` 里说明）。

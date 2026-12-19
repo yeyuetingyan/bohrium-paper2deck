@@ -11,14 +11,16 @@
   C 负向注入（11）：行数守恒被破坏能被抓 / 报告数字被改能被抓 /
                     空表 / 空文件 / 列缺失(可救援+不可救援) / 类型不符 / 除零 /
                     GBK 编码与编码链失败 / 数据库连接失败与查询失败 / 权限不足
-  E 修复回归（P0 + 第 1 轮，31）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
+  E 修复回归（P0 + 第 1/2 轮，37）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
                     自检失败状态一致 / Mann-Whitney 统计量 / 效应量 0.0 /
                     浮点边界 / 丢弃列不选图 / 超阈值类型不符降级 / 前导说明行 /
                     重复列名 / 空表报告与契约 / 反向数值审计 / JSONL+inf /
                     离群配置 / datasets 与 change_records 契约 / 中文两字列名 /
                     Holm 结论 / result.json 写失败退出码 / 检查点字段诚实 /
                     无表头 .data / SQLite 选表 / 任务解析(英中) / sources 与契约别名 /
-                    图表排除编码分组列 / 端到端 Wine SQLite
+                    图表排除编码分组列 / 端到端 Wine SQLite / 原始快照 /
+                    显式 task_data.csv 读取 / 快照 soft 未核 / 快照篡改 hard fail /
+                    figures[].role / 复制后源变化交叉核对
   D 包体（4）：文件数、单文件体积、总体积、纯文本 + 无 __pycache__
 
 说明：本包**不含数据文件**，默认用 examples/make_demo_data.py 合成同结构数据；
@@ -993,6 +995,152 @@ def group_e(root: str) -> None:
           f"snapshots={len(snaps32)} bad={bad32} dir={rs32.get('dir')} "
           f"manifest={len(man32.get('input_snapshots') or [])} "
           f"source_refs={len(src_snap32)}")
+
+    # E33 显式声明的 task_data.csv 不再被说明文件过滤跳过
+    csv33 = "sepal_length,sepal_width,petal_length,petal_width,species\n" + "\n".join(
+        f"{4.5 + (i % 10) * 0.1:.1f},{3.0 + (i % 5) * 0.1:.1f},"
+        f"{1.0 + (i % 2) * 2.0 + (i % 7) * 0.05:.2f},{0.2 + (i % 3) * 0.1:.1f},"
+        f"{'setosa' if i % 2 == 0 else 'versicolor'}" for i in range(150)) + "\n"
+    d33, res33 = mk("declared_docname_33",
+                    {"case_id": "decl-doc",
+                     "datasets": [{"path": "task_data.csv", "target": "petal_length",
+                                   "group_by": "species"}],
+                     "output_contract": ["status", "cleaned_table", "statistics",
+                                         "figures", "report", "evidence"]},
+                    {"task_data.csv": csv33,
+                     "task.md": "Compare petal_length across species in task_data.csv."})
+    rj33 = res33["result"]
+    ok33 = (rj33["status"] == "ok"
+            and rj33["row_counts"]["output_rows"] == 150
+            and res33["verification"].get("ok") is True
+            and any(os.path.basename(x.get("path", "")) == "task_data.csv"
+                    for x in rj33.get("datasets") or [])
+            and not any("跳过说明" in w for w in (rj33.get("input", {}).get("warnings") or [])))
+    check("E33 显式声明的 task_data.csv 不被当说明文件跳过", ok33,
+          f"status={rj33['status']} rows={rj33['row_counts']['output_rows']} "
+          f"verify={res33['verification'].get('ok')} "
+          f"datasets={[os.path.basename(x.get('path', '')) for x in rj33.get('datasets') or []]}")
+
+    # E34 快照目录不可用：软未核（not_verified）不把 ok 拉成 partial
+    base34 = os.path.join(inj, "snapshot_collision_34")
+    in34 = os.path.join(base34, "input")
+    out34 = os.path.join(base34, "out")
+    write_text(os.path.join(in34, "case.json"),
+               json.dumps({"case_id": "snap-unavail",
+                           "datasets": [{"path": "t.csv", "target": "a"}],
+                           "output_contract": ["status", "statistics", "report"]},
+                          ensure_ascii=False))
+    write_text(os.path.join(in34, "task.md"), "Analyze a in t.csv.")
+    write_text(os.path.join(in34, "t.csv"),
+               "a,b,g\n" + "\n".join(f"{i},{i * 2},{'X' if i % 2 else 'Y'}"
+                                     for i in range(1, 31)) + "\n")
+    os.makedirs(os.path.join(out34, "evidence"), exist_ok=True)
+    write_text(os.path.join(out34, "evidence", "inputs"), "block this snapshot dir\n")
+    res34 = run_analysis.run(in34, out34, os.path.join(base34, "work"))
+    rj34 = res34["result"]
+    rs34 = rj34.get("raw_snapshot") or {}
+    v34 = mda_verify.verify(out34)
+    v8_34 = next((c for c in (rj34.get("checks") or [])
+                  if c.get("check", "").startswith("V8")), {})
+    anom34 = [(a.get("type"), a.get("severity")) for a in (rj34.get("anomalies") or [])]
+    ok34 = (rj34["status"] == "ok"
+            and res34["verification"].get("ok") is True
+            and v34.get("ok") is True
+            and rs34.get("verification") == "not_verified"
+            and rs34.get("n_files") == 0
+            and rs34.get("all_match_source") is False
+            and "soft" in str(rs34.get("note", ""))
+            and v8_34.get("status") == "skip"
+            and ("input_snapshot_unavailable", "informational") in anom34
+            and not any(t == "input_snapshot_failed" for t, _ in anom34)
+            and rj34.get("uncertainty", {}).get("snapshot_verification") == "not_verified")
+    check("E34 快照未产出按 soft 未核处理", ok34,
+          f"status={rj34['status']} verify={res34['verification'].get('ok')} "
+          f"direct_verify={v34.get('ok')} raw_snapshot={rs34.get('verification')}/{rs34.get('n_files')} "
+          f"V8={v8_34.get('status')} anomalies={anom34}")
+
+    # E35 复制后篡改快照仍 hard fail（V8 + partial）
+    orig_snap35 = run_analysis.mda_manifest.snapshot_inputs
+
+    def tamper_snap35(paths, output_dir, *args, **kwargs):
+        recs = orig_snap35(paths, output_dir, *args, **kwargs)
+        for r in recs:
+            if r.get("snapshot"):
+                p = os.path.join(output_dir, *r["snapshot"].split("/"))
+                with open(p, "ab") as fh:
+                    fh.write(b"\n# tampered after copy\n")
+                break
+        return recs
+
+    base35 = os.path.join(inj, "snapshot_tamper_35")
+    in35, out35 = os.path.join(base35, "input"), os.path.join(base35, "out")
+    write_text(os.path.join(in35, "case.json"),
+               json.dumps({"case_id": "snap-tamper",
+                           "datasets": [{"path": "t.csv", "target": "a"}]},
+                          ensure_ascii=False))
+    write_text(os.path.join(in35, "task.md"), "Analyze a in t.csv.")
+    write_text(os.path.join(in35, "t.csv"),
+               "a,b,g\n" + "\n".join(f"{i},{i * 2},{'X' if i % 2 else 'Y'}"
+                                     for i in range(1, 31)) + "\n")
+    run_analysis.mda_manifest.snapshot_inputs = tamper_snap35
+    try:
+        res35 = run_analysis.run(in35, out35, os.path.join(base35, "work"))
+    finally:
+        run_analysis.mda_manifest.snapshot_inputs = orig_snap35
+    rj35 = res35["result"]
+    v35 = res35["verification"]
+    failed35 = [c["check"] for c in (v35.get("checks") or []) if c.get("status") == "fail"]
+    ok35 = (rj35["status"] == "partial" and v35.get("ok") is False
+            and any(c.startswith("V8") for c in failed35)
+            and (rj35.get("raw_snapshot") or {}).get("verification") == "failed")
+    check("E35 快照篡改仍 hard fail 并降 partial", ok35,
+          f"status={rj35['status']} verify={v35.get('ok')} failed={failed35} "
+          f"raw_snapshot={(rj35.get('raw_snapshot') or {}).get('verification')}")
+
+    # E36 result.json.figures[] 真正带 role（48e774d 的 role 不再被 finalize 丢掉）
+    figs36 = load_json(os.path.join(demo_out, "result.json")).get("figures") or []
+    ok36 = bool(figs36) and all(f.get("role") for f in figs36)
+    check("E36 result.json.figures[] 带角色", ok36,
+          f"figures={len(figs36)} roles={[f.get('role') for f in figs36][:5]}")
+
+    # E37 复制后源变化：V8 交叉核对 manifest.inputs.sha256 == snapshot_sha256，关闭假绿
+    orig_snap37 = run_analysis.mda_manifest.snapshot_inputs
+
+    def changed_source37(paths, output_dir, *args, **kwargs):
+        recs = orig_snap37(paths, output_dir, *args, **kwargs)
+        for r in recs:
+            if r.get("snapshot") and str(r.get("source", "")).endswith("t.csv"):
+                with open(r["source"], "ab") as fh:
+                    fh.write(b"\n# source changed after copy\n")
+                break
+        return recs
+
+    base37 = os.path.join(inj, "source_change_37")
+    in37, out37 = os.path.join(base37, "input"), os.path.join(base37, "out")
+    write_text(os.path.join(in37, "case.json"),
+               json.dumps({"case_id": "source-change",
+                           "datasets": [{"path": "t.csv", "target": "a"}]},
+                          ensure_ascii=False))
+    write_text(os.path.join(in37, "task.md"), "Analyze a in t.csv.")
+    write_text(os.path.join(in37, "t.csv"),
+               "a,b,g\n" + "\n".join(f"{i},{i * 2},{'X' if i % 2 else 'Y'}"
+                                     for i in range(1, 31)) + "\n")
+    run_analysis.mda_manifest.snapshot_inputs = changed_source37
+    try:
+        res37 = run_analysis.run(in37, out37, os.path.join(base37, "work"))
+    finally:
+        run_analysis.mda_manifest.snapshot_inputs = orig_snap37
+    rj37 = res37["result"]
+    v37 = res37["verification"]
+    failed37 = [c["check"] for c in (v37.get("checks") or []) if c.get("status") == "fail"]
+    man37 = load_json(os.path.join(out37, "evidence", "manifest.json"))
+    cross37 = [i for i in (man37.get("inputs") or [])
+               if i.get("snapshot_sha256") and i.get("sha256") != i.get("snapshot_sha256")]
+    ok37 = (rj37["status"] == "partial" and v37.get("ok") is False
+            and any(c.startswith("V8") for c in failed37) and bool(cross37))
+    check("E37 复制后源变化被 V8 交叉核对抓住", ok37,
+          f"status={rj37['status']} verify={v37.get('ok')} failed={failed37} "
+          f"cross_bad={[(os.path.basename(i.get('path', '')), i.get('sha256') != i.get('snapshot_sha256')) for i in cross37]}")
 
 
 # --------------------------------------------------------------------------- #

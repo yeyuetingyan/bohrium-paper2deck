@@ -155,6 +155,10 @@ def _extract_datasets(case: dict, input_dir: str, warnings: List[str],
     """
     raw = _find_first(case, DATASET_KEYS)
     entries = _entries_from_raw(raw, input_dir) if raw is not None else []
+    # case.json / task.md / 辅助 JSON 是元数据，不是数据表；只跳过这些明确名字。
+    # 显式声明的其它文件名即使含 task/notes/meta/schema 等 token，也按声明读取
+    # （与 mda_io.is_documentation_file 的注释一致，不能再把它误当说明文件跳过）。
+    meta_names = {"case.json", "task.md"} | {n.lower() for n in aux_names}
 
     out: List[dict] = []
     seen = set()
@@ -183,9 +187,10 @@ def _extract_datasets(case: dict, input_dir: str, warnings: List[str],
         if cand is None:
             warnings.append(f"case.json 登记的数据文件不存在: {raw_path}")
             continue
-        if mda_io.is_documentation_file(cand):
+        base = os.path.basename(cand).lower()
+        if base in meta_names:
             warnings.append(
-                f"跳过说明/元数据类文件（不作为数据表）: {os.path.basename(cand)}")
+                f"跳过元数据文件（不作为数据表）: {os.path.basename(cand)}")
             continue
         nk = os.path.normcase(cand)
         if nk in seen:
@@ -212,9 +217,7 @@ def _extract_datasets(case: dict, input_dir: str, warnings: List[str],
             "description": e.get("description") or e.get("desc"),
         })
 
-    # case.json 与辅助 JSON / task.md / readme/notes 等是元数据，不是数据表
-    meta_names = {"case.json", "task.md"} | {n.lower() for n in aux_names}
-
+    # 目录自动发现阶段仍跳过说明/元数据类文件（显式声明的数据文件已在上面按声明读取）
     def _is_meta(path: str) -> bool:
         base = os.path.basename(path).lower()
         return base in meta_names or mda_io.is_documentation_file(path)

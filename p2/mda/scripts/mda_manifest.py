@@ -59,22 +59,26 @@ def snapshot_inputs(paths: Iterable[str], output_dir: str,
     题面要求"原始快照"。manifest 里的 sha256 只能证明"当时的路径指向过某个
     哈希"，不能证明"交出去的产物里保留了那份原始字节"；本函数把输入原样复制
     到产物内（不改编码、不重排、不裁剪），并记录来源、快照相对路径、字节数与
-    双方 sha256。复制失败不静默：记录 error，由调用方决定是否降级。
+    双方 sha256。复制失败不静默：记录 error + unavailable=True（未产出/未核，
+    由调用方按 soft 处理）；只有快照已复制但 matches_source=False 才是真实不一致。
     """
+    paths = list(paths)
     snap_dir = os.path.join(output_dir, *snapshot_dir_rel.split("/"))
     records: List[dict] = []
     used = set()
     try:
         os.makedirs(snap_dir, exist_ok=True)
     except OSError as exc:
-        return [{"source": p, "error": f"{type(exc).__name__}: {exc}"}
+        return [{"source": p, "snapshot": None, "unavailable": True,
+                 "error": f"{type(exc).__name__}: {exc}"}
                 for p in paths]
     for p in paths:
         if not p:
             continue
         src = p
         if not os.path.isfile(src):
-            records.append({"source": src, "error": "source not found"})
+            records.append({"source": src, "snapshot": None, "unavailable": True,
+                            "error": "source not found"})
             continue
         base = os.path.basename(src) or "input"
         name = base
@@ -90,6 +94,7 @@ def snapshot_inputs(paths: Iterable[str], output_dir: str,
             "snapshot": f"{snapshot_dir_rel}/{name}",
             "original_name": base,
         }
+        same_file = False
         try:
             same_file = os.path.exists(dest) and os.path.samefile(src, dest)
             if not same_file:
@@ -99,6 +104,15 @@ def snapshot_inputs(paths: Iterable[str], output_dir: str,
             rec["source_sha256"] = _sha256(src)
             rec["matches_source"] = bool(rec["sha256"]) and rec["sha256"] == rec["source_sha256"]
         except OSError as exc:
+            if not same_file:
+                try:
+                    if os.path.exists(dest):
+                        os.remove(dest)
+                except OSError:
+                    pass
+            # 没有产出可用快照：归入“未产出/未核（soft）”，与“已复制但哈希不符”分开
+            rec["snapshot"] = None
+            rec["unavailable"] = True
             rec["error"] = f"{type(exc).__name__}: {exc}"
         records.append(rec)
     return records

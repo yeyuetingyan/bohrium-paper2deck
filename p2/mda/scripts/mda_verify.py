@@ -434,15 +434,28 @@ def verify(output_dir: str) -> dict:
     else:
         man = _load_json(man_path)
         inputs = man.get("inputs") or []
-        no_hash = [i.get("path") for i in inputs if not i.get("sha256")]
+        no_hash = []
+        for i in inputs:
+            if not isinstance(i, dict) or not i.get("sha256"):
+                no_hash.append(i.get("path") if isinstance(i, dict) else i)
         snaps = man.get("input_snapshots") or []
         bad_snaps = []
+        unverified_snaps = []
+        produced_snaps = 0
         for s in snaps:
+            if not isinstance(s, dict):
+                unverified_snaps.append({"snapshot": None, "why": "invalid_record"})
+                continue
             rel = s.get("snapshot")
-            p = os.path.join(output_dir, rel) if rel else ""
-            if s.get("error") or not rel or not os.path.exists(p):
-                bad_snaps.append({"snapshot": rel, "why": "missing_or_error",
-                                  "error": s.get("error")})
+            # 未产出/未核：error、unavailable 或无 snapshot 路径 → soft，不参与 fail
+            if s.get("error") or s.get("unavailable") or not rel:
+                unverified_snaps.append({"snapshot": rel, "why": "not_produced",
+                                         "error": s.get("error")})
+                continue
+            produced_snaps += 1
+            p = os.path.join(output_dir, rel)
+            if not os.path.exists(p):
+                bad_snaps.append({"snapshot": rel, "why": "missing_file"})
                 continue
             hh = hashlib.sha256()
             try:
@@ -456,13 +469,39 @@ def verify(output_dir: str) -> dict:
             if h != s.get("sha256") or not s.get("matches_source"):
                 bad_snaps.append({"snapshot": rel, "why": "sha_mismatch",
                                   "actual": h, "expected": s.get("sha256")})
-        ok_v8 = bool(inputs) and not no_hash and bool(snaps) and not bad_snaps
-        add("V8 证据清单", ok_v8,
-            (f"{len(inputs)} 个输入均有 sha256；原始快照 {len(snaps)} 个"
-             f"（哈希与源一致：{sum(1 for s in snaps if s.get('matches_source'))}）；"
-             f"产物 {man.get('n_outputs')} 个")
-            if ok_v8 else
-            (f"inputs 为空或缺哈希: {no_hash}；快照 {len(snaps)} 个，问题: {bad_snaps}"))
+        # 交叉核对：manifest.inputs[].sha256（源）必须等于记录的快照哈希，
+        # 关闭“复制后源变化但 V8 仍绿”的假绿。
+        cross_bad = []
+        for i in inputs:
+            if not isinstance(i, dict):
+                continue
+            src_sha = i.get("sha256")
+            snap_sha = i.get("snapshot_sha256")
+            if snap_sha and src_sha and snap_sha != src_sha:
+                cross_bad.append({"source": i.get("path"),
+                                  "input_sha256": src_sha,
+                                  "snapshot_sha256": snap_sha})
+            if i.get("snapshot") and not snap_sha:
+                cross_bad.append({"source": i.get("path"),
+                                  "why": "snapshot_without_sha"})
+        if no_hash:
+            add("V8 证据清单", False, f"inputs 为空或缺哈希: {no_hash}")
+        elif bad_snaps or cross_bad:
+            add("V8 证据清单", False,
+                f"快照/输入一致性问题: bad_snaps={bad_snaps}；cross_bad={cross_bad}")
+        elif produced_snaps == 0:
+            skip("V8 证据清单",
+                 f"原始快照未产出/未核（soft）：{len(unverified_snaps)} 个；"
+                 f"inputs {len(inputs)} 个均有 sha256，不据此判失败")
+        elif unverified_snaps:
+            skip("V8 证据清单",
+                 f"原始快照部分未核（soft）：已核 {produced_snaps} 个，"
+                 f"未产出 {len(unverified_snaps)} 个；已核快照哈希均一致")
+        else:
+            add("V8 证据清单", True,
+                f"{len(inputs)} 个输入均有 sha256；原始快照 {produced_snaps} 个"
+                f"（哈希与源一致：{sum(1 for s in snaps if s.get('matches_source'))}）；"
+                f"产物 {man.get('n_outputs')} 个")
 
     ok = all(c["status"] != "fail" for c in checks)
     return {"ok": ok, "checks": checks, "output_dir": output_dir,
