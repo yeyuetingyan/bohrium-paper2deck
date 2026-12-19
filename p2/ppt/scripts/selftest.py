@@ -419,6 +419,89 @@ def main(argv=None):
             except Exception as e:
                 _r2("result_placeholder_scan_dirty_red", False, repr(e))
 
+            # ⑤b 2026-12-19 审核整改：工单只在显式给报告时读；refused/unreadable 不 hard；
+            #     未运行 numbers/render 记 unknown/soft；少页由 build 自动补。
+            try:
+                nofo_path = os.path.join(tmp, "result_nofo.json")
+                nofo = run("make_result(no workorder)", [
+                    os.path.join(HERE, "make_result.py"), "--case-id", "selftest",
+                    "--case", case_path, "--deck", deck, "--plan", plan,
+                    "--check", os.path.join(out, "check.json"),
+                    "--inherit", os.path.join(out, "inherit.json"),
+                    "--content-map", os.path.join(out, "content_map.json"),
+                    "--template", template, "--out", nofo_path], work)
+                ndoc = _load(nofo_path)
+                nofo_ok = (nofo["returncode"] == 0 and ndoc is not None
+                           and "workorder_items_resolved" not in
+                           ((ndoc.get("summary") or {}).get("hard_failed") or [])
+                           and not any(str(e.get("item", "")).startswith("workorder:")
+                                       for e in (ndoc.get("exceptions") or [])))
+                _r2("make_result_ignores_implicit_workorder", nofo_ok,
+                    "rc=%s status=%s exceptions=%s" % (
+                        nofo["returncode"], (ndoc or {}).get("status"),
+                        len((ndoc or {}).get("exceptions") or [])))
+
+                wchecks = {c.get("check"): c for c in (rdoc or {}).get("compliance_checks") or []}
+                hard_wo = (rdoc or {}).get("summary", {}).get("hard_failed") or []
+                w04 = any("workorder:W04" == e.get("item")
+                          for e in ((rdoc or {}).get("exceptions") or []))
+                wo_soft_ok = (
+                    "workorder_items_resolved" not in hard_wo
+                    and w04
+                    and wchecks.get("workorder_items_resolved", {}).get("severity") == "info"
+                    and wchecks.get("workorder_items_resolved", {}).get("status") == "unknown"
+                    and wchecks.get("numbers_traceable", {}).get("status") == "unknown"
+                    and wchecks.get("numbers_traceable", {}).get("severity") == "soft"
+                    and wchecks.get("render_pdf_reverified", {}).get("status") == "unknown"
+                    and not any(str(e.get("item", "")).startswith("compliance check failed: numbers_traceable")
+                                for e in ((rdoc or {}).get("exceptions") or [])))
+                _r2("workorder_refused_and_unchecked_not_hard", wo_soft_ok,
+                    "status=%s hard=%s w04=%s numbers=%s" % (
+                        (rdoc or {}).get("status"), hard_wo, w04,
+                        wchecks.get("numbers_traceable", {}).get("status")))
+
+                short_plan = os.path.join(tmp, "slot_plan_short.json")
+                with open(plan, encoding="utf-8") as f:
+                    _sp = json.load(f)
+                _sp["slides"] = (_sp.get("slides") or [])[:-1]
+                with open(short_plan, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(_sp, f, ensure_ascii=False, indent=1)
+                short_chk = os.path.join(tmp, "short_plan_check.json")
+                sv = run("validate_plan(short)", [
+                    os.path.join(HERE, "validate_plan.py"), short_plan, "--case", case_path,
+                    "--template-map", tmap, "--json", short_chk], tmp)
+                svd = _load(short_chk)
+                shortdeck = os.path.join(tmp, "short_deck.pptx")
+                sb = run("build_deck(autopad)", [
+                    os.path.join(HERE, "build_deck.py"), short_plan, "--out", shortdeck,
+                    "--case", case_path, "--plan-out", short_plan,
+                    "--starting-deck", os.path.join(tmp, "starting-deck.pptx"),
+                    "--template-map", tmap], tmp)
+                sp_after = _load(short_plan) or {}
+                try:
+                    from pptx import Presentation as _P3
+                    _short_pages = len(_P3(shortdeck).slides)
+                except Exception:
+                    _short_pages = -1
+                autopad_ok = (
+                    sv["returncode"] == 0 and svd is not None
+                    and svd.get("auto_pad_slides") == 1
+                    and svd.get("status") == "pass"
+                    and sb["returncode"] == 0
+                    and _short_pages == n_pages
+                    and len(sp_after.get("slides") or []) == n_pages
+                    and any(s.get("id", "").startswith("autopad-")
+                            for s in (sp_after.get("slides") or [])))
+                _r2("short_plan_autopad_at_build", autopad_ok,
+                    "validate_rc=%s auto_pad=%s build_rc=%s out_pages=%s plan_slides=%s" % (
+                        sv["returncode"], (svd or {}).get("auto_pad_slides"),
+                        sb["returncode"], _short_pages,
+                        len(sp_after.get("slides") or [])))
+            except Exception as e:
+                _r2("make_result_ignores_implicit_workorder", False, repr(e))
+                _r2("workorder_refused_and_unchecked_not_hard", False, repr(e))
+                _r2("short_plan_autopad_at_build", False, repr(e))
+
             # ⑥ pptx_minimal 降级：模拟 python-pptx 缺失（PYTHONPATH 前置假包）
             blockdir = os.path.join(tmp, "nopkg")
             os.makedirs(blockdir, exist_ok=True)

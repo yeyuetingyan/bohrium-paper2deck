@@ -45,7 +45,7 @@
 > 所以自检不依赖任何预置 `.pptx`：它在临时目录里**现场造模板**（内置模板 + 改一个主题色），
 > 起始稿件与工单同样是现造的。
 
-（当前包体：30 个文件 / 509,943 B（约 498 KiB）/ 单个最大 67,300 B（`scripts/build_deck.py`） —— **全是文本**。）
+（当前包体：30 个文件 / 523,036 B（约 511 KiB）/ 单个最大 71,072 B（`scripts/build_deck.py`） —— **全是文本**。）
 
 ## 1. 适用条件
 
@@ -117,12 +117,14 @@ python "$SKILL/scripts/make_result.py" --case-id CASE --case /input/case.json \
     --template target-template.pptx --out out/result.json
 ```
 
-`validate_plan.py --case` 会把 case 的 `slide_count` 当**精确页数**核对（不等即硬错）；
-`make_result.py` 不给 `--workorder-report` 时也会先找 `slot_plan.json` 同目录的
-`workorder_report.json`，再找当前目录；未执行/被拒条目逐条落进 `result.json.exceptions`。
-`check_render.py` 在缺 PyMuPDF 时输出 `status=not_available`（未核，rc=3），
-`audit_numbers.py` 在缺源材料（未给或文件不存在）时输出 `status=not_checked`（未核，rc=3），两者都会让
-`make_result.py` 把对应判据记为未核而不是通过。
+`validate_plan.py --case` 核对 case 的固定页数：**多页是硬错；少页只记 warning，由
+`build_deck.py --case` 在构建时自动补页**并写回 plan（`auto_padded_slides`）。
+`make_result.py` **只在显式给出 `--workorder-report` 时**读工单，不会自动扫描
+`slot_plan.json` 同目录或当前目录；未执行/被拒条目逐条落进 `result.json.exceptions`，
+但只记 `unknown`+info，不 hard、不改 status。`check_render.py` 在缺 PyMuPDF 时输出
+`status=not_available`，`audit_numbers.py` 在缺源材料时输出 `status=not_checked`；
+两者在 `make_result.py` 里都记 `status=unknown` / soft 的“未核”，不产生
+compliance check failed，也不降 status。
 
 **论文抽取链**（`extract_paper.py` / `plan_assist.py`，用于从 PDF 起手时）：
 
@@ -175,7 +177,7 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 
 10. **证据可复核而非可宣称**：`verify_evidence.py` 在出片前重新打开源 PDF，逐条断言"页码在范围内、引文真的出现在该页（忽略空白与断词）、图/表标签存在且图片非空"，产出机器可读的 `evidence_check.json`；报告末尾固定写明它**不**判什么（引文是否真的支撑该主张、图像内容是否与图注一致）。把"每页可回溯"从自述变成别人能重跑的一步。
 11. **一键自测**：`selftest.py` 离线跑完整 9 个阶段（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** → 体检 → 继承证据 → **就地编辑不变量** → **R2 契约件正反例**），起始稿件、工单与 `case.json` 都是临时现造的，评审不需要任何外部论文或模板就能确认这套脚本在本机可用。第 9 阶段证明：占位符扫描有占位符会红（rc=1）、干净会绿（rc=0）；预算对压力页报 warn；schema 与 result 互相指向；缺库时 `pptx_minimal` 降级产物可打开。
-12. **工单不藏在中间文件里**：`workorder_run.py --case` 自动发现工单并按 case 的 `slide_count` 判越界；`make_result.py` 自动/显式读 `workorder_report.json`，每条 `state != done` 都进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`，`refused_by_policy` / `unreadable` 判 hard fail；`exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
+12. **工单不藏在中间文件里**：`workorder_run.py --case` 自动发现工单并按 case 的 `slide_count` 判越界；`make_result.py` **只在显式 `--workorder-report` 时**读 `workorder_report.json`，每条 `state != done` 都进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`；`refused_by_policy` / `unreadable` 只记 `unknown` + info，不 hard、不改 status；`exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
 13. **导出物与数字各有证人**：`check_render.py` 从磁盘重开导出 PDF，核页数/宽高比/文字包围盒/图片摆放框/字体是否内嵌（PyMuPDF 缺失时 `not_available` 软降级）；`audit_numbers.py` 逐条核页面上每个数字能否在源材料里找到同一个数，high/medium 进 `exceptions`（无源材料时 `not_checked`，不当 pass）。
 14. **构建前就已估版面**：`layout_budget.py`（或 `build_deck.py --budget-out`）在构建前按真实字体度量逐页逐块算 `needed_in / available_in`，落 `layout_budget.json`；`fill_ratio > 1.0` 的页记 `overflow_risk` 并写入 `build_deck` 的 warnings，只告警不阻断（`--strict` 可选 rc=1）。有 `template_map.json` 时用版式占位符几何，没有时用内置 16:9 安全区，`font_metrics.engine` 如实记录度量来源。
 15. **残留占位符是单独一刀**：`check_deck.py` 的 `placeholder_filled` 只查占位符有没有字；`no_residual_placeholders`（+ 独立 `scan_placeholders.py`）按正则扫 lorem/TODO/TBD/xxx/[insert]/`<placeholder>`/待替换/待补充 等。命中即 hard fail（check_deck rc=1）；对 result/plan JSON 只扫交付内容字段（不扫引文、修改前旧值、说明文字），避免误报。
@@ -237,7 +239,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 | 图形抽不出 | 该页降级为要点页，`uncertainty` 记录影响页 | `check.json` 与 `uncertainty` |
 | 表格解析错列 | 改用表格渲染图，不重排数字 | 对照 `paper.json.tables[].image` |
 | 占位符不足 | 回退内置版式 + warning | `warnings` 字段 |
-| 页数与案例指定值不符 | `validate_plan.py --case` 按 case 的 `slide_count` 精确核对（硬错）；`build_deck` 仅对超过 `max_slides` 作兜底截断并记 warning | `validate_plan` 的 `slide_count_matches_case` / `max_slides` 校验 |
+| 页数与案例指定值不符 | 多页：`validate_plan.py --case` 硬错；少页：`build_deck.py --case` 构建时自动补 section 页（`auto_padded_slides`）并写回 plan；`build_deck` 对超过 `max_slides` 兜底截断并记 warning | `validate_plan` 的 `slide_count_matches_case` / `build_deck` 的 `auto_padded_slides` / `max_slides` 校验 |
 | 无渲染器 | `render.status=no_renderer`，不伪造预览 | `render.json` |
 | 文字溢出 | 缩字号至下限后报 warning，不静默截断 | `check.json.per_slide[].overflow` |
 | 导出 PDF 字体未内嵌 / 出界 / 图被裁 | `check_render` 记 hard fail，逐条进 `exceptions` | `render_check.json.compliance_checks` |
@@ -251,7 +253,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 
 ## 9. 版本与维护
 
-- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
+- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）；v0.4（2026-12-19 审核整改：工单报告仅显式 `--workorder-report` 读取；`refused_by_policy`/`unreadable` 与未运行 `numbers_traceable`/`render_pdf_reverified` 记 `unknown`/soft，不 hard、不降 status；`validate_plan --case` 少页改 warning，`build_deck --case --plan-out` 构建时自动补页）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
 - 变更记录随 `result.json.change_log` 输出；脚本接口保持"一个脚本一件事"，新增版式在 `build_deck.py` 内按 `type` 扩展，不改调用方式。
 - 外部工具出处：字体度量用 matplotlib 自带 DejaVu；渲染走 LibreOffice 命令行或 Windows WPS COM（`Kwpp.Application`）；PDF 解析用 PyMuPDF（`fitz`）。以上均为通用开源组件或本机已装软件，无私有依赖、无网络调用。
 

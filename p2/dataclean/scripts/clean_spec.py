@@ -513,17 +513,26 @@ def load_dictionary(case, case_path) -> dict:
                                   "相关核验按「无规则」处理（不假装读过）")
         return res
 
-    res["present"] = True
-    if key is None:
+    auto = key is None and auto_path is not None
+    if not auto:
+        res["present"] = True
+    if auto:
         res["key"] = "materials:auto"
         res["discovered"] = True
         content, path, how = _read_file(auto_path), auto_path, "file"
     else:
         content, path, how = _resolve(value, case_path, "dictionary")
     if content is None:
-        res["uncertainty"].append(f"声明了数据字典（键 {key} = {value!r}）但既不是内联对象、"
-                                  "也没在 case 同目录 / materials / /input 下找到该文件")
-        res["warnings"].append("dictionary_not_found")
+        if auto:
+            res["present"] = False
+            res["uncertainty"].append(
+                "自动发现到字典文件（%s）但读不到/无法定位：按未声明字典处理（soft，不阻断）"
+                % auto_path)
+            res["warnings"].append("dictionary_auto_unavailable")
+        else:
+            res["uncertainty"].append(f"声明了数据字典（键 {key} = {value!r}）但既不是内联对象、"
+                                      "也没在 case 同目录 / materials / /input 下找到该文件")
+            res["warnings"].append("dictionary_not_found")
         return res
 
     res["path"] = path
@@ -579,6 +588,13 @@ def load_dictionary(case, case_path) -> dict:
     if not res["metric_list"]:
         res["uncertainty"].append("字典读到了，但没有解析出任何指标条目（格式未识别）")
         res["found"] = False
+    if auto:
+        if res["found"]:
+            res["present"] = True
+        else:
+            res["present"] = False
+            res["uncertainty"].append(
+                "自动发现到字典文件但未解析出指标：按未声明字典处理（soft，不阻断）")
     return res
 
 
@@ -667,18 +683,27 @@ def load_workorder(case, case_path) -> dict:
         res["uncertainty"].append("case.json 未声明清洗工单：本次没有工单可执行，"
                                   "产物里不会声称「按工单完成」")
         return res
-    res["present"] = True
+    auto = key is None and auto_path is not None
+    if not auto:
+        res["present"] = True
 
     raw_items = []
-    if key is None:
+    if auto:
         res["key"] = "materials:auto"
         res["discovered"] = True
         content, path, how = _read_file(auto_path), auto_path, "file"
     else:
         content, path, how = _resolve(value, case_path, "workorder")
     if content is None:
-        res["uncertainty"].append(f"声明了清洗工单（键 {key}）但内容无法定位/解析")
-        res["warnings"].append("workorder_not_found")
+        if auto:
+            res["present"] = False
+            res["uncertainty"].append(
+                "自动发现到工单文件（%s）但读不到/无法定位：按未声明工单处理（soft，不阻断）"
+                % auto_path)
+            res["warnings"].append("workorder_auto_unavailable")
+        else:
+            res["uncertainty"].append(f"声明了清洗工单（键 {key}）但内容无法定位/解析")
+            res["warnings"].append("workorder_not_found")
         return res
     res["path"] = path
     # 从文件读到的 JSON 工单在 _read_file 里是文本；先尝试解析成 list/dict，
@@ -735,6 +760,13 @@ def load_workorder(case, case_path) -> dict:
     res["found"] = bool(res["items"])
     if not res["found"]:
         res["uncertainty"].append("工单读到了，但没有抽取出任何条目")
+    if auto:
+        if res["found"]:
+            res["present"] = True
+        else:
+            res["present"] = False
+            res["uncertainty"].append(
+                "自动发现到工单文件但未抽取到任何条目：按未声明工单处理（soft，不阻断）")
     return res
 
 

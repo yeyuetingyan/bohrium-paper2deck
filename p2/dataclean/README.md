@@ -23,7 +23,7 @@
 
 输入表可以来自 `case.json` 顶层（`table`/`raw_bytes_b64`/`rows`）或嵌套在 `materials[]`/`inputs` 里
 （如 `materials[].raw_bytes_b64`）；扫描 `materials/` 文本文件时会跳过字典/工单/README/task 类文件，
-`.txt` 还要求首行像数据表头（不把散文里的逗号当 CSV）。
+`.txt` 也按同一宽松规则读入（`a,b\n1,2` 这种简单表头可读）；只有无分隔符或明显散文（句子单元格、无数字值）才跳过。
 
 **宽表**（一列一个指标，例如 `material,PCE (%),Voc (V),Jsc (mA/cm2),FF (%)`）也会被自动识别：
 没有 `metric`+`value` 列、至少两个指标列、至少一个行标识/元数据列时，按「行 × 指标列」投影为长表；
@@ -31,8 +31,9 @@
 原表完整快照写 `wide_table.json` 并随输出交付，投影行带 `wide` 谱系（原行号/原列/原值）。
 标准长表不会被误投影；判定条件不足时不做猜测性转置。
 
-三件材料都可能**声明了却读不到**。这时程序写 `present=true / found=false + uncertainty`，
-并在 `dictionary_read` 核验上直接 `blocked` —— **不假装读过**。
+三件材料都可能**声明了却读不到**。显式声明的路径读不到时程序写 `present=true / found=false + uncertainty`，
+并在 `dictionary_read` 核验上直接 `blocked` —— **不假装读过**。自动发现的字典/工单若解析失败，
+则按未声明处理（`present=false`、写入 `uncertainty` / soft），不阻断主结果。
 
 ## 三类"看起来一样"的行
 
@@ -153,7 +154,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**82 项断言**（82/82 通过），分七组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
+**92 项断言**（92/92 通过），分七组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
 E 组 19 项（故障转写件：字典/工单/故障取证/修复可回退/哨兵/QC/契约镜像/诚实性）、
 F 组 2 项（声明了字典却读不到 → blocked）、G 组 2 项（数据来自 `materials/` 下的 `.csv` 字节文件 + 内联 JSON 字典）、
 V 组 24 项（两轮独立验收 11 条否决项的回归：V1 崩溃 / V2 假声明 / V3 跨量纲覆盖 / V4 不可达修复 /
@@ -194,7 +195,7 @@ examples/faulty/decisions.json    修复声明 + 合并声明样例
 examples/minimal/                 字节文件驱动的宽表最小示例（data.csv/dictionary.md/rules.json/case.json）
 schema/result.schema.json         result.json 顶层契约（供集成方校验）
 schema/workorder.schema.json      结构化 workorder 契约
-tests/selftest.py                 89 项断言
+tests/selftest.py                 92 项断言
 tests/selftest-report.json        最近一次自检结果
 ```
 

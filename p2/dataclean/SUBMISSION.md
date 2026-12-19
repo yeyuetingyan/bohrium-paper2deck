@@ -59,7 +59,7 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 | `references/field-map.json` | 字段同义词 + 允许单位白名单（改这里即适配新数据） |
 | `examples/` | 一期合成抽取记录 + **二期故障转写件**（真实字节 + 字典 + 工单 + 契约）；`minimal/` 为字节文件驱动的宽表最小示例 |
 | `schema/` | `result.schema.json` 与 `workorder.schema.json`（顶层契约参考） |
-| `tests/selftest.py` | **89 项断言**真跑全流程（一期 23 + 二期 47 + round-1 回归 12 + W 宽表 7） |
+| `tests/selftest.py` | **92 项断言**真跑全流程（一期 23 + 二期 47 + round-1/审核整改 15 + W 宽表 7） |
 
 **主要判断规则**：
 
@@ -94,7 +94,7 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-- **89 项断言 89/89 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
+- **92 项断言 92/92 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
   2 条降级路径）**全部保持通过，断言语义全部保留**；二期 47 项 = E(19) + F(2) + G(2) + V(24)；
   round-1 回归 12 项（K 组）= 单位表微符号与常用单位（`mg/L`、`µg/mL`/`μg/mL`、`ng/mL`、`ng/L`、
   `pg/mL`、`mmol/L`、`L`、`mL`、`µL`、`‰`）、`parse_number("1,234")` 千分位、契约

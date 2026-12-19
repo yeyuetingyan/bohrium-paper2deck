@@ -28,7 +28,7 @@ description: 把多篇文献的抽取记录、或「已发表汇总表的转写�
   - `workorder` / `cleaning_workorder` / `work_order` / `cleaning_plan` …：清洗工单，逐项指令
   - `output_contract` / `outputContract` / `required_fields` / `result_contract` / `deliverables` …：交付契约，支持字段名列表、list-of-dicts（`name`/`field`/`key`）、`{字段: 说明}`、JSON Schema（`properties`+`required`）、逗号串；显式 `null` 视为未声明
   - `source_encoding` / `encoding`：声明编码（与字节不符会被当作故障报出来）
-- `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 还要求首行像数据表头
+- `/input/materials/` 下的 `*.csv` / `*.tsv` / `*.txt` / `*.json`（数组行）；扫描时跳过字典/工单/README/task 类文件，`.txt` 与 `.csv` 一样宽松读入（`a,b` 也接受），只跳过无分隔符或明显散文的文本
 - **宽表也支持**：没有 `metric`+`value` 列、但有行标识列（`material`/`sample`/`材料`…）且至少两个指标列（列头像 `PCE (%)`、`Voc (V)` 或字典指标名/缩写）时，`clean_prep.py` 自动按「行 × 指标列」投影成长表；原表完整快照写 `work/wide_table.json`，并随最终交付复制到输出目录，单位只从列头括号/单元格后缀/行内 unit 列/字典唯一声明取值
 - 路径找不到时：`case.json` 同目录 → 同目录 `materials/` → `/input` → `/input/materials`；再按文件名兜底（`*dict*` / `*codebook*` / `*work*order*`）
 
@@ -179,7 +179,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 | 症状 | 动作 |
 |---|---|
 | `reason=no_rows`（退出码 2） | 检查 `case.json` 是否有 `table/rows/raw_bytes_b64`（或嵌套在 `materials[]`/`inputs` 里），或 `materials/` 里是否有 csv/tsv/表格 txt |
-| `dictionary_read` 失败 → `blocked` | 字典路径写错或格式没识别：看 `plan.json` 的 `dictionary.uncertainty`；先修路径，**别看数据** |
+| `dictionary_read` 失败 → `blocked` | 仅显式声明的字典路径写错或格式没识别：看 `plan.json` 的 `dictionary.uncertainty`；先修路径，**别看数据**。自动发现的字典解析失败只记 soft uncertainty，不 blocked |
 | 列全未映射 | 往 `references/field-map.json` 的 `fields` 里加同义词（不写死在脚本里） |
 | 单位全未知 | 查 `references/unit-table.md`；仍没有就进待确认，不要换算 |
 | 合并被判违规 | 只能在 `plan.json` 的 `duplicate_candidates` 里合并；行号必须属于该候选 |
@@ -199,7 +199,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**82 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，七组内容：
+**92 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，七组内容：
 
 - **A/B/C/D（23 项，与一期等价）**：正常路径、5 组"故意做错"的裁决（合并不存在的候选、区间取值不写理由、未知单位、不给裁决、空表）、2 条降级路径
 - **E（19 项）**：故障转写件——读字典（6 指标）与工单（9 条）、8 类故障检出、证据完整性、无声明则不修、声明了就真修且可回退、原值不被改写、哨兵不填补、QC 越界只报告、单位越界只报告、工单逐项状态（含拒绝插补 / 拒绝不安全修复 / needs_human）、契约镜像、诚实性声明

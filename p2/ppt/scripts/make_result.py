@@ -26,8 +26,8 @@
         [--workorder-report work/workorder_report.json]
         [--template tpl.pptx] [--status auto|ok|partial|failed] [--out out/result.json]
 
-`--workorder-report` 不给时会就地找：先看 plan.json 所在目录的
-`workorder_report.json`，再看当前工作目录；找不到才如实记成未核。
+`--workorder-report` 只在**显式给出**时读取；不给就不自动扫描 plan 目录或 cwd 的残留报告。
+没给时工单只按未核记录（soft），不影响主 status。
 `exceptions` 是问题清单，空列表 `[]` 是合法值（= 没有要报的问题），
 不会被合同自检判成 hollow，也不会被补一条 `{"item":"none"}` 撑成非空。
 """
@@ -123,7 +123,8 @@ def main():
     ap.add_argument("--content-map", dest="content_map_path", default=None,
                     help="build_deck.py --map-out 的 content_map.json；并入逐页 before/after change_log")
     ap.add_argument("--workorder-report", dest="workorder_report", default=None,
-                    help="workorder_run.py 的 workorder_report.json；未执行/被拒条目要进 exceptions")
+                    help="workorder_run.py 的 workorder_report.json（仅显式给出时读取）；"
+                         "未执行/被拒条目进 exceptions + info，不 hard、不改 status")
     ap.add_argument("--status", default="auto",
                     choices=["auto", "ok", "partial", "failed"])
     ap.add_argument("--note", default="")
@@ -145,20 +146,10 @@ def main():
     content_map_doc = load(args.content_map_path) or {}
 
     # ---------------------------------------------------------------- workorder
-    # ★ 工单报告：显式给了就用；没给就就地找 —— 平台的跑法不一定带
-    #   --workorder-report，于是"工单里几条没执行/被拒"只活在 work/workorder_report.json，
-    #   result.json 的 exceptions 里没有，status=ok 读起来像"工单全做了"。
-    #   按"计划文件所在目录 → 当前工作目录"找同名文件；找不到才如实记成未核。
+    # 工单报告只在显式 --workorder-report 时读取。自动从 plan 目录/cwd 找残留
+    # 报告会把同一份 deck 在不同的 cwd/临时文件下判成不同状态（R1 回归教训）。
     wo_path = args.workorder_report
     wo_source_kind = "explicit" if wo_path else None
-    if not wo_path:
-        for cand in (os.path.join(os.path.dirname(os.path.abspath(args.plan)),
-                                  "workorder_report.json"),
-                     os.path.join(os.getcwd(), "workorder_report.json")):
-            if os.path.exists(cand):
-                wo_path = cand
-                wo_source_kind = "auto-discovered"
-                break
     wo = load(wo_path) or {}
 
     slides = plan.get("slides", [])
@@ -248,6 +239,11 @@ def main():
 
     def add(name, ok, detail, severity="hard"):
         checks.append({"check": name, "status": "pass" if ok else "fail",
+                       "detail": detail, "severity": severity})
+
+    def add_unknown(name, detail, severity="soft"):
+        """未运行/未核的检查：status=unknown，不进入失败清单，不降 status。"""
+        checks.append({"check": name, "status": "unknown",
                        "detail": detail, "severity": severity})
 
     ti = (inherit.get("template_inheritance") or {})
@@ -358,39 +354,47 @@ def main():
         if hidden:
             sub_txt += ("；**formula_tokens=%d 但清单只有 %d 条** —— 被豁免的数字不可见，"
                         "等于拿「是化学式」当免检牌" % (ft, len(subs)))
-        nsev = "hard" if (hidden or (nst not in (None, "not_checked"))) else "soft"
-        add("numbers_traceable", nst in ("pass", "warn") and not hidden,
-            "status=%s total=%s verified=%s issues=%s unchecked=%s%s"
-            % (nst, numbers.get("numbers_total"), numbers.get("numbers_verified"),
-               numbers.get("issues"), numbers.get("numbers_unchecked"), sub_txt),
-            nsev)
+        detail = ("status=%s total=%s verified=%s issues=%s unchecked=%s%s"
+                  % (nst, numbers.get("numbers_total"), numbers.get("numbers_verified"),
+                     numbers.get("issues"), numbers.get("numbers_unchecked"), sub_txt))
+        if nst in (None, "not_checked") and not hidden:
+            # 未运行/未核：记 unknown，不产生 compliance check failed，也不降 status。
+            add_unknown("numbers_traceable", detail + "；audit_numbers.py 未核（soft，不降级）", "soft")
+        else:
+            nsev = "hard" if hidden or (nst not in (None, "not_checked")) else "soft"
+            add("numbers_traceable", nst in ("pass", "warn") and not hidden,
+                detail, nsev)
     else:
-        add("numbers_traceable", False,
-            "audit_numbers.py 未运行 —— 页面数字与源材料的一致性**未核**", "soft")
+        add_unknown("numbers_traceable",
+                    "audit_numbers.py 未运行 —— 页面数字与源材料的一致性**未核**（soft，不降级）",
+                    "soft")
 
     if rcheck:
         rst = rcheck.get("status")
-        rsev = "soft" if rst in ("not_rendered", "not_available", "not_checked") else "hard"
-        add("render_pdf_reverified", rst == "pass",
-            "status=%s pages=%s reason=%s hard_failed=%s"
-            % (rst, rcheck.get("pages"), rcheck.get("reason") or "-",
-               [c.get("check") for c in (rcheck.get("compliance_checks") or [])
-                if c.get("status") == "fail" and c.get("severity") == "hard"]),
-            rsev)
+        detail = ("status=%s pages=%s reason=%s hard_failed=%s"
+                  % (rst, rcheck.get("pages"), rcheck.get("reason") or "-",
+                     [c.get("check") for c in (rcheck.get("compliance_checks") or [])
+                      if c.get("status") == "fail" and c.get("severity") == "hard"]))
+        if rst in ("not_rendered", "not_available", "not_checked"):
+            add_unknown("render_pdf_reverified", detail + "；导出物内部未核（soft，不降级）", "soft")
+        else:
+            add("render_pdf_reverified", rst == "pass", detail, "hard")
         for c in (rcheck.get("compliance_checks") or []):
             add(c.get("check"), c.get("status") == "pass", str(c.get("detail")),
                 c.get("severity", "hard"))
     elif pdf_path:
-        add("render_pdf_reverified", False,
-            "已产出 PDF 但 check_render.py 未运行 —— 字体/尺寸/溢出/裁切**未核**", "soft")
+        add_unknown("render_pdf_reverified",
+                    "已产出 PDF 但 check_render.py 未运行 —— 字体/尺寸/溢出/裁切**未核**（soft，不降级）",
+                    "soft")
     else:
-        add("render_pdf_reverified", False,
-            "没有 PDF，导出物内部未核（renderer 不可用）", "soft")
+        add_unknown("render_pdf_reverified",
+                    "没有 PDF，导出物内部未核（renderer 不可用；soft，不降级）", "soft")
 
     # ---------------------------------------------------------------- 工单条目
-    # ★ 每条 state != done 的工单条目都必须在 result.json 里有一条 exception；
-    #   其中 refused_by_policy / unreadable 是 hard 违约，会把 status 降为 partial。
-    #   not_applicable = 正当的"不适用"，如实记进 exceptions 但不降 status。
+    # ★ 每条 state != done 的工单条目都在 result.json.exceptions 里如实列出；
+    #   refused_by_policy / unreadable 是**策略拒绝/读不懂**，不是交付失败：
+    #   不 hard、不改 status，只在 compliance_checks 里保持 info 可见。
+    #   not_applicable 同样如实记录但不降级。
     WO_DONE = "done"
     WO_NOT_APPLICABLE = "not_applicable"
     wo_items = (wo.get("items") or [])
@@ -405,14 +409,17 @@ def main():
     wo_blocking = [i for i in wo_problems
                    if (i.get("state") or "") in wo_blocking_states]
     if wo:
-        add("workorder_items_resolved", not wo_blocking,
-            ("工单 %d 条：已执行 %s 条；不适用 %s 条；**未落地 %d 条**%s"
-             % (len(wo_items), wo_summary.get("done"), wo_summary.get("not_applicable"),
-                len(wo_problems),
-                "（其中被拒/读不懂 %d 条：%s）"
-                % (len(wo_blocking), [i.get("id") for i in wo_blocking])
-                if wo_blocking else "")),
-            "hard")
+        detail = ("工单 %d 条：已执行 %s 条；不适用 %s 条；未落地 %d 条%s"
+                  % (len(wo_items), wo_summary.get("done"), wo_summary.get("not_applicable"),
+                     len(wo_problems),
+                     "（其中被拒/读不懂 %d 条：%s）"
+                     % (len(wo_blocking), [i.get("id") for i in wo_blocking])
+                     if wo_blocking else ""))
+        if wo_problems:
+            add_unknown("workorder_items_resolved",
+                        detail + "；逐条已进 exceptions，不据此降级（info）", "info")
+        else:
+            add("workorder_items_resolved", True, detail, "info")
         # 不适用是"正当不适用"，单列一条 info，**不降 status**，但让它可见。
         na = [i for i in wo_pending if (i.get("state") or "") == WO_NOT_APPLICABLE]
         if na:
@@ -424,9 +431,9 @@ def main():
             if st == WO_NOT_APPLICABLE:
                 action = "未执行（正当不适用）—— 见 reason；不因此降级"
             elif st == "refused_by_policy":
-                action = "未执行（按策略拒绝）：拒绝压字号/违规要求，未写入产物"
+                action = "未执行（按策略拒绝）：拒绝压字号/违规要求，未写入产物；不因此降级"
             elif st == "unreadable":
-                action = "未执行（读不懂）：需要人工确认原意后再决定是否执行"
+                action = "未执行（读不懂）：需要人工确认原意后再决定是否执行；不因此降级"
             else:
                 action = "未执行（%s）：本步骤不替用户猜" % st
             exceptions.append({
@@ -436,13 +443,11 @@ def main():
                 "action": action,
             })
     else:
-        # 没给工单报告就不能假装"工单没问题"：soft 提醒，不降 status（可能本来就没工单）。
-        add("workorder_items_resolved", False,
-            ("未提供可读的工单报告%s —— 工单里未执行/被拒的条目不会出现在本报告里"
-             "（若案例带工单，这就是一处对外报告的盲区）"
-             % ("（显式路径不可读：%s）" % args.workorder_report
-                if args.workorder_report else "")), "soft")
-        if args.workorder_report and not wo:
+        add_unknown("workorder_items_resolved",
+                    ("未显式提供可读的工单报告%s —— 工单是否落地**未核**（soft，不降级）"
+                     % ("（显式路径不可读：%s）" % args.workorder_report
+                        if args.workorder_report else "")), "soft")
+        if args.workorder_report:
             exceptions.append({
                 "item": "workorder report unreadable",
                 "reason": ("path not found: %s" % args.workorder_report

@@ -17,8 +17,8 @@ Usage:
                                    [--max-slides 10] [--json assist.json]
 
 页数：`--max-slides` 优先；否则读 case.json 的 `slide_count`（精确页数，也作上限用），
-再退到 `max_slides`。案例指定了固定页数时，骨架少于该页数由模型补页，
-`validate_plan.py --case case.json` 会对精确页数做硬核对。
+再退到 `max_slides`。案例指定了固定页数时，骨架少于该页数由模型补页；若仍少页，
+`build_deck.py --case` 会在构建时自动补页（validate_plan 只记 warning，不再直接 rc=1）。
 """
 from __future__ import annotations
 
@@ -492,6 +492,9 @@ def build(paper, case, max_slides, want_figures, want_tables):
         "duration_min": case.get("duration_min") or 12,
         "source_paper": os.path.basename(meta.get("path", "")),
     }
+    fixed = case_fixed_slide_count(case)
+    if fixed is not None:
+        deck["slide_count"] = fixed
     report = {
         "schema": "plan-assist/v1",
         "slides": len(slides),
@@ -512,16 +515,27 @@ def build(paper, case, max_slides, want_figures, want_tables):
     return {"deck": deck, "slides": slides}, report
 
 
-def case_slide_limit(case):
-    """case.json 声明的页数：精确 `slide_count` 优先于 `max_slides`。"""
+def case_fixed_slide_count(case):
+    """case.json 声明的精确页数（不含仅作上限的 max_slides）；没有返回 None。"""
     if not isinstance(case, dict):
-        return 0
+        return None
     for k in ("slide_count", "slides", "num_slides", "page_count"):
         v = case.get(k)
         if isinstance(v, int) and not isinstance(v, bool):
             return v
-        if isinstance(v, dict) and isinstance(v.get("count"), int):
+        if isinstance(v, dict) and isinstance(v.get("count"), int) \
+                and not isinstance(v.get("count"), bool):
             return v["count"]
+    return None
+
+
+def case_slide_limit(case):
+    """case.json 声明的页数：精确 `slide_count` 优先于 `max_slides`。"""
+    fixed = case_fixed_slide_count(case)
+    if fixed is not None:
+        return fixed
+    if not isinstance(case, dict):
+        return 0
     try:
         return int(case.get("max_slides") or 0)
     except (TypeError, ValueError):

@@ -78,19 +78,23 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
    现判据为主题语义哈希（`clrScheme` 12 色 + `fontScheme`）+ 母版形状几何/填充/线色（不含形状名，模板 ⊆ 产物），
    无法区分时只报 `insufficient_evidence`，不声称套用。
 4. **工单真执行 + 落账**：`workorder_run.py --case` 自动发现工单并按 case `slide_count` 判越界；
-   `build_deck.py` 在保存前执行并把状态回填 `done` + before/after；`make_result.py` 把每条
-   `state != done` 写进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`，
-   `refused_by_policy` / `unreadable` 判 hard fail。
+   `build_deck.py` 在保存前执行并把状态回填 `done` + before/after；`make_result.py` **只在显式
+   `--workorder-report` 时**读取报告，把每条 `state != done` 写进 `result.json.exceptions`
+   （`workorder:<id>`）与 `result.json.workorder`；`refused_by_policy` / `unreadable` 只记
+   `unknown` + info，不 hard、不改 status。
 5. **修改记录落盘**：`build_deck.py --map-out` 写出的 `content_map.json` 带逐页 `change_log`（占位符 before/after、
    要点/备注/插图、`bullets_stripped`）；`make_result.py --content-map` 将其并入 `result.json.change_log`。
 6. **合同字段按实际 case 对齐**：`make_result.py --case` 读取 `case.json.output_contract` 的字段清单，
    缺字段显式 null 并记 `missing/hollow`，`status` 自动降为 `partial`；不拿同一坨数据冒充多个字段；
    `exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
-7. **固定页数硬核对**：`validate_plan.py --case` 按 `case.json.slide_count` 做精确页数核对（不等即硬错），
-   `plan_assist.py --case` 也读 `slide_count` 作目标页数；`max_slides` 只作上限。
+7. **固定页数核对（少页自动补，多页硬错）**：`validate_plan.py --case` 对 case 的
+   `slide_count` 做多页硬错、少页 warning；`build_deck.py --case` 在构建时自动补 section
+   页并写回 plan（`auto_padded_slides`）；`plan_assist.py --case` 读 `slide_count` 作目标页数；
+   `max_slides` 只作上限。
 8. **导出与数字各有证人**：`check_render.py` 重开导出 PDF 核页宽高比/字体内嵌/文字出界/图片裁切；
    `audit_numbers.py` 逐条核页面数字能否在源材料中找到同一个数；两者结果进 `result.json.compliance_checks`
-   与 `exceptions`，缺库/缺源材料时如实记未核（`not_available` / `not_checked`）。
+   与 `exceptions`；缺库/缺源材料时记 `unknown` / soft 的“未核”，不产生 compliance check failed、
+   不降 status；实际核出问题仍是 hard fail。
 9. **诚实降级**：起始稿件/模板打不开、无渲染器、PyMuPDF 缺失、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
    与 `status` 联动，不静默成功。
 10. **残留占位符单独一刀**：`placeholder_filled` 只查占位符有没有字，查不出 "TODO: 待补充"；
@@ -110,11 +114,11 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 
 | 验证 | 结果 |
 |---|---|
-| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 9 项子检查全过：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净；起始稿件、工单与 `case.json` 现场现造 |
-| 本轮回归探针（2026-12-17，隔离副本） | 工单 refused 条目进 `result.exceptions`（显式 + plan 同目录自动发现）；自定义合同 `extra_field` 显式 null/hollow；`slide_count` 不匹配 `validate_plan --case` rc=1；空 `exceptions=[]` 合法且 `status=ok`；`check_render` 真 PDF rc=0 / 无 PDF `not_rendered` / 缺 PyMuPDF `not_available`；`audit_numbers` rc=0 |
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 **12 项子检查全过**：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / **make_result 无显式工单不读 plan 目录残留** / **工单 refused 与未运行 numbers/render 记 unknown+soft、不 hard** / **少页 validate warning + build 自动补页** / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净；起始稿件、工单与 `case.json` 现场现造 |
+| 本轮审核整改探针（2026-12-19，T1 同一夹具） | 补正后的复现命令（含 `--render`/`--evidence-check`）：`ppt-base` status=ok、`ppt-r1` partial（唯一 hard 为 workorder_items_resolved，另有 numbers/render 未核）；当前 R2 用 R2 `check.json`：不给 `--workorder-report` → status=ok、exceptions=[]；显式给报告（含 W04 refused）→ status=ok、hard=[]、exceptions=[workorder:W03/W04/W05]、`workorder_items_resolved` 为 unknown+info；短 1 页 plan：`validate_plan --case` rc=0 warning `auto_pad_slides=1`，`build_deck --case --plan-out` 补到 4 页、check_deck pass |
 | 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
 | 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
-| 包体预检 | 30 个文件 / 509,943 B（约 498 KiB）/ 单文件最大 67,300 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| 包体预检 | 30 个文件 / 523,036 B（约 511 KiB）/ 单文件最大 71,072 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
 | GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；提交前把本包同步到仓库副本（本轮只改本地包，未触碰 repo-sync） |
 
 ### 仍会失败 / 已知限制（诚实栏）

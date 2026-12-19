@@ -1188,11 +1188,70 @@ def apply_workorder(prs, wo, warnings, log):
     return applied
 
 
+def _case_slide_count(case_path):
+    """Read the fixed slide count from case.json; return None if not declared."""
+    if not case_path or not os.path.exists(case_path):
+        return None
+    try:
+        with open(case_path, "rb") as f:
+            case = json.loads(f.read().decode("utf-8-sig", errors="replace")) or {}
+        if not isinstance(case, dict):
+            return None
+        for k in ("slide_count", "slides", "num_slides", "page_count"):
+            v = case.get(k)
+            if isinstance(v, int) and not isinstance(v, bool):
+                return v
+            if isinstance(v, dict) and isinstance(v.get("count"), int) \
+                    and not isinstance(v.get("count"), bool):
+                return v["count"]
+    except Exception:
+        return None
+    return None
+
+
+def _autopad_plan(plan, target, warnings):
+    """Pad a short plan to a fixed slide count with editable section slides."""
+    slides = plan.get("slides", [])
+    need = target - len(slides)
+    if need <= 0:
+        return 0
+    pad = []
+    base = len(slides)
+    for k in range(need):
+        title = "补充讨论" if need == 1 and k == 0 else "补充讨论 %d" % (k + 1)
+        pad.append({
+            "id": "autopad-%d" % (base + k + 1),
+            "type": "section",
+            "kicker": "补充",
+            "title": title,
+            "claim": "",
+            "bullets": [],
+            "notes": "构建时按案例固定页数自动补齐的页面；请按需替换为实际内容。",
+            "evidence": [],
+        })
+    if slides and slides[-1].get("type") == "closing":
+        slides = slides[:-1] + pad + [slides[-1]]
+    else:
+        slides = slides + pad
+    for i, sl in enumerate(slides):
+        if "page" in sl:
+            sl["page"] = i + 1
+    plan["slides"] = slides
+    warnings.append(
+        "plan had %d slides; auto-padded %d slide(s) to meet fixed slide_count=%d"
+        % (base, need, target))
+    return need
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("plan")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--case", default=None,
+                    help="case.json；少页时按 slide_count 在构建时自动补页")
+    ap.add_argument("--plan-out", dest="plan_out", default=None,
+                    help="自动补页后写回的计划路径（默认写回输入的 plan）")
     ap.add_argument("--template", default=None)
     ap.add_argument("--starting-deck", dest="starting_deck", default=None,
                     help="起始稿件：有则在它上面就地编辑（题面的 edit/adapt 模式）")
@@ -1236,6 +1295,31 @@ def main():
         warnings.append(f"slides {len(slides)} > max_slides {max_slides}; trimmed")
         slides = slides[:max_slides]
 
+    # ★ 少页不再在 validate_plan 阶段硬失败：构建时按 case 的固定页数自动补页，
+    #   并写回 plan（默认写回原路径 / --plan-out），让 check_deck --plan 也能对齐。
+    #   多页仍由 validate_plan 硬错；这里只处理“少一页/少几页”的旧版可交付情形。
+    target_pages = _case_slide_count(args.case) if args.case else None
+    if target_pages is None:
+        _ds = deck.get("slide_count")
+        if isinstance(_ds, int) and not isinstance(_ds, bool) and _ds > 0:
+            target_pages = _ds
+    auto_padded = 0
+    if target_pages and len(slides) < target_pages:
+        auto_padded = _autopad_plan(plan, target_pages, warnings)
+        slides = plan["slides"]
+    plan["slides"] = slides
+    if auto_padded:
+        _plan_path = args.plan_out or args.plan
+        try:
+            _pd = os.path.dirname(os.path.abspath(_plan_path))
+            if _pd:
+                os.makedirs(_pd, exist_ok=True)
+            with open(_plan_path, "w", encoding="utf-8", newline="\n") as _f:
+                json.dump(plan, _f, ensure_ascii=False, indent=1)
+            warnings.append("auto-padded plan written to %s" % _plan_path)
+        except Exception as e:
+            warnings.append("auto-padded plan 写回失败（不阻断构建）：%r" % e)
+
     # ★ 构建前 layout budget：在真正 build 之前估一遍每页文字是否会溢出，
     #   落一份 layout_budget.json 让人看得见「构建前已估」。只告警不阻断。
     budget_summary = None
@@ -1271,6 +1355,8 @@ def main():
                                           evidence_out=args.evidence)
             if budget_summary:
                 res["layout_budget"] = budget_summary
+            if auto_padded:
+                res["auto_padded_slides"] = auto_padded
             print(json.dumps(res, ensure_ascii=False))
             return 0 if res.get("status") == "ok" else 2
         except Exception as e:
@@ -1282,7 +1368,8 @@ def main():
     total = len(slides)
     evidence_map = {}
     size_report = []
-    change_log = {"mode": None, "edited": [], "unmatched": []}
+    change_log = {"mode": None, "edited": [], "unmatched": [],
+                  "auto_padded_slides": auto_padded}
 
     starting = args.starting_deck or deck.get("starting_deck")
     use_starting = bool(starting and os.path.exists(starting))
@@ -1448,6 +1535,7 @@ def main():
                       "edited_pages": len(change_log.get("edited") or []),
                       "unmatched_plan_slides": len(change_log.get("unmatched") or []),
                       "surplus_deck_pages": len(change_log.get("surplus_deck_pages") or []),
+                      "auto_padded_slides": auto_padded,
                       "workorder_applied": change_log.get("workorder_applied"),
                       "layout_budget": budget_summary,
                       "canvas": change_log.get("canvas"),

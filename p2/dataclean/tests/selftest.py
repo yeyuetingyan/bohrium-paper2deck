@@ -869,6 +869,58 @@ def main() -> int:
         and len(K12rows) == 1 and K12rows[0]["canonical"]["metric"] == "PCE",
         f"rc={rcK12} source={K12plan.get('source')} rows={len(K12rows)}")
 
+    # ---------- K13/K14/K15：2026-12-19 审核整改（D1/D2）
+    wk13 = fresh()
+    k13case = os.path.join(wk13, "case.json")
+    with open(k13case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-loose-txt"}, f, ensure_ascii=False)
+    with open(os.path.join(wk13, "data.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("a,b\n1,2\n3,4\n")
+    rcK13, K13plan, K13rows, _f13 = prepare_full(os.path.join(wk13, "work"), k13case)
+    add("K13 .txt 无表头（a,b）恢复宽松读入，不再误判 no_rows",
+        rcK13 == 0 and K13plan.get("source", "").endswith("data.txt")
+        and len(K13rows) == 2,
+        f"rc={rcK13} source={K13plan.get('source')} rows={len(K13rows)}")
+
+    wk14 = fresh()
+    k14case = os.path.join(wk14, "case.json")
+    with open(k14case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-auto-prose-dict",
+                   "table": "material,metric,value,unit\nA,PCE,23.5,%\nB,PCE,30,%\n"},
+                  f, ensure_ascii=False)
+    with open(os.path.join(wk14, "dictionary.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("Data dictionary notes.\nThis file is prose with a comma, not a table.\n")
+    rcK14, K14plan, _K14rows, _f14 = prepare_full(os.path.join(wk14, "work"), k14case)
+    rcK14a, K14res = assemble(os.path.join(wk14, "work"), os.path.join(wk14, "out"), k14case)
+    add("K14 自动发现 prose 字典解析失败 → present=false、不 hard、status=ok",
+        rcK14 == 0 and rcK14a == 0 and K14res.get("status") == "ok"
+        and K14plan["dictionary"].get("present") is False
+        and K14plan["dictionary"].get("found") is False
+        and "dictionary_read" not in (K14res.get("failed_hard") or [])
+        and any("自动发现的字典未采用" in str(u) for u in (K14res.get("uncertainties") or [])),
+        f"rc={rcK14}/{rcK14a} status={K14res.get('status')} "
+        f"present={K14plan['dictionary'].get('present')} "
+        f"hard={K14res.get('failed_hard')}")
+
+    wk15 = fresh()
+    k15case = os.path.join(wk15, "case.json")
+    with open(k15case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "K-auto-empty-workorder",
+                   "table": "material,metric,value,unit\nA,PCE,23.5,%\nB,PCE,30,%\n"},
+                  f, ensure_ascii=False)
+    with open(os.path.join(wk15, "workorder.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("")
+    rcK15, K15plan, _K15rows, _f15 = prepare_full(os.path.join(wk15, "work"), k15case)
+    rcK15a, K15res = assemble(os.path.join(wk15, "work"), os.path.join(wk15, "out"), k15case)
+    add("K15 自动发现空工单解析失败 → present=false、不 hard、status=ok",
+        rcK15 == 0 and rcK15a == 0 and K15res.get("status") == "ok"
+        and K15plan["workorder"].get("present") is False
+        and K15plan["workorder"].get("found") is False
+        and "workorder_executed" not in (K15res.get("failed_hard") or []),
+        f"rc={rcK15}/{rcK15a} status={K15res.get('status')} "
+        f"present={K15plan['workorder'].get('present')} "
+        f"hard={K15res.get('failed_hard')}")
+
     # ---------- W 宽表自动投影（一列一个指标 → 长表，可复原）
     wk = fresh()
     wkcase = os.path.join(wk, "case.json")

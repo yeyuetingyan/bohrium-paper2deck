@@ -1281,11 +1281,19 @@ def main() -> int:
     if not dictionary.get("present"):
         uncertainties.append("本题未提供数据字典：字段语义/允许单位/QC 上下限均不可用，"
                              "未套用任何默认规则")
+        if (dictionary.get("discovered") or dictionary.get("key") == "materials:auto") \
+                and dictionary.get("uncertainty"):
+            uncertainties.append("自动发现的字典未采用（soft）：" + str(dictionary.get("uncertainty")))
     elif not dictionary.get("found"):
         uncertainties.append("声明了数据字典但没读到/没解析出：" + str(dictionary.get("uncertainty")))
     if dictionary.get("present") and dictionary.get("found"):
         for u in dictionary.get("uncertainty") or []:
             uncertainties.append("字典：" + u)
+    if not workorder.get("present") \
+            and (workorder.get("discovered") or workorder.get("key") == "materials:auto") \
+            and workorder.get("uncertainty"):
+        uncertainties.append("自动发现的清洗工单未采用（soft）："
+                             + str(workorder.get("uncertainty")))
 
     coverage_r = round(coverage, 4)
     # --- 根层原生字段（题面要求 result.json 含 sources / uncertainty / change records；

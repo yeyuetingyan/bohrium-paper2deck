@@ -209,6 +209,20 @@ def _looks_tabular(text, strict=False):
     cols = [c.strip().strip('"').strip("'").lower() for c in first.split(delim)]
     if len(cols) < 2 or len(lines[1].split(delim)) < 2:
         return False
+    # 散文保护：有些笔记每行都带逗号，但单元格是句子而不是数据列。
+    # 只有"没有数字值、且至少一半单元格含空格"时才拒绝；`a,b\n1,2` 必须仍可读。
+    sample_cells = []
+    for ln in lines[:3]:
+        for c in ln.split(delim):
+            c = c.strip().strip('"').strip("'")
+            if c:
+                sample_cells.append(c)
+    if sample_cells:
+        spaced = sum(1 for c in sample_cells if " " in c)
+        numeric = sum(1 for c in sample_cells if re.fullmatch(
+            r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?%?", c))
+        if spaced >= max(2, len(sample_cells) * 0.5) and numeric == 0:
+            return False
     if not strict:
         return True
     hints = ("material", "metric", "value", "unit", "sample", "compound", "indicator",
@@ -340,7 +354,9 @@ def resolve_source(case, case_path):
                                 return "bytes", text2, raw2, enc2, None, rel, None
                     continue
                 text, enc, _fb = _decode(raw)
-                if not _looks_tabular(text, strict=(ext == ".txt")):
+                # 恢复宽松读入：同旧版一样接受 .txt 里的简单表头（如 a,b）；
+                # `_looks_tabular` 里的散文保护只拒绝明显无列/句子的文本。
+                if not _looks_tabular(text, strict=False):
                     continue
                 return "bytes", text, raw, enc, None, rel, None
     return "none", "", b"", None, None, "", None
@@ -688,6 +704,7 @@ def main() -> int:
         "dictionary": {
             "present": dictionary.get("present"),
             "found": dictionary.get("found"),
+            "discovered": dictionary.get("discovered"),
             "key": dictionary.get("key"),
             "path": dictionary.get("path"),
             "format": dictionary.get("format"),
@@ -701,6 +718,7 @@ def main() -> int:
         "workorder": {
             "present": workorder.get("present"),
             "found": workorder.get("found"),
+            "discovered": workorder.get("discovered"),
             "key": workorder.get("key"),
             "path": workorder.get("path"),
             "format": workorder.get("format"),

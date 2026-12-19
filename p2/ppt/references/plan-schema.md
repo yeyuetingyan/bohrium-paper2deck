@@ -12,7 +12,7 @@
 | `short_title` | str | 页脚左端文字，建议 ≤ 56 字符（按词边界截断） |
 | `kicker` | str | 标题页顶部小字，如"组会汇报" |
 | `max_slides` | int | 页数上限；**产物实际页数**另由 `build_deck` 的 `output_pages` 报告 |
-| `slide_count` | int | 可选；计划自报的精确页数（无 `--case` 时 `validate_plan` 用它与 `len(slides)` 核对） |
+| `slide_count` | int | 可选；固定页数（多页硬错；少页由 `build_deck --case/--plan-out` 自动补页并写回） |
 | `template` | str/null | 模板路径；命令行 `--template` 优先 |
 | `starting_deck` | str/null | **起始稿件**路径；命令行 `--starting-deck` 优先。给出则走**就地编辑**模式 |
 | `audience` / `duration_min` | str/int | 写入 result.json，供评审对照 |
@@ -21,8 +21,9 @@
 > `max_slides` 只是上限。题面里的 `fixed slide count` 是**硬约束**，核的是
 > "产物实际页数 == 计划页数"，由 `check_deck` 的 `slide_count_matches_plan` 判。
 > 案例给出的固定页数（`case.json` 的 `slide_count` / `num_slides` / `page_count`）
-> 由 `validate_plan.py --case case.json` 做**精确页数**硬核对；`plan_assist.py --case`
-> 也会把 `slide_count` 读作目标页数。
+> 由 `validate_plan.py --case case.json` 核对：**多页硬错；少页 warning**，由
+> `build_deck.py --case ... --plan-out ...` 在构建时自动补 section 页并写回；
+> `plan_assist.py --case` 也会把 `slide_count` 读作目标页数。
 
 ## slides[]
 

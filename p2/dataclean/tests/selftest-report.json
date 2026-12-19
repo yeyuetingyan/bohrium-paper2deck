@@ -411,6 +411,21 @@
       "detail": "rc=0 source=file:materials\\z_data.txt rows=1"
     },
     {
+      "check": "K13 .txt 无表头（a,b）恢复宽松读入，不再误判 no_rows",
+      "status": "pass",
+      "detail": "rc=0 source=file:data.txt rows=2"
+    },
+    {
+      "check": "K14 自动发现 prose 字典解析失败 → present=false、不 hard、status=ok",
+      "status": "pass",
+      "detail": "rc=0/0 status=ok present=False hard=[]"
+    },
+    {
+      "check": "K15 自动发现空工单解析失败 → present=false、不 hard、status=ok",
+      "status": "pass",
+      "detail": "rc=0/0 status=ok present=False hard=[]"
+    },
+    {
       "check": "W1 宽表被识别并投影：3 行 × 4 指标 → 12 条长表记录",
       "status": "pass",
       "detail": "rc=0 rows=12 summary=3x4"
@@ -446,8 +461,8 @@
       "detail": "rc=0 rows=4 vals=['23.5', '1.12', '24.1', '1.15'] units=['%', 'V', '%', 'V']"
     }
   ],
-  "total": 89,
-  "passed": 89,
+  "total": 92,
+  "passed": 92,
   "failed": 0,
   "ok": true
 }

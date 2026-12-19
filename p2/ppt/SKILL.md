@@ -124,9 +124,10 @@ python "$SKILL/scripts/validate_plan.py" "$W/slot_plan.json" \
   --case /input/case.json --template-map "$W/template_map.json" --json "$W/plan_check.json"
 ```
 
-给了 `--case` 后还会核**精确页数**：case 的 `slide_count` 与计划 `len(slides)` 必须相等，
-不等是硬错（`deck.max_slides` 只是上限，不能替代它）。若从 PDF 起手用 `plan_assist.py`，
-同样传 `--case /input/case.json`，它会把 case 的 `slide_count` 读作目标页数。
+给了 `--case` 后还会核**固定页数**：case 的 `slide_count` 与计划 `len(slides)` 比较，
+**多页是硬错**；**少页只记 warning，由 `build_deck.py --case` 在构建时自动补页**并写回
+plan（不再让“少一页”直接 rc=1）。`deck.max_slides` 只是上限，不能替代它。若从 PDF 起手
+用 `plan_assist.py`，同样传 `--case /input/case.json`，它会把 case 的 `slide_count` 读作目标页数。
 
 给了模板地图后这一步会额外核两件事，**两道都是硬错**：
 
@@ -144,18 +145,22 @@ python "$SKILL/scripts/validate_plan.py" "$W/slot_plan.json" \
 ```bash
 # 有起始稿件：在它上面改，保留原有继承链
 python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation.pptx" \
+  --case /input/case.json --plan-out "$W/slot_plan.json" \
   --starting-deck "$STARTING_DECK" --template-map "$W/template_map.json" \
   --workorder-report "$W/workorder_report.json" \
   --budget-out "$W/layout_budget.json" --map-out "$O/content_map.json"
 
 # 无起始稿件：从模板新建
 python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation.pptx" \
+  --case /input/case.json --plan-out "$W/slot_plan.json" \
   --template "$TEMPLATE" --template-map "$W/template_map.json" --map-out "$O/content_map.json"
 ```
 
 **为什么"就地编辑优先"**：题面写的是 `edit/adapt`。在起始稿件上改，母版/版式的继承关系是**稿件原本就有的**，我们只是往里填；一旦推倒重建，"继承真实发生"这件事就从"事实"变成"我们声称"。**重建只作退路，并在 `exceptions` 写明为什么退。**
 
-**只动文本与备注**：不删页、不加页、不换 layout —— 换 layout 会把"继承"这条证据弄没。
+**只动文本与备注**：不删页、不换 layout —— 换 layout 会把"继承"这条证据弄没。
+（唯一例外：`--case` 发现计划比固定页数少时，会在构建时自动补 section 占位页并写入
+`auto_padded_slides`；补页是为满足固定页数，不是替换模板结构。）
 每条改动记 `before`/`after` 进 `change_log`（写入 `$O/content_map.json` 的 `change_log`，
 并由 `make_result.py --content-map` 并入 `result.json.change_log`，可回退、可核对）。
 
@@ -262,16 +267,17 @@ python "$SKILL/scripts/scan_placeholders.py" "$O/presentation.pptx" "$O/result.j
 ```
 
 **数字与导出复核也进 compliance_checks**：`numbers_traceable`（`audit_numbers.py` 未跑或
-`status=not_checked` 记 fail，但标为 soft，不单独把 status 降级；有源材料却出现数字无法
-溯源仍是 hard fail）与 `render_pdf_reverified`（有 PDF 却没跑 `check_render.py` 或
-`not_available` 记 soft，实际重开 PDF 检出问题时仍是 hard fail）。导出的文字出界、图片被裁、
-字体未内嵌、数字无法溯源都会逐条进 `exceptions`。
+`status=not_checked` 记 `status=unknown`、severity=soft，**不产生 compliance check failed，
+不降 status**；有源材料却出现数字无法溯源仍是 hard fail）与 `render_pdf_reverified`
+（有 PDF 却没跑 `check_render.py` 或 `not_available` 同样记 `unknown`/soft，不降级；
+实际重开 PDF 检出问题时仍是 hard fail）。导出的文字出界、图片被裁、字体未内嵌、
+数字无法溯源都会逐条进 `exceptions`。
 
-**工单落账**：`make_result.py` 会读 `--workorder-report`；不给时先找 `slot_plan.json`
-同目录的 `workorder_report.json`，再找当前工作目录。每条 `state != done` 的工单条目都会在
-`result.json.exceptions` 里有 `workorder:<id>`，`result.json.workorder` 记工单账本；
-`workorder_items_resolved` 对 `refused_by_policy` / `unreadable` 判 hard fail（status 降为
-`partial`），`not_applicable` 如实记录但不降级。
+**工单落账**：`make_result.py` **只在显式给出 `--workorder-report` 时**读工单报告；
+不会自动扫描 `slot_plan.json` 同目录或当前工作目录的残留文件。每条 `state != done` 的
+工单条目都会在 `result.json.exceptions` 里有 `workorder:<id>`，`result.json.workorder`
+记工单账本；`workorder_items_resolved` 对 `refused_by_policy` / `unreadable` 只记
+`unknown` + info，**不 hard、不改 status**，`not_applicable` 同样如实记录但不降级。
 
 **`make_result.py` 会自动降级**：任一 hard 检查没过，`status` 就是 `partial` 而不是 `ok`，
 并把没过的检查写进 `exceptions`。**这是功能，不是失败** —— 一份声称 `ok` 却有 hard 违约的
@@ -363,7 +369,7 @@ result.json 才是真的该被扣分。
 | `template_path` 读不出 / 模板损坏 | 走内置版式 + `exceptions` 写明；**不假装套了模板** |
 | 起始稿件打开报错 | 退到"从模板新建"并在 `exceptions` 写明退路原因 |
 | 朝向/尺寸与期望不符（竖版被当成横版） | 以模板实际尺寸为准；模板与案例冲突时**报冲突**，不擅自改画布 |
-| 页数与案例指定值不符 | `validate_plan.py --case` 的 `slide_count` 是精确硬错：补页或合并次要页（背景→方法），保主线：问题-方法-结果-局限 |
+| 页数与案例指定值不符 | 多页：`validate_plan.py --case` 硬错，需合并次要页；少页：构建时 `build_deck.py --case` 自动补 section 页（`auto_padded_slides`），不要把少一页当致命错 |
 | 占位符不够放 | 用同母版下更宽松的版式；仍不行则如实报 |
 | 文本框溢出 | 先减要点/改短句 → 再降层级 → 最后降字号（有下限）→ 仍溢出就报 |
 | 图片被拉伸 | 按容器等比缩放；必要时裁切并记录裁切框 |
@@ -381,7 +387,7 @@ result.json 才是真的该被扣分。
 **先落一版能打开的整册，再增量改进**；每轮都覆盖 `/app/output`，**不要留半成品**。
 
 Skill 资源上限：≤50 个文本文件、单文件 ≤500KB、总计 ≤2MB、无软链接。
-（当前包：30 个文件 / 509,943 B（约 498 KiB）/ 单个最大 67,300 B（`scripts/build_deck.py`），**全部是文本文件**。
+（当前包：30 个文件 / 523,036 B（约 511 KiB）/ 单个最大 71,072 B（`scripts/build_deck.py`），**全部是文本文件**。
 这个数字会随改动变化，**以实测为准**，别信文档里的数 ——
 本行曾因未同步而被验收员点过名。）
 

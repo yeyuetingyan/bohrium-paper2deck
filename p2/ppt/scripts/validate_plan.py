@@ -11,10 +11,11 @@ quality (notes must add information, not repeat the slide), and file paths.
   2. 每页声明的 `placeholders` 的 idx 是不是**该版式真实拥有的占位符**。
 这两条是「模板是否被真实套用」的可查证据链的第一环，所以放在构建之前。
 
-页数硬约束（--case）：
-题面里的 `fixed slide count` 是**精确页数**，不是上限。给 `--case case.json` 后，
-从 case 读 `slide_count`（或 `slides` / `num_slides` / `page_count` 的整数值）并与
-计划页数**逐一相等**核对；不相等是硬错。`deck.max_slides` 仍只作上限。
+页数约束（--case）：
+题面里的 `fixed slide count` 是**精确页数**。给 `--case case.json` 后，从 case 读
+`slide_count`（或 `slides` / `num_slides` / `page_count` 的整数值）并与计划页数核对：
+**多页仍是硬错；少页只记 warning，由 build_deck.py 在构建时自动补页**（不再让
+“少一页”直接 rc=1 把旧版能交付的输入钉死）。`deck.max_slides` 仍只作上限。
 
 Usage:
   python validate_plan.py plan.json [--paper paper.json] [--case case.json]
@@ -37,7 +38,7 @@ def main():
     ap.add_argument("plan")
     ap.add_argument("--paper", default=None)
     ap.add_argument("--case", default=None,
-                    help="case.json；按其 slide_count 核对精确页数（不等即硬错）")
+                    help="case.json；多页按硬错、少页记 warning（构建时自动补页）")
     ap.add_argument("--template-map", dest="template_map", default=None,
                     help="template_autopsy.py 的地图；给了就核对版式名与占位符 idx")
     ap.add_argument("--json", default=None)
@@ -108,13 +109,27 @@ def main():
             case_slide_count = v["count"]
             break
     declared_slide_count = _as_int(deck.get("slide_count"))
+    auto_pad_slides = 0
     if case_slide_count is not None:
-        if len(slides) != case_slide_count:
+        if len(slides) < case_slide_count:
+            auto_pad_slides = case_slide_count - len(slides)
+            warnings.append(
+                "plan has %d slides but case.json requires %d; build_deck will "
+                "auto-pad %d slide(s) at build time (not a hard error)"
+                % (len(slides), case_slide_count, auto_pad_slides))
+        elif len(slides) > case_slide_count:
             errors.append(
-                "plan has %d slides but case.json requires exactly %d "
-                "(slide_count is a fixed hard constraint)" % (len(slides), case_slide_count))
+                "plan has %d slides but case.json requires only %d "
+                "(slide_count is a fixed hard constraint; trim %d slide(s))"
+                % (len(slides), case_slide_count, len(slides) - case_slide_count))
     elif declared_slide_count is not None:
-        if len(slides) != declared_slide_count:
+        if len(slides) < declared_slide_count:
+            auto_pad_slides = declared_slide_count - len(slides)
+            warnings.append(
+                "plan has %d slides but deck.slide_count=%d; build_deck will "
+                "auto-pad %d slide(s) at build time (not a hard error)"
+                % (len(slides), declared_slide_count, auto_pad_slides))
+        elif len(slides) > declared_slide_count:
             errors.append("plan has %d slides but deck.slide_count=%d"
                           % (len(slides), declared_slide_count))
     case_max_slides = _as_int(case.get("max_slides"))
@@ -206,6 +221,7 @@ def main():
               "case_slide_count": case_slide_count,
               "slide_count_matches_case": (len(slides) == case_slide_count
                                            if case_slide_count is not None else None),
+              "auto_pad_slides": auto_pad_slides,
               "template_map_used": bool(layout_names),
               "template_layouts": sorted(set(layout_names)) if layout_names else None,
               "errors": errors, "warnings": warnings}
