@@ -45,9 +45,31 @@ def split_rows(raw: str):
 
 
 def _guess_delimiter(lines) -> str:
-    counts = {d: sum(ln.count(d) for ln in lines) for d in (",", ";", "\t", "|")}
-    best = max(counts, key=lambda d: counts[d])
-    return best if counts[best] > 0 else ","
+    """按整表的列数一致性判断分隔符（避免把分号文件里的逗号小数当分隔符）。
+
+    旧实现只数字符总出现次数：`A;12,5;B` 会被判成逗号分隔。现在对每个候选
+    `, ; \\t |` 先按引号规则切一遍，优先看**每行列数是否一致**，再看列数与出现次数。
+    """
+    if not lines:
+        return ","
+    best, best_score = ",", None
+    for d in (",", ";", "\t", "|"):
+        if not any(d in ln for ln in lines):
+            continue
+        widths = [len(_split_line(ln, d)) for ln in lines]
+        multi = [w for w in widths if w > 1]
+        if not multi:
+            continue
+        # 取出现次数最多的列数（并列取较大的列数）
+        counts = {}
+        for w in widths:
+            counts[w] = counts.get(w, 0) + 1
+        modal = max((w for w in counts if w > 1), key=lambda w: (counts[w], w))
+        consistency = counts.get(modal, 0) / float(len(widths))
+        score = (consistency, modal, len(multi), sum(widths))
+        if best_score is None or score > best_score:
+            best, best_score = d, score
+    return best if best_score is not None else ","
 
 
 def _split_line(line: str, delim: str):
@@ -73,9 +95,53 @@ def _numeric_flags(rows, width):
         if not nonempty:
             flags.append(False)
             continue
-        ok = sum(1 for v in nonempty if NUM_RE.match(v))
+        ok = sum(1 for v in nonempty if K.num(v) is not None)
         flags.append(ok >= 0.8 * len(nonempty))
     return flags
+
+
+def _detect_multi_header(grid, width):
+    """检测“标题行/单位行 + 列名行 + 数据”的多表头形态。
+
+    只有在开头出现 **≥2 个完全不含数值的行**、且后面确实存在含数值的数据行时才判定；
+    否则保持旧语义（单表头/无表头），避免把普通纯文本分类表误判。
+    返回 dict（含 header_index / preamble_rows / header_rows）或 None。
+    """
+    if len(grid) < 3:
+        return None
+    lead = []
+    for i, row in enumerate(grid):
+        nonempty = [c for c in row if c != ""]
+        if not nonempty:
+            continue
+        if any(K.num(c) is not None for c in nonempty):
+            break
+        lead.append(i)
+        if len(lead) > 3:
+            break
+    if len(lead) < 2:
+        return None
+    # 后面必须有至少一行含数值，否则只是纯文本数据/无表头
+    later = grid[lead[-1] + 1:]
+    if not any(any(K.num(c) is not None for c in r if c != "") for r in later):
+        return None
+    # 防止把“开头恰好缺失/非数值的数据行”误当标题：若某个开头行的非空格子
+    # 在后续同列数据里逐个出现过，它更像数据行而不是标题/单位行。
+    for i in lead:
+        vals = [(j, c) for j, c in enumerate(grid[i]) if c != ""]
+        if not vals:
+            continue
+        same_col_hits = sum(1 for j, c in vals
+                            if any(j < len(r) and r[j] == c for r in later[:20]))
+        if same_col_hits == len(vals):
+            return None
+    # 选非空格子最多的一行作为列名行；并列时取更靠近数据的那一行
+    best = max(lead, key=lambda i: (sum(1 for c in grid[i] if c != ""), i))
+    if best < 1:
+        return None
+    return {"header_index": best, "preamble_rows": best,
+            "header_rows": best + 1,
+            "preamble_text": [" | ".join(c for c in grid[i] if c != "") for i in range(best)]}
 
 
 def classify_notation(raw: str):
@@ -104,7 +170,7 @@ def classify_notation(raw: str):
 
     # 第一行里"像数值"的格子数：无表头最直接的证据
     first_cells = [c for c in grid[0] if c != ""]
-    first_num = sum(1 for c in first_cells if NUM_RE.match(c))
+    first_num = sum(1 for c in first_cells if K.num(c) is not None)
     first_row_is_data = bool(first_cells) and first_num >= 2 and \
         first_num >= len(first_cells) - 1
 
@@ -129,6 +195,21 @@ def classify_notation(raw: str):
                 "reason": ("第一行有 %d 格像数值，且整表没有一列是数值列；"
                            "判为**疑似无表头**，列名由工具生成（全部为列位置名）。"
                            % first_num)}
+    multi = _detect_multi_header(grid, width)
+    if multi:
+        hi = multi["header_index"]
+        return {"has_header": True, "notation": "multi_header", "delimiter": delim,
+                "rows_total": len(grid), "rows_as_data": len(grid) - hi - 1,
+                "numeric_cols_with_header": _numeric_flags(grid[hi + 1:], width),
+                "numeric_cols_without_header": f_n,
+                "rescued_columns": [], "first_row_numeric_cells": first_num,
+                "first_row_cells": len(first_cells),
+                "header_index": hi, "header_rows": hi + 1,
+                "preamble_rows": multi["preamble_rows"],
+                "preamble_text": multi["preamble_text"],
+                "reason": ("开头 %d 行均不含数值、其后出现数值数据 → 判为多表头；"
+                           "以第 %d 行作列名，前面 %d 行为标题/说明（不当作数据）"
+                           % (hi + 1, hi + 1, hi))}
     # 只要第一行**不是**数据行（没有足够的数值格），就一律按"有表头"处理：
     # 否则像 "group,value / A,1.0 / A,1.0 / A,1.0" 这种占位符样例会被误判成无表头，
     # 进而把表头行当成数据、把分组列也吃掉（旧断言 G1/G4 抓到了这个回归）。
@@ -182,6 +263,7 @@ COLUMN_ALIASES = {
     "group": ["分组", "组别", "组"],
     "cohort": ["队列", "群组"],
     "site": ["站点", "中心", "地点"],
+    "date": ["日期", "时间", "日期时间", "date", "datetime", "time", "timestamp"],
     "target": ["目标", "目标变量", "因变量", "结局", "输出"],
 }
 
@@ -190,7 +272,9 @@ GROUP_NAME_TOKENS = {
     "group", "groups", "groupid", "groupby", "grp", "class", "classes", "category",
     "categories", "cohort", "site", "species", "variety", "cultivar", "type", "label",
     "treatment", "arm", "cluster", "partition", "split",
+    "date", "datetime", "timestamp", "time", "day", "week", "month", "quarter", "year",
     "分组", "组别", "组", "类别", "类", "品种", "物种", "类型", "处理", "处理组",
+    "日期", "时间", "日期时间", "天", "周", "月", "季度", "年",
 }
 
 
@@ -378,16 +462,44 @@ def rows_from_grid(header, grid, skip_first: bool):
     return out
 
 
-def read_delimited(raw: str, path: str, catalog=None):
+def dedupe_header(header):
+    """去掉空列名并给重复列名稳定加后缀（value, value_2, ...）。
+
+    返回 (新列名, 重复记录, 自动生成的空列名记录)。不再让 dict 后者静默覆盖前者。
+    """
+    out, used, counts, generated = [], set(), {}, []
+    for j, c in enumerate(header):
+        base = str(c).strip()
+        if not base:
+            base = "%s%d" % (GENERATED_PREFIX, j + 1)
+            generated.append({"index": j, "name": base})
+        name = base
+        k = 2
+        while name in used:
+            name = "%s_%d" % (base, k)
+            k += 1
+        counts.setdefault(base, []).append(name)
+        used.add(name)
+        out.append(name)
+    duplicates = {base: names for base, names in counts.items() if len(names) > 1}
+    return out, duplicates, generated
+
+
+def read_delimited(raw: str, path: str, catalog=None, encoding_info=None):
     """统一入口。返回 dict：
        rows / notation(判定 dict) / columns / header_source / units_from_names / notes
     """
     info = classify_notation(raw)
+    enc_meta = None
+    if encoding_info:
+        enc_meta = {k: v for k, v in encoding_info.items() if k != "text"}
+        info["encoding"] = enc_meta
     grid, _delim = split_rows(raw)
     notes = []
     if info.get("notation") == "empty":
         return {"rows": [], "notation": info, "columns": [], "header_source": None,
-                "units_from_names": {}, "notes": ["文件为空"]}
+                "units_from_names": {}, "notes": ["文件为空"],
+                "encoding": enc_meta}
     width = max(len(r) for r in grid) if grid else 0
     if info.get("has_header") is False:
         header, src, units_map = headerless_names(width, grid, catalog)
@@ -395,10 +507,33 @@ def read_delimited(raw: str, path: str, catalog=None):
         notes.append("**无表头文件**：按 %s 命名，共 %d 行数据（未丢首行）"
                      % (("目录登记列名" if catalog else "生成列名"), len(rows)))
         return {"rows": rows, "notation": info, "columns": header, "header_source": src,
-                "units_from_names": units_map, "notes": notes}
-    header = [str(c) for c in grid[0]] if grid else []
+                "units_from_names": units_map, "notes": notes,
+                "encoding": enc_meta}
+    if info.get("notation") == "multi_header":
+        hi = int(info.get("header_index") or 0)
+        raw_header = [str(c) for c in grid[hi]] if hi < len(grid) else []
+        header, dups, gen = dedupe_header(raw_header)
+        rows = rows_from_grid(header, grid[hi + 1:], skip_first=False)
+        if dups:
+            info["duplicate_columns"] = dups
+            notes.append("重复列名已去重并保留全部列：%s" % dups)
+        if gen:
+            info["generated_columns"] = gen
+            notes.append("空列名已按位置命名：%s" % gen)
+        notes.append("多表头：前 %d 行作为标题/说明，以第 %d 行为列名；数据 %d 行"
+                     % (hi, hi + 1, len(rows)))
+        return {"rows": rows, "notation": info, "columns": header,
+                "header_source": "文件第 %d 行（多表头）" % (hi + 1),
+                "units_from_names": {}, "notes": notes, "encoding": enc_meta}
+    header, dups, gen = dedupe_header([str(c) for c in grid[0]] if grid else [])
     rows = rows_from_grid(header, grid, skip_first=True)
+    if dups:
+        info["duplicate_columns"] = dups
+        notes.append("重复列名已去重并保留全部列：%s" % dups)
+    if gen:
+        info["generated_columns"] = gen
+        notes.append("空列名已按位置命名：%s" % gen)
     if info.get("has_header") is None:
         notes.append("表头形态无法判定（%s），按既有语义把第一行当表头" % info.get("reason"))
     return {"rows": rows, "notation": info, "columns": header, "header_source": "文件首行",
-            "units_from_names": {}, "notes": notes}
+            "units_from_names": {}, "notes": notes, "encoding": enc_meta}

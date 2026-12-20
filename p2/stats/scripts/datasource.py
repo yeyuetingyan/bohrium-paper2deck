@@ -86,7 +86,7 @@ def _norm_name(s: str) -> str:
 
 def _cell(v):
     if isinstance(v, (bytes, bytearray)):
-        return v.decode("utf-8", "replace")
+        return K.decode_text(bytes(v)).get("text", "")
     return v
 
 
@@ -484,11 +484,14 @@ def read_task_md(input_dir: str, max_chars: int = 40000):
             p = os.path.join(base, name)
             searched.append(rel(p, input_dir) if os.path.isabs(p) else name)
             if os.path.isfile(p):
-                raw = K.read_text(p)
+                ti = K.read_text_info(p)
+                raw = ti.get("text", "")
                 hits = [label for label, pat in CONSTRAINT_PATTERNS if pat.search(raw)]
                 return {"found": True, "file": rel(p, input_dir), "sha256": sha256_file(p),
                         "bytes": os.path.getsize(p), "chars": len(raw),
+                        "encoding": ti.get("encoding"), "encoding_reason": ti.get("reason"),
                         "truncated": len(raw) > max_chars,
+                        "content": raw[:max_chars],
                         "content": raw[:max_chars],
                         "constraints_mentioned": hits,
                         "constraints_note": ("以下约束句式在 task.md 里出现过，需逐条对齐："
@@ -690,10 +693,11 @@ def candidate_files(input_dir: str):
 
 def _read_table_file(path: str):
     """读分隔符文本。返回 dict：rows / notation(表头判定) / columns / header_source / notes。"""
-    raw = K.read_text(path)
+    ti = K.read_text_info(path)
+    raw = ti.get("text", "")
     catalog = [(fam["title"], list(fam["signature"].keys()), fam.get("units"))
                for fam in UCI_FAMILIES]
-    return T.read_delimited(raw, path, catalog=catalog)
+    return T.read_delimited(raw, path, catalog=catalog, encoding_info=ti)
 
 
 def resolve_source(input_dir: str, case: dict):
@@ -816,10 +820,26 @@ def _read_any(path, input_dir, case, how, want_table=None, force_table=False):
           "db_file": None, "table": None, "columns": list(rows[0].keys()),
           "tables_available": None,
           "notation": tab.get("notation"), "header_source": tab.get("header_source"),
-          "delimiter": tab.get("notation", {}).get("delimiter")}
+          "delimiter": tab.get("notation", {}).get("delimiter"),
+          "encoding": (tab.get("encoding") or {}).get("encoding"),
+          "encoding_reason": (tab.get("encoding") or {}).get("reason")}
     return _ok(rows, rel(path, input_dir), "table_file", input_dir,
                {"data_file": rel(path, input_dir), "trace": st}, case,
                notation=tab), None
+
+
+def _value_units(rows, columns):
+    """从值内单位后缀（如 '12 mg' / '12,5 mg'）统计每列出现过的单位。"""
+    out = {}
+    for c in columns or []:
+        counts = {}
+        for r in rows or []:
+            _v, u = K.num_info(r.get(c))
+            if u:
+                counts[u] = counts.get(u, 0) + 1
+        if counts:
+            out[c] = counts
+    return out
 
 
 def _ok(rows, source, kind, input_dir, extra, case, failed=None, notation=None):
@@ -841,11 +861,14 @@ def _ok(rows, source, kind, input_dir, extra, case, failed=None, notation=None):
         "attribution": None,
         "units": None,
         "variant": None,
+        "encoding": ((notation or {}).get("encoding") or {}).get("encoding"),
+        "encoding_reason": ((notation or {}).get("encoding") or {}).get("reason"),
         "notation": (notation or {}).get("notation") if notation else
                     (extra.get("trace") or {}).get("notation"),
         "header_source": (notation or {}).get("header_source") if notation else None,
         "notation_note": ((notation or {}).get("notation") or {}).get("reason") if notation else None,
         "units_from_column_names": (notation or {}).get("units_from_names") or None,
+        "units_from_values": _value_units(rows, columns) if rows else None,
         "value_level_verification": "not_performed",
         "value_level_note": ("**没有**做逐值比对：本包不含任何公开数据集的真值副本，"
                              "不声称数值与原件逐值一致；已核对的只是结构层（列名/行数）"),
@@ -905,12 +928,28 @@ def unit_evidence(provenance):
 
     注意：没有量纲时仍返回结构化记录（units=None + unit_status=not_declared + reason），
     这样合同字段能给出**真实内容**而不是空 missing；本包不会猜测或编造单位。
+    若值本身带单位后缀（如 '12 mg'），如实报 declared_in_values，并保留每列计数。
     """
     prov = provenance or {}
     if prov.get("units"):
         return {"units": prov["units"], "unit_status": "declared",
                 "note": prov.get("units_note"),
                 "source": prov.get("dataset_title")}
+    vunits = prov.get("units_from_values") or {}
+    if vunits:
+        simple = {}
+        for col, counts in vunits.items():
+            if len(counts) == 1:
+                simple[col] = next(iter(counts))
+        if simple:
+            return {"units": simple, "unit_status": "declared_in_values",
+                    "values_units": vunits,
+                    "note": "单位取自值内后缀（如 '12 mg'），不是数据集字段说明；清洗表保留原始字符串",
+                    "source": "value_suffix"}
+        return {"units": None, "unit_status": "mixed_in_values",
+                "values_units": vunits,
+                "reason": "同一列值内出现多个不同单位，未擅自归一；详见 values_units",
+                "source": "value_suffix"}
     return {"units": None, "unit_status": "not_declared",
             "reason": prov.get("units_note") or "来源未声明量纲，且输入数据内没有单位信息",
             "source": prov.get("dataset_title")}

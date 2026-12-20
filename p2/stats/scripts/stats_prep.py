@@ -192,6 +192,15 @@ def collect_hints(case: dict, columns):
     return hints
 
 
+_INDEX_NAME_RE = re.compile(r"^(?:id|index|idx|rowid|row_number|rownum|seq|no|编号|序号|索引)$", re.I)
+
+
+def looks_like_index_column(col) -> bool:
+    """常见索引列名（自动选目标时避开；显式 value_key 仍照用）。"""
+    k = T.norm_key(col)
+    return bool(k and _INDEX_NAME_RE.match(k))
+
+
 def resolve_column_choice(columns, rows, case: dict, task_md: dict):
     """选分组列与数值列。
 
@@ -323,10 +332,13 @@ def resolve_column_choice(columns, rows, case: dict, task_md: dict):
     if value_key is not None:
         ordered.append(value_key)
     mention_sorted = [c for c, _p in sorted(mentions.items(), key=lambda kv: kv[1])
-                      if c in numeric_cols and c != group_key]
+                      if c in numeric_cols and c != group_key
+                      and not (looks_like_index_column(c) and c != value_key)]
     cand_list = []
     for c in task_targets + mention_sorted:
         if c == group_key or c in ordered or c in cand_list:
+            continue
+        if looks_like_index_column(c) and c != value_key:
             continue
         if group_indicated and T.looks_like_group_name(c) and value_key is None:
             continue
@@ -338,14 +350,17 @@ def resolve_column_choice(columns, rows, case: dict, task_md: dict):
         if ordered:
             value_key, value_source = ordered[0], "task/task.md 提及的数值列（首个）"
         else:
-            pool = [c for c in numeric_cols if c != group_key]
+            pool = [c for c in numeric_cols if c != group_key
+                    and not looks_like_index_column(c)]
             if pool:
-                value_key, value_source = pool[-1], "自动推断:最后一个数值列（已排除分组列）"
+                value_key, value_source = pool[-1], "自动推断:最后一个数值列（已排除分组列/索引列）"
     target_candidates = []
     if value_key:
         target_candidates.append(value_key)
     for c in ordered:
         if c != group_key and c not in target_candidates:
+            if looks_like_index_column(c) and c != value_key:
+                continue
             target_candidates.append(c)
 
     # 解析说明（V7d 依赖 "按 case.json" 前缀）
@@ -492,6 +507,19 @@ def main() -> int:
         notes7.append("无表头：列名来自 %s；分组列/数值列=%s/%s（%s）"
                       % (prov.get("header_source"), group_key, value_key,
                          column_resolution.get("how")))
+    _enc = prov.get("encoding")
+    if _enc and _enc not in ("utf-8", "empty"):
+        notes7.append("文本编码按 %s 解码（%s）；已保留编码记录供复核"
+                      % (_enc, prov.get("encoding_reason") or "无说明"))
+    _notation = picked.get("notation_detail") or {}
+    if _notation.get("duplicate_columns"):
+        notes7.append("重复列名已去重：%s" % (_notation.get("duplicate_columns")))
+    if _notation.get("notation") == "multi_header":
+        notes7.append("多表头：以第 %s 行作列名，前 %s 行为标题/说明"
+                      % (_notation.get("header_index", 0) + 1,
+                         _notation.get("preamble_rows", 0)))
+    if prov.get("units_from_values"):
+        notes7.append("值内单位后缀已记录：%s" % (prov.get("units_from_values")))
     for uh in column_resolution.get("unresolved_hints") or []:
         notes7.append("列指示 %r（%s）未能匹配到实际列，已忽略"
                       % (uh.get("raw"), uh.get("source")))
@@ -575,6 +603,9 @@ def main() -> int:
             "source_kind": picked["kind"],
             "rows": len(rows),
             "columns": columns,
+            "encoding": prov.get("encoding"),
+            "encoding_reason": prov.get("encoding_reason"),
+            "units_from_values": prov.get("units_from_values"),
             "numeric_columns": numeric_cols,
             "categorical_columns": group_cols,
             "guessed_group_key": group_key,
@@ -629,6 +660,7 @@ def main() -> int:
         "dataset_version": prov.get("dataset_version"),
         "row_count_match": prov.get("row_count_match"),
         "table": (prov.get("trace") or {}).get("table"),
+        "encoding": prov.get("encoding"),
         "group_key": group_key, "value_key": value_key,
         "group_source": column_resolution.get("group_source"),
         "value_source": column_resolution.get("value_source"),

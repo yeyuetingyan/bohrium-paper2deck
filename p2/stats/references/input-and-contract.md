@@ -26,11 +26,34 @@
   才作为分组列；分组列永远不会默认成目标列。
 - 无分组线索时做单变量总体描述（`plan.descriptives.all`），不硬造分组或推断。
 
-## 表头与数值
+## 表头、编码与数值边界
 
-- 按整列类型一致性判断是否有表头；真实 UCI `iris.data` / `wine.data` 等无表头文件保留首行，
-  列名用 `column_N` 或登记的同列宽名；
-- 数值解析接受 `.28` / `-.5` / `1.`（UCI Wine 原件常见写法）。
+- **编码**：读分隔符文本先按 BOM（UTF-8 / UTF-32 / UTF-16）、无 BOM 的 UTF-16 NUL 分布、
+  严格 UTF-8、严格 GB18030（覆盖 GBK/GB2312）、Big5、cp1252 顺序探测；记录
+  `data.encoding` / `encoding_reason` / `provenance.encoding` / 合同 `data_format.encoding`，
+  非 UTF-8 会进 `uncertainties`，不清空原始字节 sha256。
+- **分隔符**：对 `,` `;` `\t` `|` 按引号规则切分后比较每行列数一致性与主列数，
+  不只看字符总出现次数（避免把分号文件里的逗号小数当分隔符）；`delimiter` 写入
+  `notation` 与 `data_format`。
+- **表头**：按整列类型一致性判断是否有表头；真实 UCI `iris.data` / `wine.data` 等无表头文件保留首行，
+  列名用 `column_N` 或登记的同列宽名。**多表头**（标题/单位行 + 列名行）在有 ≥2 个开头非数值行
+  且后续含数值数据时，选非空格子最多的开头行作列名，前面行写入 `preamble_text`，不当作数据；
+  **重复列名**稳定去重为 `value` / `value_2` …，所有列都保留、不静默覆盖，记录在
+  `notation.duplicate_columns` / `data_format.duplicate_columns` / `uncertainties`。
+- **数值脏值**：`statkit.num_info` 支持 `.28`/`-.5`/`1.`（UCI Wine 原件）、千分位逗号
+  （`1,234.5` / `1,234,567`）、逗号小数（`12,5` / `0,125`）、欧洲写法（`1.234,5`）、
+  值内单位/百分号（`12 mg` / `12,5 mg` / `12.5mg/dL` / `12%`）、前置货币与括号负数。
+  点与逗号同时出现时最后出现者为小数点；单逗号且恰有 3 位小数按千分位（保留旧 `1,234 -> 1234` 语义），
+  单逗号且整数部分为 0 时按小数（`0,125 -> 0.125`）；其余单逗号按小数。含数字残余（如日期
+  `2024-01-01`）不误判为数值。
+- **值内单位**：扫描列值后缀得到的单位记入 `provenance.units_from_values`；只在该列单位唯一时
+  以 `unit_status=declared_in_values` 报出，同一列多单位则 `mixed_in_values` 并保留计数，
+  不擅自归一；`cleaned-table.csv` 仍保留原始字符串。
+- **日期/时间分组与索引宽表**：`date` / `datetime` / `time` / `timestamp` / `日期` / `时间` 等列名
+  可作为分组键；自动选目标时避开 `id` / `index` / `rowid` 等索引列（显式 `value_key` 仍照用），
+  多列宽表保留全部列，统计量只使用选定分组/目标列并由原始数据复算。
+- **既有分支**：SQLite、无表头、`.data`/`.tsv` 等既有输入路径与上述解析共用同一 `statkit.num_info`
+  和编码/表头逻辑；SQLite BLOB 文本也按同一解码器读出，不因脏文本格式而跳过统计。
 
 ## 输出合同
 

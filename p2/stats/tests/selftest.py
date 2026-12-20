@@ -24,6 +24,7 @@ import json
 import math
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1925,6 +1926,293 @@ def main() -> int:
                  "verification.json", "report.md")),
         {"rc": rcr11, "status": resr11.get("status"), "test": (resr11.get("result") or {}).get("test"),
          "hard": resr11.get("failed_hard"), "stderr_tail": (se11 or "")[-160:]})
+
+    # ============================ R12 边界/输入健壮（2026-12-20，R4） ============================
+    add("R12a 数值/编码解析：千分位、逗号小数、值内单位、UTF-16/GBK 解码与日期不误判为数值",
+        K.num_info("12,5 mg") == (12.5, "mg")
+        and K.num_info("1.234,5 mg") == (1234.5, "mg")
+        and K.num_info("1,234.5") == (1234.5, None)
+        and K.num_info("1,234,567") == (1234567.0, None)
+        and K.num_info("12.5mg/dL") == (12.5, "mg/dL")
+        and K.num_info("2024-01-01") == (None, None)
+        and K.num("1") == 1.0
+        and K.decode_text("日期;值\n".encode("gbk")).get("encoding") in ("gb18030", "gbk")
+        and K.decode_text("日期\t值\n".encode("utf-16-le")).get("encoding") == "utf-16-le"
+        and K.decode_text(b"\xff\xfe" + "a\tb\n".encode("utf-16-le")).get("bom") is True
+        and K.decode_text("a,b\n".encode("utf-8-sig")).get("bom") is True,
+        {"num_unit": K.num_info("12,5 mg"), "euro": K.num_info("1.234,5 mg"),
+         "date": K.num_info("2024-01-01"),
+         "gbk": K.decode_text("日期;值\n".encode("gbk")).get("encoding"),
+         "utf16": K.decode_text("日期\t值\n".encode("utf-16-le")).get("encoding")})
+
+    def mk_r4_dir(files):
+        d = tempfile.mkdtemp(prefix="stats-r4-")
+        for rel, data, mode in files:
+            p = os.path.join(d, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if isinstance(data, bytes):
+                with open(p, "wb") as f:
+                    f.write(data)
+            else:
+                with open(p, "w", encoding=mode or "utf-8", newline="") as f:
+                    f.write(data)
+        return d
+
+    # R12b: GBK + 分号 + 逗号小数 + 千分位 + 值内单位；与干净 UTF-8 参考逐值同统计
+    dirty_lines = ["date;group;value;note"]
+    clean_lines = ["date,group,value,note"]
+    clean_vals = {"干预组": [], "对照组": []}
+    for i in range(12):
+        grp = "干预组" if i % 2 == 0 else "对照组"
+        date = "2024-01-%02d" % (1 + i % 3)
+        if i % 4 == 0:
+            raw_v, v = "1.234,5 mg", 1234.5
+        elif i % 4 == 1:
+            raw_v, v = "12,5 mg", 12.5
+        elif i % 4 == 2:
+            raw_v, v = "25,0 mg", 25.0
+        else:
+            raw_v, v = "1,234.5 mg", 1234.5
+        dirty_lines.append("%s;%s;%s;第%d次" % (date, grp, raw_v, i + 1))
+        clean_lines.append("%s,%s,%s,第%d次" % (date, grp, repr(v), i + 1))
+        clean_vals[grp].append(v)
+    common_case = {"design": "观察性（非随机）", "group_key": "group", "value_key": "value",
+                   "output_contract": {"data_source": None, "units": None,
+                                       "results_table": None, "statistics": None,
+                                       "conclusion": None}}
+    gbk_dir = mk_r4_dir([("materials/d.csv", "\n".join(dirty_lines) + "\n", "gbk"),
+                         ("case.json", json.dumps(dict(common_case, case_id="r12-gbk"), ensure_ascii=False), None),
+                         ("task.md", "按 group 分组比较 value。\n", None)])
+    clean_dir = mk_r4_dir([("materials/c.csv", "\n".join(clean_lines) + "\n", "utf-8"),
+                           ("case.json", json.dumps(dict(common_case, case_id="r12-clean"), ensure_ascii=False), None),
+                           ("task.md", "按 group 分组比较 value。\n", None)])
+    wg, wc = fresh(), fresh()
+    rcgp, plang = prepare(wg, input_dir=gbk_dir)
+    rccp, planc = prepare(wc, input_dir=clean_dir)
+    rcg_auto, ag, _sog, _seg = auto_analyze(wg)
+    rcg_asm, resg = assemble(wg, os.path.join(wg, "out"))
+    expect_means = {g: sum(v) / len(v) for g, v in clean_vals.items()}
+    desc_equal = all(
+        abs((((plang.get("descriptives") or {}).get(g, {}).get("mean") or 0)
+             - ((planc.get("descriptives") or {}).get(g, {}).get("mean") or 0))) < 1e-12
+        and (plang.get("descriptives") or {}).get(g, {}).get("n")
+            == (planc.get("descriptives") or {}).get(g, {}).get("n")
+        for g in clean_vals)
+    add("R12b GBK + 分号 + 逗号小数/千分位 + 值内单位：正确解码并落到与干净参考完全相同的描述统计；"
+        "单位如实写 declared_in_values，清洗表保留原值",
+        rcgp == 0 and rccp == 0 and rcg_auto == 0 and rcg_asm == 0
+        and plang.get("data", {}).get("rows") == 12
+        and plang.get("data", {}).get("columns") == ["date", "group", "value", "note"]
+        and plang.get("data", {}).get("encoding") in ("gb18030", "gbk")
+        and (plang.get("notation") or {}).get("delimiter") == ";"
+        and desc_equal
+        and all(abs((plang["descriptives"][g]["mean"]) - expect_means[g]) < 1e-12 for g in clean_vals)
+        and (resg.get("result") or {}).get("test") == "welch_t"
+        and resg.get("status") == "ok" and not resg.get("failed_hard")
+        and (resg.get("units") or {}).get("unit_status") == "declared_in_values"
+        and (resg.get("units") or {}).get("units", {}).get("value") == "mg"
+        and '"12,5 mg"' in open(os.path.join(wg, "out", "cleaned-table.csv"), encoding="utf-8").read()
+        and (resg.get("result") or {}).get("encoding") in ("gb18030", "gbk"),
+        {"rc": (rcgp, rccp, rcg_auto, rcg_asm), "enc": plang.get("data", {}).get("encoding"),
+         "delim": (plang.get("notation") or {}).get("delimiter"),
+         "desc": {g: plang["descriptives"][g]["mean"] for g in plang.get("descriptives") or {}},
+         "units": resg.get("units"), "status": resg.get("status")})
+
+    # R12c: UTF-16 LE BOM + tab + 日期列做分组键
+    ut_lines = ["date\tgroup\tvalue"]
+    ut_expected = {}
+    for i in range(15):
+        di = i % 3
+        date = "2024-02-%02d" % (di + 1)
+        v = round(10 + di * 2 + (i // 3) * 0.2, 2)
+        ut_lines.append("%s\t%s\t%s" % (date, "A" if i % 2 == 0 else "B", v))
+        ut_expected.setdefault(date, []).append(v)
+    ut_dir = mk_r4_dir([
+        ("materials/utf16.tsv", b"\xff\xfe" + ("\n".join(ut_lines) + "\n").encode("utf-16-le"), None),
+        ("case.json", json.dumps({"case_id": "r12-utf16", "design": "观察性（非随机）",
+                                  "value_key": "value",
+                                  "output_contract": {"data_source": None, "results_table": None,
+                                                      "statistics": None, "conclusion": None}},
+                                 ensure_ascii=False), None),
+        ("task.md", "按 date 分组比较 value。\n", None)])
+    wu = fresh()
+    rcup, planu = prepare(wu, input_dir=ut_dir)
+    rcua, au, _sou, _seu = auto_analyze(wu)
+    rcuo, resu = assemble(wu, os.path.join(wu, "out"))
+    add("R12c UTF-16 LE（带 BOM）+ tab 分隔 + 日期列做分组键：解码、分组、检验都落到统计量",
+        rcup == 0 and rcua == 0 and rcuo == 0
+        and planu.get("data", {}).get("rows") == 15
+        and planu.get("data", {}).get("encoding") == "utf-16-le"
+        and (planu.get("notation") or {}).get("delimiter") == "\t"
+        and planu.get("data", {}).get("guessed_group_key") == "date"
+        and (planu.get("descriptives") or {}).get("2024-02-01", {}).get("n") == 5
+        and all(abs(planu["descriptives"][g]["mean"]
+                    - sum(v) / len(v)) < 1e-12 for g, v in ut_expected.items())
+        and (resu.get("result") or {}).get("test") in ("anova_oneway", "kruskal_wallis")
+        and (resu.get("result") or {}).get("group_key") == "date"
+        and resu.get("status") == "ok" and not resu.get("failed_hard")
+        and (resu.get("result") or {}).get("encoding") == "utf-16-le",
+        {"rc": (rcup, rcua, rcuo), "enc": planu.get("data", {}).get("encoding"),
+         "delim": (planu.get("notation") or {}).get("delimiter"),
+         "group": planu.get("data", {}).get("guessed_group_key"),
+         "desc": {g: planu["descriptives"][g]["mean"] for g in planu.get("descriptives") or {}},
+         "hard": resu.get("failed_hard")})
+
+    # R12d: 多表头 + 重复列名（value / value_2 都保留，主分析用 value）
+    dup_lines = ["Experiment results,,", "group,value,value"]
+    for i in range(12):
+        dup_lines.append("%s,%d,%d" % ("A" if i % 2 == 0 else "B", i + 1, (i + 1) * 10))
+    dup_dir = mk_r4_dir([
+        ("materials/dup.csv", "\n".join(dup_lines) + "\n", "utf-8"),
+        ("case.json", json.dumps({"case_id": "r12-dup", "design": "观察性（非随机）",
+                                  "group_key": "group", "value_key": "value",
+                                  "output_contract": {"data_source": None, "results_table": None,
+                                                      "statistics": None, "conclusion": None}},
+                                 ensure_ascii=False), None),
+        ("task.md", "按 group 分组比较 value。\n", None)])
+    wd = fresh()
+    rcdp, pland = prepare(wd, input_dir=dup_dir)
+    rcd_auto, ad, _sod, _sed = auto_analyze(wd)
+    rcdo, resd = assemble(wd, os.path.join(wd, "out"))
+    rows_d = json.load(open(os.path.join(wd, "data.json"), encoding="utf-8"))["rows"]
+    add("R12d 多表头 + 重复列名：标题行不混入数据，重复列名稳定去重为 value/value_2，"
+        "所有列都保留且主分析仍用 value",
+        rcdp == 0 and rcd_auto == 0 and rcdo == 0
+        and pland.get("data", {}).get("columns") == ["group", "value", "value_2"]
+        and pland.get("data", {}).get("rows") == 12
+        and (pland.get("notation") or {}).get("notation") == "multi_header"
+        and (pland.get("notation") or {}).get("duplicate_columns", {}).get("value") == ["value", "value_2"]
+        and len(rows_d) == 12 and rows_d[0].get("value") == "1" and rows_d[0].get("value_2") == "10"
+        and rows_d[-1].get("value") == "12" and rows_d[-1].get("value_2") == "120"
+        and abs(pland["descriptives"]["A"]["mean"] - 6.0) < 1e-12
+        and abs(pland["descriptives"]["B"]["mean"] - 7.0) < 1e-12
+        and (resd.get("result") or {}).get("test") == "welch_t"
+        and (resd.get("result") or {}).get("value_key") == "value"
+        and resd.get("status") == "ok" and not resd.get("failed_hard")
+        and (pland.get("notation") or {}).get("header_index") == 1,
+        {"rc": (rcdp, rcd_auto, rcdo), "cols": pland.get("data", {}).get("columns"),
+         "notation": (pland.get("notation") or {}).get("notation"),
+         "dups": (pland.get("notation") or {}).get("duplicate_columns"),
+         "means": {g: pland.get("descriptives", {}).get(g, {}).get("mean")
+                   for g in (pland.get("descriptives") or {})},
+         "row0": rows_d[0] if rows_d else None, "hard": resd.get("failed_hard")})
+
+    # R12e: 无表头 + 分号 + 逗号小数（既有分支在脏输入上仍不丢首行）
+    hl_lines = []
+    for i in range(20):
+        hl_lines.append("%s;%d,5;%d" % ("A" if i % 2 == 0 else "B", i + 1, i * 2 + 100))
+    hl_dir = mk_r4_dir([
+        ("materials/h.txt", "\n".join(hl_lines) + "\n", "utf-8"),
+        ("case.json", json.dumps({"case_id": "r12-headerless", "design": "观察性（非随机）",
+                                  "group_index": 0, "value_index": 1,
+                                  "output_contract": {"data_format": None, "statistics": None}},
+                                 ensure_ascii=False), None),
+        ("task.md", "无表头：按第 1 列分组比较第 2 列。\n", None)])
+    wh = fresh()
+    rchp, planh = prepare(wh, input_dir=hl_dir)
+    rch_auto, ah, _soh, _seh = auto_analyze(wh)
+    rcho, resh = assemble(wh, os.path.join(wh, "out"))
+    add("R12e 无表头 + 分号 + 逗号小数：首行保留、列名生成、统计量仍由原始行复算（既有分支不回退）",
+        rchp == 0 and rch_auto == 0 and rcho == 0
+        and (planh.get("notation") or {}).get("has_header") is False
+        and (planh.get("notation") or {}).get("delimiter") == ";"
+        and planh.get("data", {}).get("rows") == 20
+        and planh.get("data", {}).get("columns")[:2] == ["column_1", "column_2"]
+        and abs(planh["descriptives"]["A"]["mean"] - 10.5) < 1e-12
+        and abs(planh["descriptives"]["B"]["mean"] - 11.5) < 1e-12
+        and (resh.get("result") or {}).get("test") == "welch_t"
+        and resh.get("status") == "ok" and not resh.get("failed_hard"),
+        {"rc": (rchp, rch_auto, rcho), "notation": (planh.get("notation") or {}).get("notation"),
+         "delim": (planh.get("notation") or {}).get("delimiter"),
+         "means": {g: planh.get("descriptives", {}).get(g, {}).get("mean")
+                   for g in (planh.get("descriptives") or {})},
+         "hard": resh.get("failed_hard")})
+
+    # R12f: 索引宽表（自动选列时避开 id 索引，日期做分组键）
+    wide_lines = ["id,date,site,dose,score,marker_a,marker_b"]
+    wide_expected = {}
+    for i in range(24):
+        date = "2024-03-%02d" % (1 + i % 4)
+        score = round(50 + i * 1.1, 2)
+        wide_lines.append("%d,%s,%s,%s,%s,%s,%s" % (
+            i + 1, date, "S%d" % (1 + i % 2), round(1.5 + i * 0.25, 2), score,
+            round(0.2 + i * 0.03, 2), round(100 + i * 0.7, 2)))
+        wide_expected.setdefault(date, []).append(score)
+    wide_dir = mk_r4_dir([
+        ("materials/wide.csv", "\n".join(wide_lines) + "\n", "utf-8"),
+        ("case.json", json.dumps({"case_id": "r12-wide", "design": "观察性（非随机）",
+                                  "output_contract": {"data_source": None, "results_table": None,
+                                                      "statistics": None, "conclusion": None}},
+                                 ensure_ascii=False), None),
+        ("task.md", "按 date 分组比较 score；id 是索引。\n", None)])
+    ww = fresh()
+    rcwp, planw = prepare(ww, input_dir=wide_dir)
+    rcw_auto, aw, _sow, _sew = auto_analyze(ww)
+    rcwo, resw = assemble(ww, os.path.join(ww, "out"))
+    add("R12f 索引宽表：自动选列避开 id 索引，日期列做分组键、score 做目标，7 列全部保留并落到统计量",
+        rcwp == 0 and rcw_auto == 0 and rcwo == 0
+        and planw.get("data", {}).get("columns") == ["id", "date", "site", "dose", "score",
+                                                     "marker_a", "marker_b"]
+        and planw.get("data", {}).get("guessed_group_key") == "date"
+        and planw.get("data", {}).get("guessed_value_key") == "score"
+        and "id" not in (planw.get("data", {}).get("target_candidates") or [])
+        and all(abs(planw["descriptives"][g]["mean"] - sum(v) / len(v)) < 1e-12
+                for g, v in wide_expected.items())
+        and (resw.get("result") or {}).get("test") in ("anova_oneway", "kruskal_wallis")
+        and resw.get("status") == "ok" and not resw.get("failed_hard"),
+        {"rc": (rcwp, rcw_auto, rcwo), "cols": planw.get("data", {}).get("columns"),
+         "group": planw.get("data", {}).get("guessed_group_key"),
+         "value": planw.get("data", {}).get("guessed_value_key"),
+         "targets": planw.get("data", {}).get("target_candidates"),
+         "hard": resw.get("failed_hard")})
+
+    # R12g: SQLite 宽表 + 文本脏值（逗号小数/单位）仍落到统计量
+    sql_dir = tempfile.mkdtemp(prefix="stats-r12-sql-")
+    os.makedirs(os.path.join(sql_dir, "materials"), exist_ok=True)
+    dbp = os.path.join(sql_dir, "materials", "dirty.sqlite")
+    con = sqlite3.connect(dbp)
+    con.execute("CREATE TABLE measurements (id INTEGER, date TEXT, group_name TEXT, "
+                "value TEXT, extra_a REAL, extra_b REAL)")
+    sql_vals = {"A": [], "B": []}
+    for i in range(25):
+        grp = "A" if i % 2 == 0 else "B"
+        v = 12.5 if i % 3 == 0 else (1234.5 if i % 3 == 1 else 25.0)
+        raw_v = ("1.234,5 mg" if v == 1234.5 else ("12,5 mg" if v == 12.5 else "25,0 mg"))
+        con.execute("INSERT INTO measurements VALUES (?,?,?,?,?,?)",
+                    (i + 1, "2024-04-%02d" % (1 + i % 5), grp, raw_v,
+                     round(i * 0.1, 2), round(i * 2.0, 2)))
+        sql_vals[grp].append(v)
+    con.commit(); con.close()
+    json.dump({"case_id": "r12-sqlite", "design": "观察性（非随机）",
+               "group_key": "group_name", "value_key": "value",
+               "output_contract": {"data_source": None, "units": None, "results_table": None,
+                                   "statistics": None, "conclusion": None}},
+              open(os.path.join(sql_dir, "case.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    open(os.path.join(sql_dir, "task.md"), "w", encoding="utf-8", newline="\n").write(
+        "按 group_name 分组比较 value；SQLite 宽表。\n")
+    wsq = fresh()
+    rcsqp, plansq = prepare(wsq, input_dir=sql_dir)
+    rcsq_auto, asq, _sosq, _sesq = auto_analyze(wsq)
+    rcsqo, ressq = assemble(wsq, os.path.join(wsq, "out"))
+    add("R12g SQLite 宽表 + 文本脏值（逗号小数/值内单位）仍落到统计量；来源/单位如实记录",
+        rcsqp == 0 and rcsq_auto == 0 and rcsqo == 0
+        and plansq.get("data", {}).get("source_kind") == "sqlite"
+        and plansq.get("data", {}).get("rows") == 25
+        and (plansq.get("data", {}).get("columns") or []) ==
+            ["id", "date", "group_name", "value", "extra_a", "extra_b"]
+        and plansq.get("data", {}).get("guessed_group_key") == "group_name"
+        and plansq.get("data", {}).get("guessed_value_key") == "value"
+        and all(abs(plansq["descriptives"][g]["mean"]
+                    - sum(v) / len(v)) < 1e-12 for g, v in sql_vals.items())
+        and (ressq.get("result") or {}).get("test") == "welch_t"
+        and ressq.get("status") == "ok" and not ressq.get("failed_hard")
+        and (ressq.get("units") or {}).get("unit_status") == "declared_in_values"
+        and (ressq.get("units") or {}).get("units", {}).get("value") == "mg",
+        {"rc": (rcsqp, rcsq_auto, rcsqo), "kind": plansq.get("data", {}).get("source_kind"),
+         "rows": plansq.get("data", {}).get("rows"), "cols": plansq.get("data", {}).get("columns"),
+         "means": {g: plansq.get("descriptives", {}).get(g, {}).get("mean")
+                   for g in (plansq.get("descriptives") or {})},
+         "units": ressq.get("units"), "hard": ressq.get("failed_hard")})
 
     # ============================ 汇总 ============================
     passed = sum(1 for c in checks if c["status"] == "pass")

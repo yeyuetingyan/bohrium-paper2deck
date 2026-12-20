@@ -6,9 +6,11 @@
 
 前两轮否决项与口径回归断言共 42 条（`V1`–`V10` 系列 37 条 + `NB1`–`NB5` 5 条）；
 2026-12-17 第一轮评分修复新增 `R1`–`R10` 系列 17 条（含 `R1b/c/d`、`R7b`、`R9b/c/d`）；
-2026-12-20 第三轮补齐新增 `R11a`–`R11e` 5 条（自动分析 / 多目标 / 单变量描述 / 降级 / 一条命令），
-合计 **125 条**，全部真跑、全部会在缺陷复现时真的失败。
-修复后自检 `python tests/selftest.py` → **125/125 全过，rc=0**。
+2026-12-20 第三轮补齐新增 `R11a`–`R11e` 5 条（自动分析 / 多目标 / 单变量描述 / 降级 / 一条命令）；
+2026-12-20 第四轮边界/输入健壮新增 `R12a`–`R12g` 7 条（编码 / 分隔符 / 逗号小数与单位 / 多表头重复列名 /
+无表头脏输入 / 索引宽表 / SQLite 宽表脏值），
+合计 **132 条**，全部真跑、全部会在缺陷复现时真的失败。
+修复后自检 `python tests/selftest.py` → **132/132 全过，rc=0**。
 
 ---
 
@@ -316,4 +318,18 @@ plan 的 sd 确实是 None）、`V9d`（`result.json` 是 `blocked` + 硬伤列�
 | **单变量描述与多目标完整性缺口**（无分组时 `descriptives` 为空、结果表空；Wine 类任务有两个目标列却只分析第一个） | `stats_prep.py` 无分组且存在目标列时计算 `descriptives.all`（n/mean/sd/median/q1/q3/min/max）并进入结果表；`auto_analyze.py` 对 `target_candidates` 中其余目标逐个生成 `secondary_tests`；`stats_assemble.py` 复算并输出 `result.secondary_tests`、`analysis.md` 的“其他目标变量”表与 `correlation_scan` 表（只追加产物，不设新硬伤） | `R11a`（Concrete `descriptives.all.n=1030` + results-table）、`R11c`（Wine alcohol 主分析 + flavanoids 副分析独立复算） |
 | **效率/易用性与交付稳定性**（固定三案例上 Agent 容易漏跑步骤） | 新增 `scripts/run_case.py`：一条命令跑 `stats_prep → auto_analyze → stats_assemble`，子进程显式设 `PYTHONDONTWRITEBYTECODE=1`；新增 `references/`（方法选择、效应量/CI、输入与合同）与 `templates/`（analysis 模板、报告提纲）供复核与复用 | `R11e`（run_case 一条命令 rc0、六类产物齐全、无硬伤） |
 | **单位字段过度 missing / 安全降级** | `datasource.unit_evidence` 对未声明量纲的数据集返回 `{"units": null, "unit_status": "not_declared", "reason": ..., "source": ...}`，合同 `units` 字段填真实说明而不是编造单位；`auto_analyze.py` 对占位符/单例组/缺失率过高安全降级 `descriptive_only`，两组 n=2 用 `mann_whitney_u` | `R11c`（Wine `unit_status=not_declared` 且 status=ok）、`R11d`（占位符/单例组 → descriptive_only；n=2 → Mann-Whitney U；均无硬伤） |
+
+---
+
+# 第四轮边界/输入健壮（2026-12-20，`R12a`–`R12g`）
+
+这轮按“边界/输入健壮”方向只补数据进入统计前的脏输入与既有分支覆盖，不新增硬门槛；
+三个正常样例与基线 `ref-167606` 的主检验/统计量/P 值/效应量逐位保持不变。
+
+| 缺口 | 改法 | 证明 |
+|---|---|---|
+| **编码/分隔符/脏数值**（GBK、UTF-16、分号/tab、逗号小数、千分位、值内单位） | `statkit.decode_text` / `read_text_info`：BOM（UTF-8/UTF-32/UTF-16）、无 BOM UTF-16 NUL 分布、严格 UTF-8 → GB18030（GBK）→ Big5 → cp1252；`statkit.num_info` 解析千分位/逗号小数/欧洲写法/值内单位/百分号/货币/括号负数；`tabular._guess_delimiter` 改为按引号规则切分后的列数一致性；`datasource` 记录 `encoding`、`units_from_values`，`unit_evidence` 返回 `declared_in_values` / `mixed_in_values` | `R12a`（解析原语）、`R12b`（GBK+分号+逗号小数/单位与干净参考描述统计逐项相同、单位 `mg`、清洗表保留原值） |
+| **多表头/重复列名** | `tabular._detect_multi_header`（开头非数值行+后续数值行，按非空格子最多行作列名、前导行进 `preamble_text`，并排除开头数据行误判）；`dedupe_header` 对重复/空列名稳定生成 `value` / `value_2`；`read_delimited` 保留所有列并写入 `duplicate_columns` | `R12d`（标题+`group,value,value` → `group,value,value_2`；A 均值 6、B 均值 7；主分析用 `value` 且 `status=ok`） |
+| **日期分组 / 索引宽表 / 既有分支** | `COLUMN_ALIASES` / `GROUP_NAME_TOKENS` 增加 `date/datetime/time/timestamp/日期/时间/…`；`stats_prep.looks_like_index_column` 自动选目标时跳过 `id/index/rowid/…`；SQLite BLOB 文本走同一解码器；`stats_assemble` / `contract.data_format` 透传编码、多表头、重复列名与值内单位 | `R12c`（UTF-16LE BOM+tab+date 分组 3 组各 5 行，ANOVA/Kruskal rc0/ok）、`R12e`（无表头+分号+逗号小数 20 行保留首行）、`R12f`（7 列索引宽表自动选 `date`/`score`、避开 `id`）、`R12g`（SQLite 宽表+文本脏值 25 行落到统计量、`declared_in_values`） |
+
 

@@ -56,6 +56,14 @@ SQLite 选表：`case.json:table_name` / `data.*.table` 优先 → 跳过 readme
 判为无表头就**保留首行**（150 行不是 149 行），列名用 `column_N`（或来源目录登记的同列宽名），
 并把判定依据写进 `notation` / `data_format` / `uncertainties`。
 
+**边界/脏输入**（R4）：支持 UTF-8/UTF-16（LE/BE，有无 BOM）/GBK(GB18030)/Big5/cp1252 解码并记录
+`encoding`；`,` `;` tab `|` 分隔符按列数一致性判定；千分位逗号、逗号小数、欧洲写法、值内单位
+（`12 mg` / `12,5 mg` / `12mg/dL` / `12%`）进入数值解析，值内单位记录到
+`provenance.units_from_values`（唯一时 `declared_in_values`，多单位 `mixed_in_values`）；
+多表头（标题/单位行 + 列名行）与重复列名（`value` / `value_2`）稳定处理且不静默覆盖；
+`date`/`datetime`/`日期` 等列可作分组键，自动选目标跳过 `id`/`index` 索引列；
+SQLite/无表头/索引宽表等既有分支共用同一套解析并落到统计量。
+
 ## 产物
 
 | 文件 | 内容 |
@@ -121,7 +129,7 @@ SQLite 选表：`case.json:table_name` / `data.*.table` 优先 → 跳过 readme
 ## 自检与演示
 
 ```bash
-python tests/selftest.py --json tests/selftest-report.json   # 125 项
+python tests/selftest.py --json tests/selftest-report.json   # 132 项
 python demos/fail_demo.py                                    # 30 秒抓错演示
 ```
 
@@ -150,6 +158,9 @@ python demos/fail_demo.py                                    # 30 秒抓错演�
 - **重复记录只报告不删除**（`data_quality.duplicate_row_indices`）
 - **方差齐性用 Brown-Forsythe**（中位数中心化 Levene，F 分布精确 p）；不做正式 Shapiro-Wilk（避免引入 scipy）
 - **不判断已登记单位对不对**（猜单位等于伪造来源信息），只拦越界声明
+- **脏值解析边界**：值内单位只做语法解析并记录来源，不换算单位（如 mg→g）；同一列出现多个单位标
+  `mixed_in_values` 而不擅自归一；单逗号恰有 3 位小数按千分位（保留旧 `1,234 -> 1234` 语义），
+  整数部分为 0 时按小数（`0,125 -> 0.125`）；不确定的残余文本不猜
 - 不做多重插补 / Bootstrap / 混合效应模型；自动分析不做跨目标多重比较校正，也不做领域判断
 - **自动分析是可复核的确定性默认值**：选择依据落盘在 `test_selection`；它不替代研究者对研究设计/指标合理性的判断
 - 不做逐值真值比对（包内不含真值副本）

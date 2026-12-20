@@ -624,10 +624,45 @@
       "check": "R11e run_case 一条命令串起 prep→auto_analyze→assemble：rc0、产物齐全、无硬伤",
       "status": "pass",
       "detail": "{'rc': 0, 'status': 'ok', 'test': 'pearson_r', 'hard': [], 'stderr_tail': ''}"
+    },
+    {
+      "check": "R12a 数值/编码解析：千分位、逗号小数、值内单位、UTF-16/GBK 解码与日期不误判为数值",
+      "status": "pass",
+      "detail": "{'num_unit': (12.5, 'mg'), 'euro': (1234.5, 'mg'), 'date': (None, None), 'gbk': 'gb18030', 'utf16': 'utf-16-le'}"
+    },
+    {
+      "check": "R12b GBK + 分号 + 逗号小数/千分位 + 值内单位：正确解码并落到与干净参考完全相同的描述统计；单位如实写 declared_in_values，清洗表保留原值",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0, 0), 'enc': 'gb18030', 'delim': ';', 'desc': {'干预组': 629.75, '对照组': 623.5}, 'units': {'units': {'value': 'mg'}, 'unit_status': 'declared_in_values', 'values_units': {'value': {'mg': 12}}, 'note': \"单位取自值内后缀（如 '12 mg'），不是数据集字段说明；清洗表保留原始字符串\", 'source': 'value_suffix'}, 'status': 'ok'}"
+    },
+    {
+      "check": "R12c UTF-16 LE（带 BOM）+ tab 分隔 + 日期列做分组键：解码、分组、检验都落到统计量",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'enc': 'utf-16-le', 'delim': '\\t', 'group': 'date', 'desc': {'2024-02-01': 10.4, '2024-02-02': 12.4, '2024-02-03': 14.4}, 'hard': []}"
+    },
+    {
+      "check": "R12d 多表头 + 重复列名：标题行不混入数据，重复列名稳定去重为 value/value_2，所有列都保留且主分析仍用 value",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'cols': ['group', 'value', 'value_2'], 'notation': 'multi_header', 'dups': {'value': ['value', 'value_2']}, 'means': {'A': 6.0, 'B': 7.0}, 'row0': {'group': 'A', 'value': '1', 'value_2': '10'}, 'hard': []}"
+    },
+    {
+      "check": "R12e 无表头 + 分号 + 逗号小数：首行保留、列名生成、统计量仍由原始行复算（既有分支不回退）",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'notation': 'no_header', 'delim': ';', 'means': {'A': 10.5, 'B': 11.5}, 'hard': []}"
+    },
+    {
+      "check": "R12f 索引宽表：自动选列避开 id 索引，日期列做分组键、score 做目标，7 列全部保留并落到统计量",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'cols': ['id', 'date', 'site', 'dose', 'score', 'marker_a', 'marker_b'], 'group': 'date', 'value': 'score', 'targets': ['score'], 'hard': []}"
+    },
+    {
+      "check": "R12g SQLite 宽表 + 文本脏值（逗号小数/值内单位）仍落到统计量；来源/单位如实记录",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'kind': 'sqlite', 'rows': 25, 'cols': ['id', 'date', 'group_name', 'value', 'extra_a', 'extra_b'], 'means': {'A': 392.34615384615387, 'B': 424.0}, 'units': {'units': {'value': 'mg'}, 'unit_status': 'declared_in_values', 'values_units': {'value': {'mg': 25}}, 'note': \"单位取自值内后缀（如 '12 mg'），不是数据集字段说明；清洗表保"
     }
   ],
-  "total": 125,
-  "passed": 125,
+  "total": 132,
+  "passed": 132,
   "failed": 0,
   "ok": true
 }

@@ -754,6 +754,20 @@ def _run(args) -> int:
     if notation.get("has_header") is False:
         uncertainties.append("输入**没有表头**：%s；列名来源=%s"
                              % (notation.get("reason"), prov.get("header_source")))
+    if prov.get("encoding") and prov.get("encoding") not in ("utf-8", "empty"):
+        uncertainties.append("输入文本不是 UTF-8：按 %s 解码（%s）；已保留原始字节 sha256，"
+                             "如怀疑编码错配请人工复核"
+                             % (prov.get("encoding"), prov.get("encoding_reason")))
+    if notation.get("notation") == "multi_header":
+        uncertainties.append("输入是多表头：以第 %s 行为列名，前 %s 行为标题/说明（未当作数据）"
+                             % ((notation.get("header_index") or 0) + 1,
+                                notation.get("preamble_rows") or 0))
+    if notation.get("duplicate_columns"):
+        uncertainties.append("输入存在重复列名，已去重并保留全部列：%s"
+                             % notation.get("duplicate_columns"))
+    if prov.get("units_from_values"):
+        uncertainties.append("数值列值内带单位后缀，已按后缀解析并记录（清洗表保留原始字符串）：%s"
+                             % prov.get("units_from_values"))
     if plan["data"]["missing_by_column"]:
         miss = {k: v for k, v in plan["data"]["missing_by_column"].items() if v}
         if miss:
@@ -839,6 +853,12 @@ def _run(args) -> int:
         "data_file": prov.get("data_file"), "sha256": prov.get("sha256") or None,
         "bytes": prov.get("bytes"), "rows": plan["data"]["rows"],
         "columns": plan["data"]["columns"],
+        "encoding": prov.get("encoding"),
+        "encoding_reason": prov.get("encoding_reason"),
+        "notation_kind": (notation or {}).get("notation"),
+        "header_source": (notation or {}).get("header_source"),
+        "duplicate_columns": (notation or {}).get("duplicate_columns"),
+        "units_from_values": prov.get("units_from_values"),
         **({"db_file": trace.get("db_file"), "db_sha256": trace.get("db_sha256"),
             "table": trace.get("table"),
             "columns": trace.get("columns") or plan["data"]["columns"],
@@ -925,6 +945,10 @@ def _run(args) -> int:
             "dataset_family": prov.get("dataset_family"),
             "dataset_version": prov.get("dataset_version"),
             "notation": notation.get("notation"),
+            "encoding": prov.get("encoding"),
+            "encoding_reason": prov.get("encoding_reason"),
+            "duplicate_columns": notation.get("duplicate_columns"),
+            "units_from_values": prov.get("units_from_values"),
             "db_file": trace.get("db_file"),
             "table": trace.get("table"),
             "columns": trace.get("columns") or plan["data"]["columns"],

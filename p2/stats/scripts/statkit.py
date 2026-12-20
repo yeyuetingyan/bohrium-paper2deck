@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 import math
 import os
@@ -39,15 +40,115 @@ def norm(s: str) -> str:
     return t
 
 
-def num(v):
-    if v is None or (isinstance(v, str) and not v.strip()):
-        return None
+_NUM_TOKEN_RE = re.compile(
+    r"^[-+]?(?:(?:\d[\d\s,.\u00a0\u202f]*(?:\d|\.)?)|(?:\.\d+))(?:[eE][-+]?\d+)?")
+_UNIT_RE = re.compile(r"^[%‰°℃℉µμa-zA-Z\u4e00-\u9fff/·^*²³]+$")
+_MISSING_TOKENS = {"", "na", "n/a", "nan", "null", "none", "-", "--", "—", "缺失", "无"}
+
+
+def num_info(v):
+    """解析数值，并返回 (数值, 单位后缀)。
+
+    支持的脏值形态（只做确定性语法解析，不猜实验语义）：
+      · 千分位逗号：`1,234.5`、`1,234,567`
+      · 欧洲写法：`1.234,5`、`12,5`（逗号小数）
+      · 值内单位/百分号：`12 mg`、`12,5 mg`、`12.5mg/dL`、`12%`
+      · 前置货币符号：`$12.5`
+      · 括号负数：`(12.5)`
+
+    规则明确：点与逗号同时出现时，**最后出现的那个是小数点**；只有逗号时，
+    多组 3 位数字按千分位，单逗号且小数位不是 3 位（或整数部分为 0）按逗号小数，
+    单逗号且恰好 3 位小数按千分位（保留旧版 `1,234 -> 1234` 语义）。
+    不接受含数字的残余文本（如日期 `2024-01-01`），避免把日期误当数值。
+    """
+    if v is None or isinstance(v, bool):
+        return None, None
     if isinstance(v, (int, float)):
-        return float(v)
-    s = unicodedata.normalize("NFKC", str(v)).strip().replace(",", "")
-    # 接受 .28 / -.5 / 1. 这类常见写法（UCI Wine 原件与 SQLite 文本列里大量出现 .28）
-    m = re.match(r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$", s)
-    return float(s) if m else None
+        try:
+            if math.isnan(v) or math.isinf(v):
+                return None, None
+            return float(v), None
+        except Exception:
+            return None, None
+    s = unicodedata.normalize("NFKC", str(v)).strip()
+    if s.lower() in _MISSING_TOKENS:
+        return None, None
+    neg_paren = s.startswith("(") and s.endswith(")")
+    if neg_paren:
+        s = s[1:-1].strip()
+    prefix = ""
+    mcur = re.match(r"^([$€£¥￥])\s*", s)
+    if mcur:
+        prefix = mcur.group(1)
+        s = s[mcur.end():]
+    m = _NUM_TOKEN_RE.match(s)
+    if not m:
+        return None, None
+    token = m.group(0)
+    rest = s[m.end():].strip()
+    unit = None
+    if rest:
+        if not _UNIT_RE.match(rest):
+            return None, None
+        unit = (prefix + rest) if prefix else rest
+    elif prefix:
+        unit = prefix
+    # 纯 token 里不允许同时出现多个同类型且无法解释的写法
+    raw = token.replace(" ", "").replace("\u00a0", "").replace("\u202f", "")
+    exp = ""
+    me = re.search(r"[eE][-+]?\d+$", raw)
+    if me:
+        exp = raw[me.start():]
+        raw = raw[:me.start()]
+    sign = ""
+    if raw[:1] in "+-":
+        sign, raw = raw[0], raw[1:]
+    if raw in ("", ".", "+", "-"):
+        return None, None
+    if "," in raw and "." in raw:
+        if raw.rfind(",") > raw.rfind("."):
+            # 1.234,5 -> 1234.5
+            raw = raw.replace(".", "").replace(",", ".")
+        else:
+            # 1,234.5 -> 1234.5
+            raw = raw.replace(",", "")
+    elif "," in raw:
+        parts = raw.split(",")
+        if len(parts) > 2:
+            if all(len(p) == 3 for p in parts[1:]) and parts[0].isdigit() and 1 <= len(parts[0]) <= 3:
+                raw = "".join(parts)
+            else:
+                return None, None
+        else:
+            left, right = parts
+            if not right:
+                return None, None
+            if len(right) == 3 and left not in ("", "0") and left.isdigit() and len(left) <= 3:
+                raw = left + right          # 1,234 旧语义 = 1234
+            elif len(right) == 3 and left == "0":
+                raw = left + "." + right    # 0,125 = 0.125
+            else:
+                raw = left + "." + right    # 12,5 = 12.5
+    elif raw.count(".") > 1:
+        parts = raw.split(".")
+        if all(len(p) == 3 for p in parts[1:]) and parts[0].isdigit() and 1 <= len(parts[0]) <= 3:
+            raw = "".join(parts)            # 1.234.567 = 1234567
+        else:
+            return None, None
+    try:
+        val = float((sign or "") + raw + exp)
+    except ValueError:
+        return None, None
+    if math.isnan(val) or math.isinf(val):
+        return None, None
+    if neg_paren:
+        val = -val
+    return val, unit
+
+
+def num(v):
+    """返回数值（解析失败为 None）；单位可另用 num_info(v)[1] 获取。"""
+    return num_info(v)[0]
 
 
 def mean(xs):
@@ -414,12 +515,69 @@ def read_json(path, default=None):
         return default
 
 
-def read_text(path):
+def decode_text(raw: bytes, path: str = ""):
+    """把文件字节解码为文本，并返回可追溯的编码信息。
+
+    顺序：BOM（UTF-8/UTF-32/UTF-16）→ 无 BOM 的 UTF-16 NUL 分布 → 严格 UTF-8
+    → 严格 GB18030（覆盖 GBK/GB2312）→ Big5 → cp1252 → UTF-8 replace 兜底。
+    不做静默乱码：返回记录里写明 encoding / encoding_reason，供产物与人工复核。
+    """
+    raw = raw or b""
+    if not raw:
+        return {"text": "", "encoding": "empty", "bom": False, "reason": "空文件"}
+    if raw.startswith(codecs.BOM_UTF32_LE):
+        return {"text": raw[len(codecs.BOM_UTF32_LE):].decode("utf-32-le", "replace"),
+                "encoding": "utf-32-le", "bom": True, "reason": "UTF-32LE BOM"}
+    if raw.startswith(codecs.BOM_UTF32_BE):
+        return {"text": raw[len(codecs.BOM_UTF32_BE):].decode("utf-32-be", "replace"),
+                "encoding": "utf-32-be", "bom": True, "reason": "UTF-32BE BOM"}
+    if raw.startswith(codecs.BOM_UTF8):
+        return {"text": raw[len(codecs.BOM_UTF8):].decode("utf-8", "replace"),
+                "encoding": "utf-8", "bom": True, "reason": "UTF-8 BOM"}
+    if raw.startswith(codecs.BOM_UTF16_LE):
+        return {"text": raw[len(codecs.BOM_UTF16_LE):].decode("utf-16-le", "replace"),
+                "encoding": "utf-16-le", "bom": True, "reason": "UTF-16LE BOM"}
+    if raw.startswith(codecs.BOM_UTF16_BE):
+        return {"text": raw[len(codecs.BOM_UTF16_BE):].decode("utf-16-be", "replace"),
+                "encoding": "utf-16-be", "bom": True, "reason": "UTF-16BE BOM"}
+    # 无 BOM 的 UTF-16：ASCII 文本每隔一个字节是 NUL
+    if len(raw) >= 4 and len(raw) % 2 == 0:
+        sample = raw[:min(len(raw), 4096)]
+        even_nul = sum(1 for i in range(0, len(sample), 2) if sample[i] == 0)
+        odd_nul = sum(1 for i in range(1, len(sample), 2) if sample[i] == 0)
+        half = max(1, len(sample) // 2)
+        if odd_nul > 0.3 * half and even_nul < 0.05 * half:
+            return {"text": raw.decode("utf-16-le", "replace"),
+                    "encoding": "utf-16-le", "bom": False, "reason": "无 BOM，按 NUL 字节分布判为 UTF-16LE"}
+        if even_nul > 0.3 * half and odd_nul < 0.05 * half:
+            return {"text": raw.decode("utf-16-be", "replace"),
+                    "encoding": "utf-16-be", "bom": False, "reason": "无 BOM，按 NUL 字节分布判为 UTF-16BE"}
+    if b"\x00" in raw[:4096]:
+        return {"text": raw.decode("utf-8", "replace"), "encoding": "unknown-binary",
+                "bom": False, "reason": "含 NUL 且不是可识别的 UTF-16/32 文本，按 UTF-8 容错读取"}
+    for enc, label in (("utf-8", "UTF-8"), ("gb18030", "GB18030/GBK/GB2312"),
+                       ("big5", "Big5"), ("cp1252", "cp1252")):
+        try:
+            return {"text": raw.decode(enc), "encoding": enc, "bom": False,
+                    "reason": "严格 %s 解码成功" % label}
+        except UnicodeDecodeError:
+            continue
+    return {"text": raw.decode("utf-8", "replace"), "encoding": "utf-8-replace",
+            "bom": False, "reason": "所有严格编码尝试失败，UTF-8 replace 兜底（可能有损坏字符）"}
+
+
+def read_text_info(path):
     try:
         with open(path, "rb") as f:
-            return f.read().decode("utf-8-sig", errors="replace")
-    except Exception:
-        return ""
+            raw = f.read()
+    except Exception as e:                                        # noqa: BLE001
+        return {"text": "", "encoding": "read_error", "bom": False,
+                "reason": "读取失败：%s" % str(e)[:120]}
+    return decode_text(raw, path)
+
+
+def read_text(path):
+    return read_text_info(path).get("text", "")
 
 
 def write_json(path, obj):

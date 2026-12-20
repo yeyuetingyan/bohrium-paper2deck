@@ -35,9 +35,9 @@
 | 部分 | 职责 |
 |---|---|
 | `scripts/statsmath.py` | **分布与检验的纯标准库实现**：正则化不完全 Beta / Gamma、Student t 双侧 p 与分位点、Welch/Student t、Mann-Whitney U（小样本穷举精确）、单因素 ANOVA、**Kruskal-Wallis（含并列校正 + χ² 上尾 + ε²）**、r×c 卡方、Pearson/Spearman、**Brown-Forsythe 方差齐性**、**IQR+MAD 异常值标记**、合并 d、均值差置信区间 |
-| `scripts/statkit.py` | 原语：描述统计、Welch t（含精确 p 与方法说明）、偏度式正态性提示、因果语言检测、冒称检测（否定语境感知）、表格解析、**统一复算入口 `recompute_statistic`（8 种推断检验 + descriptive_only）** |
-| `scripts/datasource.py` | **输入源适配层**：内嵌 → **`case.json` 声明路径（`datasets`/`data` 等）优先** → SQLite（列表 / **跳过 readme/notes/provenance 说明表**选数据表 / 读列）→ 分隔符文本（**跳过 readme/task/notes 文件**）；UCI 快照识别（Concrete / Iris / Wine，含 Iris 变体判定）；占位符扫描；重复行行号报告；**task.md 读取**；运行环境与脚本指纹 |
-| `scripts/tabular.py` | **表头判定**：按整列类型一致性区分"有表头 / 无表头"，无表头时保留首行、生成列名、按列位置解析 case.json 的列指示；**列名归一化与中英文别名匹配**；**数值解析接受 `.28` / `-.5` / `1.`** |
+| `scripts/statkit.py` | 原语：描述统计、Welch t（含精确 p 与方法说明）、偏度式正态性提示、因果语言检测、冒称检测（否定语境感知）、表格解析、**文本编码探测（BOM/UTF-16/UTF-8/GB18030/Big5/cp1252）**、**数值+单位解析（千分位/逗号小数/欧洲写法/值内单位）**、**统一复算入口 `recompute_statistic`（8 种推断检验 + descriptive_only）** |
+| `scripts/datasource.py` | **输入源适配层**：内嵌 → **`case.json` 声明路径（`datasets`/`data` 等）优先** → SQLite（列表 / **跳过 readme/notes/provenance 说明表**选数据表 / 读列）→ 分隔符文本（**跳过 readme/task/notes 文件**）；记录编码与值内单位；UCI 快照识别（Concrete / Iris / Wine，含 Iris 变体判定）；占位符扫描；重复行行号报告；**task.md 读取**；运行环境与脚本指纹 |
+| `scripts/tabular.py` | **表头与分隔符判定**：按整列类型一致性区分"有表头 / 无表头"，无表头时保留首行、生成列名、按列位置解析 case.json 的列指示；**分隔符按列数一致性选择**（含 `, ; tab |`）；**多表头/重复列名去重**（`value` / `value_2`）；**列名归一化与中英文别名匹配**（含日期/时间分组键）；**数值解析接受 `.28` / `-.5` / `1.` 及带单位/逗号小数** |
 | `scripts/figures.py` | **纯标准库确定性 SVG 图表**：按组箱线图 + 直方图；输出 `figures/*.svg` 与 `chart_choice`（图表选择 + 理由）；不依赖 matplotlib |
 | `scripts/contract.py` | **合同字段真镜像**：**合同归一化单一入口 `normalize_contract`（dict / list / JSON-Schema `properties`+`required` / `fields` / JSON 字符串）**；按字段语义逐个解析 → 真实内容 / 如实标 missing；**规范根键保护**；区分同义字段与真造假的防伪检测；七类情形覆盖自证（异常值/统计假设/图表选择/重复记录等） |
 | `scripts/stats_prep.py` | 预处理：数据结构与缺失统计、来源溯源、表头判定、**目标/分组列自动选择（case 别名 + task.md 线索 + 数值编码分组列门控）**、分组/单变量总体描述统计、**异常值扫描（IQR+MAD 只标记）**、前提体检（含 **Brown-Forsythe 方差齐性**）、候选检验、禁止项、task.md 记录 |
@@ -47,7 +47,7 @@
 | `references/method-selection.md` + `references/effect-size-ci.md` + `references/input-and-contract.md` | 方法选择规则、8 种检验的效应量/区间口径、输入源与合同归一化说明（可复用参考文档） |
 | `templates/analysis_spec.template.json` + `templates/report-outline.md` | 手写 `analysis.json` 最小结构模板与报告复核提纲 |
 | `examples/make_fixtures.py` | **运行时**生成自检夹具（含临时 SQLite 库：UCI 表放库里 / 干扰表 / 无数值列表 / 损坏库 / 占位符 / 无表头文件 / 同义与撞车合同） |
-| `tests/selftest.py` | 125 项断言真跑全流程（含 R1–R10 评分修复回归 + R11 自动分析/多目标/降级/一条命令） |
+| `tests/selftest.py` | 132 项断言真跑全流程（含 R1–R10 评分修复回归 + R11 自动分析/多目标/降级/一条命令 + R12 编码/分隔符/脏值/多表头/索引宽表/SQLite） |
 | `demos/fail_demo.py` | 30 秒现场抓错演示 |
 | `REVISIONS.md` | 独立盲验 8 条否决项的逐条处置（改了什么 / 为什么 / 哪处有意收紧 / 哪处书面驳回） |
 
@@ -105,12 +105,18 @@
     任务点名多个目标列时主分析之外逐个写入 `secondary_tests` 并在组装阶段独立复算（未做跨目标校正，如实写明）。
 21. **单位字段**：来源未声明量纲时 `units_evidence` 返回 `{"units": null, "unit_status": "not_declared", "reason": ..., "source": ...}`，
     合同 `units` 字段给出真实说明而不是编造单位，也不再用空 missing 白白降低完整性。
+22. **边界输入（R4）**：分隔符文本按 BOM/UTF-16/严格 UTF-8/GB18030(GBK)/Big5/cp1252 解码并记录
+    `encoding`；`,` `;` tab `|` 按列数一致性判定；千分位逗号、逗号小数、欧洲写法、值内单位
+    （`12 mg` / `12,5 mg`）进入数值解析；值内单位唯一时 `declared_in_values`、多单位 `mixed_in_values`；
+    多表头（标题/单位行 + 列名行）与重复列名（`value`/`value_2`）稳定处理且不静默覆盖；
+    `date`/`datetime`/日期 可作分组键；自动选目标避开 `id`/`index`/`rowid` 索引列；
+    SQLite、无表头、索引宽表等既有分支共用解析逻辑并落到统计量；不新增硬门槛。
 
 ## 好效果
 
 **做过的验证**（全部可复跑；命令与输出都是实际跑出来的，不是描述）：
 
-- `python tests/selftest.py --json tests/selftest-report.json` → **125 项断言全过，rc=0**。
+- `python tests/selftest.py --json tests/selftest-report.json` → **132 项断言全过，rc=0**。
 - 合成数据（41 行、两组各 20 例、1 个缺失）：描述统计可复算（干预组均值 1.099、对照组 0.5405）；
   Welch t **报告 5.8069 = 复算 5.8069445（Δ=4.5e-05）**；
   **P 值报告 1.5978e-06 = 独立复算 1.5978046e-06（相对偏差 2.9e-06）**；
@@ -153,12 +159,28 @@
     无单位来源写 `unit_status=not_declared`，`status=ok`；
   - 占位符/单例组 → `descriptive_only`；两组 n=2 → `mann_whitney_u`；均 rc0、无硬伤；
   - `run_case.py` 一条命令端到端 rc0、六类产物齐全。
+- **本轮 R4 边界/输入健壮实跑证据**（断言 `R12a`–`R12g`；本机夹具，输入与包分离）：
+  - GBK + 分号 + 逗号小数/千分位 + 值内单位：解码为 `gb18030`，`delimiter=";"`，与同值干净 UTF-8 参考的
+    `descriptives` 逐项完全相同；`units.unit_status=declared_in_values`、`units.value="mg"`，清洗表保留
+    `"12,5 mg"` 原始字符串；
+  - UTF-16 LE BOM + tab + 日期列做分组键：`rows=15`、`encoding=utf-16-le`、`delimiter="\t"`、3 个日期组各 5 行，
+    自动分析选 ANOVA/Kruskal-Wallis 并 rc0/ok；
+  - 多表头（标题行 + 列名行）+ 重复列名：列为 `["group","value","value_2"]`，标题行不混入数据，
+    `value` 与 `value_2` 都保留（首行 `1/10`，末行 `12/120`），主分析仍用 `value` 且 `status=ok`；
+  - 无表头 + 分号 + 逗号小数：首行保留、`column_1..column_3`、20 行全部进入统计，
+    自动分析 rc0/ok（旧无表头分支不回退）；
+  - 索引宽表：7 列全保留，自动选 `date` 分组、`score` 目标并避开 `id` 索引列，各组均值与分析结果
+    由原始数据复算；
+  - SQLite 宽表 + 文本脏值（`1.234,5 mg` / `12,5 mg`）：保留 SQLite 路径，25 行全部落到统计量，
+    `unit_status=declared_in_values`、rc0/ok；
+  - 正常样例（Concrete / Iris / Wine 同输入）：与基线 `ref-167606` 的主检验/统计量/P 值/效应量逐位相同，
+    仍为 `status=ok` 或 `partial→ok`（仅新增字段/编码记录，不改主数值）。
 - 十组"故意做错"的分析都被抓到（断言 `C1`~`C10`），两条降级路径照旧（断言 `D1`/`D2`）。
 - **确定性**：连续两次运行自检，报告文件 sha256 完全一致。
-- **包卫生**：30 个文件、约 598 KB（以 `Get-ChildItem -Recurse -File | Measure-Object Length -Sum` 实测为准）、
-  单文件最大约 117 KB（`tests/selftest.py`），全部为 UTF-8 纯文本，无二进制、无 `.db`、无 `__pycache__`
+- **包卫生**：30 个文件、约 634 KB（以 `Get-ChildItem -Recurse -File | Measure-Object Length -Sum` 实测为准）、
+  单文件最大约 132 KB（`tests/selftest.py`），全部为 UTF-8 纯文本，无二进制、无 `.db`、无 `__pycache__`
   （远低于 50 文件 / 500KB 单文件 / 2MB 总上限）。
-- `python demos/fail_demo.py --brief` → `全部通过`，37 条反例/降级条目 **0 条漏掉**。
+- `python demos/fail_demo.py --brief` → `全部通过`，40 条反例/降级条目 **0 条漏掉**。
 - **本次提交未改动** `bohrium/monthly/`（基线目录）下任何文件。
 
 ### 独立盲验 8 条否决项的修复与回归（`V1`–`V8`）

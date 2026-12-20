@@ -305,6 +305,8 @@ def field_content(kind: str, outputs: dict) -> object:
                 "declared_rows": prov.get("declared_rows"),
                 "row_count_match": prov.get("row_count_match"),
                 "attribution": prov.get("attribution"),
+                "encoding": prov.get("encoding"),
+                "encoding_reason": prov.get("encoding_reason"),
                 "note": ("数据来源与所用库/表/列已逐项记录；缺失的项为 null，未做补写"
                          if prov.get("kind") in ("sqlite", "table_file") else None)}
 
@@ -627,11 +629,19 @@ def field_content(kind: str, outputs: dict) -> object:
                 "header_source": prov.get("header_source"),
                 "rows_total": note.get("rows_total"),
                 "rows_used_as_data": note.get("rows_as_data"),
+                "header_index": note.get("header_index"),
+                "header_rows": note.get("header_rows"),
+                "preamble_text": note.get("preamble_text"),
+                "duplicate_columns": note.get("duplicate_columns"),
+                "encoding": prov.get("encoding"),
+                "encoding_reason": prov.get("encoding_reason"),
                 "reason": note.get("reason"),
                 "units_from_column_names": prov.get("units_from_column_names"),
+                "units_from_values": prov.get("units_from_values"),
                 "columns": (prov.get("trace") or {}).get("columns") or prov.get("columns"),
                 "note": ("表头判定依据整列类型一致性；无表头时列名由工具生成（或按来源目录"
-                         "同列宽数据集命名）并如实标注，未被静默吞掉首行")}
+                         "同列宽数据集命名）并如实标注，未被静默吞掉首行；重复列名稳定加后缀，"
+                         "多表头选非空格子最多的行作列名，编码按 BOM/严格解码探测并记录")}
 
     if kind == "task":
         task = tasks

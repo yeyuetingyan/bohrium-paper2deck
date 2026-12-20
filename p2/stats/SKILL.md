@@ -51,7 +51,7 @@ description: 科研数据分析与结果解读——从数据算描述统计、�
   | 1 | `case.json` 内嵌 `rows` / `table` | 直接使用 |
   | 2 | **`case.json` 声明的 `datasets` / `data` / `data_file` / `db` / `sqlite` / `database` 路径** | 优先按声明路径读（`trace.declared_sources`），SQLite 条目里的 `table` 作为指定表 |
   | 3 | `.db` / `.sqlite` / `.sqlite3`（或文件头是 `SQLite format 3`） | 列库内所有表 → 判定并选数据表（**跳过 readme/notes/metadata/provenance 等说明表**，除非显式指定或只有这些表）→ 读列 |
-  | 4 | `materials/` 或 `/input` 下的 `.csv` / `.tsv` / `.txt` / `.data` | 分隔符文本（**, ; tab |** 都支持）；**跳过 readme/task/notes 等非数据文件名** |
+  | 4 | `materials/` 或 `/input` 下的 `.csv` / `.tsv` / `.txt` / `.data` | 分隔符文本：支持 `, ; tab |`（按列数一致性判定，不把逗号小数误当分隔符）；按 BOM/UTF-16/严格 UTF-8/GB18030(GBK)/Big5/cp1252 解码并记录 `encoding`；**跳过 readme/task/notes 等非数据文件名** |
 
 `.db` 文件也可以放在 `materials/` 下；库里的表名会被读取（**UCI 快照同样可能以 SQLite 数据库形式给出**）。
 
@@ -66,6 +66,22 @@ description: 科研数据分析与结果解读——从数据算描述统计、�
 **同列宽**的数据集，才用登记名并在 `header_source` 里写明"为可读性命名，量纲按名称标注"。
 此时 `case.json` 的列指示按**列位置**解析：`group_key`/`value_key` 写成
 `column_3` 或数字，或直接用 `group_index` / `value_index`（0 基下标）。
+
+### 脏输入/边界处理（R4）
+
+- **编码**：UTF-8 BOM、UTF-16 LE/BE（有无 BOM）、GBK/GB18030、Big5、cp1252 均可读；
+  记录 `data.encoding` / `encoding_reason` / 合同 `data_format.encoding`，非 UTF-8 会写入 `uncertainties`。
+- **分隔符与数值**：`,` `;` tab `|` 按行列数一致性选择；数值解析支持千分位逗号（`1,234.5`）、
+  逗号小数（`12,5` / `0,125`）、欧洲写法（`1.234,5`）、值内单位（`12,5 mg` / `12mg/dL` / `12%`）
+  与 `.28`；含数字残余的日期不会被误当数值。值内单位写入 `provenance.units_from_values`，
+  唯一时 `unit_status=declared_in_values`，同列多单位标 `mixed_in_values`，不擅自归一。
+- **多表头/重复列名**：标题行/单位行 + 列名行的多表头会选非空格子最多的一行作列名，
+  前导行写入 `preamble_text` 且不当数据；重复列名稳定加 `_2` / `_3` 后缀，所有列保留，
+  记录 `duplicate_columns` 并进 `uncertainties`。
+- **日期分组与索引宽表**：`date/datetime/time/timestamp/日期/时间` 可作分组键；
+  自动选目标时跳过 `id/index/rowid/...` 索引列（显式 `value_key` 仍照用）；宽表保留全部列。
+- **既有分支**：SQLite（含 BLOB 文本）、无表头、TSV/索引宽表与上述解析共用同一套解码/数值逻辑，
+  不因脏格式跳过统计。**不新增硬门槛**，所有原有 ok 正常样例的主统计量保持不变。
 
 ## 流程（推荐一条命令；底层三步，第 1/2/3 步确定性）
 
@@ -267,7 +283,7 @@ python tests/selftest.py --json tests/selftest-report.json
 python demos/fail_demo.py
 ```
 
-125 项断言真跑「读数据 → 读 task.md → 溯源 → 表头判定 → 目标/分组选择 → 体检 → 自动分析/复算核验」，覆盖：
+132 项断言真跑「读数据 → 读 task.md → 溯源 → 表头判定 → 目标/分组选择 → 体检 → 自动分析/复算核验」，覆盖：
 原有 60 条（含 SQLite 输入源、UCI 快照识别、占位符、合同字段真镜像、不插补、单位口径），
 加上**两轮独立盲验提出的否决项回归断言**：`V1`–`V8`（假设门禁读值 / P 值复算 /
 小样本策略可见 / 根键保护 / task.md 真读 / 全检验复算 / 无表头判定 / 同义字段不误杀），
@@ -280,7 +296,8 @@ python demos/fail_demo.py
 `sources`/`uncertainty`/`change_records`/清洗表、P 下溢 0 与 CI 相对容差、analysis 列覆盖 +
 体检刷新、Kruskal-Wallis、异常值 IQR/MAD 标记、重复记录行号、Brown-Forsythe 方差齐性），
 以及本轮 `R11a`–`R11e`（自动分析 `auto_analyze.py`：相关性/多目标/安全降级；`run_case.py` 一条命令；
-无分组目标列单变量描述 `all`）。
+无分组目标列单变量描述 `all`），以及 `R12a`–`R12g`（编码/分隔符/逗号小数/值内单位、UTF-16+tab+日期分组、
+多表头+重复列名、无表头脏输入、索引宽表、SQLite 宽表脏值）。
 
 ## 预算与边界
 
