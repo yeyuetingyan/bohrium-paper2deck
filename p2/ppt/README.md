@@ -45,7 +45,7 @@
 > 所以自检不依赖任何预置 `.pptx`：它在临时目录里**现场造模板**（内置模板 + 改一个主题色），
 > 起始稿件与工单同样是现造的。
 
-（当前包体：30 个文件 / 526,291 B（约 514 KiB）/ 单个最大 71,072 B（`scripts/build_deck.py`） —— **全是文本**。）
+（当前包体：30 个文件 / 542,076 B（约 529 KiB）/ 单个最大 77,732 B（`scripts/build_deck.py`） —— **全是文本**。）
 
 ## 1. 适用条件
 
@@ -255,7 +255,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 
 ## 9. 版本与维护
 
-- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）；v0.4（2026-12-19 审核整改：工单报告仅显式 `--workorder-report` 读取；`refused_by_policy`/`unreadable` 与未运行 `numbers_traceable`/`render_pdf_reverified` 记 `unknown`/soft，不 hard、不降 status；`validate_plan --case` 少页改 warning，`build_deck --case --plan-out` 构建时自动补页）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
+- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）；v0.4（2026-12-19 审核整改：工单报告仅显式 `--workorder-report` 读取；`refused_by_policy`/`unreadable` 与未运行 `numbers_traceable`/`render_pdf_reverified` 记 `unknown`/soft，不 hard、不降 status；`validate_plan --case` 少页改 warning，`build_deck --case --plan-out` 构建时自动补页）；v0.5（2026-12-20 R3：就地长文本按真实度量有界缩字号且不低于 10pt，记 `change_log.kind=font_fit`；render_preview 支持 `--pdf-out`/`preview*` 自动根目录 PDF、PyMuPDF/fitz 缺失回退 pdftoppm，check_render 兼容 fitz 旧导入名）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
 - 变更记录随 `result.json.change_log` 输出；脚本接口保持"一个脚本一件事"，新增版式在 `build_deck.py` 内按 `type` 扩展，不改调用方式。
 - 外部工具出处：字体度量用 matplotlib 自带 DejaVu；渲染走 LibreOffice 命令行或 Windows WPS COM（`Kwpp.Application`）；PDF 解析用 PyMuPDF（`fitz`）。以上均为通用开源组件或本机已装软件，无私有依赖、无网络调用。
 

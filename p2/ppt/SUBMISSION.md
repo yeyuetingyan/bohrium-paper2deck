@@ -114,12 +114,12 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 
 | 验证 | 结果 |
 |---|---|
-| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 **13 项子检查全过**：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / **make_result 无显式工单不读 plan 目录残留** / **工单 refused 与未运行 numbers/render 记 unknown+soft、不 hard** / **check.json 缺 no_residual_placeholders 键记 unknown+soft、不 hard（P5）** / **少页 validate warning + build 自动补页** / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净；起始稿件、工单与 `case.json` 现场现造 |
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 **15 项子检查全过**：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / **make_result 无显式工单不读 plan 目录残留** / **工单 refused 与未运行 numbers/render 记 unknown+soft、不 hard** / **check.json 缺 no_residual_placeholders 键记 unknown+soft、不 hard（P5）** / **少页 validate warning + build 自动补页** / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净 / **R3 就地长文本 font_fit 契约（build rc=0、check pass、记录 fits=true）** / **R3 render 根目录 presentation.pdf 目标契约**；起始稿件、工单与 `case.json` 现场现造 |
 | 本轮审核整改探针（2026-12-19，T1 同一夹具） | 补正后的复现命令（含 `--render`/`--evidence-check`）：`ppt-base` status=ok、`ppt-r1` partial（唯一 hard 为 workorder_items_resolved，另有 numbers/render 未核）；当前 R2 用 R2 `check.json`：不给 `--workorder-report` → status=ok、exceptions=[]；显式给报告（含 W04 refused）→ status=ok、hard=[]、exceptions=[workorder:W03/W04/W05]、`workorder_items_resolved` 为 unknown+info；短 1 页 plan：`validate_plan --case` rc=0 warning `auto_pad_slides=1`，`build_deck --case --plan-out` 补到 4 页、check_deck pass；**P5 复核：旧 R1 `check.json`（缺 `no_residual_placeholders` 键）→ status=ok、hard=[]、`no_residual_placeholders` 为 unknown/soft** |
 | 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
-| 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
-| 包体预检 | 30 个文件 / 526,291 B（约 514 KiB）/ 单文件最大 71,072 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
-| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；提交前把本包同步到仓库副本（本轮只改本地包，未触碰 repo-sync） |
+| 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 9/9 |
+| 包体预检 | 30 个文件 / 542,076 B（约 529 KiB）/ 单文件最大 77,732 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；R3 已同步到仓库副本并推 GitHub（包提交见 `repo-sync` 历史） |
 
 ### 仍会失败 / 已知限制（诚实栏）
 
