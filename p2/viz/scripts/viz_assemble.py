@@ -354,6 +354,30 @@ def main():
     ctx["baseline_comparison"] = _baseline_comparison(plan, spec, drawn, ver, status)
     ctx["format_gaps"] = _format_gaps(spec, figure_paths, ver)
     ctx["layout_adjustment"] = _layout_adjustment(spec, drawn, ver)
+    # R4：空单元格/缺失 vs 真实零（只在数据确有真实零时写入；正常无零样例保持原输出）
+    _mz_plan = (plan.get("quality") or {}).get("missing_zero_tracking") or {}
+    _mz_drawn = drawn.get("missing_zero_tracking") or {}
+    if _mz_plan.get("active") or _mz_drawn.get("active"):
+        ctx["missing_zero_tracking"] = {
+            "schema": "viz-missing-zero/v1",
+            "active": True,
+            "policy": (_mz_plan.get("policy") or {
+                "missing": "complete_case_drop_not_zero",
+                "real_zero": "kept_as_numeric_zero",
+            }),
+            "dataset_totals": _mz_plan.get("totals"),
+            "dataset_columns": _mz_plan.get("columns"),
+            "chart_totals": _mz_drawn.get("totals_used"),
+            "chart_used_columns": _mz_drawn.get("used_columns"),
+            "columns_with_both": _mz_plan.get("columns_with_both"),
+            "visual_encoding": _mz_drawn.get("visual_encoding"),
+            "line_gaps": _mz_drawn.get("line_gaps"),
+            "line_segments": _mz_drawn.get("line_segments"),
+            "zero_points_drawn": _mz_drawn.get("zero_points_drawn"),
+            "dropped_rows": _mz_drawn.get("dropped_rows"),
+            "note": ("空单元格/缺失哨兵/无效数值按 complete-case 丢弃、绝不补零；"
+                     "真实零保留并参与统计与绘图；两者分别记录、图上分别编码"),
+        }
     code_path = build_code(args.work, args.out, ctx, spec)
     ctx["code_path"] = os.path.relpath(code_path, args.out)
     ctx["code_sha"] = K.sha256_file(code_path)
@@ -423,6 +447,17 @@ def main():
                                             "散点坐标/箱统计/直方箱计数/相关矩阵/文本包围盒）"},
         {"kind": "checks", "value": "out/verification.json（每条带 measured 实测值）"},
     ]
+    if ctx.get("missing_zero_tracking"):
+        ctx["evidence"].append({
+            "kind": "missing_zero_tracking",
+            "value": "out/result.json.missing_zero_tracking（空单元格/缺失与真实零逐列计数；"
+                     "折线缺失处断线、真实零保留在 0）",
+        })
+        ctx["changes"].append({
+            "what": "missing_zero_tracking（空单元格/缺失 vs 真实零）",
+            "who": "确定性脚本",
+            "note": "仅在数据存在真实零时启用；缺失 complete-case 不补零，0 保留参与统计",
+        })
 
     # report.md 先写：这样 contract 里的 `report` 字段能镜像真实文件与 sha256。
     md = ["# 运行报告", "",
@@ -442,6 +477,18 @@ def main():
         md.append(f"- `{meta['path']}` {meta['bytes']} B sha256={meta['sha256'][:16]}…")
     md += ["", "## 图注", "", caption, "", "## 不确定性与限制", ""]
     md += [f"- {u}" for u in uncertainty] or ["- （无）"]
+    if ctx.get("missing_zero_tracking"):
+        mzt = ctx["missing_zero_tracking"]
+        dt = mzt.get("dataset_totals") or {}
+        ct = mzt.get("chart_totals") or {}
+        md += ["", "## 空单元格 vs 真实零", "",
+               f"- 数据集：空单元格 {dt.get('empty_cells', 0)}、缺失哨兵 "
+               f"{dt.get('missing_sentinels', 0)}、无效数值 {dt.get('invalid_numeric', 0)}、"
+               f"缺失合计 {dt.get('missing_total', 0)}；真实零 {dt.get('real_zero', 0)}",
+               f"- 图上使用列：缺失合计 {ct.get('missing_total', 0)}、真实零 "
+               f"{ct.get('real_zero', 0)}",
+               "- 编码：空单元格/缺失按 complete-case 丢弃，不补 0，折线断线留白；"
+               "真实零保留并参与统计/在 0 处绘制（散点/折线为实心点）"]
     md += ["", "## 可复跑", "",
            f"```bash", "python scripts/viz_prep.py --input /input --out /app/work",
            "python scripts/viz_render.py --work /app/work --out /app/output",
@@ -516,6 +563,8 @@ def main():
         "format_gaps": ctx["format_gaps"],
         "layout_adjustment": ctx["layout_adjustment"],
     }
+    if ctx.get("missing_zero_tracking"):
+        result["missing_zero_tracking"] = ctx["missing_zero_tracking"]
     # 合同要 missing_information 本身时，镜像最终算好的那一份（不是空占位）
     for key in list(mirrored):
         if key.lower() in ("missing_information", "missing_fields", "missing"):
@@ -586,13 +635,21 @@ def _stats_ledger(drawn):
 
 def _n_ledger(drawn):
     d = drawn.get("dropped_rows") or {}
-    return {"used_rows": None, "dropped_rows": d.get("count"),
-            "missing_by_column": d.get("missing_by_column"),
-            "policy": d.get("policy"),
-            "per_group_n": ({b["level"]: b.get("n") for b in drawn.get("bars", [])}
-                            if drawn.get("bars") else
-                            ({b["label"]: b.get("n") for b in drawn.get("boxes", [])}
-                             if drawn.get("boxes") else None))}
+    out = {"used_rows": None, "dropped_rows": d.get("count"),
+           "missing_by_column": d.get("missing_by_column"),
+           "policy": d.get("policy"),
+           "per_group_n": ({b["level"]: b.get("n") for b in drawn.get("bars", [])}
+                           if drawn.get("bars") else
+                           ({b["label"]: b.get("n") for b in drawn.get("boxes", [])}
+                            if drawn.get("boxes") else None))}
+    mz = drawn.get("missing_zero_tracking")
+    if mz:
+        out["missing_zero_tracking"] = {
+            "totals_used": mz.get("totals_used"),
+            "used_columns": mz.get("used_columns"),
+            "policy": mz.get("policy"),
+        }
+    return out
 
 
 def _task_spec_assumptions(plan, spec, drawn, case):
@@ -638,6 +695,19 @@ def _task_spec_assumptions(plan, spec, drawn, case):
     if q.get("missing_total"):
         out.append({"name": "missing_policy", "value": "complete_case",
                     "basis": f"缺失 {q.get('missing_total')} 处；只做 complete-case 并记账",
+                    "assumed": False})
+    mz = (drawn.get("missing_zero_tracking") or
+          (q.get("missing_zero_tracking") if isinstance(q.get("missing_zero_tracking"), dict)
+           else {}))
+    if mz and mz.get("active"):
+        t = mz.get("dataset_totals") or mz.get("totals") or {}
+        ct = mz.get("chart_totals") or mz.get("totals_used") or {}
+        out.append({"name": "missing_zero_policy",
+                    "value": "separate_missing_and_real_zero",
+                    "basis": (f"数据集空单元格/缺失 {t.get('missing_total', 0)}（complete-case，"
+                              f"不补零）、真实零 {t.get('real_zero', 0)}；图上使用列缺失 "
+                              f"{ct.get('missing_total', 0)}、真实零 {ct.get('real_zero', 0)}；"
+                              "两者逐列分开记账并在图上分开编码（折线缺失断线、0 保留）"),
                     "assumed": False})
     return out
 

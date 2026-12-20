@@ -1174,6 +1174,101 @@ def main() -> int:
         and roles13i.get("group") == "batch",
         f"roles={roles13i}")
 
+    # ================= J 空单元格 vs 真实零 =================
+    # 夹具：value 列同时含空单元格、缺失哨兵 NA、真实零；另建一个柱图夹具验证聚合
+    # 保留真实零（0 进入均值）而缺失行 complete-case 丢弃。所有断言都要求旧正常样例
+    # （无真实零）不出现 missing_zero_tracking，保证正常输出逐字节不变。
+    j_line = fresh("vz-jline-")
+    mk_csv(j_line, "data.csv",
+           "time,value,group\n1,0,A\n2,1.5,A\n3,,A\n4,2.0,A\n5,0,A\n6,NA,A\n"
+           "7,3.0,A\n8,0,A\n9,1.0,B\n10,,B\n11,0,B\n12,2.5,B\n")
+    mk_csv(j_line, "task.md", "请绘制 value 随 time 变化的趋势折线图，并说明空单元格与真实零的处理。\n")
+    jdump(os.path.join(j_line, "case.json"),
+          {"case_id": "j-line-zero-missing", "data_file": "data.csv",
+           "output_contract": {"caption": None, "figure_paths": None, "chart_type": None}})
+    rcJL, workJL, outJL, ctxJL = chain(j_line)
+    mzJL = ctxJL["plan"].get("quality", {}).get("missing_zero_tracking", {})
+    tJL = mzJL.get("totals") or {}
+    colJL = (mzJL.get("columns") or {}).get("value") or {}
+    pcolJL = next((c for c in (ctxJL["plan"].get("data", {}).get("columns") or [])
+                   if c.get("name") == "value"), {})
+    add("J1 prep 分开记空单元格 / 缺失哨兵 / 真实零（不把 0 当缺失）",
+        mzJL.get("active") is True and tJL.get("empty_cells") == 2
+        and tJL.get("missing_sentinels") == 1 and tJL.get("missing_total") == 3
+        and tJL.get("real_zero") == 4 and colJL.get("both_present") is True
+        and pcolJL.get("empty_cells") == 2 and pcolJL.get("missing_sentinels") == 1
+        and pcolJL.get("real_zero") == 4,
+        f"active={mzJL.get('active')} totals={tJL} col={colJL} pcol={pcolJL}")
+
+    mz_itemJL = next((it for it in ctxJL["ver"].get("items", [])
+                      if it.get("check") == "missing_zero_tracking"), {})
+    want_capJL = ctxJL["drawn"].get("caption") or ""
+    res_mzJL = ctxJL["res"].get("missing_zero_tracking") or {}
+    add("J2 折线图：缺失处断线留白、真实零 0 保留；台账检查通过且写入 result.json",
+        all(rcJL[k][0] == 0 for k in ("prep", "render", "check", "assemble"))
+        and ctxJL["res"].get("status") == "ok"
+        and mz_itemJL.get("result") == "pass"
+        and (ctxJL["drawn"].get("missing_zero_tracking") or {}).get("line_gaps") == 3
+        and (ctxJL["drawn"].get("missing_zero_tracking") or {}).get("zero_points_drawn") == 4
+        and len(ctxJL["drawn"].get("lines") or []) == 5
+        and "真实零" in want_capJL and "空单元格/缺失" in want_capJL
+        and res_mzJL.get("active") is True
+        and (ctxJL["res"].get("n", {}).get("missing_zero_tracking") or {}).get("policy", {}).get("real_zero")
+        == "kept_as_numeric_zero"
+        and any(a.get("name") == "missing_zero_policy"
+                for a in ctxJL["res"].get("task_spec_assumptions", [])),
+        f"rc={ {k: rcJL[k][0] for k in ('prep','render','check','assemble')} } "
+        f"status={ctxJL['res'].get('status')} item={mz_itemJL.get('result')} "
+        f"drawn_mz={ctxJL['drawn'].get('missing_zero_tracking', {}).get('line_gaps')}")
+
+    # J3 负向注入：故意把台账改错，检查必须**指名**抓到；但它是软检查，不 blocked。
+    dJL = jload(os.path.join(workJL, "drawn.json"))
+    dJL["missing_zero_tracking"]["used_columns"]["value"]["real_zero"] += 1
+    jdump(os.path.join(workJL, "drawn.json"), dJL)
+    rc_injJL, so_injJL, _ = run([CHK, "--work", workJL, "--out", outJL])
+    ver_injJL = jload(os.path.join(outJL, "verification.json"), {})
+    add("J3 负向注入：篡改真实零台账 → missing_zero_tracking 被指名抓到（软伤、不新增硬门槛）",
+        rc_injJL == 0 and ver_injJL.get("status") == "partial"
+        and "missing_zero_tracking" in (ver_injJL.get("failed_soft") or [])
+        and "missing_zero_tracking" not in (ver_injJL.get("failed_hard") or []),
+        f"rc={rc_injJL} status={ver_injJL.get('status')} "
+        f"failed_soft={ver_injJL.get('failed_soft')} failed_hard={ver_injJL.get('failed_hard')}")
+
+    j_bar = fresh("vz-jbar-")
+    mk_csv(j_bar, "data.csv",
+           "category,value,group\nA,0,g1\nA,10,g1\nA,,g1\nB,0,g1\nB,,g1\nC,5,g1\nC,15,g1\n")
+    mk_csv(j_bar, "task.md", "请比较各 category 的 value 均值，画出柱状图，并区分空单元格与真实零。\n")
+    jdump(os.path.join(j_bar, "case.json"),
+          {"case_id": "j-bar-zero-missing", "data_file": "data.csv",
+           "output_contract": {"caption": None, "figure_paths": None, "chart_type": None}})
+    rcJB, workJB, outJB, ctxJB = chain(j_bar)
+    barsJB = {b["level"]: b for b in (ctxJB["drawn"].get("bars") or [])}
+    mzJB = (ctxJB["plan"].get("quality") or {}).get("missing_zero_tracking") or {}
+    add("J4 柱图聚合：真实零进入均值、缺失行丢弃（A=5 而非 3.33；B=0 可见）",
+        all(rcJB[k][0] == 0 for k in ("prep", "render", "check", "assemble"))
+        and ctxJB["res"].get("status") == "ok"
+        and abs((barsJB.get("A") or {}).get("height", -1) - 5.0) < 1e-9
+        and abs((barsJB.get("B") or {}).get("height", -1) - 0.0) < 1e-9
+        and abs((barsJB.get("C") or {}).get("height", -1) - 10.0) < 1e-9
+        and (barsJB.get("A") or {}).get("n") == 2
+        and (barsJB.get("B") or {}).get("n") == 1
+        and (ctxJB["drawn"].get("dropped_rows") or {}).get("count") == 2
+        and (mzJB.get("totals") or {}).get("real_zero") == 2
+        and (mzJB.get("totals") or {}).get("missing_total") == 2,
+        f"rc={ {k: rcJB[k][0] for k in ('prep','render','check','assemble')} } "
+        f"bars={ {k: (v.get('height'), v.get('n')) for k, v in barsJB.items()} } "
+        f"dropped={(ctxJB['drawn'].get('dropped_rows') or {}).get('count')} totals={mzJB.get('totals')}")
+
+    # J5 反向保护：既有不含真实零的正常样例不启用该字段，输出结构保持原样
+    no_mz_demo = ("missing_zero_tracking" not in (ctxB["plan"].get("quality") or {})
+                  and "missing_zero_tracking" not in ctxB["res"]
+                  and all(it.get("check") != "missing_zero_tracking"
+                          for it in ctxB["ver"].get("items", [])))
+    no_mz_wide = "missing_zero_tracking" not in (planW.get("quality") or {})
+    add("J5 无真实零的正常样例（demo/wide）不启用 missing_zero_tracking（正常输出逐字节兼容）",
+        no_mz_demo and no_mz_wide and ctxB["res"].get("status") == "ok",
+        f"demo={no_mz_demo} wide={no_mz_wide} status={ctxB['res'].get('status')}")
+
     # ================= H 汇总 ===============
     npass = sum(1 for c in checks if c["status"] == "pass")
     nfail = sum(1 for c in checks if c["status"] == "fail")

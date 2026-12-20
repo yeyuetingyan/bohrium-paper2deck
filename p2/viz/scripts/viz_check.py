@@ -120,6 +120,64 @@ def _num(v):
         return None
 
 
+# 空单元格 vs 真实零：核验侧独立分类（不 import 渲染/预处理）
+_MISSING_SENTINELS = frozenset(("na", "n/a", "nan", "null", "none", "-", "?"))
+
+
+def _mz_kind(value, dtype):
+    if value is None:
+        return "empty"
+    if isinstance(value, bool):
+        return "invalid" if dtype == "numeric" else "nonzero"
+    if isinstance(value, (int, float)):
+        x = float(value)
+        if x != x:
+            return "sentinel"
+        return "zero" if x == 0.0 else "nonzero"
+    s = str(value).strip()
+    if s == "":
+        return "empty"
+    if s.lower() in _MISSING_SENTINELS:
+        return "sentinel"
+    if dtype == "numeric":
+        x = _num(value)
+        if x is None:
+            return "invalid"
+        if x != x:
+            return "sentinel"
+        return "zero" if x == 0.0 else "nonzero"
+    return "nonzero"
+
+
+def _mz_recompute(D):
+    per = {}
+    n = len(D.rows)
+    for name in D.cols:
+        dtype = D.dtypes.get(name)
+        raw = D.raw(name)
+        d = {"dtype": dtype, "n": n, "empty_cells": 0, "missing_sentinels": 0,
+             "invalid_numeric": 0, "real_zero": 0, "nonzero": 0}
+        for v in raw:
+            kind = _mz_kind(v, dtype)
+            if kind == "empty":
+                d["empty_cells"] += 1
+            elif kind == "sentinel":
+                d["missing_sentinels"] += 1
+            elif kind == "invalid":
+                d["invalid_numeric"] += 1
+            elif kind == "zero":
+                d["real_zero"] += 1
+            else:
+                d["nonzero"] += 1
+        d["missing_total"] = d["empty_cells"] + d["missing_sentinels"] + d["invalid_numeric"]
+        d["both_present"] = bool(d["missing_total"] > 0 and d["real_zero"] > 0)
+        per[name] = d
+    totals = {k: sum((s.get(k) or 0) for s in per.values())
+              for k in ("empty_cells", "missing_sentinels", "invalid_numeric",
+                        "missing_total", "real_zero", "nonzero")}
+    return per, totals
+
+
 class Data:
     def __init__(self, data, plan):
         self.cols = data["columns"]
@@ -464,6 +522,99 @@ def run(work, out, case=None):
 
     ctx["n_kept"] = n_kept
     ctx["dropped"] = dropped
+
+    # ---------------- 空单元格 vs 真实零（只在数据确有真实零时启用；不新增硬门槛）
+    mz_plan = (plan.get("quality") or {}).get("missing_zero_tracking") or {}
+    mz_drawn = drawn.get("missing_zero_tracking") or {}
+    if mz_plan.get("active") or mz_drawn.get("active"):
+        rec_cols, rec_totals = _mz_recompute(D)
+        mismatches = []
+        pcols = mz_plan.get("columns") or {}
+        if not mz_plan.get("active"):
+            mismatches.append({"where": "plan", "why": "plan 未标 active"})
+        for name, rec in rec_cols.items():
+            p = pcols.get(name)
+            if not isinstance(p, dict):
+                mismatches.append({"where": "plan.columns", "column": name,
+                                   "why": "缺少列台账"})
+                continue
+            for k in ("empty_cells", "missing_sentinels", "invalid_numeric",
+                      "missing_total", "real_zero", "nonzero"):
+                if int(p.get(k) or 0) != int(rec.get(k) or 0):
+                    mismatches.append({"where": "plan.columns", "column": name, "field": k,
+                                       "got": p.get(k), "want": rec.get(k)})
+        ptot = mz_plan.get("totals") or {}
+        for k, want in rec_totals.items():
+            if int(ptot.get(k) or 0) != int(want):
+                mismatches.append({"where": "plan.totals", "field": k,
+                                   "got": ptot.get(k), "want": want})
+        if not mz_drawn.get("active"):
+            mismatches.append({"where": "drawn", "why": "drawn 未写 missing_zero_tracking"})
+        used = mz_drawn.get("used_columns") or {}
+        for name, s in used.items():
+            rec = rec_cols.get(name)
+            if not rec:
+                mismatches.append({"where": "drawn.used_columns", "column": name,
+                                   "why": "列不在数据里"})
+                continue
+            for k in ("empty_cells", "missing_sentinels", "invalid_numeric",
+                      "missing_total", "real_zero", "nonzero"):
+                if int(s.get(k) or 0) != int(rec.get(k) or 0):
+                    mismatches.append({"where": "drawn.used_columns", "column": name,
+                                       "field": k, "got": s.get(k), "want": rec.get(k)})
+        utot = mz_drawn.get("totals_used") or {}
+        for k in ("empty_cells", "missing_sentinels", "invalid_numeric",
+                  "missing_total", "real_zero", "nonzero"):
+            want = sum(int((rec_cols.get(n) or {}).get(k) or 0) for n in used)
+            if int(utot.get(k) or 0) != want:
+                mismatches.append({"where": "drawn.totals_used", "field": k,
+                                   "got": utot.get(k), "want": want})
+        # 行丢弃记账（数值列）必须等于独立复算的缺失数
+        dm = (drawn.get("dropped_rows") or {}).get("missing_by_column") or {}
+        for name, got in dm.items():
+            rec = rec_cols.get(name)
+            if rec and rec.get("dtype") == "numeric" and int(got or 0) != rec["missing_total"]:
+                mismatches.append({"where": "drawn.dropped_rows", "column": name,
+                                   "got": got, "want": rec["missing_total"]})
+        ve = mz_drawn.get("visual_encoding") or {}
+        if not (ve.get("real_zero") and ve.get("missing")):
+            mismatches.append({"where": "drawn.visual_encoding",
+                               "why": "缺少真实零/缺失的图上编码说明"})
+        # 折线缺失处必须留空断线（不跨缺失连线）；0 仍是实心点
+        if chart == "line" and xcol and ycol:
+            xraw = D.raw(xcol)
+            xnum = D.nums(xcol)
+            if D.dtypes.get(xcol) == "numeric":
+                xok = [xnum[i] is not None for i in range(n_total)]
+            else:
+                xok = [xraw[i] is not None and str(xraw[i]).strip() != ""
+                       for i in range(n_total)]
+            ynum = D.nums(ycol)
+            want_gaps = sum(1 for i in range(n_total) if xok[i] and ynum[i] is None)
+            if int(mz_drawn.get("line_gaps") or 0) != want_gaps:
+                mismatches.append({"where": "drawn.line_gaps",
+                                   "got": mz_drawn.get("line_gaps"), "want": want_gaps})
+            want_zero = sum(1 for i in range(n_total)
+                            if xok[i] and ynum[i] is not None and abs(ynum[i]) < 1e-12)
+            if int(mz_drawn.get("zero_points_drawn") or 0) != want_zero:
+                mismatches.append({"where": "drawn.zero_points_drawn",
+                                   "got": mz_drawn.get("zero_points_drawn"), "want": want_zero})
+        elif chart == "scatter" and xcol and ycol:
+            xnum = D.nums(xcol)
+            ynum = D.nums(ycol)
+            want_zero = sum(1 for i in range(n_total)
+                            if xnum[i] is not None and ynum[i] is not None
+                            and abs(ynum[i]) < 1e-12)
+            if int(mz_drawn.get("zero_points_drawn") or 0) != want_zero:
+                mismatches.append({"where": "drawn.zero_points_drawn",
+                                   "got": mz_drawn.get("zero_points_drawn"), "want": want_zero})
+        v.check("missing_zero_tracking", not mismatches,
+                ("空单元格/缺失与真实零独立复算一致；used 列与图上编码已记录"
+                 if not mismatches else f"缺失/零台账不符：{len(mismatches)} 处"),
+                measured={"plan_totals": ptot, "recomputed_totals": rec_totals,
+                          "used_totals": utot,
+                          "used_columns": sorted(used.keys()),
+                          "mismatches": mismatches[:8]})
 
     if chart in ("scatter", "line"):
         key = "points" if chart == "scatter" else "lines"

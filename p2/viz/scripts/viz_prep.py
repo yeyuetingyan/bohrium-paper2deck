@@ -114,6 +114,110 @@ def _looks_numeric(cell):
     return _to_number(cell) is not None
 
 
+# 空单元格 / 缺失哨兵 / 真实零：**三者不是一回事**。
+# 这里只做语义分类（不修改原值）；是否在产物里启用 missing_zero_tracking，
+# 由 build_missing_zero_tracking() 的 active 决定（仅当数据里确有真实零时启用，
+# 这样不含真实零的既有正常样例输出保持逐字节不变）。
+_MISSING_SENTINELS = frozenset(("na", "n/a", "nan", "null", "none", "-", "?"))
+
+
+def _cell_semantics(value, dtype):
+    """把单个原始单元格分成 empty / missing_sentinel / invalid_numeric / real_zero / nonzero。
+
+    * empty：None 或空白字符串（空单元格，绝不当作 0）；
+    * missing_sentinel：NA/N/A/NaN/Null/None/-/?；
+    * invalid_numeric：数值列里既非空也非哨兵、却解析不成数字的文本；
+    * real_zero：能解析成数值 0（含 0.0、0%），是实测零，保留参与统计；
+    * nonzero：其它可解析数值 / 文本取值。
+    """
+    if value is None:
+        return "empty"
+    if isinstance(value, bool):
+        return "invalid_numeric" if dtype == "numeric" else "nonzero"
+    if isinstance(value, (int, float)):
+        x = float(value)
+        if x != x:  # NaN
+            return "missing_sentinel"
+        return "real_zero" if x == 0.0 else "nonzero"
+    s = str(value).strip()
+    if s == "":
+        return "empty"
+    if s.lower() in _MISSING_SENTINELS:
+        return "missing_sentinel"
+    if dtype == "numeric":
+        x = _to_number(value)
+        if x is None:
+            return "invalid_numeric"
+        if x != x:
+            return "missing_sentinel"
+        return "real_zero" if x == 0.0 else "nonzero"
+    return "nonzero"
+
+
+def build_missing_zero_tracking(columns, profiles, rows):
+    """独立统计每列的空单元格 vs 真实零，返回可落盘的台账。
+
+    active 仅在**数据集存在真实零**时为 True：这份台账与 missing_zero_tracking
+    字段只在需要区分“空/缺失”与“0”时出现，既有不含真实零的样例保持逐字节不变。
+    """
+    per = {}
+    totals = {"empty_cells": 0, "missing_sentinels": 0, "invalid_numeric": 0,
+              "missing_total": 0, "real_zero": 0, "nonzero": 0}
+    n = len(rows)
+    for j, name in enumerate(columns):
+        dtype = (profiles[j].get("dtype") if j < len(profiles) else "text")
+        c = {"dtype": dtype, "n": n, "empty_cells": 0, "missing_sentinels": 0,
+             "invalid_numeric": 0, "real_zero": 0, "nonzero": 0}
+        for r in rows:
+            v = r[j] if j < len(r) else None
+            kind = _cell_semantics(v, dtype)
+            if kind == "empty":
+                c["empty_cells"] += 1
+            elif kind == "missing_sentinel":
+                c["missing_sentinels"] += 1
+            elif kind == "invalid_numeric":
+                c["invalid_numeric"] += 1
+            elif kind == "real_zero":
+                c["real_zero"] += 1
+            else:
+                c["nonzero"] += 1
+        c["missing_total"] = c["empty_cells"] + c["missing_sentinels"] + c["invalid_numeric"]
+        c["both_present"] = bool(c["missing_total"] > 0 and c["real_zero"] > 0)
+        per[str(name)] = c
+        for k in totals:
+            totals[k] += c[k]
+    active = bool(totals["real_zero"] > 0)
+    return {
+        "schema": "viz-missing-zero/v1",
+        "active": active,
+        "policy": {
+            "missing": "complete_case_drop_not_zero",
+            "real_zero": "kept_as_numeric_zero",
+        },
+        "n_rows": n,
+        "totals": totals,
+        "columns": per,
+        "columns_with_missing": [k for k, v in per.items() if v["missing_total"] > 0],
+        "columns_with_real_zero": [k for k, v in per.items() if v["real_zero"] > 0],
+        "columns_with_both": [k for k, v in per.items() if v["both_present"]],
+        "note": ("空单元格/缺失哨兵/无效数值按缺失处理（complete-case，不补零）；"
+                 "能解析成数值 0 的单元格是真实零，保留并参与统计与绘图"),
+    }
+
+
+def _enrich_profiles_with_zero_ledger(cols, mz):
+    """只在 active 时把分列台账写进列剖面；不改 inactive 样例的既有字段。"""
+    for c in cols:
+        s = mz["columns"].get(c["name"])
+        if not s:
+            continue
+        for k in ("empty_cells", "missing_sentinels", "invalid_numeric",
+                  "real_zero", "nonzero", "missing_total", "both_present"):
+            c[k] = s[k]
+        c["missing"] = s["missing_total"]
+        c["missing_rate"] = round(s["missing_total"] / max(1, s["n"]), 4)
+
+
 def _parse_rows_for(text, name):
     if name == "whitespace":
         return [ln.split() for ln in text.splitlines() if ln.strip()]
@@ -1100,6 +1204,9 @@ def main():
                    directories_scanned=src.get("directories_scanned"))
     columns, rows = parsed["columns"], parsed["rows"]
     cols = profile(columns, rows)
+    missing_zero = build_missing_zero_tracking(columns, cols, rows)
+    if missing_zero["active"]:
+        _enrich_profiles_with_zero_ledger(cols, missing_zero)
     units = load_units()
     family = detect_family(columns, units)
     # 来源族只是**列名层面的线索**：行数对不上就不许借它的量纲登记表，
@@ -1417,6 +1524,15 @@ def main():
         if c["dtype"] == "numeric" and c["n_unique"] == 1:
             issues.append({"kind": "constant_column", "column": c["name"],
                            "note": "常数列，画出来是一条线，不要当 y"})
+    if missing_zero["active"]:
+        for colname in missing_zero["columns_with_both"]:
+            s = missing_zero["columns"][colname]
+            issues.append({
+                "kind": "missing_vs_real_zero", "column": colname,
+                "count": s["missing_total"] + s["real_zero"],
+                "note": (f"空单元格/缺失 {s['missing_total']} 个（complete-case，不补零）"
+                         f"与真实零 {s['real_zero']} 个（保留并参与统计）已分开记账"),
+            })
     if len(rows) < 5:
         issues.append({"kind": "tiny_sample", "rows": len(rows),
                        "note": "样本量 < 5，误差线与分布图不可靠，必须在图注写明 n"})
@@ -1437,6 +1553,11 @@ def main():
     # 落盘
     os.makedirs(args.out, exist_ok=True)
     n_rows = len(rows)
+    quality = {"issues": issues, "duplicate_rows": dup,
+               "missing_total": sum(c["missing"] for c in cols),
+               "usable_columns": [c["name"] for c in usable]}
+    if missing_zero["active"]:
+        quality["missing_zero_tracking"] = missing_zero
     plan = {
         "schema": "viz-plan/v1",
         "generated_at": K.now_iso(),
@@ -1476,9 +1597,7 @@ def main():
                                 family.get("declared_rows") == n_rows),
             "value_level_verification": "not_performed",
         },
-        "quality": {"issues": issues, "duplicate_rows": dup,
-                    "missing_total": sum(c["missing"] for c in cols),
-                    "usable_columns": [c["name"] for c in usable]},
+        "quality": quality,
         "roles": roles,
         "target": {"column": target, "source": target_src},
         "group": {"column": group},
@@ -1521,10 +1640,24 @@ def main():
         md.append("（无）")
     for i in issues:
         md.append(f"- `{i['kind']}` {i.get('column', '')} {i.get('count', '')}：{i['note']}")
+    if missing_zero["active"]:
+        md += ["", "## 空单元格 vs 真实零", "",
+               "| 列 | 空单元格 | 缺失哨兵 | 无效数值 | 缺失合计 | 真实零 | 非零 |",
+               "|---|---:|---:|---:|---:|---:|---:|"]
+        for name, s in missing_zero["columns"].items():
+            md.append(f"| {name} | {s['empty_cells']} | {s['missing_sentinels']} | "
+                      f"{s['invalid_numeric']} | {s['missing_total']} | "
+                      f"{s['real_zero']} | {s['nonzero']} |")
+        md += ["", "> " + missing_zero["note"]]
     K.dump_text(os.path.join(args.out, "issues.md"), "\n".join(md))
-    K.emit({"status": "ok", "rows": n_rows, "cols": len(columns),
-            "goal": goal, "chart": chosen["chart"], "task_found": bool(task_text),
-            "data_kind": src.get("kind")})
+    emitted = {"status": "ok", "rows": n_rows, "cols": len(columns),
+               "goal": goal, "chart": chosen["chart"], "task_found": bool(task_text),
+               "data_kind": src.get("kind")}
+    if missing_zero["active"]:
+        emitted["missing_zero_tracking"] = True
+        emitted["real_zero"] = missing_zero["totals"]["real_zero"]
+        emitted["missing_total"] = missing_zero["totals"]["missing_total"]
+    K.emit(emitted)
     return 0
 
 

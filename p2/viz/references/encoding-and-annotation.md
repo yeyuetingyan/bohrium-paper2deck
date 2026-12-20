@@ -20,6 +20,12 @@
 - `y.aggregate` ∈ `mean | median | sum`（逐点图型为 `raw`）。
 - 一行数据只在**用到的列全部非缺失**时进入聚合（complete-case），
   丢了多少行、哪几列缺，全部记进 `drawn.dropped_rows` 与图注，**不插补**。
+- **空单元格/缺失 ≠ 真实零**：空单元格、NA/N/A/NaN/Null/None/-/? 等缺失哨兵与数值列无效文本
+  都按缺失处理（不补 0）；能解析成数值 0 的单元格是真实零，保留进统计。
+  数据含真实零时，`plan.quality.missing_zero_tracking` / `drawn.missing_zero_tracking` /
+  `result.json.missing_zero_tracking` 逐列记 `empty_cells / missing_sentinels /
+  invalid_numeric / missing_total / real_zero / nonzero`；折线在缺失处断线留白、
+  不跨缺失连线，散点/折线的真实零以实心点画在 0；无真实零的样例不启用该字段。
 - 缺失率 > 50% 的列会被排除出可用列（并在 `plan.quality.issues` 说明）。
 - 列排序：`sort ∈ none(按出现顺序) | asc | desc`。折线一律按 x 升序，
   并在图注写明"按 x 升序连接相邻观测点"。

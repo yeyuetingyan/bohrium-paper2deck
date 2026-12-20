@@ -18,12 +18,12 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 产物在 `out/`：`figure.svg` `figure.pdf` `figure.png` `figure_caption.md` `figure_code.py`
 `result.json`（合同字段镜像到根层、带 `case_id`）`verification.json` `report.md`。
 
-看它能不能跑：`python tests/selftest.py` —— **107 条断言，rc=0 即全过**。
+看它能不能跑：`python tests/selftest.py` —— **112 条断言，rc=0 即全过**。
 
 ## 目录
 
 ```
-SKILL.md                        入口（触发条件 / 四步流程 / 48 条核验判据（16 硬）/ 边界）
+SKILL.md                        入口（触发条件 / 四步流程 / 48 条核验判据（16 硬）+ 条件检查 / 边界）
 SUBMISSION.md                   提交说明（好任务 / 好作品 / 好效果）
 GITHUB_URL.txt                  公开作品链接
 scripts/
@@ -31,7 +31,7 @@ scripts/
   viz_render.py                 第 2 步：出图（12 种规范图型：bar/grouped_bar/stacked_bar/
                                 horizontal_bar/box/violin/hist/line/scatter/heatmap/pie/dual_axis）
                                 + 元素回读 + 导出
-  viz_check.py                  第 3 步：48 条核验（16 硬），读像素/PDF/SVG 字节
+  viz_check.py                  第 3 步：48 条核验（16 硬）+ 条件软检查 missing_zero_tracking，读像素/PDF/SVG 字节
   viz_assemble.py               第 4 步：result.json + report.md + figure_code.py
   viz_kit.py                    共用原语（字形覆盖 / ΔE / 色觉模拟 / 几何 / 文本体检）
   palette_select.py             分类调色板选择器（带反证实测）
@@ -54,11 +54,11 @@ examples/
   wide/                         合成示例 2（60 行 7 列宽表）
   make_specs.py                 生成 6 个正例 + 4 个负例 spec
 tests/
-  selftest.py                   107 条断言（含逐元素负向注入、降级路径、案例强制图型、回归组 I）
+  selftest.py                   112 条断言（含逐元素负向注入、降级路径、案例强制图型、回归组 I、空单元格/真实零组 J）
   check_skill_md.py             14 条断言：SKILL.md 与代码/文档口径一致性检查
 ```
 
-R2 在 `result.json` 增加 `task_spec_assumptions` / `baseline_comparison` / `format_gaps` / `layout_adjustment` 四个契约扩展字段；不改变原有 48 条核验、硬伤定义与三状态。字段语义见 `references/contract-extensions.md`。
+R2 在 `result.json` 增加 `task_spec_assumptions` / `baseline_comparison` / `format_gaps` / `layout_adjustment` 四个契约扩展字段；不改原有 48 条核验与三状态。R4 新增**空单元格/缺失 vs 真实零**记账（`plan.quality.missing_zero_tracking` / `drawn.missing_zero_tracking` / `result.json.missing_zero_tracking`）与条件软检查 `missing_zero_tracking`：仅数据含真实零时启用，缺失按 complete-case 不补零、折线断线留白，真实零保留参与统计并以实心点落在 0；无真实零的正常样例输出不变。字段语义见 `references/contract-extensions.md`。
 
 > 自检**不往包里写报告**：`--json` 传包内路径时会自动改写到临时目录，
 > 因为题面明令「不许交正式测试输出」（`Do not submit prepared answers or formal test outputs`）。

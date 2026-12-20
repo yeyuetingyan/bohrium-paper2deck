@@ -2,6 +2,11 @@
 
 以下字段在 `viz_assemble.py` 产出中固定出现，用于让下游区分「规则提议 / 手动覆盖 / 基线差异 / 格式缺口 / 版式调整建议」。
 它们不改变原有的 48 条核验与三状态判定，也不改变硬伤定义。
+R4 仅在数据确有真实零时追加 `result.json.missing_zero_tracking`（与条件软检查同名）：
+`dataset_totals` / `dataset_columns` 记空单元格、缺失哨兵、无效数值、缺失合计与真实零计数；
+`chart_totals` / `chart_used_columns` 记图使用列；`visual_encoding` / `line_gaps` / `zero_points_drawn`
+记图上分开编码与断线/零点证据。空单元格/缺失 complete-case 不补零，数值 0 保留参与统计。
+`task_spec_assumptions` 同步追加 `missing_zero_policy`。
 
 ## `task_spec_assumptions`
 

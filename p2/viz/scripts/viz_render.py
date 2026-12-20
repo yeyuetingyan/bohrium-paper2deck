@@ -248,6 +248,64 @@ def complete_case(frame, cols):
     return kept, dropped, miss
 
 
+# ------------------------------------------------------------------ 空单元格 vs 真实零
+_MISSING_SENTINELS = frozenset(("na", "n/a", "nan", "null", "none", "-", "?"))
+
+
+def _tracking_kind(value, dtype):
+    """与 prep 同口径的独立分类：空 / 缺失哨兵 / 无效数值 / 真实零 / 非零。"""
+    if value is None:
+        return "empty"
+    if isinstance(value, bool):
+        return "invalid" if dtype == "numeric" else "nonzero"
+    if isinstance(value, (int, float)):
+        x = float(value)
+        if x != x:
+            return "sentinel"
+        return "zero" if x == 0.0 else "nonzero"
+    s = str(value).strip()
+    if s == "":
+        return "empty"
+    if s.lower() in _MISSING_SENTINELS:
+        return "sentinel"
+    if dtype == "numeric":
+        x = _num(value)
+        if x is None:
+            return "invalid"
+        if x != x:
+            return "sentinel"
+        return "zero" if x == 0.0 else "nonzero"
+    return "nonzero"
+
+
+def _tracking_stats(frame, cols):
+    per = {}
+    n = len(frame.rows)
+    for c in cols:
+        if c not in frame.idx:
+            continue
+        j = frame.idx[c]
+        dtype = frame.dtypes.get(c)
+        d = {"dtype": dtype, "n": n, "empty_cells": 0, "missing_sentinels": 0,
+             "invalid_numeric": 0, "real_zero": 0, "nonzero": 0}
+        for r in frame.rows:
+            kind = _tracking_kind(r[j] if j < len(r) else None, dtype)
+            if kind == "empty":
+                d["empty_cells"] += 1
+            elif kind == "sentinel":
+                d["missing_sentinels"] += 1
+            elif kind == "invalid":
+                d["invalid_numeric"] += 1
+            elif kind == "zero":
+                d["real_zero"] += 1
+            else:
+                d["nonzero"] += 1
+        d["missing_total"] = d["empty_cells"] + d["missing_sentinels"] + d["invalid_numeric"]
+        d["both_present"] = bool(d["missing_total"] > 0 and d["real_zero"] > 0)
+        per[c] = d
+    return per
+
+
 def level_order(frame, col, sort_key):
     vals = frame.categorical(col)
     seen, order = set(), []
@@ -510,6 +568,10 @@ def build_figure(frame, spec):
     if drawn_palette_fallback:
         drawn["warnings"].append(drawn_palette_fallback)
 
+    _mz_plan = (frame.plan.get("quality") or {}).get("missing_zero_tracking") or {}
+    mz_active = bool(_mz_plan.get("active"))
+    _mz_extra = {}
+
     # ---- 取列与完整案例
     xcol = (enc.get("x") or {}).get("column")
     ycol = (enc.get("y") or {}).get("column")
@@ -771,8 +833,18 @@ def build_figure(frame, spec):
         drawn["x_axis"] = {"column": xcol, "mode": xa["mode"], "levels": xa["levels"]}
         xv = xa["positions"]
         yv = frame.num(ycol)
-        order = sorted([i for i in kept if xv[i] is not None and yv[i] is not None],
-                       key=lambda i: xv[i])
+        if mz_active:
+            xraw = frame.col(xcol)
+            if frame.dtypes.get(xcol) == "numeric":
+                x_ok = [xv[i] is not None for i in range(len(frame.rows))]
+            else:
+                x_ok = [xraw[i] is not None and str(xraw[i]).strip() != ""
+                        for i in range(len(frame.rows))]
+            plot_order = sorted([i for i in range(len(frame.rows)) if x_ok[i]],
+                                key=lambda i: xv[i])
+        else:
+            plot_order = sorted([i for i in kept if xv[i] is not None and yv[i] is not None],
+                                key=lambda i: xv[i])
         if xa["mode"] == "category_index" and xa["levels"]:
             ax.set_xticks(range(len(xa["levels"])))
             _lv = [str(lv) for lv in xa["levels"]]
@@ -782,27 +854,64 @@ def build_figure(frame, spec):
         series = ([g for g in level_order(frame, gcol, "none")] if gcol else [None])
         gvals = frame.categorical(gcol) if gcol else [None] * len(frame.rows)
         drawn["lines"] = []
-        xs_used = [xv[i] for i in order]
+        xs_used = [xv[i] for i in plot_order if yv[i] is not None]
         dup_x = len(set(xs_used)) < len(xs_used)
         if dup_x:
             drawn["warnings"].append(
                 "line_with_duplicate_x:x 上有重复取值，**不连线**（连线会表示一个不存在的"
                 "相邻关系），只画点；要连线请给一个每行唯一的有序 x（时间/剂量/序号）")
         for gi, g in enumerate(series):
-            idx = [i for i in order if gvals[i] == g]
-            if not idx:
-                continue
-            c = palette[gi % len(palette)]
-            ax.plot([xv[i] for i in idx], [yv[i] for i in idx], color=c,
-                    linewidth=1.1, marker="o", markersize=2.4,
-                    linestyle=("none" if dup_x else "-"),
-                    markeredgecolor="black", markeredgewidth=0.3,
-                    label=("" if g is None else str(g)), zorder=3)
-            drawn["lines"].append({"group": "" if g is None else str(g),
-                                   "x": [round(xv[i], 9) for i in idx],
-                                   "y": [round(yv[i], 9) for i in idx],
-                                   "color": c})
-            drawn["groups"][("" if g is None else g)] = c
+            if mz_active:
+                idx_all = [i for i in plot_order if gvals[i] == g]
+                segs, cur, gap_count = [], [], 0
+                for i in idx_all:
+                    if yv[i] is None:
+                        # 缺失留白：不补 0，也不跨过缺失连成一条假连续线
+                        gap_count += 1
+                        if cur:
+                            segs.append(cur)
+                            cur = []
+                    else:
+                        cur.append(i)
+                if cur:
+                    segs.append(cur)
+                idx = [i for seg in segs for i in seg]
+                _mz_extra["line_gaps"] = _mz_extra.get("line_gaps", 0) + gap_count
+                if gap_count:
+                    _mz_extra.setdefault("groups_with_line_gap", []).append(
+                        "" if g is None else str(g))
+                if not idx:
+                    continue
+                c = palette[gi % len(palette)]
+                for si, seg in enumerate(segs):
+                    ax.plot([xv[i] for i in seg], [yv[i] for i in seg], color=c,
+                            linewidth=1.1, marker="o", markersize=2.4,
+                            linestyle=("none" if dup_x else "-"),
+                            markeredgecolor="black", markeredgewidth=0.3,
+                            label=(("" if g is None else str(g)) if si == 0 else "_nolegend_"),
+                            zorder=3)
+                    drawn["lines"].append({"group": "" if g is None else str(g),
+                                           "x": [round(xv[i], 9) for i in seg],
+                                           "y": [round(yv[i], 9) for i in seg],
+                                           "color": c, "segment": si,
+                                           "n_segments": len(segs)})
+                _mz_extra["line_segments"] = _mz_extra.get("line_segments", 0) + len(segs)
+                drawn["groups"][("" if g is None else g)] = c
+            else:
+                idx = [i for i in plot_order if gvals[i] == g]
+                if not idx:
+                    continue
+                c = palette[gi % len(palette)]
+                ax.plot([xv[i] for i in idx], [yv[i] for i in idx], color=c,
+                        linewidth=1.1, marker="o", markersize=2.4,
+                        linestyle=("none" if dup_x else "-"),
+                        markeredgecolor="black", markeredgewidth=0.3,
+                        label=("" if g is None else str(g)), zorder=3)
+                drawn["lines"].append({"group": "" if g is None else str(g),
+                                       "x": [round(xv[i], 9) for i in idx],
+                                       "y": [round(yv[i], 9) for i in idx],
+                                       "color": c})
+                drawn["groups"][("" if g is None else g)] = c
         drawn["x_sorted"] = True
         ax.set_xlabel(labels.get("xlabel") or xcol, fontsize=BASE_FONT)
         ax.set_ylabel(labels.get("ylabel") or ycol, fontsize=BASE_FONT)
@@ -1191,6 +1300,54 @@ def build_figure(frame, spec):
                       "fontname": str(t.get_fontname()), "bbox_px": box,
                       "role": role, "rotation": float(t.get_rotation())})
     drawn["texts"] = texts
+    if mz_active:
+        used_cols = []
+        for c in [xcol, ycol, y2col, gcol] + list(enc.get("columns") or []):
+            if c and c in frame.idx and c not in used_cols:
+                used_cols.append(c)
+        if not used_cols:
+            used_cols = list(frame.idx)
+        tracked = _tracking_stats(frame, used_cols)
+        tkeys = ("empty_cells", "missing_sentinels", "invalid_numeric",
+                 "missing_total", "real_zero", "nonzero")
+        totals_used = {k: sum((s.get(k) or 0) for s in tracked.values()) for k in tkeys}
+        if chart in ("line", "scatter"):
+            if chart == "line":
+                zero_pts = sum(1 for ln in (drawn.get("lines") or [])
+                               for y in (ln.get("y") or []) if abs(float(y)) < 1e-12)
+            else:
+                zero_pts = sum(1 for p in (drawn.get("points") or [])
+                               for y in (p.get("y") or []) if abs(float(y)) < 1e-12)
+            _mz_extra["zero_points_drawn"] = zero_pts
+        if chart == "line":
+            _mz_extra.setdefault("line_gaps", 0)
+            _mz_extra.setdefault("line_segments", len(drawn.get("lines") or []))
+            _mz_extra.setdefault("groups_with_line_gap", [])
+        mz = {
+            "schema": "viz-missing-zero/v1",
+            "active": True,
+            "policy": {
+                "missing": "complete_case_drop_not_zero",
+                "real_zero": "kept_as_numeric_zero",
+            },
+            "n_rows": len(frame.rows),
+            "n_kept": len(kept),
+            "used_columns": tracked,
+            "totals_used": totals_used,
+            "dataset_totals": (_mz_plan.get("totals") if isinstance(_mz_plan.get("totals"), dict)
+                               else None),
+            "dropped_rows": drawn.get("dropped_rows"),
+            "visual_encoding": {
+                "real_zero": "真实零=数值 0：保留参与统计；散点/折线在 y=0 以实心点绘制",
+                "missing": "空单元格/缺失=complete-case 丢弃、不补零；折线在缺失处断线留白，不跨缺失连线",
+                "solid_marker": "实测零（实心点/纳入柱高与统计）",
+                "gap": "缺失（留白/断线；不当成 0）",
+            },
+            "note": ("prep→render 全程分开记录：空单元格/缺失哨兵/无效数值不进统计、不补零；"
+                     "数值 0 是真实零，保留进图与统计"),
+        }
+        mz.update(_mz_extra)
+        drawn["missing_zero_tracking"] = mz
     drawn["n_used"] = len(kept)
     drawn["xlim"] = [float(ax.get_xlim()[0]), float(ax.get_xlim()[1])]
     drawn["ylim"] = [float(ax.get_ylim()[0]), float(ax.get_ylim()[1])]
@@ -1438,6 +1595,27 @@ def build_caption(frame, spec, drawn):
         miss = dr.get("missing_by_column") or {}
         cols = ", ".join(f"{k}({v})" for k, v in miss.items() if v)
         parts.append(f"{dr['count']} 行因 {cols} 缺失未纳入（complete-case，未插补）")
+    mz = drawn.get("missing_zero_tracking")
+    if mz:
+        tu = mz.get("totals_used") or {}
+        dt = mz.get("dataset_totals") or {}
+        used = mz.get("used_columns") or {}
+        per = []
+        for name, s in used.items():
+            if s.get("missing_total") or s.get("real_zero"):
+                per.append(f"{name}(缺失 {s.get('missing_total', 0)} / 实测零 "
+                           f"{s.get('real_zero', 0)})")
+        bits = (f"数据口径：数据集空单元格/缺失 {dt.get('missing_total', tu.get('missing_total', 0))} 个"
+                f"（空单元格 {dt.get('empty_cells', 0)}、缺失哨兵 {dt.get('missing_sentinels', 0)}、"
+                f"无效数值 {dt.get('invalid_numeric', 0)}）、真实零 {dt.get('real_zero', tu.get('real_zero', 0))} 个；"
+                f"图上使用列空单元格/缺失 {tu.get('missing_total', 0)} 个、真实零 {tu.get('real_zero', 0)} 个；"
+                "缺失按 complete-case 丢弃、绝不以 0 填补，真实零保留并参与统计")
+        if "line_gaps" in mz:
+            bits += (f"；折线在缺失处断线留白（{mz.get('line_gaps', 0)} 处），"
+                     "不跨缺失连线")
+        if per:
+            bits += "；使用列明细：" + "、".join(per)
+        parts.append(bits)
     cap = (labels.get("caption") or "").strip()
     if not cap:
         cap = "；".join(p for p in parts if p) + "。"
@@ -1556,12 +1734,19 @@ def main():
               "warnings": drawn["warnings"],
               "dropped_rows": drawn.get("dropped_rows"),
               "n_texts": len(drawn.get("texts") or [])}
+    if drawn.get("missing_zero_tracking"):
+        render["missing_zero_tracking"] = drawn["missing_zero_tracking"]
     K.dump_json(os.path.join(args.work, "render.json"), render)
     import matplotlib.pyplot as plt
     plt.close("all")
-    K.emit({"status": "ok", "chart": drawn["chart_type"], "files": sorted(paths),
-            "font": fam, "font_missing": len(drawn["font"]["missing_in_texts"]),
-            "texts": len(drawn.get("texts") or [])})
+    emitted = {"status": "ok", "chart": drawn["chart_type"], "files": sorted(paths),
+               "font": fam, "font_missing": len(drawn["font"]["missing_in_texts"]),
+               "texts": len(drawn.get("texts") or [])}
+    if drawn.get("missing_zero_tracking"):
+        emitted["missing_zero_tracking"] = True
+        emitted["line_gaps"] = drawn["missing_zero_tracking"].get("line_gaps", 0)
+        emitted["zero_points_drawn"] = drawn["missing_zero_tracking"].get("zero_points_drawn")
+    K.emit(emitted)
     return 0
 
 

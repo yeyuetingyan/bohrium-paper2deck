@@ -84,9 +84,9 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 | 步骤 | 产出 | 说明 |
 |---|---|---|
-| prep | `work/plan.json`、`work/data.json`、`work/issues.md` | 剖面、角色、单位证据、质量体检、图型提议（含被拒备选与 forbidden 清单） |
-| render | `out/figure.svg|pdf|png`、`out/figure_caption.md`、`work/drawn.json`、`work/render.json` | 真画 + 元素回读 + 导出；`drawn.json` 是核验的唯一依据 |
-| check | `out/verification.json` | 48 条检查（**16 条硬**，其余为 advisory 瑕疵），**每条都带 measured 实测值** |
+| prep | `work/plan.json`、`work/data.json`、`work/issues.md` | 剖面、角色、单位证据、质量体检、图型提议（含被拒备选与 forbidden 清单）；数据含真实零时 `plan.quality.missing_zero_tracking` 逐列分开记空单元格/缺失与真实零 |
+| render | `out/figure.svg|pdf|png`、`out/figure_caption.md`、`work/drawn.json`、`work/render.json` | 真画 + 元素回读 + 导出；`drawn.json` 是核验的唯一依据；`drawn.missing_zero_tracking` 记录图上使用列的空缺/零与断线 |
+| check | `out/verification.json` | 48 条检查（**16 条硬**，其余为 advisory 瑕疵），**每条都带 measured 实测值**；数据含真实零时另启用软检查 `missing_zero_tracking` |
 | assemble | `out/result.json`、`out/report.md`、`out/figure_code.py` | 合同字段镜像到根层、`case_id`、状态与不确定性 |
 
 ## 图型与编码（规则表 `scripts/chart_rules.json`）
@@ -156,9 +156,26 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 - `labels.caption` 留 `null` 就用自动图注；自己写也行，但里面的数字必须能追到来源，
   否则软伤 `caption_numbers_traceable`。
 
+## 空单元格 vs 真实零（R4）
+
+数据里同时出现空缺与 0 时，**0 不是缺失**，两者必须分开记录、分开绘制：
+
+- **prep**（`plan.quality.missing_zero_tracking`）：逐列记 `empty_cells`（空单元格）、
+  `missing_sentinels`（NA/N/A/NaN/Null/None/-/?）、`invalid_numeric`（数值列里解析不成的文本）、
+  `missing_total`、`real_zero`（能解析成数值 0，含 `0.0`）、`nonzero`、`both_present` 与总数。
+  空单元格/缺失按 complete-case 丢弃、**绝不补零**；真实零原样保留进统计。
+- **render**（`drawn.missing_zero_tracking`）：记录图上使用列的同一套计数；折线遇到缺失在缺口处
+  **断线留白**、不跨缺失连线；散点/折线的真实零在 `y=0` 画**实心点**；图注追加
+  “空单元格/缺失 N 个…真实零 M 个…”与按列计数。数据不含真实零时不启用该字段。
+- **check**：数据确有真实零时发出软检查 `missing_zero_tracking`（**不新增硬门槛**），
+  独立重算逐列计数，与 plan/drawn 台账、缺失行丢弃数、折线缺口数、零点数、图上编码说明对账；
+  无真实零的样例不发出该检查，正常输出保持不变。
+- **assemble**：`result.json.missing_zero_tracking` 镜像数据集总数、图使用列计数、图上编码与
+  缺口/零点证据；`task_spec_assumptions` 追加 `missing_zero_policy`。
+
 ## R2 契约扩展（输出字段）
 
-`viz_assemble.py` 在原有字段之外固定附加四项（不改变 48 条核验与三状态判定）：
+`viz_assemble.py` 在原有字段之外固定附加四项（不改变原有 48 条核验与三状态判定；仅在数据含真实零时追加 `missing_zero_tracking` 字段与对应软检查）：
 
 - `task_spec_assumptions`：任务/案例→spec 的确定性假设清单（name/value/basis/assumed）；task.md 缺失、未写 spec.json、单位无来源、规则推断等如实标 `assumed=true`。
 - `baseline_comparison`：规则表自动提议（baseline）与实际采用（chosen）的差异、覆盖理由、fallback 与核验状态；baseline 不是另一套实测结果。
@@ -167,7 +184,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 对应模板与 schema：`templates/spec.template.json`、`templates/task_spec.template.json`、`templates/report_outline.md`、`schema/result.schema.json`；字段语义见 `references/contract-extensions.md`。原有 `work/spec.json` 写法、48 条检查与三状态口径不变。
 
-## Validation（48 条，脚本执行并逐条落盘）
+## Validation（48 条 + 条件检查 `missing_zero_tracking`，脚本执行并逐条落盘）
 
 硬伤（16 条：**只覆盖"没产物"与"图在撒谎"**，出现即 `blocked` + rc 2）：
 
@@ -176,6 +193,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 | 材料 | `input_read` | 数据/剖面产物读到了，且记下 kind/path/sha256 | **硬** |
 | 材料 | `columns_resolved` | spec 用到的列都在数据里，且数值列真的能解析成数 | **硬** |
 | 材料 | `task_recorded` | task.md 读到就记路径+sha256+正文；没读到就记"找过哪里" | 软 |
+| 口径 | `missing_zero_tracking` | 仅数据含真实零时启用：空单元格/缺失与真实零逐列独立复算一致，drawn 使用列台账、缺失丢弃数、断线缺口数与图上编码说明对账 | 软 |
 | 材料 | `units_scope_honest` | 轴上的单位 ⇔ 来源有证据（双向核：没证据不许标、有证据不该漏） | 软 |
 | 图型 | `chart_type_allowed` | 图型在支持集合内（含饼图/堆叠/横向/分组/双轴及常见别名） | 软 |
 | 图型 | `chart_avoid_respected` | 没选 forbidden 里的图型（forbidden 由规则表按目标/角色触发） | 软 |
@@ -261,14 +279,15 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 - **不复算显著性检验的 p 值**：`annotation.significance` 里的 p 由调用方给出，包内只核"有检验名与合法 p"，
   并在 `uncertainty` 里写明未复算。
 - **不做数据清洗**：只做 complete-case 丢弃并如实记账（丢了几行、哪几列缺），不插补、不去重、
-  不改写原值、不剔除离群点。缺失率 > 50% 的列会被排除出可用列并说明。
+  不改写原值、不剔除离群点；空单元格/缺失与真实零分开记账（0 保留参与统计，缺失不补零）。
+  缺失率 > 50% 的列会被排除出可用列并说明。
 - **不做 PDF/图片里的数据提取**：输入是表格或 SQLite，不是扫描件。
 - **不判领域对错**：不说"这个指标该不该测"；只保证图上元素与源数据一一对应、单位有据、导出可核。
 
 ## 自检
 
 ```bash
-python tests/selftest.py                     # 107 条断言，rc=0 即全过（不落盘，包内不留测试输出）
+python tests/selftest.py                     # 112 条断言，rc=0 即全过（不落盘，包内不留测试输出）
 python tests/check_skill_md.py               # 14 条：SKILL.md 与代码/文档口径对齐
 ```
 
@@ -279,7 +298,8 @@ python tests/check_skill_md.py               # 14 条：SKILL.md 与代码/文�
 相关矩阵、散点坐标、系列配色、图注分别改坏，证明核验会真的失败）/ D spec 负向注入
 （含饼图、截断基线、假单位、编造 n；**以及"截断但写了理由必须放行"的反向断言**）/
 E 降级路径 / F 字形·配色·几何的原语真值 / G 诚实性 / H 显式图型与覆盖率 /
-I 第一轮回归（分隔符/无表头目录/任务感知目标与分组/热图矢量与尺寸/合同写法，13 条）。
+I 第一轮回归（分隔符/无表头目录/任务感知目标与分组/热图矢量与尺寸/合同写法，13 条）/
+J 空单元格 vs 真实零（分列记账、折线断线、柱图零进均值、负向注入保持软伤、无零样例不启用，5 条）。
 负向注入失败的期望是 `rc=2` 且**指名的那条检查**出现在 `failed_hard`（或软伤）里 —— 不是"随便报点错"。
 
 ## 预算与边界

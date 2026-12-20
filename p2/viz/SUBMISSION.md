@@ -35,17 +35,17 @@
 
 | 文件 | 职责 |
 |---|---|
-| `SKILL.md` | 入口（带 `name`/`description` frontmatter）；四条硬规矩、触发条件、四步流程、图型规则表、**48 条核验的判据表（标明哪 16 条是硬伤）**、失败模式、边界 |
+| `SKILL.md` | 入口（带 `name`/`description` frontmatter）；四条硬规矩、触发条件、四步流程、图型规则表、**48 条核验的判据表（标明哪 16 条是硬伤）+ 条件软检查 `missing_zero_tracking`**、失败模式、边界 |
 | `scripts/viz_prep.py` | 第 1 步：找材料（case.json / task.md / 内嵌行 / 路径 / materials 扫描 / SQLite）→ 分隔符嗅探与表头判定 → 列剖面与角色 → **单位证据** → 目标推断 → **图型规则提议**（含被拒备选与 forbidden）→ `plan.json` / `data.json` / `issues.md` |
 | `scripts/viz_render.py` | 第 2 步：**12 种图型真画**（bar/grouped_bar/stacked_bar/horizontal_bar/box/violin/hist/line/scatter/heatmap/pie/dual_axis，含常见别名归一）+ **元素回读**成 `drawn.json` + 导出 svg/pdf/png + 图注（唯一来源） |
-| `scripts/viz_check.py` | 第 3 步：48 条核验（**16 硬**），**独立重写**一遍均值/标准差/分位/相关/直方图/饼图角度/堆叠底边，逐元素对账；再读 PNG 像素、PNG 头、PDF 字节、SVG 文本 |
+| `scripts/viz_check.py` | 第 3 步：48 条核验（**16 硬**）+ 数据含真实零时的软检查 `missing_zero_tracking`，**独立重写**一遍均值/标准差/分位/相关/直方图/饼图角度/堆叠底边，逐元素对账；再读 PNG 像素、PNG 头、PDF 字节、SVG 文本 |
 | `scripts/viz_assemble.py` | 第 4 步：`result.json`（合同字段镜像到根层 + `case_id`）、`report.md`、`figure_code.py`（可复跑） |
 | `scripts/viz_kit.py` | 共用原语：字形覆盖检测、CIELab/ΔE76、Machado 2009 三型色觉模拟、灰度亮度、包围盒重叠、文本体检 |
 | `scripts/palette_select.py` | 分类调色板**选择器**：按判据最远优先贪心；附 4 个常见配色的反证实测 |
 | `scripts/chart_rules.json` / `unit-scope.json` | 图型规则表 / 单位证据登记表（改表即可适配新任务） |
 | `references/*.md` | 图型选择、编码与注释、可读性与导出、诚实性口径 |
 | `examples/demo` `examples/wide` | 两份**合成**示例（45 行 3 组含缺失 / 60 行 7 列宽表），非任何固定案例答案 |
-| `tests/selftest.py` | 一键自检 **107 条断言**（A–H 原有覆盖 + 新的 I 组 13 条第一轮回归：分隔符/无表头目录/任务感知目标与分组/热图矢量与尺寸/合同写法与 `caseId`） |
+| `tests/selftest.py` | 一键自检 **112 条断言**（A–H 原有覆盖 + I 组 13 条第一轮回归 + J 组 5 条空单元格/真实零回归：分列记账、折线断线、柱图零进均值、负向注入仍为软伤、正常样例不启用） |
 
 ### 三条关键设计
 
@@ -94,7 +94,7 @@ python scripts/viz_assemble.py --case /input/case.json --work /app/work --out /a
 
 ### 实际做过的验证（全部可复跑）
 
-**1. 一键自检：107 条断言全过（rc=0）**
+**1. 一键自检：112 条断言全过（rc=0）**
 
 ```bash
 python tests/selftest.py            # 不带 --json 就不落盘，包内不留测试输出
@@ -178,7 +178,24 @@ line / scatter / heatmap / pie / dual_axis 都能出 svg+pdf+png，
 3.40×3.92 in，长 y 轴标目完整不越界）；Iris bezdek 柱图（3 个物种 × 花瓣长度，4.86×6.37 in）；
 以及 `examples/wide` 5 列热图（3.55×3.20 in）。四张均 `status=ok`、无 advisory。
 
-**7. 真实 UCI 快照上的实跑（2026-12-17，第一轮修复后；数据不进包）**
+**7. 空单元格 vs 真实零（R4，J 组 5 条）**
+
+- 输入同时含空单元格、缺失哨兵 `NA` 与真实零 `0`：`plan.quality.missing_zero_tracking`
+  逐列记 `empty_cells=2`、`missing_sentinels=1`、`missing_total=3`、`real_zero=4`；
+  `data.json` 保留原始空/0，不把 0 当缺失。
+- 折线图在缺失处断线留白（`line_gaps=3`），真实零在 `y=0` 保留实心点（`zero_points_drawn=4`），
+  图注和 `result.json.missing_zero_tracking` 都写出分开计数；软检查
+  `missing_zero_tracking` 独立复算通过。
+- 柱图聚合保留真实零：A=(0,10)/2=5（不是 (10)/1=10 也不是把缺失当 0），B=(0)/1=0，
+  缺失 2 行只做 complete-case 丢弃。
+- 负向注入：把 `drawn.missing_zero_tracking.used_columns.value.real_zero` 改大 1，
+  检查指名报 `missing_zero_tracking`，但它是软伤（`rc=0`、`status=partial`、不 blocked），
+  没有新增硬门槛。
+- 无真实零的 `examples/demo`/`examples/wide` 不启用该字段，既有产物结构保持原样。
+- `tests/selftest.py` J1–J5 固定以上行为；正常样例前后对比（剔除 SVG/PDF 内时间戳元数据）
+  输出内容与 PNG/caption/code/verification 同字节。
+
+**8. 真实 UCI 快照上的实跑（2026-12-17，第一轮修复后；数据不进包）**
 
 本轮在 4 个真实快照文件上跑完整四步（输入副本只留在 `bohrium/tmp/round1-2026-12-17/probe/`，不进包）：
 Concrete `bohrium/tmp/mda_data/concrete_data.csv`（1030 行 × 10 列，含 `Sample ID`，带引号表头；另造一份去掉引号的变体）、
@@ -210,7 +227,7 @@ Wine `bohrium/tmp/mda_data/wine/wine.data`（178×14，无表头）、
 原有 H7–H10 四条回归（小整数类别列不当 ID、数值轴档位按数值排序、"相关关系"→correlation、
 热图部分覆盖必须写 N/M）继续有效；本轮新增 I1–I13（13 条）。
 
-**8. 依赖降级的真跑（用 PYTHONPATH 注入同名 stub 包）**
+**9. 依赖降级的真跑（用 PYTHONPATH 注入同名 stub 包）**
 
 | 场景 | 实测 |
 |---|---|
