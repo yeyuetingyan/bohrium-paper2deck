@@ -22,7 +22,9 @@ from __future__ import annotations
 import argparse
 import base64
 import glob
+import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -332,6 +334,165 @@ def _nested_path_refs(obj, path="", depth=0):
         for i, it in enumerate(obj):
             out.extend(_nested_path_refs(it, f"{path}[{i}]", depth + 1))
     return out
+
+
+def row_fingerprint(rec):
+    """行内容指纹：只由字段/原值决定，不含 row_id/行号/输入顺序。
+
+    用于 order-invariant dedup：行序打乱后同一内容仍得同一 fingerprint，
+    decisions 可以用 fingerprint 而不是 Rxxx 引用 keep/drop。
+    """
+    payload = {
+        "canonical": rec.get("canonical") or {},
+        "input": rec.get("input") or {},
+    }
+    blob = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+# 仅用于「重复等价判定」的少量前缀单位（不进入输出单位换算表，避免改变既有样例）。
+_DEDUP_PREFIX_FACTORS = {
+    "ns": 1e-9, "us": 1e-6, "µs": 1e-6, "μs": 1e-6, "ms": 1e-3,
+    "s": 1.0, "min": 60.0, "h": 3600.0,
+    "mv": 1e-3, "v": 1.0, "kv": 1e3,
+    "ma": 1e-3, "a": 1.0, "µa": 1e-6, "ua": 1e-6,
+}
+
+
+def _dedup_base_unit(dim):
+    for name, (d, f, o) in K.UNITS.items():
+        if d == dim and f == 1.0 and o == 0.0:
+            return name
+    return None
+
+
+def _interval_close(a, b):
+    def _eq(x, y):
+        return math.isclose(float(x), float(y), rel_tol=1e-9, abs_tol=1e-12)
+    if not a or not b:
+        return False
+    return _eq(a.get("low", 0), b.get("low", 0)) and _eq(a.get("high", 0), b.get("high", 0))
+
+
+def _measure_equal(recs, K):
+    """判断一组候选行是否在测量上等价（值+单位按仿射/单位换算比较）。
+
+    返回 (equivalent, basis, normalized_values)：
+      - 缺失/哨兵/非数值/混合类型一律不等价（绝不把缺值当重复记录删掉）
+      - 标量/ppm/range 按单位换算后比较；无换算表时同单位同值也可判等价
+      - 区间/± 的换算调用 K.convert_interval（仿射），不做点值缩放
+    """
+    parsed = [r.get("value_parsed") or {} for r in recs]
+    if any((r.get("sentinel") or {}).get("hit") for r in recs):
+        return False, "contains_sentinel", None
+    kinds = {p.get("kind") for p in parsed}
+    if kinds & {"missing"}:
+        return False, "contains_missing", None
+    if kinds & {"text", "sentinel", None}:
+        return False, "contains_non_numeric", None
+    if len(kinds) != 1:
+        return False, "mixed_value_kinds", None
+    kind = next(iter(kinds))
+    if kind not in ("scalar", "range", "pm"):
+        return False, "unsupported_value_kind", None
+
+    units = []
+    for r in recs:
+        u = K.text((r.get("canonical") or {}).get("unit", "")).strip() or K.text(r.get("unit_inferred", "")).strip()
+        units.append(K.norm_unit_text(u))
+    vals = []
+    for r, p in zip(recs, parsed):
+        if kind == "scalar":
+            vals.append({"kind": "scalar", "value": float(p.get("value"))})
+        else:
+            vals.append({"kind": kind, "low": float(p.get("low")), "high": float(p.get("high")),
+                         "mid": float(p.get("mid")), "plus": float(p.get("plus", (p.get("high", 0) - p.get("low", 0)) / 2))})
+
+    # 1) 同单位直接比较（同单位文本，或同一 unit_info canonical）
+    def _same_unit_text(a, b):
+        return K.norm_unit_text(a).lower() == K.norm_unit_text(b).lower()
+
+    infos = [K.unit_info(u) for u in units]
+    all_known_same_dim = all(x[0] for x in infos) and len({x[1] for x in infos}) == 1
+    if all(_same_unit_text(u, units[0]) for u in units):
+        if all(_interval_close(v, vals[0]) if kind != "scalar"
+               else math.isclose(v["value"], vals[0]["value"], rel_tol=1e-12, abs_tol=1e-12)
+               for v in vals):
+            return True, "exact_same_unit", vals
+        return False, "same_unit_different_value", None
+    if all_known_same_dim:
+        dim = infos[0][1]
+        target = _dedup_base_unit(dim)
+        if target:
+            conv = []
+            ok = True
+            for r, p, u in zip(recs, parsed, units):
+                if kind == "scalar":
+                    c, _ = K.convert(float(p.get("value")), u, target)
+                    if c is None:
+                        ok = False; break
+                    conv.append({"kind": "scalar", "value": c})
+                else:
+                    c, _ = K.convert_interval(p, u, target)
+                    if c is None:
+                        ok = False; break
+                    conv.append(c)
+            if ok:
+                if kind == "scalar":
+                    same = all(math.isclose(v["value"], conv[0]["value"], rel_tol=1e-9, abs_tol=1e-12)
+                               for v in conv)
+                else:
+                    same = all(_interval_close(v, conv[0]) for v in conv)
+                return (True, "unit_equivalent_affine" if same else "unit_different_value", vals) if same \
+                    else (False, "unit_different_value", None)
+    # 2) 未入输出单位表但常见的同量纲前缀（ns/µs、mV/V）：只用于 dedup，不写输出
+    fu = [_DEDUP_PREFIX_FACTORS.get(K.norm_unit_text(u).replace("μ", "µ").lower()) for u in units]
+    if kind == "scalar" and all(x is not None for x in fu) and len(set(units)) > 1:
+        conv = [float(p.get("value")) * f for p, f in zip(parsed, fu)]
+        if all(math.isclose(x, conv[0], rel_tol=1e-9, abs_tol=1e-12) for x in conv):
+            return True, "prefix_unit_equivalent", vals
+    return False, "unit_not_equivalent", None
+
+
+def _dedup_rank(rec):
+    """可解释的 canonical keep 排序：更干净/更少注释/更少小数位优先；只依赖内容。"""
+    canon = rec.get("canonical") or {}
+    raw = K.text((rec.get("value_parsed") or {}).get("raw") or canon.get("value", ""))
+    notes = K.text(canon.get("notes", ""))
+    dec = len(raw.split(".", 1)[1]) if "." in raw else 0
+    digits = sum(ch.isdigit() for ch in raw)
+    unit = K.text(canon.get("unit", ""))
+    return (len(notes), dec, digits, len(raw), len(unit), raw, unit)
+
+
+def _dedup_suggestions(rows, dup_candidates):
+    """生成 order-invariant 去重建议（只写入 work/plan.json，不进输出契约）。"""
+    by_id = {r["row_id"]: r for r in rows}
+    suggestions = []
+    for cand in sorted(dup_candidates, key=lambda c: c.get("key", "")):
+        recs = [by_id[rid] for rid in cand.get("rows", []) if rid in by_id]
+        if len(recs) < 2:
+            continue
+        equivalent, basis, _vals = _measure_equal(recs, K)
+        ranked = sorted(recs, key=lambda r: (_dedup_rank(r), row_fingerprint(r)))
+        keep = ranked[0] if equivalent else None
+        entry = {
+            "candidate_id": cand.get("candidate_id"),
+            "candidate_key": cand.get("key"),
+            "equivalent": bool(equivalent),
+            "basis": basis,
+            "merge_safe": bool(equivalent),
+            "suggested_keep": keep["row_id"] if keep else None,
+            "suggested_keep_fingerprint": row_fingerprint(keep) if keep else None,
+            "drop_fingerprints": [row_fingerprint(r) for r in ranked[1:]] if keep else [],
+            "rows": [{"row_id": r["row_id"], "fingerprint": row_fingerprint(r),
+                      "suggested_rank": i + 1} for i, r in enumerate(ranked)],
+            "note": ("同材料+指标+条件+实验且值/单位等价：可合并；建议保留排序第一行"
+                     if equivalent else
+                     "同一判定键但值/单位不等价（或含缺失/哨兵/非数值）：不建议合并，保留多行")
+        }
+        suggestions.append(entry)
+    return sorted(suggestions, key=lambda s: s.get("candidate_key", ""))
 
 
 def resolve_source(case, case_path):
@@ -853,6 +1014,8 @@ def main() -> int:
         "conversions": conv,
         "issues": issues,
         "duplicate_candidates": dup_candidates,
+        "row_fingerprints": {r["row_id"]: row_fingerprint(r) for r in out_rows},
+        "dedup_suggestions": _dedup_suggestions(out_rows, dup_candidates),
         "synonym_suggestions": synonym_suggestions,
         "storage_faults": {
             "clean": forensics.get("clean", True),

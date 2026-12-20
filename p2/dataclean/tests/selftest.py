@@ -1184,6 +1184,144 @@ def main() -> int:
         and rcX9b == 0 and len(X9brows) == 1 and X9brows[0]["canonical"].get("material") == "CsPbI3",
         f"path=[{rcX9},{len(X9rows)}] list=[{rcX9b},{len(X9brows)}]")
 
+    # ---------- Y 组：R4 order-invariant dedup + interval/pm affine safety
+    y1r, _f1 = KT.convert_interval(
+        {"kind": "range", "low": 20.0, "high": 30.0, "mid": 25.0}, "°C", "K")
+    y1p, _f2 = KT.convert_interval(
+        {"kind": "pm", "mid": 25.0, "plus": 1.0, "low": 24.0, "high": 26.0}, "°C", "K")
+    y1r2, _f3 = KT.convert_interval(
+        {"kind": "range", "low": 1.2, "high": 1.8, "mid": 1.5}, "%", "fraction")
+    y1p2, _f4 = KT.convert_interval(
+        {"kind": "pm", "mid": 23.4, "plus": 0.5, "low": 22.9, "high": 23.9}, "%", "fraction")
+    add("Y1 区间/± 单位换算用仿射变换（°C→K 偏移、%→fraction 宽度缩放）",
+        y1r is not None and abs(y1r["low"] - 293.15) < 1e-9 and abs(y1r["high"] - 303.15) < 1e-9
+        and y1p is not None and abs(y1p["low"] - 297.15) < 1e-9
+        and abs(y1p["high"] - 299.15) < 1e-9 and abs(y1p["plus"] - 1.0) < 1e-9
+        and y1r2 is not None and abs(y1r2["low"] - 0.012) < 1e-12
+        and abs(y1r2["high"] - 0.018) < 1e-12
+        and y1p2 is not None and abs(y1p2["low"] - 0.229) < 1e-12
+        and abs(y1p2["high"] - 0.239) < 1e-12 and abs(y1p2["plus"] - 0.005) < 1e-12,
+        f"rng={y1r} pm={y1p} rng2={y1r2} pm2={y1p2}")
+
+    y2 = fresh()
+    y2case = os.path.join(y2, "case.json")
+    with open(y2case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "Y2-affine",
+                   "table": "material,metric,value,unit,condition\n"
+                            "CsPbI3,PCE,1.2–1.8,%,1 sun\n"
+                            "CsPbI3,temp,20–30,°C,1 sun\n"
+                            "CsPbI3,temp2,25 ± 1,°C,1 sun\n"
+                            "CsPbI3,ratio,23.4 ± 0.5,%,1 sun\n"}, f, ensure_ascii=False)
+    rcY2, _p2, _r2, _f2 = prepare_full(os.path.join(y2, "work"), y2case)
+    rcY2a, Y2res = assemble(os.path.join(y2, "work"), os.path.join(y2, "out"), y2case)
+    y2rows = {r["row_id"]: r for r in
+              json.load(open(os.path.join(y2, "out", "clean.json"), encoding="utf-8"))["rows"]}
+    y2pend = json.load(open(os.path.join(y2, "out", "pending.json"), encoding="utf-8"))["pending"]
+    y2rng_pend = [p for p in y2pend if p.get("kind") == "range_value"]
+    add("Y2 区间/± 进入输出：不取中值，保留原区间并写仿射标准界限/公式",
+        rcY2 == 0 and rcY2a == 0 and Y2res["status"] == "partial"
+        and not Y2res.get("failed_hard")
+        and y2rows["R001"]["value"] is None and y2rows["R001"]["value_status"] == "range_pending"
+        and y2rows["R001"]["unit_std"] == "fraction"
+        and abs(y2rows["R001"]["value_std_low"] - 0.012) < 1e-9
+        and abs(y2rows["R001"]["value_std_high"] - 0.018) < 1e-9
+        and abs(y2rows["R001"]["value_std_plus"] - 0.003) < 1e-9
+        and abs(y2rows["R002"]["value_std_low"] - 293.15) < 1e-9
+        and abs(y2rows["R003"]["value_std_low"] - 297.15) < 1e-9
+        and abs(y2rows["R003"]["value_std_high"] - 299.15) < 1e-9
+        and abs(y2rows["R004"]["value_std_plus"] - 0.005) < 1e-9
+        and any(isinstance(p.get("std_interval"), dict) for p in y2rng_pend),
+        f"rc=({rcY2},{rcY2a}) status={Y2res.get('status')} hard={Y2res.get('failed_hard')} "
+        f"r1={y2rows.get('R001')}")
+
+    y3 = fresh()
+    y3case = os.path.join(y3, "case.json")
+    with open(y3case, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"case_id": "Y3-affine-point",
+                   "table": "material,metric,value,unit,condition\nCsPbI3,temp,20–30,°C,1 sun\n"},
+                  f, ensure_ascii=False)
+    rcY3, _p3, _r3, _f3 = prepare_full(os.path.join(y3, "work"), y3case)
+    with open(os.path.join(y3, "work", "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"point_estimates": {"R001": {"value": 25, "reason": "区间中值，声明用于汇总"}}},
+                  f, ensure_ascii=False)
+    rcY3a, Y3res = assemble(os.path.join(y3, "work"), os.path.join(y3, "out"), y3case)
+    y3row = json.load(open(os.path.join(y3, "out", "clean.json"), encoding="utf-8"))["rows"][0]
+    add("Y3 区间声明 point estimate 时标量也按仿射换算（25 °C → 298.15 K）",
+        rcY3 == 0 and rcY3a == 0 and y3row["value"] == 25.0 and y3row["unit"] == "°C"
+        and abs(y3row["value_std"] - 298.15) < 1e-9 and y3row["unit_std"] == "K"
+        and y3row["value_status"] == "point_estimate",
+        f"rc=({rcY3},{rcY3a}) row={y3row}")
+
+    yrows = [
+        "MAPbI3,PCE,23.5,%,1 sun,exp-A,",
+        "MAPbI3,PCE,23.5,%,1 sun,exp-A,duplicate transcription",
+        "MAPbI3,PL lifetime,35,ns,RT,exp-A,",
+        "MAPbI3,PL lifetime,0.035,µs,RT,exp-A,same measurement different unit",
+        "CsPbI3,PCE,1.2–1.8,%,1 sun,exp-B,",
+        "CsPbI3,PCE,,%,1 sun,exp-B,missing",
+    ]
+    yhead = "material,metric,value,unit,condition,experiment,notes\n"
+
+    def _prep_y(tag, rr):
+        d = fresh()
+        cp = os.path.join(d, "case.json")
+        with open(cp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"case_id": "Y-" + tag, "table": yhead + "\n".join(rr) + "\n"},
+                      f, ensure_ascii=False)
+        rc, pl, rs, _f = prepare_full(os.path.join(d, "work"), cp)
+        return d, cp, rc, pl, rs
+
+    yA, yAc, rcYA, yAp, yAr = _prep_y("a", yrows)
+    yB, yBc, rcYB, yBp, yBr = _prep_y("b", list(reversed(yrows)))
+    ysA = sorted([(s["candidate_key"], s["merge_safe"], s["basis"],
+                   s["suggested_keep_fingerprint"], tuple(s["drop_fingerprints"]))
+                  for s in yAp.get("dedup_suggestions", [])])
+    ysB = sorted([(s["candidate_key"], s["merge_safe"], s["basis"],
+                   s["suggested_keep_fingerprint"], tuple(s["drop_fingerprints"]))
+                  for s in yBp.get("dedup_suggestions", [])])
+    add("Y4 打乱行序后重复建议/指纹/等价判定完全一致",
+        rcYA == 0 and rcYB == 0 and ysA == ysB and len(ysA) == 3
+        and sum(1 for x in ysA if x[1]) == 2
+        and any(x[2] == "prefix_unit_equivalent" for x in ysA)
+        and any(x[1] is False and x[2] == "contains_missing" for x in ysA),
+        f"A={ysA} B={ysB}")
+
+    ymerge_ref = [{"candidate_key": s["candidate_key"],
+                   "keep": s["suggested_keep_fingerprint"],
+                   "drop": list(s["drop_fingerprints"]),
+                   "reason": "内容指纹确认同记录/单位等价，保留 canonical 行"}
+                  for s in yAp.get("dedup_suggestions", []) if s.get("merge_safe")]
+    for d, merges in ((yA, ymerge_ref), (yB, ymerge_ref)):
+        with open(os.path.join(d, "work", "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"merges": merges}, f, ensure_ascii=False)
+    rcYA2, YAres = assemble(os.path.join(yA, "work"), os.path.join(yA, "out"), yAc)
+    rcYB2, YBres = assemble(os.path.join(yB, "work"), os.path.join(yB, "out"), yBc)
+
+    def _norm_y(d):
+        rr = json.load(open(os.path.join(d, "out", "clean.json"), encoding="utf-8"))["rows"]
+        return sorted([{k: r.get(k) for k in ("material", "metric", "value_raw", "unit_raw",
+                                              "value", "unit", "value_status", "notes")}
+                       for r in rr], key=lambda x: json.dumps(x, ensure_ascii=False, sort_keys=True))
+
+    add("Y5 内容指纹合并（candidate_key + fingerprint）跨行序通过核验，清洗结果一致",
+        rcYA2 == 0 and rcYB2 == 0 and YAres["status"] == "ok" and YBres["status"] == "ok"
+        and len(_norm_y(yA)) == 4 and len(_norm_y(yB)) == 4 and _norm_y(yA) == _norm_y(yB)
+        and not YAres.get("failed_hard") and not YBres.get("failed_hard"),
+        f"rc=({rcYA2},{rcYB2}) status=({YAres.get('status')},{YBres.get('status')}) "
+        f"A={_norm_y(yA)}")
+
+    yC, yCc, rcYC, yCp, yCr = _prep_y("c", yrows)
+    ymerge_short = [{"candidate_key": s["candidate_key"], "keep": "suggested",
+                     "drop": ["all_others"], "reason": "等价重复组，保留建议行"}
+                    for s in yCp.get("dedup_suggestions", []) if s.get("merge_safe")]
+    with open(os.path.join(yC, "work", "decisions.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"merges": ymerge_short}, f, ensure_ascii=False)
+    rcYC2, YCres = assemble(os.path.join(yC, "work"), os.path.join(yC, "out"), yCc)
+    add("Y6 keep=suggested / drop=all_others 简写也按内容稳定解析",
+        rcYC == 0 and rcYC2 == 0 and YCres["status"] == "ok" and len(_norm_y(yC)) == 4
+        and _norm_y(yC) == _norm_y(yA) and not YCres.get("failed_hard"),
+        f"rc={rcYC2} status={YCres.get('status')} n={len(_norm_y(yC))}")
+
     passed = sum(1 for c in checks if c["status"] == "pass")
     report = {"checks": checks, "total": len(checks), "passed": passed,
               "failed": len(checks) - passed, "ok": passed == len(checks)}

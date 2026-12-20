@@ -674,6 +674,76 @@ def main() -> int:
         norm_merges.append(m)
     merges = norm_merges
 
+    dup_cands = {d["candidate_id"]: d for d in plan.get("duplicate_candidates", [])}
+    cand_by_key = {str(c.get("key")): cid for cid, c in dup_cands.items()
+                   if c.get("key") is not None}
+    fp_map = {}
+    for rec in rows:
+        fp_map.setdefault(clean_prep.row_fingerprint(rec), []).append(rec["row_id"])
+    for rid, fp in (plan.get("row_fingerprints") or {}).items():
+        if rid not in fp_map.get(fp, []):
+            fp_map.setdefault(fp, []).append(rid)
+    sugg_by_key = {s.get("candidate_key"): s for s in (plan.get("dedup_suggestions") or [])}
+    sugg_by_cid = {s.get("candidate_id"): s for s in (plan.get("dedup_suggestions") or [])}
+    used_drops = set()
+    resolved_merges = []
+    for m in merges:
+        m = dict(m)
+        cid = m.get("candidate_id")
+        if cid not in dup_cands:
+            ck = m.get("candidate_key") or m.get("key")
+            if ck is not None and str(ck) in cand_by_key:
+                cid = cand_by_key[str(ck)]
+                m["candidate_id"] = cid
+        cand = dup_cands.get(cid)
+        sugg = sugg_by_key.get(m.get("candidate_key")) or sugg_by_cid.get(cid) or {}
+
+        def _resolve_ref(ref, prefer_unused=False):
+            if isinstance(ref, dict):
+                ref = ref.get("row_id") or ref.get("fingerprint") or ref
+            if not isinstance(ref, str):
+                return ref
+            if ref in {"suggested", "canonical", "auto"}:
+                return sugg.get("suggested_keep") or ref
+            if cand and ref in cand.get("rows", []):
+                return ref
+            cand_rows = cand.get("rows", []) if cand else []
+            hits = [r for r in fp_map.get(ref, []) if not cand_rows or r in cand_rows]
+            if len(hits) == 1:
+                return hits[0]
+            if len(hits) > 1:
+                if prefer_unused:
+                    return next((r for r in hits if r not in used_drops), hits[0])
+                return hits[0]
+            return ref
+
+        if cid in dup_cands:
+            drops = m.get("drop", []) or []
+            if isinstance(drops, str):
+                drops = [drops]
+            if any(str(d) in {"all_others", "suggested_drops", "*"} for d in drops) \
+                    and sugg.get("merge_safe") is True:
+                keep_r = m.get("keep")
+                if keep_r in {"suggested", "canonical", "auto"}:
+                    keep_r = sugg.get("suggested_keep")
+                keep_r = _resolve_ref(keep_r)
+                m["keep"] = keep_r
+                drops = [r for r in cand.get("rows", []) if r != keep_r]
+            # merge_safe=false（含缺失/哨兵/非数值或值不等价）不接受 all_others 简写；
+            # 未展开的标记会留在 drop 里，由 merges_declared 核验明确报错，避免静默误合并。
+            kept = _resolve_ref(m.get("keep"))
+            if kept is not None:
+                m["keep"] = kept
+            new_drops = []
+            for d in drops:
+                rd = _resolve_ref(d, prefer_unused=True)
+                if rd not in new_drops:
+                    new_drops.append(rd)
+                used_drops.add(rd)
+            m["drop"] = new_drops
+        resolved_merges.append(m)
+    merges = resolved_merges
+
     findings = list(faults.get("findings") or [])
     matched, repair_problems = _match_repairs(dec_repairs, findings)
     repair_problems = dec_problems + repair_problems
@@ -693,7 +763,6 @@ def main() -> int:
     qc_evals, qc_violations = [], []
     eff_parse = {}          # V8：修复后的 effective 解析，no_imputation 的基准
     rejected_overrides, applied_overrides = [], {}
-    dup_cands = {d["candidate_id"]: d for d in plan.get("duplicate_candidates", [])}
 
     for rec in rows:
         rid = rec["row_id"]
@@ -819,6 +888,7 @@ def main() -> int:
         # --- 值处理（永远不改写原值，只决定 value/value_std）
         value_out, value_status = None, "pending"
         kind = parsed.get("kind")
+        range_pending_item = None
         if sentinel.get("hit"):
             value_status = "missing_sentinel"
             pending.append({"row_id": rid, "kind": "sentinel_missing",
@@ -836,9 +906,10 @@ def main() -> int:
                                 "reason": point_est[rid].get("reason", "point estimate declared")})
             else:
                 value_status = "range_pending"
-                pending.append({"row_id": rid, "kind": "range_value", "line": rec.get("line"),
-                                "raw": parsed.get("raw"),
-                                "action": "未取中值；如需汇总请在 decisions.json 的 point_estimates 声明"})
+                range_pending_item = {"row_id": rid, "kind": "range_value", "line": rec.get("line"),
+                                      "raw": parsed.get("raw"),
+                                      "action": "未取中值；如需汇总请在 decisions.json 的 point_estimates 声明"}
+                pending.append(range_pending_item)
         elif kind == "missing":
             value_status = "missing"
             pending.append({"row_id": rid, "kind": "missing_value", "line": rec.get("line"),
@@ -852,6 +923,8 @@ def main() -> int:
         # --- 单位换算（R02）：用「修复后的单位」换算，unit_raw 仍是原样
         unit_out = unit_eff
         value_std = value_out
+        interval_std = None
+        interval_formula = ""
         unit_interpreted = False
         cu = dim = None
         if unit_eff:
@@ -889,8 +962,48 @@ def main() -> int:
                                         "to": {"value": value_std, "unit": target},
                                         "formula": formula})
                         unit_out = target
+                elif target and cu != target and kind in ("range", "pm") and value_status == "range_pending":
+                    # 区间/± 的单位换算不是点值缩放：用仿射变换 f(x) = slope*x + intercept
+                    # （温度偏移、比例宽度都要按仿射规则处理；结果只写区间标准界限与待确认，不取中值）。
+                    conv_int, formula = K.convert_interval(parsed, cu, target)
+                    if conv_int is None:
+                        pending.append({"row_id": rid, "kind": "conversion_failed",
+                                        "line": rec.get("line"), "detail": formula})
+                    else:
+                        ends = [conv_int.get("low"), conv_int.get("high")]
+                        if any(v is not None and abs(v) > 0 and not (1e-6 <= abs(v) <= 1e9)
+                               for v in ends):
+                            pending.append({"row_id": rid, "kind": "conversion_magnitude_outlier",
+                                            "line": rec.get("line"),
+                                            "raw": f"{parsed.get('raw')} {cu}",
+                                            "action": f"区间仿射换算到 {target} 会得到 "
+                                                      f"{conv_int.get('low'):.3g}–{conv_int.get('high'):.3g}，"
+                                                      "量级不合理；保留原单位"})
+                        else:
+                            interval_std = conv_int
+                            interval_formula = formula
+                            unit_out = target
+                            changes.append({
+                                "row_id": rid, "rule_id": "R02", "field": "value_std_interval",
+                                "line": rec.get("line"),
+                                "from": {"kind": kind,
+                                         "low": K.round_sig(float(parsed.get("low")), 6),
+                                         "high": K.round_sig(float(parsed.get("high")), 6),
+                                         "mid": K.round_sig(float(parsed.get("mid")), 6),
+                                         "plus": K.round_sig(float(parsed.get("plus", (parsed.get("high") - parsed.get("low")) / 2)), 6),
+                                         "unit": cu},
+                                "to": {"kind": kind,
+                                       "low": K.round_sig(conv_int["low"], 6),
+                                       "high": K.round_sig(conv_int["high"], 6),
+                                       "mid": K.round_sig(conv_int["mid"], 6),
+                                       "plus": K.round_sig(conv_int["plus"], 6),
+                                       "unit": target},
+                                "formula": formula})
                 elif target:
-                    unit_out = target
+                    # 缺失/非数值/哨兵等非区间行保持原有 unit_std 行为（兼容既有正常样例）；
+                    # 未换算成功的 range_pending 也不把单位改成目标单位，避免「有目标单位、没有换算值」。
+                    if not (kind in ("range", "pm") and value_status == "range_pending"):
+                        unit_out = target
 
         # --- 字典规则核对（R13）：用**原表口径**的 value/unit 对照字典，只报告
         qc_res, qc_status = None, ""
@@ -941,8 +1054,48 @@ def main() -> int:
         # 目标单位，拼出来是「2.5 mM」，而真值是 2.5 µM —— 1000 倍误读。现在：
         #   (value, unit)      = 原表口径（原数值 + 原单位；若声明了单元格修复则用修复后的单位）
         #   (value_std, unit_std) = 标准口径（换算后的数值 + 目标单位），并给 unit_equiv_std 做交叉核对
+        interval_fields = {}
+        if kind in ("range", "pm") and value_status == "range_pending":
+            plus_raw = parsed.get("plus", (float(parsed.get("high", 0)) - float(parsed.get("low", 0))) / 2)
+            interval_fields = {
+                "value_low": K.round_sig(float(parsed.get("low")), 6),
+                "value_high": K.round_sig(float(parsed.get("high")), 6),
+                "value_mid": K.round_sig(float(parsed.get("mid")), 6),
+                "value_plus": K.round_sig(float(plus_raw), 6),
+            }
+            if interval_std is not None:
+                interval_fields.update({
+                    "value_std_low": K.round_sig(interval_std["low"], 6),
+                    "value_std_high": K.round_sig(interval_std["high"], 6),
+                    "value_std_mid": K.round_sig(interval_std["mid"], 6),
+                    "value_std_plus": K.round_sig(interval_std["plus"], 6),
+                    "interval_affine_formula": interval_formula,
+                })
+            if range_pending_item is not None:
+                if interval_std is not None:
+                    range_pending_item["interval"] = {
+                        "kind": kind, "low": interval_fields["value_low"],
+                        "high": interval_fields["value_high"], "mid": interval_fields["value_mid"],
+                        "plus": interval_fields["value_plus"], "unit": cu}
+                    range_pending_item["std_interval"] = {
+                        "kind": kind, "low": interval_fields["value_std_low"],
+                        "high": interval_fields["value_std_high"],
+                        "mid": interval_fields["value_std_mid"],
+                        "plus": interval_fields["value_std_plus"], "unit": target,
+                        "affine_formula": interval_formula}
+                    range_pending_item["action"] = (
+                        "未取中值；如需汇总请在 decisions.json 的 point_estimates 声明；"
+                        f"区间/± 按仿射变换换算（{interval_formula}），"
+                        f"标准界限 {interval_fields['value_std_low']}–{interval_fields['value_std_high']} {target}，"
+                        "未把区间当点值缩放")
+                else:
+                    range_pending_item["interval"] = {
+                        "kind": kind, "low": interval_fields["value_low"],
+                        "high": interval_fields["value_high"], "mid": interval_fields["value_mid"],
+                        "plus": interval_fields["value_plus"], "unit": unit_eff}
         unit_raw_scale = unit_eff if unit_eff else unit_raw_original
-        unit_equiv_std = (unit_out if (value_std is not None and unit_out != unit_raw_scale) else "")
+        unit_equiv_std = (unit_out if ((value_std is not None or interval_std is not None)
+                                       and unit_out != unit_raw_scale) else "")
 
         out_rows.append({
             "row_id": rid, "line": rec.get("line"),
@@ -959,6 +1112,7 @@ def main() -> int:
             "value_std": value_std,
             "unit_std": unit_out,
             "unit_equiv_std": unit_equiv_std,
+            **interval_fields,
             "condition": canon.get("condition", ""),
             "method": canon.get("method", "") or canon.get("temperature", ""),
             "experiment": canon.get("experiment", ""),
@@ -1036,6 +1190,15 @@ def main() -> int:
         if c.get("rule_id") != "R02":
             continue
         frm, to = c.get("from"), c.get("to")
+        if "low" in frm and "high" in frm:
+            tmp = {"kind": frm.get("kind", "range"), "low": frm.get("low"), "high": frm.get("high"),
+                   "mid": frm.get("mid"), "plus": frm.get("plus")}
+            got, _ = K.convert_interval(tmp, frm["unit"], to["unit"])
+            if got is None or (
+                    abs(K.round_sig(got["low"], 6) - to["low"]) > 1e-6 * max(1.0, abs(to["low"]))
+                    or abs(K.round_sig(got["high"], 6) - to["high"]) > 1e-6 * max(1.0, abs(to["high"]))):
+                bad_conv.append(c["row_id"])
+            continue
         got, _ = K.convert(frm["value"], frm["unit"], to["unit"])
         if got is None or abs(K.round_sig(got, 6) - to["value"]) > 1e-6 * max(1.0, abs(to["value"])):
             bad_conv.append(c["row_id"])

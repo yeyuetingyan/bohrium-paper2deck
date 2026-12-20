@@ -40,7 +40,7 @@ python scripts/clean_prep.py --case /input/case.json --out /app/work
 ```
 
 产出：
-- `work/plan.json` —— 列映射、单位现状与换算建议、缺值/区间/未知单位、重复候选，以及现场材料摘要（`dictionary` / `workorder` / `output_contract`）
+- `work/plan.json` —— 列映射、单位现状与换算建议、缺值/区间/未知单位、重复候选，以及现场材料摘要（`dictionary` / `workorder` / `output_contract`）；另有 `row_fingerprints`（内容指纹）与 `dedup_suggestions`（顺序无关的去重判定：建议保留行、等价依据、可安全合并标记）
 - `work/rows.json` —— 逐行原始记录（含 **`line`：物理行号**，表头为 1；宽表投影行另带 `wide`：原行号/原列/原值）
 - `work/faults.json` —— 存储/编码故障的完整取证（见下）
 - `work/issues.md` —— 人读清单
@@ -60,8 +60,13 @@ python scripts/clean_prep.py --case /input/case.json --out /app/work
 ```json
 {
   "point_estimates": {"R006": {"value": 1.5, "reason": "汇总时声明取区间中值；原区间保留在 value_raw"}},
-  "merges": [{"candidate_id": "D01", "keep": "R001", "drop": ["R002"],
-              "reason": "同材料+指标+条件+实验，两位抽取者录入同一条记录"}],
+  "merges": [
+    {"candidate_id": "D01", "keep": "R001", "drop": ["R002"],
+     "reason": "同材料+指标+条件+实验，两位抽取者录入同一条记录"},
+    {"candidate_key": "mapbi3|pllifetime|rt|expa", "keep": "suggested",
+     "drop": ["all_others"],
+     "reason": "单位等价（35 ns = 0.035 µs）的重复记录；按 dedup_suggestions 的 canonical 行保留"}
+  ],
   "unit_overrides": {"R005": {"unit": "mM", "reason": "原文写作 mM，抽取时丢了前缀"}},
   "field_overrides": {"sample": "material"},
   "repairs": [
@@ -71,11 +76,18 @@ python scripts/clean_prep.py --case /input/case.json --out /app/work
 }
 ```
 
+> 顺序无关去重：`plan.json` 的 `dedup_suggestions` 按 `candidate_key` 排序并给每行内容指纹
+> （`row_fingerprints`）；同一批数据打乱行序后，键、等价判定、建议保留内容都不变。合并时可写
+> `candidate_key` + `keep: "suggested"` / `drop: ["all_others"]`（仅 `merge_safe=true` 的组），
+> 或直接写 `keep`/`drop` 的内容指纹；`clean_assemble.py` 按当前行序解析成真实 `row_id`。
+> `merge_safe=false`（含缺失/哨兵/非数值或值不等价）的组仍不自动合并。
+
 裁决规则：
 
 | 情况 | 做法 |
 |---|---|
-| 同一 material + metric + condition + **experiment** 出现多行 | **可能是重复记录也可能是多次读数**：只有确认是同一记录才合并，并写 reason |
+| 同一 material + metric + condition + **experiment** 出现多行 | 先看 `plan.json` 的 `dedup_suggestions`：`merge_safe=true` 才是值/单位等价的重复记录（可用内容指纹或 `candidate_key` 合并，写 reason）；`merge_safe=false`（含缺失/哨兵或同一键不同读数）**不合并**，保留两行 |
+| 打乱行序的同一批数据 | 重复判定看 `dedup_suggestions`（按 `candidate_key` 排序、内容指纹稳定）；合并声明用 `candidate_key`/指纹而不是依赖首次出现的 `Rxxx` |
 | 同材料不同 experiment | 一律**不合并**（不同实验的相同读数必须留两行） |
 | 缺值 / 哨兵 | 不填补，留 `null` 并进待确认 |
 | 区间 / ± | 默认不取中值；要汇总才声明 `point_estimates` 并写理由 |
@@ -103,6 +115,8 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 | 原表·留档 | `(value_raw, unit_raw)` | 一个字符都没改的原始单元格（可能是 `Î¼M` 这种乱码原样） |
 | 原表·修复 | `(value_repaired, unit_repaired)` | 仅在声明了对应单元格修复时非空 |
 | 标准 | `(value_std, unit_std)` | 换算到该量纲目标单位（R02）；`unit_equiv_std` 记下换算目标单位便于交叉核对 |
+| 区间/±·原表 | `(value_low, value_high, value_mid, value_plus)` | 仅 `value_status=range_pending` 的行：原单位下的端点/中点/半宽；`value` 仍为 `null`，不取中值 |
+| 区间/±·标准 | `(value_std_low, value_std_high, value_std_mid, value_std_plus)` + `interval_affine_formula` | 区间/± 按仿射变换 `f(x)=ax+b` 换算：端点 `f(lo), f(hi)`；± 中心 `f(c)`、半宽 `|a|·d`（偏移 b 不进宽度）；不写成点值缩放 |
 
 **所以**：`R005` 是 `value=2.5, unit=µM, value_std=0.0025, unit_std=mM`。
 把 `value` 与 `unit_std` 拼起来读会得到 2.5 mM —— 那是 1000 倍误读，`value_unit_consistent` 这条硬核验就是拦这个的。
@@ -116,7 +130,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 |---|---|---|
 | `rows_accounted` | 输入行 = 输出行 + 已声明合并行 | 硬 |
 | `missing_not_filled` | 缺值/哨兵/非数值行不得出现值 | 硬 |
-| `conversion_recomputes` | 用变更记录里的公式重算，结果必须与 `value_std` 一致 | 硬 |
+| `conversion_recomputes` | 用变更记录里的公式重算，结果必须与 `value_std`（或区间行的 `value_std_low/high`）一致 | 硬 |
 | `merges_declared` | 只允许合并 `plan` 里的重复候选，且被合并行必须属于该候选 | 硬 |
 | `fields_in_dictionary` | 出现的规范字段必须在 `references/field-map.json` 里 | 硬 |
 | `units_allowed` | 输出单位（含人工覆盖后的单位）必须在白名单内，比较用规范化单位 | 硬 |
@@ -198,7 +212,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**101 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，八组内容：
+**107 项断言**真跑「预处理 → 裁决 → 清洗 → 核验」，九组内容：
 
 - **A/B/C/D（23 项，与一期等价）**：正常路径、5 组"故意做错"的裁决（合并不存在的候选、区间取值不写理由、未知单位、不给裁决、空表）、2 条降级路径
 - **E（19 项）**：故障转写件——读字典（6 指标）与工单（9 条）、8 类故障检出、证据完整性、无声明则不修、声明了就真修且可回退、原值不被改写、哨兵不填补、QC 越界只报告、单位越界只报告、工单逐项状态（含拒绝插补 / 拒绝不安全修复 / needs_human）、契约镜像、诚实性声明
@@ -215,6 +229,7 @@ python tests/selftest.py --json tests/selftest-report.json
   损坏的 `decisions.json` 记入 `declaration_problems`、嵌套 `materials[].raw_bytes_b64`、文本扫描跳过字典/工单
 - **W（7 项，round-2 回归）**：宽表 3 行 × 4 指标 → 12 条长表记录；列头括号单位剥离与来源；`wide_table.json` 快照与 `wide` 行谱系；`-999` 仍按缺失；宽表进入 assemble 行数守恒且硬检查全过；标准长表不被误投影；无字典宽表按数值列识别且单元格后缀单位可拆
 - **X（9 项，R3 边界回归）**：UTF-16LE/BE BOM 解码后审计、分号+小数逗号+BOM、长表值内单位后缀/±、零单位哨兵守卫、`Unnamed: 0` 索引宽表、CSV 字典与 `V / mV`、`result` 列名与契约别名、`data` 路径与 `table` 对象数组
+- **Y（6 项，R4 回归）**：区间/± 仿射换算单元测试（°C→K 偏移、%→fraction 宽度缩放）、端到端区间输出不取中值并写标准界限/公式、point estimate 仿射换算、打乱行序后重复建议/指纹一致、内容指纹合并通过核验且清洗结果一致、`keep=suggested`/`drop=all_others` 简写
 - **R2 辅助脚本**：`scripts/check_result.py` 只拿最终输出目录独立复核（21 项，不依赖内存状态）；`examples/minimal/` 为字节文件驱动的宽表最小示例；`schema/` 给出 result/workorder JSON Schema
 
 ## 预算与边界

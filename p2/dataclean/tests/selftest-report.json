@@ -504,10 +504,40 @@
       "check": "X9 顶层 data 路径与 table 对象数组均能定位为数据源",
       "status": "pass",
       "detail": "path=[0,1] list=[0,1]"
+    },
+    {
+      "check": "Y1 区间/± 单位换算用仿射变换（°C→K 偏移、%→fraction 宽度缩放）",
+      "status": "pass",
+      "detail": "rng={'kind': 'range', 'low': 293.15, 'high': 303.15, 'mid': 298.15, 'plus': 5.0} pm={'kind': 'pm', 'mid': 298.15, 'plus': 1.0, 'low': 297.15, 'high': 299.15} rng2={'kind': 'range', 'low': 0.012, 'high': 0.018000000000000002, 'mid': 0.015000000000000001, 'plus': 0.003000000000000001} pm2={'kind': 'pm"
+    },
+    {
+      "check": "Y2 区间/± 进入输出：不取中值，保留原区间并写仿射标准界限/公式",
+      "status": "pass",
+      "detail": "rc=(0,0) status=partial hard=[] r1={'row_id': 'R001', 'line': 2, 'material': 'CsPbI3', 'metric': 'PCE', 'value_raw': '1.2–1.8', 'unit_raw': '%', 'value_repaired': '', 'unit_repaired': '', 'value': None, 'unit': '%', 'value_std': None, 'unit_std': 'fraction', 'unit_equiv_std': 'fraction', 'value_low'"
+    },
+    {
+      "check": "Y3 区间声明 point estimate 时标量也按仿射换算（25 °C → 298.15 K）",
+      "status": "pass",
+      "detail": "rc=(0,0) row={'row_id': 'R001', 'line': 2, 'material': 'CsPbI3', 'metric': 'temp', 'value_raw': '20–30', 'unit_raw': '°C', 'value_repaired': '', 'unit_repaired': '', 'value': 25.0, 'unit': '°C', 'value_std': 298.15, 'unit_std': 'K', 'unit_equiv_std': 'K', 'condition': '1 sun', 'method': '', 'experim"
+    },
+    {
+      "check": "Y4 打乱行序后重复建议/指纹/等价判定完全一致",
+      "status": "pass",
+      "detail": "A=[('cspbi3|pce|1sun|expb', False, 'contains_missing', None, ()), ('mapbi3|pce|1sun|expa', True, 'exact_same_unit', 'sha256:74b9c4f9b6ebb52428243f63cc243a577902d379fbded98f0867f193752b1122', ('sha256:968a8907bbde652755f0003e2c61f28f460f5c8cd036f8b19007c402c0bea654',)), ('mapbi3|pllifetime|rt|expa', "
+    },
+    {
+      "check": "Y5 内容指纹合并（candidate_key + fingerprint）跨行序通过核验，清洗结果一致",
+      "status": "pass",
+      "detail": "rc=(0,0) status=(ok,ok) A=[{'material': 'CsPbI3', 'metric': 'PCE', 'value_raw': '1.2–1.8', 'unit_raw': '%', 'value': None, 'unit': '%', 'value_status': 'range_pending', 'notes': ''}, {'material': 'CsPbI3', 'metric': 'PCE', 'value_raw': '', 'unit_raw': '%', 'value': None, 'unit': '%', 'value_status':"
+    },
+    {
+      "check": "Y6 keep=suggested / drop=all_others 简写也按内容稳定解析",
+      "status": "pass",
+      "detail": "rc=0 status=ok n=4"
     }
   ],
-  "total": 101,
-  "passed": 101,
+  "total": 107,
+  "passed": 107,
   "failed": 0,
   "ok": true
 }

@@ -59,7 +59,7 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 | `references/field-map.json` | 字段同义词 + 允许单位白名单（改这里即适配新数据） |
 | `examples/` | 一期合成抽取记录 + **二期故障转写件**（真实字节 + 字典 + 工单 + 契约）；`minimal/` 为字节文件驱动的宽表最小示例 |
 | `schema/` | `result.schema.json` 与 `workorder.schema.json`（顶层契约参考） |
-| `tests/selftest.py` | **101 项断言**真跑全流程（一期 23 + 二期 47 + round-1/审核整改 15 + W 宽表 7 + X 边界 9） |
+| `tests/selftest.py` | **107 项断言**真跑全流程（一期 23 + 二期 47 + round-1/审核整改 15 + W 宽表 7 + X 边界 9 + Y R4 6） |
 
 **主要判断规则**：
 
@@ -94,7 +94,7 @@ CRLF/CR/LF，某行可能少几个字段，某个字节可能根本不是 UTF-8�
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-- **101 项断言 101/101 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
+- **107 项断言 107/107 通过，退出码 0**。其中一期原有的 23 项（含 5 组"故意做错"的裁决与
   2 条降级路径）**全部保持通过，断言语义全部保留**；二期 47 项 = E(19) + F(2) + G(2) + V(24)；
   round-1 回归 12 项（K 组）= 单位表微符号与常用单位（`mg/L`、`µg/mL`/`μg/mL`、`ng/mL`、`ng/L`、
   `pg/mL`、`mmol/L`、`L`、`mL`、`µL`、`‰`）、`parse_number("1,234")` 千分位、契约
@@ -103,7 +103,9 @@ python tests/selftest.py --json tests/selftest-report.json
   文本扫描跳过字典/工单；round-2 回归 W 组 7 项 = 宽表投影/单位来源/原表快照/哨兵/assemble 守恒/
   标准长表负向/无字典宽表；R3 边界 X 组 9 项 = UTF-16LE/BE 解码后审计、分号+小数逗号+BOM、
   长表值内单位后缀/±、零单位哨兵守卫、`Unnamed: 0` 索引宽表、CSV 字典与 `V / mV`、
-  `result` 列名与契约别名、`data` 路径与 `table` 对象数组。判据调整共两处，都在 好作品/整改记录里写明、且都是**变严**：
+  `result` 列名与契约别名、`data` 路径与 `table` 对象数组；R4 回归 Y 组 6 项 = 区间/± 仿射换算
+  （°C→K 偏移、%→fraction 宽度缩放）、端到端区间标准界限与不取中值、point estimate 仿射、
+  打乱行序去重建议/指纹一致、内容指纹合并跨行序结果一致、`keep=suggested`/`drop=all_others` 简写。判据调整共两处，都在 好作品/整改记录里写明、且都是**变严**：
   ① `units_allowed` 把"认不出的单位"拆给新增的 `uninterpreted_units_reported`（要求必须上报）；
   ② 老断言 C3 由"未知单位进待确认"收紧为"未知单位进待确认 **且**单位未被改写、无换算"。
 - **一期合成脏数据（11 行）**：3 组重复候选、4 处需换算、7 条问题；正常路径

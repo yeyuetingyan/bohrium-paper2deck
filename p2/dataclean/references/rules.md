@@ -6,10 +6,10 @@
 |---|---|---|---|---|
 | R01 | **列名归一**：按 `field-map.json` 的同义词表把原始列映射到规范字段 | 列名与同义词表匹配（去空格/下划线/大小写后比较） | 归一后有歧义（一列能映射到多个字段）、或完全未匹配 → 不猜，进 `pending` | 1（先于一切） |
 | R01u | **单位覆盖**：人工确认原单位被抽取弄丢/写错时，显式改写 | 覆盖单位必须 ①在 `field-map.json` 的 `allowed_units` 白名单内 ②与原单位**量纲相同**（量纲查白名单，查换算表兜底）③`reason` 写明原文证据 | 白名单外（`furlong`）/ 跨量纲（`V`→`s`）/ 空单位 → **拒绝覆盖**，保持原单位，进 `pending(unit_override_rejected)`，并使 `unit_override_valid` 判失败（硬伤）。程序无法核验"原文证据"是否真实，只能要求写明 | 2 |
-| R02 | **单位换算**：只生成 `value_std`，`value_raw` 不动；记录 from/to/formula | 单位在 `UNITS` 表内、维度一致、换算后量级在 `1e-6 ~ 1e9` | 未知单位 / 维度不匹配 / 换算后量级离谱（如 35 ns → 9.7e-9 h） → 不换算，进 `pending` | 3 |
+| R02 | **单位换算**：只生成 `value_std`（区间/± 为 `value_std_low/high/mid/plus`），`value_raw` 不动；记录 from/to/formula。**区间/± 用仿射 `f(x)=ax+b`**：range 端点 `f(lo),f(hi)`；± 中心 `f(c)`、半宽 `|a|·d`（温度偏移 b 不进入宽度），绝不按点值简单缩放 | 单位在 `UNITS` 表内、维度一致、换算后量级在 `1e-6 ~ 1e9` | 未知单位 / 维度不匹配 / 换算后量级离谱（如 35 ns → 9.7e-9 h） → 不换算，进 `pending`；区间不取中值 | 3 |
 | R03 | **缺值保持空缺**：`value = null`，原样记录 | 单元格为空或只有占位符（`-`、`n.d.`、`NA`） | 绝不填补、绝不用均值或上一行顶替 | 2 |
-| R04 | **区间/± 不自动取中值**：默认只记录 `low/high` | 只有显式 `point_estimates` 声明时才产生点值，并必须写理由 | 汇总口径未定义 / 区间跨数量级 → 不取点值 | 4 |
-| R05 | **重复记录合并**：仅当同一 `material+metric+condition+experiment` 且确认是同一记录 | `plan.json` 的 `duplicate_candidates` 中存在该行，且 `keep/drop` 都属该候选 | 同材料但不同 experiment（不同实验）、不同批次、不同页码来源 → **不合并** | 5（晚于 R02/R03） |
+| R04 | **区间/± 不自动取中值**：默认只记录 `low/high`（及原单位的 `value_low/high/mid/plus`；换算时标准界限另存 `value_std_*`） | 只有显式 `point_estimates` 声明时才产生点值，并必须写理由；点值换算走同一仿射 `convert` | 汇总口径未定义 / 区间跨数量级 → 不取点值 | 4 |
+| R05 | **重复记录合并**：仅当同一 `material+metric+condition+experiment` 且确认是同一记录；`plan.json` 的 `dedup_suggestions` 给出顺序无关的 `candidate_key`/内容指纹/`suggested_keep`/`merge_safe` | `plan.json` 的 `duplicate_candidates` 中存在该行，且 `keep/drop` 都属该候选（可用 `candidate_id` 或 `candidate_key`+内容指纹/`suggested` 简写） | 同材料但不同 experiment（不同实验）、不同批次、不同页码来源 → **不合并**；`merge_safe=false`（含缺失/哨兵/非数值或值不等价）不接受 `all_others` 简写 | 5（晚于 R02/R03） |
 | R06 | **同义名归一**：材料/指标同义词只做**建议**，不自动改写。建议来源两条可复核的字符串关系：①字典指标的已知全称/中文名/缩写写法（`METRIC_ABBREV`）②同表内同一材料 NFKC+小写后相同但字面不同 | 字典里有该指标，或同表内出现多种写法 | 同义不同物（如不同掺杂比例的 "MAPb3"）、跨表/跨文献的相似名 → 只列建议，**绝不落表**；建议必进 `pending(synonym_suggestion)`，核验 `synonyms_advised` 确认无一处被改写 | 6 |
 | R07 | **异常标记**：非数值、越界、量级异常写入 `pending.json` | 解析失败或超出允许范围 | 不删除行、不改原值 | 3 |
 | R08 | **变更记录**：每条改动必须带 `rule_id` + `row_id` + **`line`（物理行号）** + `from/to` + 公式或理由 | 任何写入 `clean.*` 的改动 | 无规则的改动视为未声明（硬伤）；**缺 `line` 也是硬伤**（`changes_have_line`）—— 只拿 `change_log.json` 必须能独自回到输入行 | 1（贯穿） |

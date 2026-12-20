@@ -279,6 +279,57 @@ def convert(value: float, from_unit: str, to_unit: str):
     return out, formula
 
 
+def convert_interval(parsed, from_unit: str, to_unit: str):
+    """把 range / pm 值按**仿射变换**换算到目标单位。
+
+    换算函数是 f(x) = (ff*x + fo - to) / tf = slope*x + intercept。
+    - range [lo, hi] -> [min(f(lo), f(hi)), max(f(lo), f(hi))]
+    - pm c ± d -> f(c) ± |slope|*d（偏移 b 不进入宽度；不能用点值简单缩放代替）
+    返回 (dict, formula) 或 (None, reason)。不修改原值，由调用方决定是否落表。
+    """
+    fu, fd, ff, fo, fr = unit_info(from_unit)
+    tu, td, tf, to, tr = unit_info(to_unit)
+    if not fu:
+        return None, fr or "unknown_unit"
+    if not tu:
+        return None, tr or "unknown_unit"
+    if fd != td:
+        return None, "unit_dimension_mismatch"
+    kind = (parsed or {}).get("kind")
+    if kind not in ("range", "pm"):
+        return None, "not_interval"
+    slope = ff / tf
+    intercept = (fo - to) / tf
+    expr = f"{ff:g}*x"
+    if fo:
+        expr += f" + {fo:g}"
+    if to:
+        expr += f" - {to:g}"
+    base_form = f"f(x)=({expr}) / {tf:g}"
+    def _fmt(x):
+        return f"{round_sig(float(x), 6):g}"
+    if kind == "pm":
+        mid = float(parsed.get("mid"))
+        plus = abs(float(parsed.get("plus", 0.0)))
+        c2 = slope * mid + intercept
+        d2 = abs(slope) * plus
+        out = {"kind": "pm", "mid": c2, "plus": d2, "low": c2 - d2, "high": c2 + d2}
+        formula = (f"{base_form}; pm c±d -> f(c)±|{slope:g}|*d; "
+                   f"[{_fmt(parsed.get('low'))},{_fmt(parsed.get('high'))}] -> "
+                   f"[{_fmt(out['low'])}, {_fmt(out['high'])}]")
+    else:
+        lo = slope * float(parsed.get("low")) + intercept
+        hi = slope * float(parsed.get("high")) + intercept
+        if lo > hi:
+            lo, hi = hi, lo
+        out = {"kind": "range", "low": lo, "high": hi, "mid": (lo + hi) / 2,
+               "plus": (hi - lo) / 2}
+        formula = (f"{base_form}; "
+                   f"[{_fmt(parsed.get('low'))},{_fmt(parsed.get('high'))}] -> "
+                   f"[{_fmt(out['low'])}, {_fmt(out['high'])}]")
+    return out, formula
+
+
 def round_sig(value: float, digits: int = 6) -> float:
     """保留有效位，避免 0.30000000000000004 之类的噪声。"""
     if value == 0:

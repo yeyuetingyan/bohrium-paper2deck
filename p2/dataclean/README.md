@@ -52,6 +52,14 @@
 
 `plan.json` 只给"重复候选"，合并必须由 `decisions.json` 显式声明；合并幽灵候选会被核验抓出来。
 
+**顺序无关去重（R4）**：`plan.json` 额外写 `row_fingerprints`（按 canonical+input 内容哈希，不含 row_id/行号）
+和 `dedup_suggestions`（按 `candidate_key` 排序；判定值/单位是否等价——标量、区间/± 仿射换算后的等价都识别，
+`ns/µs` 等未入输出表的前缀单位只用于去重比较；含缺失/哨兵/非数值或值不等价则 `merge_safe=false`，不建议合并）。
+每条建议给出 `suggested_keep_fingerprint`、`drop_fingerprints`、`basis`。同一批数据打乱行序后，
+`candidate_key`、等价判定和内容指纹稳定；合并声明可用 `candidate_key` + `keep: suggested`/`drop: [all_others]`
+（仅 `merge_safe=true`）或直接写内容指纹，`clean_assemble.py` 会解析成当前行序的 `row_id`，跨行序清洗结果一致。
+`merge_safe=false` 的组拒绝 `all_others` 简写，不会误合并缺失行或不同读数。
+
 ## 存储/编码故障：只报告，要修就声明
 
 `clean_forensics.py` 做**字节级**取证，每条 finding 带
@@ -94,6 +102,9 @@
 - 单位不在该指标允许列表 → `pending(unit_not_in_metric_dictionary)`，**不改写单位**
 - 值超出 `qc_min/qc_max` → `pending(qc_out_of_range)`，**值原样留在表里**
 - 缺失/哨兵行本身没有可检查的读数，若单位为空不再误报成单位违规（`qc_status=not_applicable`）
+- 区间/± 单位换算（R4）：按仿射 `f(x)=ax+b` 处理——range 端点为 `f(lo), f(hi)`；± 为 `f(c) ± |a|·d`（温度偏移不进入宽度）；
+  `value` 仍为 `null`（`value_status=range_pending`），标准界限写入 `value_std_low/high/mid/plus` 与 `interval_affine_formula`，
+  原区间写入 `value_low/high/mid/plus`，不是把点值简单缩放；声明 `point_estimates` 后的标量换算同样走仿射 `K.convert`
 - 没有字典 / 指标不在字典 / 单位不可比 → 明确写"无规则"，**不发明默认区间**
 
 ## 列语义（别把两个口径拼在一起读）
@@ -103,7 +114,9 @@
 | 原表 | `(value, unit)` | **同一个读数**：原文数值 + 原单位 |
 | 原表·留档 | `(value_raw, unit_raw)` | 一个字符都没改的原始单元格 |
 | 原表·修复 | `(value_repaired, unit_repaired)` | 仅在声明了对应单元格修复时非空 |
+| 原表·区间 | `(value_low, value_high, value_mid, value_plus)` | 仅 `range_pending` 行：原单位端点/中点/半宽（`value` 仍 `null`） |
 | 标准 | `(value_std, unit_std)` | 换算到该量纲目标单位（R02）；`unit_equiv_std` 记下目标单位 |
+| 标准·区间 | `(value_std_low, value_std_high, value_std_mid, value_std_plus)` + `interval_affine_formula` | 区间/± 按仿射换算后的标准界限；不取中值、不按点值缩放 |
 
 `result.json` 的 `columns` 键与 `report.md` 的「列语义」一节给出同一份逐列说明，
 硬核验 `value_unit_consistent` 保证 `(value, unit)` 不会变成"原值 + 目标单位"的假读数。
@@ -162,7 +175,7 @@ python scripts/clean_assemble.py --case /input/case.json --work /app/work --out 
 python tests/selftest.py --json tests/selftest-report.json
 ```
 
-**101 项断言**（101/101 通过），分八组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
+**107 项断言**（107/107 通过），分九组：A/B/C/D 一期等价 23 项（含 5 组"故意做错"的裁决与 2 条降级路径）、
 E 组 19 项（故障转写件：字典/工单/故障取证/修复可回退/哨兵/QC/契约镜像/诚实性）、
 F 组 2 项（声明了字典却读不到 → blocked）、G 组 2 项（数据来自 `materials/` 下的 `.csv` 字节文件 + 内联 JSON 字典）、
 V 组 24 项（两轮独立验收 11 条否决项的回归：V1 崩溃 / V2 假声明 / V3 跨量纲覆盖 / V4 不可达修复 /
@@ -178,6 +191,9 @@ W 组 7 项（round-2：宽表投影、单位来源、原表快照、哨兵、as
 X 组 9 项（R3 边界输入：UTF-16LE/BE BOM 解码后审计、分号+小数逗号+BOM、长表值内单位后缀/±、
 零单位哨兵守卫、带 `Unnamed: 0` 索引的宽表、CSV 字典与 `V / mV`、`result` 列名与契约别名、
 显式 `data` 路径与 `table` 对象数组）。
+
+Y 组 6 项（R4：区间/± 仿射换算与端到端输出、point estimate 仿射、打乱行序去重建议/指纹一致、
+内容指纹合并跨行序一致、`keep=suggested`/`drop=all_others` 简写）。
 
 ## 目录
 
@@ -207,7 +223,7 @@ examples/faulty/decisions.json    修复声明 + 合并声明样例
 examples/minimal/                 字节文件驱动的宽表最小示例（data.csv/dictionary.md/rules.json/case.json）
 schema/result.schema.json         result.json 顶层契约（供集成方校验）
 schema/workorder.schema.json      结构化 workorder 契约
-tests/selftest.py                 101 项断言
+tests/selftest.py                 107 项断言
 tests/selftest-report.json        最近一次自检结果
 ```
 
