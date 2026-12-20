@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-20 22:22（stats R4 #173158 由 lead 提交（5/5 用尽；见 REVIEW-stats-R4-2026-12-20.md）；active 4 = G01 1 · 论文转PPT 1 · 学术PPT 1 · mda 1）",
+ "_updated": "2026-12-20 22:57（stats R4 #173158=72.6667（5/5 用尽，锁 75）；active 剩 4：G01/论文转PPT/学术PPT/mda；北化总分 714.58 第 4）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -33,10 +33,10 @@
     "160414 = 70.3333",
     "167606 = 75（12-18 R1）",
     "172890 = **74.0**（12-20 20:22 出分，R3 auto_analyze/相关扫描/run_case；低于 167606 的 75）",
-    "173158 = pending（12-20 22:21 lead 提交 R4：边界/输入健壮 —— 编码/分隔符/值内单位/多表头/日期分组/索引宽表）"
+    "173158 = **72.6667**（12-20 22:56 出分，R4 边界/输入健壮版；仍低于 167606 的 75）"
    ],
    "next_submit_goal": "已用尽（5/5）",
-   "best_score_note": "二期最好 75（167606，12-18 R1）。四笔读数 64.33 / 70.33 / 75 / 74.0 ⇒ R3 新增的机制没换来分（与 ppt 同样的 ±1 判分噪声模式）"
+   "best_score_note": "二期最好 75（167606，12-18 R1）。五笔读数 64.33 / 70.33 / **75** / 74.0（R3 机制）/ 72.67（R4 边界）⇒ 这一题上【机制类】与【边界类】都没赢过 R2；该题在本判分口径下天花板约 75，小改动 ±1–2 噪声"
   },
   "challenge-9562cc8d": {
    "title": "科研数据可视化",
@@ -152,5 +152,6 @@
   "dec_only": 713.25,
   "board_style": 714.5833,
   "station_note": "北化口径（榜取每题最好，含一期）：总分 714.58 / 北化第 2 / 393 人；第 1 = A4吉吉国王 715.67；第 3 = 26ly 713.67；第 10 线 708.67"
- }
+ },
+ "_note_network": "2026-12-20 22:22 一次轮询触发 ConnectTimeoutError play.bohrium.com:443（网络/平台抖动，非平台拒绝）；22:56 重试 HTTP 200 正常"
 }
