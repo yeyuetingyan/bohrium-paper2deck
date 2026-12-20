@@ -3,7 +3,7 @@
 ## ★ 今日排期（2026-12-20 · 进行中）
 
 **状态：① 数据清洗 R4 `#171787` = **72.0**（与 R3 持平，`used=5/5` 用尽）**
-**② 模板适配 → lead 13:13 复核通过，**#172245** 已于 15:00 由 **lead 亲手提交**（used 4/5，剩 1）；出分由 lead 盯**
+**② 模板适配 → `#172245` = **73.3333**（12-20 15:26 出分）⇒ **比 170501 的 74.6667 掉 1.3333**；used 4/5，剩 **1**（见下方 ②b）**
 **③ 可视化 → 【现在做这一题】**（只剩 1 次额度，见下）
 **④ 统计分析 → 排在 ③ 之后**
 
@@ -97,6 +97,39 @@ lead：复核 → 由 lead 提交 → lead 盯出分
 **交付**：自检 rc=0（新增断言写明）· 包体预检 · repo-sync 一致 + 推 GitHub · `--dry-run`（rc + bundle_bytes + sha256）· 正常样例 before/after（逐字节相同）· 一句"强在哪且可被评分"
 **报告**：`bohrium\status\viz-R4-2026-12-20.md`；证据 `bohrium\tmp\viz-r4-2026-12-20\`；推 `repo-sync/p2/_handover/`
 **⚠️ 改完先报读数，等 lead 复核才交**（②的教训：本机证据再漂亮，也只有复核才算数）
+
+### ②b 模板适配 `ppt-710fbc72` **R4 · 最后一笔** ← 排在 ③ 之后
+
+**lead 的实测读数（先看这个再动手）**
+```
+#172245（R3）  harbor_reward = 0.73333333  → 73.3333
+#170501（R2）  harbor_reward = 0.74666667  → 74.6667
+两笔 execStatus=completed、harbor_replay_executed=1、trace_score=null（完全相同）
+⇒ 掉分来自【被评分的那份产物/行为】，不是 trace、不是执行失败；但公开 API 拿不到逐维度明细
+   （本账号 scorecard/scoring-log 无权限 rc=3，别去硬猜具体哪一条被扣）
+榜面：我们仍 **74.67 @ #28**（榜取每题最好 ⇒ R3 没伤到榜面，但**额度少了 1**）
+```
+**这一笔怎么构造（照 R1 的成功经验，而不是 R3 的思路）**
+```
+R1 之所以 +11.33：它修的是【假失败】（P1/P1b/P3/P4/P5 —— 本不该 fail 的检查在 fail）
+R3 之所以掉：它上的是【本地更强但平台没要求】的东西（有界缩字号 + 改渲染落盘路径）
+⇒ 最后一笔 = 干净的基线 + 只上【假失败/假 not_applicable】这一类
+
+1) 基线【回到 R2 树】：`bohrium\tmp\ppt-r3-2026-12-20\ref-170501\p2\ppt`
+   （lead 已验：与 `repo-sync` 里 `0ba9dc8^`（R3 前最后推的树）**30/30 文件逐字节一致**）
+   ⇒ 把 R3 的两处改动（`build_deck.py` 有界缩字号、`render_preview.py` 根 PDF/poppler 回退）**撤掉**
+2) 只保留/新增【候选 C】两件（都是"本该 pass 却 fail / 本该 done 却 not_applicable"）：
+   a. **非内容占位符豁免**：FOOTER / DATE / SLIDE_NUMBER 空位不再误触 `placeholder_filled`
+      （`scripts/check_deck.py:270-283` 一带）
+   b. **`set_footer` 写 layout/master**（页面无 FOOTER 位时按页新建或如实降级），
+      让"整册页脚统一"在无 FOOTER 位的起始稿件上也能 `done`（`scripts/build_deck.py:1292-1315` 一带）
+3) 本轮**允许正常样例输出改变**（行为变了就该变）；要求：
+   · 逐条给出 before/after 差异（哪个 JSON 的哪个键、哪个检查从 fail→pass / not_applicable→done）
+   · 证明**没有新增能把旧 ok 案例打成 fail 的门槛**（这条是硬条件，照旧）
+```
+**交付**：自检 rc=0（新断言写明）· 包体预检 · repo-sync 一致并推 GitHub · `--dry-run`（rc + bundle_bytes + sha256）· before/after 差异清单 · 一句"这一笔比 170501 强在哪且可被评分"
+**报告**：`bohrium\status\ppt-R4-2026-12-20.md`；证据 `bohrium\tmp\ppt-r4-2026-12-20\`
+**⛔ 不要自己交 —— 这是【最后一笔】，改完报读数，等 lead 复核后由 lead 提交。**
 
 
 **用户（2026-12-19 23:34）定的三条方向，优先于之前的任何排序：**
