@@ -6,13 +6,27 @@
 并能识别 **UCI Concrete(1030) / Iris(150, bezdek 变体) / Wine(178)** 快照，如实记录来源与版本。
 遇到旧案例的「重复三行占位符」会**如实报告并拒绝据此计算推断统计量**。
 
-## 三步
+## 一条命令（推荐）
+
+```bash
+python scripts/run_case.py --input /input --work /app/work --out /app/output
+```
+
+等价于下面三步（`run_case.py` 对子进程设置 `PYTHONDONTWRITEBYTECODE=1`）：
 
 ```bash
 python scripts/stats_prep.py --input /input --out /app/work     # 读 task.md + 溯源 + 表头判定 + 体检
-#   Agent 写 work/analysis.json（检验 / 效应量 / CI / 假设 / 结论）
+python scripts/auto_analyze.py --work /app/work                # 自动生成 analysis.json（选检验/效应量/CI/假设/结论）
 python scripts/stats_assemble.py --work /app/work --out /app/output
 ```
+
+`auto_analyze.py` 是确定性的：按 `plan.json` 的 n / 缺失 / 偏度提示 / Brown-Forsythe 结果在
+`welch_t` / `mann_whitney_u` / `anova_oneway` / `kruskal_wallis` / `pearson_r` / `spearman_rho` /
+`descriptive_only` 间选择，并把选择依据写进 `analysis.test_selection`。任务提到多个目标列时
+（如 Wine 的 `alcohol` 与 `flavanoids`）逐个生成 `secondary_tests`；任务要求相关性且无分组时
+生成 `correlation_scan`。无分组时 `plan.descriptives` 仍给目标列的单变量总体描述（`all`）。
+手写或覆盖 `work/analysis.json` 的旧路径仍然完全支持，形态见 `SKILL.md` 与
+`templates/analysis_spec.template.json`；规则见 `references/method-selection.md`。
 
 ## 输入源自动识别
 
@@ -46,12 +60,12 @@ SQLite 选表：`case.json:table_name` / `data.*.table` 优先 → 跳过 readme
 
 | 文件 | 内容 |
 |---|---|
-| `analysis.md` | 来源行 + 描述统计表 + 前提检查 + **P 值口径** + 假设门禁 + 重复/异常值/方差齐性/图表摘要 + 结论表述 |
-| `results-table.csv` | 分组描述统计（n/均值/标准差/中位数/四分位/极值） |
+| `analysis.md` | 来源行 + 描述统计表 + 前提检查 + **P 值口径** + 假设门禁 + 重复/异常值/方差齐性/图表摘要 + 方法选择依据 + 多目标/相关扫描 + 结论表述 |
+| `results-table.csv` | 分组或单变量总体（`all`）描述统计（n/均值/标准差/中位数/四分位/极值） |
 | `cleaned-table.csv` | 分析用清洗表（仅按分析列做完整案例筛选；不改写值、不插补、不去重、不剔除异常值） |
 | `figures/*.svg` | 纯标准库确定性 SVG：分组箱线图 + 直方图（附 `chart_choice` 图表选择理由） |
 | `recompute.json` | **复算明细**：统计量 / **P 值** / 效应量 / CI 的报告值 vs 复算值 + SQLite 库表列 |
-| `result.json` | 结果 + **真正填好的合同字段**（与规范根键同名也不覆盖）+ `sources` + `uncertainty` + `change_records` + `cleaned_table` + `figures` + `chart_choice` + `outlier_scan` + `duplicate_report` + `variance_homogeneity` + `column_resolution` + `provenance` + `notation` + `task` + `assumption_gate` + `rubric_coverage` |
+| `result.json` | 结果 + **真正填好的合同字段**（与规范根键同名也不覆盖）+ `sources` + `uncertainty` + `change_records` + `cleaned_table` + `figures` + `chart_choice` + `outlier_scan` + `duplicate_report` + `variance_homogeneity` + `column_resolution` + `provenance` + `notation` + `task` + `assumption_gate` + `rubric_coverage`；自动分析附 `test_selection` / `auto_analysis` / `secondary_tests` / `correlation_scan` |
 | `verification.json` | 逐条核验明细与合同字段填充报告 |
 | `report.md` | 核验报告（状态 + 不确定性） |
 
@@ -107,12 +121,20 @@ SQLite 选表：`case.json:table_name` / `data.*.table` 优先 → 跳过 readme
 ## 自检与演示
 
 ```bash
-python tests/selftest.py --json tests/selftest-report.json   # 120 项
+python tests/selftest.py --json tests/selftest-report.json   # 125 项
 python demos/fail_demo.py                                    # 30 秒抓错演示
 ```
 
 自检夹具由 `examples/make_fixtures.py` **在运行时**生成（含临时 SQLite 库与无表头文件），
 提交包内不含任何数据文件，也不含 `.db` 二进制。
+
+## 参考与模板
+
+- `references/method-selection.md`：自动选择检验的规则、相关/多目标/降级路径与边界；
+- `references/effect-size-ci.md`：8 种检验的效应量与区间口径；
+- `references/input-and-contract.md`：输入源优先级、列选择、合同归一化与产物清单；
+- `templates/analysis_spec.template.json`：手写 `analysis.json` 的最小结构模板；
+- `templates/report-outline.md`：报告/复核提纲。
 
 ## 修订记录
 
@@ -128,6 +150,7 @@ python demos/fail_demo.py                                    # 30 秒抓错演�
 - **重复记录只报告不删除**（`data_quality.duplicate_row_indices`）
 - **方差齐性用 Brown-Forsythe**（中位数中心化 Levene，F 分布精确 p）；不做正式 Shapiro-Wilk（避免引入 scipy）
 - **不判断已登记单位对不对**（猜单位等于伪造来源信息），只拦越界声明
-- 不做多重插补 / Bootstrap / 混合效应模型
+- 不做多重插补 / Bootstrap / 混合效应模型；自动分析不做跨目标多重比较校正，也不做领域判断
+- **自动分析是可复核的确定性默认值**：选择依据落盘在 `test_selection`；它不替代研究者对研究设计/指标合理性的判断
 - 不做逐值真值比对（包内不含真值副本）
 - 不做领域判断，只保证可复算与前提合规

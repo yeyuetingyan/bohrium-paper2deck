@@ -499,16 +499,32 @@ def main() -> int:
     desc, missing_values = ({}, 0)
     if group_key and value_key:
         desc, missing_values = K.dataframe_stats(rows, group_key, value_key)
+    elif value_key:
+        # 无分组线索时仍需给出目标列的单变量描述统计（不能只留空表）。
+        # 标签用 "all"，并在 plan 里明确这是单变量总体描述，不是硬造出来的分组。
+        vals = [K.num(r.get(value_key)) for r in rows if K.num(r.get(value_key)) is not None]
+        missing_values = sum(1 for r in rows if K.num(r.get(value_key)) is None)
+        if vals:
+            desc = {"all": {"n": len(vals), "mean": K.mean(vals), "sd": K.sd(vals),
+                            "median": K.median(vals), "min": min(vals), "max": max(vals),
+                            "q1": K.quantile(vals, 0.25), "q3": K.quantile(vals, 0.75)}}
 
     missing_by_col = {c: sum(1 for r in rows if K.num(r.get(c)) is None) for c in numeric_cols}
 
     assumptions = []
     if desc:
-        for g, s in desc.items():
-            assumptions.append({"check": f"normality_hint[{g}]", "n": s["n"],
-                                "shapiro_like_ok": K.shapiro_ok([K.num(r.get(value_key)) for r in rows
-                                                                 if str(r.get(group_key)) == g
-                                                                 and K.num(r.get(value_key)) is not None])})
+        if group_key:
+            for g, s in desc.items():
+                assumptions.append({"check": f"normality_hint[{g}]", "n": s["n"],
+                                    "shapiro_like_ok": K.shapiro_ok([K.num(r.get(value_key)) for r in rows
+                                                                     if str(r.get(group_key)) == g
+                                                                     and K.num(r.get(value_key)) is not None])})
+        else:
+            # 单变量总体描述：对整列做偏度提示，不假装这是分组检验。
+            allvals = [K.num(r.get(value_key)) for r in rows if K.num(r.get(value_key)) is not None]
+            assumptions.append({"check": "normality_hint[all]", "n": len(allvals),
+                                "shapiro_like_ok": K.shapiro_ok(allvals),
+                                "scope": "single_variable_overall"})
         ns = [s["n"] for s in desc.values()]
         assumptions.append({"check": "min_group_n", "value": min(ns),
                             "ok": min(ns) >= 5, "note": "组内 n<5 时不宜做参数检验"})
@@ -577,6 +593,8 @@ def main() -> int:
         "notation_notes": notes7,
         "task_md": task_md,
         "descriptives": desc,
+        "descriptive_scope": ("single_variable_overall" if (value_key and not group_key)
+                              else ("grouped" if group_key and value_key else "none")),
         "assumptions": assumptions,
         "outlier_scan": outlier_scan,
         "duplicate_report": {

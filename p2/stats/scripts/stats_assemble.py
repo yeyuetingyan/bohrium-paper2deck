@@ -689,6 +689,45 @@ def _run(args) -> int:
         K.num(test.get("p_value")) is not None or not tname or tname == "descriptive_only",
         f"p={test.get('p_value')}", False)
 
+    # 可选的多目标/相关扫描结果：只做复算记录与透明呈现，不新增硬门槛。
+    secondary_results = []
+    for st in (analysis.get("secondary_tests") or []):
+        if not isinstance(st, dict):
+            continue
+        stname = str(st.get("name") or st.get("test") or "")
+        sgk = st.get("group_key") or gk
+        svk = st.get("value_key") or vk
+        if stname not in K.SUPPORTED_INFERENCE or not sgk or not svk:
+            continue
+        srec, serr = K.recompute_statistic(stname, rows, sgk, svk, st)
+        s_sd = (abs(srec["statistic"] - K.num(st.get("statistic")))
+                if srec and K.num(st.get("statistic")) is not None else None)
+        s_pd = (abs(srec["p_two_sided"] - K.num(st.get("p_value")))
+                if srec and srec.get("p_two_sided") is not None
+                and K.num(st.get("p_value")) is not None else None)
+        secondary_results.append({
+            "group_key": sgk, "value_key": svk, "test": stname,
+            "statistic": st.get("statistic"),
+            "statistic_key": (srec.get("statistic_key") if srec else st.get("statistic_key")),
+            "p_value": st.get("p_value"), "effect_size": st.get("effect_size"),
+            "ci": st.get("ci"),
+            "conclusion": st.get("conclusion"),
+            "selection_rule": st.get("selection_rule"),
+            "descriptives": st.get("descriptives") or K.dataframe_stats(rows, sgk, svk)[0],
+            "recompute": {"checked": bool(srec),
+                          "recomputed_statistic": (srec.get("statistic") if srec else None),
+                          "stat_delta": s_sd,
+                          "p_recomputed": (srec.get("p_two_sided") if srec else None),
+                          "p_delta_abs": s_pd, "error": serr},
+        })
+    correlation_scan = (analysis.get("correlation_scan")
+                        if isinstance(analysis.get("correlation_scan"), list) else [])
+    test_selection = (analysis.get("test_selection")
+                      if isinstance(analysis.get("test_selection"), dict) else None)
+    auto_analysis = ({"mode": analysis.get("analysis_mode"),
+                      "test_selection": test_selection}
+                     if analysis.get("analysis_mode") else None)
+
     hard_failed = [c["check"] for c in checks if c["hard"] and c["status"] == "fail"]
     soft_failed = [c["check"] for c in checks if not c["hard"] and c["status"] == "fail"]
     status = "blocked" if hard_failed else ("partial" if soft_failed else "ok")
@@ -950,6 +989,19 @@ def _run(args) -> int:
     outputs["chart_choice"] = chart_choice
     outputs["cleaned_table"] = cleaned_table
     outputs["result"] = result
+    if secondary_results:
+        result["secondary_tests"] = secondary_results
+        result["result"]["secondary_tests"] = [
+            {"value_key": x.get("value_key"), "test": x.get("test"),
+             "statistic": x.get("statistic"), "p_value": x.get("p_value"),
+             "effect_size": x.get("effect_size")}
+            for x in secondary_results]
+    if correlation_scan:
+        result["correlation_scan"] = correlation_scan
+    if test_selection:
+        result["test_selection"] = test_selection
+    if auto_analysis:
+        result["auto_analysis"] = auto_analysis
     # 保护集**只取一次**：填合同前 result 上的规范根键。
     # 否则第二次填充（status 定稿后刷新 status 类字段）会把第一次刚填进去的
     # 合同字段也当成"规范根键"，把它们误挪进子对象（第一版就踩了这个坑）。
@@ -1087,6 +1139,39 @@ def _run(args) -> int:
                                      for f in figures_payload))
     for _reason in (chart_choice.get("rationale") or []):
         md.append("- 图表选择理由：" + str(_reason))
+    if test_selection:
+        md += ["", "## 方法选择依据", "",
+               "- 模式：`%s`" % test_selection.get("mode"),
+               "- 规则：%s" % test_selection.get("rule")]
+        if test_selection.get("task_intent"):
+            md.append("- 任务意图识别：%s" % json.dumps(test_selection.get("task_intent"),
+                                                        ensure_ascii=False))
+    if secondary_results:
+        md += ["", "## 其他目标变量", "",
+               "| 目标 | 检验 | n / 统计量 | P | 效应量 | 结论 |",
+               "|---|---|---|---|---|---|"]
+        for x in secondary_results:
+            es = x.get("effect_size") or {}
+            d = x.get("descriptives") or {}
+            n = d.get("n") if isinstance(d, dict) and "n" in d else sum(
+                (v.get("n") or 0) for v in d.values() if isinstance(v, dict)) if isinstance(d, dict) else None
+            md.append("| %s | %s | n=%s; %s=%s | %s | %s | %s |"
+                      % (x.get("value_key"), x.get("test"), fmt(n),
+                         x.get("test"), fmt(x.get("statistic")),
+                         fmt(x.get("p_value")),
+                         ("%s=%s" % (es.get("name"), fmt(es.get("value"))) if es else "—"),
+                         str(x.get("conclusion") or "")))
+    if correlation_scan:
+        md += ["", "## 相关扫描（目标列 × 其他数值列）", "",
+               "| 变量对 | 方法 | n | r / ρ | P | 95% CI |", "|---|---|---|---|---|---|"]
+        for c in correlation_scan:
+            if not isinstance(c, dict):
+                continue
+            ci = c.get("ci") or {}
+            md.append("| %s × %s | %s | %s | %s | %s | [%s, %s] |"
+                      % (c.get("x_key"), c.get("y_key"), c.get("test"), fmt(c.get("n")),
+                         fmt(c.get("statistic")), fmt(c.get("p_value")),
+                         fmt(ci.get("low")), fmt(ci.get("high"))))
     if conclusion:
         md += ["", "## 结论表述", "", conclusion]
     with open(os.path.join(args.out, "analysis.md"), "w", encoding="utf-8", newline="\n") as f:

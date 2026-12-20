@@ -5,9 +5,10 @@
 本文件就是这两类回应的落盘处。每条都附「改在哪 / 用什么证明」。
 
 前两轮否决项与口径回归断言共 42 条（`V1`–`V10` 系列 37 条 + `NB1`–`NB5` 5 条）；
-2026-12-17 第一轮评分修复新增 `R1`–`R10` 系列 17 条（含 `R1b/c/d`、`R7b`、`R9b/c/d`），
-合计 **120 条**，全部真跑、全部会在缺陷复现时真的失败。
-修复后自检 `python tests/selftest.py` → **120/120 全过，rc=0**。
+2026-12-17 第一轮评分修复新增 `R1`–`R10` 系列 17 条（含 `R1b/c/d`、`R7b`、`R9b/c/d`）；
+2026-12-20 第三轮补齐新增 `R11a`–`R11e` 5 条（自动分析 / 多目标 / 单变量描述 / 降级 / 一条命令），
+合计 **125 条**，全部真跑、全部会在缺陷复现时真的失败。
+修复后自检 `python tests/selftest.py` → **125/125 全过，rc=0**。
 
 ---
 
@@ -301,4 +302,18 @@ plan 的 sd 确实是 None）、`V9d`（`result.json` 是 `blocked` + 硬伤列�
 | **量表覆盖缺口**（异常值只摆 min/max；无方差齐性；无图表选择） | `statsmath.py` 新增 `iqr_mad_flags`（IQR 1.5 + MAD 修正 z>3.5 只标记）、`brown_forsythe`（中位数中心化 Levene，F 分布精确 p）、`kruskal_wallis`（并列校正 + χ² 上尾 + ε²）；`stats_prep.py` 扫描全部数值列写 `outlier_scan`、重复行号 `duplicate_row_indices`、多组时算 `variance_homogeneity`；`stats_assemble.py` 对 `student_t`/`anova_oneway` 在 BF p<0.05 时门禁拦截（`welch_t`/`kruskal_wallis` 不受限）；新增 `figures.py` 纯标准库 SVG 箱线图/直方图 + `chart_choice`；`contract.rubric_coverage` 相应更新；`K.TESTS` 增加第 8 种 `kruskal_wallis`（真实 Iris 方差不齐的诚实出路） | `R10`（IQR/MAD 标记行号、占位符重复行号 [2,3]、BF 对拍、`rubric_coverage` 异常值/统计假设 covered、analysis.md 摘要）、`R9c`（Kruskal-Wallis H / χ² 上尾 / ε² 端到端 rc0）、`L2`（图表选择 covered + SVG 真实生成）；真实探针：Iris ANOVA 被 BF 拦下 → `kruskal_wallis` H=130.411049、p=4.80e-29、ε²=0.873545；Wine flavanoids BF p=1.4e-05 → ANOVA 拦下、kruskal rc0/ok |
 | **数据源解析**（声明路径没优先；readme/task 文本被当选数据；SQLite 选到 notes 表） | `datasource.py` 新增 `declared_sources`（`datasets`/`data`/`data_file` 等路径优先，SQLite 条目 `table` 作指定表）、`is_data_candidate_name`（跳过 readme/task/notes 等文件）、`is_non_data_table` + `choose_sqlite_table` 跳过 notes/metadata/provenance 说明表（显式指定或唯一表除外）；`.28` 前导小数点数值解析修复（`statkit.num`/`tabular.NUM_RE`） | `R3`（SQLite 跳过 provenance_notes 选 wine_samples；`choose_sqlite_table` 在 notes 900 行/wine 178 行时仍选 wine）、`R4`（声明 `datasets.path=good.csv` 优先于 materials 候选；readme/task.txt 不当数据，仅说明文件时 rc2/no_data）、`R2`（`.28` 解析为数值，缺失 0） |
 | **文档口径**（numpy 写成运行时依赖；断言数 87/103 不一致；REVISIONS 43 与 42 不一致；"不产图/不做异常值/无清洗表"过时） | `SKILL.md`/`README.md`/`SUBMISSION.md`/`REVISIONS.md` 全部按当前实现改写：**纯标准库（numpy 若已安装仅记录版本、不参与计算）**；断言数统一 **120**；REVISIONS 改为 42 + 17 = 120；图表/异常值/方差齐性/清洗表/Kruskal-Wallis/合同归一化/数据源优先级如实写入；限制（不剔除、不插补、不做正式 Shapiro、不做 Fisher、不做交互图）保留 | 本文件与文档自检；最终包体数字按实测写（见 `SUBMISSION.md` 包卫生行） |
+
+---
+
+# 第三轮缺口补齐（2026-12-20，`R11a`–`R11e`）
+
+这轮不加“本地更强但平台没要求”的东西，只对照题面/评分 rubric 里**部分满足或没落地**的三处补行为；
+不新增能把旧 `ok` 案例打死的硬门槛，旧手写 `analysis.json` 路径保持兼容。
+
+| 缺口 | 改法 | 证明 |
+|---|---|---|
+| **自动选检验/自动出数没落地**（创新增益“按数据分布与设计自动选择检验”；此前 Agent 必须手写 `analysis.json`，容易选错或手估） | 新增 `scripts/auto_analyze.py`：按 plan 的组内 n、缺失率、偏度提示、Brown-Forsythe 结果，在 `welch_t` / `mann_whitney_u` / `anova_oneway` / `kruskal_wallis` / `pearson_r` / `spearman_rho` / `descriptive_only` 间确定性选择；直接复用 `statkit.recompute_statistic` 生成统计量/P/效应量/CI/假设/结论；选择依据写入 `test_selection` 并进入 `result.json.auto_analysis`/`analysis.md`。不新增硬门槛 | `R11a`（Concrete 形态相关性 → pearson_r + correlation_scan）、`R11b`（Iris 三组 → ANOVA 或 Kruskal，效应量口径匹配） |
+| **单变量描述与多目标完整性缺口**（无分组时 `descriptives` 为空、结果表空；Wine 类任务有两个目标列却只分析第一个） | `stats_prep.py` 无分组且存在目标列时计算 `descriptives.all`（n/mean/sd/median/q1/q3/min/max）并进入结果表；`auto_analyze.py` 对 `target_candidates` 中其余目标逐个生成 `secondary_tests`；`stats_assemble.py` 复算并输出 `result.secondary_tests`、`analysis.md` 的“其他目标变量”表与 `correlation_scan` 表（只追加产物，不设新硬伤） | `R11a`（Concrete `descriptives.all.n=1030` + results-table）、`R11c`（Wine alcohol 主分析 + flavanoids 副分析独立复算） |
+| **效率/易用性与交付稳定性**（固定三案例上 Agent 容易漏跑步骤） | 新增 `scripts/run_case.py`：一条命令跑 `stats_prep → auto_analyze → stats_assemble`，子进程显式设 `PYTHONDONTWRITEBYTECODE=1`；新增 `references/`（方法选择、效应量/CI、输入与合同）与 `templates/`（analysis 模板、报告提纲）供复核与复用 | `R11e`（run_case 一条命令 rc0、六类产物齐全、无硬伤） |
+| **单位字段过度 missing / 安全降级** | `datasource.unit_evidence` 对未声明量纲的数据集返回 `{"units": null, "unit_status": "not_declared", "reason": ..., "source": ...}`，合同 `units` 字段填真实说明而不是编造单位；`auto_analyze.py` 对占位符/单例组/缺失率过高安全降级 `descriptive_only`，两组 n=2 用 `mann_whitney_u` | `R11c`（Wine `unit_status=not_declared` 且 status=ok）、`R11d`（占位符/单例组 → descriptive_only；n=2 → Mann-Whitney U；均无硬伤） |
 

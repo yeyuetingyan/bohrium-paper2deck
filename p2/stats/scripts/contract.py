@@ -897,16 +897,24 @@ def rubric_coverage(plan: dict, analysis: dict, checks: list, provenance: dict,
     planned = [a.get("check") for a in (plan.get("assumptions") or []) if isinstance(a, dict)]
     vh = next((a for a in (plan.get("assumptions") or [])
                if isinstance(a, dict) and a.get("check") == "variance_homogeneity"), None)
+    tname_stat = str((analysis.get("test") or {}).get("name") or "")
+    if vh is None and tname_stat in ("", "descriptive_only", "pearson_r", "spearman_rho"):
+        stat_status = "not_applicable"
+        stat_note = ("当前分析没有分组均值比较（单变量描述/相关分析），方差齐性不适用；"
+                     "仍检查 n、缺失率与偏度提示")
+    else:
+        stat_status = "covered" if (a_names and vh) else "partial"
+        stat_note = ("组内 n、缺失率、偏度式正态性提示、Brown-Forsythe 方差齐性检验逐项检查；"
+                     "本包不做正式 Shapiro-Wilk 正态性检验（避免引入 scipy），"
+                     "方差齐性不过时只拦等方差检验（Student t / ANOVA），Welch t 不受此限")
     out["统计假设"] = {
-        "status": "covered" if (a_names and vh) else ("partial" if (a_names or vh) else "partial"),
+        "status": stat_status,
         "handled_by": ["assumptions_checked", "test_valid", "variance_homogeneity"],
         "evidence": {"declared_assumptions": a_names, "prep_checks": planned,
                      "min_group_n": next((a.get("value") for a in (plan.get("assumptions") or [])
                                           if a.get("check") == "min_group_n"), None),
                      "variance_homogeneity": vh},
-        "note": ("组内 n、缺失率、偏度式正态性提示、Brown-Forsythe 方差齐性检验逐项检查；"
-                 "本包不做正式 Shapiro-Wilk 正态性检验（避免引入 scipy），"
-                 "方差齐性不过时只拦等方差检验（Student t / ANOVA），Welch t 不受此限"),
+        "note": stat_note,
     }
 
     cc = chart_choice or {}

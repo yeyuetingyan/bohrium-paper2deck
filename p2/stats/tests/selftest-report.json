@@ -213,12 +213,12 @@
     {
       "check": "G2 占位符 + 推断检验 → input_not_placeholder 硬伤且 rc2（拒绝照算）",
       "status": "pass",
-      "detail": "{'rc': 2, 'hard': ['statistic_recomputes', 'recompute_source_independent', 'p_value_recomputes', 'input_not_placeholder']}"
+      "detail": "{'rc': 2, 'hard': ['statistic_recomputes', 'recompute_source_independent', 'p_value_recomputes', 'assumption_gate', 'input_not_placeholder']}"
     },
     {
       "check": "G3 占位符 + 降级 descriptive_only + 声明策略 → 允许（rc0），并把限制写进不确定性",
       "status": "pass",
-      "detail": "{'rc': 0, 'status': 'ok', 'uncertainties': [\"没有读到 task.md（任务说明）：已列出找过的位置 ['task.md', 'materials/task.md', 'TASK.md', 'materials/TASK.md', 'task.txt', 'materials/task.txt']；本次只依据 case.json 的若干键，未假装读过任务说明\", '输入疑似重复三行占位符：行数 3 ≤ 3（旧案例的重复三行占位符即 3 行）；全部 3 行取值完全相同（distinct_row_tuples=1）；已如实报告，不得据此计算推断统计量', '完全重复记录：2 行（仅报告、未删除"
+      "detail": "{'rc': 0, 'status': 'ok', 'uncertainties': [\"没有读到 task.md（任务说明）：已列出找过的位置 ['task.md', 'materials/task.md', 'TASK.md', 'materials/TASK.md', 'task.txt', 'materials/task.txt']；本次只依据 case.json 的若干键，未假装读过任务说明\", '输入疑似重复三行占位符：行数 3 ≤ 3（旧案例的重复三行占位符即 3 行）；全部 3 行取值完全相同（distinct_row_tuples=1）；已如实报告，不得据此计算推断统计量', '假设门禁：prep 体检：组内最小 "
     },
     {
       "check": "G4 同为 3 行但值不同 → 仍判为疑似（按行数判据），同样拒绝推断",
@@ -293,7 +293,7 @@
     {
       "check": "J1 来源未登记量纲却声明了单位 → units_scope_honest 硬伤（不许越界声明）",
       "status": "pass",
-      "detail": "{'hard': ['units_scope_honest'], 'units_evidence': {'missing': True, 'reason': '来源未声明量纲，且输入数据内没有单位信息', 'source': None}}"
+      "detail": "{'hard': ['units_scope_honest'], 'units_evidence': {'units': None, 'unit_status': 'not_declared', 'reason': '来源未声明量纲，且输入数据内没有单位信息', 'source': None}}"
     },
     {
       "check": "J2 Iris 有 cm 量纲登记时声明单位 → 通过（不误杀真实口径）",
@@ -588,7 +588,7 @@
     {
       "check": "R9d 列覆盖后刷新依赖列的体检（Wine 改看 flavanoids）：方差齐性 p 与描述统计按实际列重算，不再沿用旧列",
       "status": "pass",
-      "detail": "{'rc': 0, 'status': 'partial', 'vh': {'check': 'variance_homogeneity', 'method': 'brown_forsythe', 'statistic': 0.381024, 'df1': 2, 'df2': 175, 'p_value': 0.683727, 'ok': True, 'note': 'Brown-Forsythe 方差齐性检验（|x-组中位数| 的方差分析，F 分布精确 p）；p < 0.05 提示方差不齐，等方差检验（Student t / ANOVA）应改用 Welch t 或非参数'}, 'plan_vh': {'p_value': 0.68"
+      "detail": "{'rc': 0, 'status': 'ok', 'vh': {'check': 'variance_homogeneity', 'method': 'brown_forsythe', 'statistic': 0.381024, 'df1': 2, 'df2': 175, 'p_value': 0.683727, 'ok': True, 'note': 'Brown-Forsythe 方差齐性检验（|x-组中位数| 的方差分析，F 分布精确 p）；p < 0.05 提示方差不齐，等方差检验（Student t / ANOVA）应改用 Welch t 或非参数'}, 'plan_vh': {'p_value': 0.683727}"
     },
     {
       "check": "R9c 新增 Kruskal-Wallis（多组秩和，χ² 上尾 + 并列校正）：方差不齐时给多组检验一条诚实出路",
@@ -599,10 +599,35 @@
       "check": "R10 异常值 IQR+MAD 只标记不删除、重复记录行号报告、Brown-Forsythe 方差齐性检查都真的实现并进产物",
       "status": "pass",
       "detail": "{'outlier_scan_summary': {'method': 'IQR(1.5) + MAD(modified z>3.5)', 'flagged_total': 1, 'action': 'flag_only_no_deletion', 'columns_with_flags': 1, 'checked': True}, 'variance': {'check': 'variance_homogeneity', 'method': 'brown_forsythe', 'statistic': 2.584993, 'df1': 1, 'df2': 38, 'p_value': 0.116159, 'ok': True, '"
+    },
+    {
+      "check": "R11a 含“相关性分析”的无分组案例：自动生成 pearson_r（含效应量/CI/相关扫描），并把无分组目标列的单变量描述统计真正落到 descriptives/results-table",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'status': 'ok', 'test': 'pearson_r', 'desc_all': 1030, 'scan': 8, 'hard': []}"
+    },
+    {
+      "check": "R11b 三组比较：自动分析按前提检查选择 ANOVA 或 Kruskal-Wallis，效应量口径匹配、复算通过且旧门禁不误杀",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'test': 'anova_oneway', 'effect': {'name': 'eta_squared', 'value': 0.943275601087777}, 'status': 'ok', 'hard': []}"
+    },
+    {
+      "check": "R11c 多目标（Wine alcohol + flavanoids）：主分析之外自动分析第二个目标、两者都独立复算；无单位来源写 not_declared 而不是编造单位",
+      "status": "pass",
+      "detail": "{'rc': (0, 0, 0), 'status': 'ok', 'targets': ['alcohol', 'flavanoids'], 'primary': 'alcohol', 'secondary': [('flavanoids', 'anova_oneway')], 'units': {'units': None, 'unit_status': 'not_declared', 'reason': '该数据集公开的字段说明未逐列声明量纲，因此不填单位', 'source': 'UCI Wine Recognition'}, 'hard': []}"
+    },
+    {
+      "check": "R11d 自动分析的安全降级：占位符/单例组 → descriptive_only；n=2 两组 → 非参数 U；都不触发硬伤、不崩溃",
+      "status": "pass",
+      "detail": "{'placeholder': ('descriptive_only', 'ok'), 'n2': ('mann_whitney_u', 'ok'), 'single': ('descriptive_only', 'ok'), 'hard': [[], [], []]}"
+    },
+    {
+      "check": "R11e run_case 一条命令串起 prep→auto_analyze→assemble：rc0、产物齐全、无硬伤",
+      "status": "pass",
+      "detail": "{'rc': 0, 'status': 'ok', 'test': 'pearson_r', 'hard': [], 'stderr_tail': ''}"
     }
   ],
-  "total": 120,
-  "passed": 120,
+  "total": 125,
+  "passed": 125,
   "failed": 0,
   "ok": true
 }

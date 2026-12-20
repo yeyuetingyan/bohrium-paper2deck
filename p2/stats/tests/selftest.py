@@ -31,7 +31,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PREP = os.path.join(ROOT, "scripts", "stats_prep.py")
+AUTO = os.path.join(ROOT, "scripts", "auto_analyze.py")
 ASM = os.path.join(ROOT, "scripts", "stats_assemble.py")
+RUN = os.path.join(ROOT, "scripts", "run_case.py")
 EX = os.path.join(ROOT, "examples")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, EX)
@@ -88,6 +90,13 @@ def assemble_raw(work, out):
     rp = os.path.join(out, "result.json")
     res = json.load(open(rp, encoding="utf-8-sig")) if os.path.exists(rp) else {}
     return rc, res, se
+
+
+def auto_analyze(work):
+    rc, so, se = run([AUTO, "--work", work])
+    ap = os.path.join(work, "analysis.json")
+    analysis = json.load(open(ap, encoding="utf-8-sig")) if os.path.exists(ap) else {}
+    return rc, analysis, so, se
 
 
 BASE = {
@@ -1776,6 +1785,146 @@ def main() -> int:
          "variance": next((a for a in (w_plan.get("assumptions") or [])
                            if a.get("check") == "variance_homogeneity"), None),
          "duplicate_indices": (wp_plan.get("data_quality") or {}).get("duplicate_row_indices")})
+
+    # ============================ R11 自动分析 / 多目标 / 单变量描述 ============================
+    def make_probe(src, case, task):
+        d = tempfile.mkdtemp(prefix="stats-r11-")
+        shutil.copytree(src, d, dirs_exist_ok=True)
+        json.dump(case, open(os.path.join(d, "case.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=2)
+        with open(os.path.join(d, "task.md"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(task)
+        return d
+
+    cp11 = make_probe(
+        FIX["concrete"],
+        {"case_id": "r11-concrete", "design": "观察性（非随机）",
+         "value_key": "compressive_strength",
+         "output_contract": {"data_source": None, "units": None, "results_table": None,
+                             "statistics": None, "figures": None, "conclusion": None}},
+        "对混凝土配合比与抗压强度的 1030 条记录做描述统计与相关性分析。\n")
+    wc11 = fresh()
+    rcp11, planc11 = prepare(wc11, input_dir=cp11)
+    rca11, ac11, _so11, _se11 = auto_analyze(wc11)
+    rco11, resc11 = assemble(wc11, os.path.join(wc11, "out"))
+    md11c = open(os.path.join(wc11, "out", "analysis.md"), encoding="utf-8").read()
+    add("R11a 含“相关性分析”的无分组案例：自动生成 pearson_r（含效应量/CI/相关扫描），"
+        "并把无分组目标列的单变量描述统计真正落到 descriptives/results-table",
+        rcp11 == 0 and rca11 == 0 and rco11 == 0
+        and (ac11.get("test") or {}).get("name") == "pearson_r"
+        and isinstance((ac11.get("test") or {}).get("ci"), dict)
+        and bool((ac11.get("test") or {}).get("effect_size"))
+        and (planc11.get("descriptives") or {}).get("all", {}).get("n") == 1030
+        and (resc11.get("result") or {}).get("test") == "pearson_r"
+        and resc11.get("status") == "ok" and not resc11.get("failed_hard")
+        and (resc11.get("recompute") or {}).get("checked") is True
+        and len(resc11.get("correlation_scan") or []) >= 2
+        and isinstance(resc11.get("auto_analysis"), dict)
+        and "相关扫描" in md11c,
+        {"rc": (rcp11, rca11, rco11), "status": resc11.get("status"),
+         "test": (ac11.get("test") or {}).get("name"),
+         "desc_all": (planc11.get("descriptives") or {}).get("all", {}).get("n"),
+         "scan": len(resc11.get("correlation_scan") or []),
+         "hard": resc11.get("failed_hard")})
+
+    ip11 = make_probe(
+        FIX["iris"],
+        {"case_id": "r11-iris", "design": "观察性（非随机）",
+         "group_key": "species", "value_key": "petal_length",
+         "output_contract": {"data_source": None, "results_table": None,
+                             "statistics": None, "conclusion": None}},
+        "比较三种 species 的 petal_length 差异。\n")
+    wi11 = fresh()
+    rci11p, plani11 = prepare(wi11, input_dir=ip11)
+    rci11a, ai11, _so11i, _se11i = auto_analyze(wi11)
+    rci11o, resi11 = assemble(wi11, os.path.join(wi11, "out"))
+    add("R11b 三组比较：自动分析按前提检查选择 ANOVA 或 Kruskal-Wallis，"
+        "效应量口径匹配、复算通过且旧门禁不误杀",
+        rci11p == 0 and rci11a == 0 and rci11o == 0
+        and (ai11.get("test") or {}).get("name") in ("anova_oneway", "kruskal_wallis")
+        and ((ai11.get("test") or {}).get("effect_size") or {}).get("name") in
+            ("eta_squared", "epsilon_squared")
+        and (resi11.get("result") or {}).get("value_key") == "petal_length"
+        and resi11.get("status") == "ok" and not resi11.get("failed_hard")
+        and (resi11.get("recompute") or {}).get("checked") is True
+        and all(v.get("n") == 50 for v in (plani11.get("descriptives") or {}).values()),
+        {"rc": (rci11p, rci11a, rci11o), "test": (ai11.get("test") or {}).get("name"),
+         "effect": (ai11.get("test") or {}).get("effect_size"),
+         "status": resi11.get("status"), "hard": resi11.get("failed_hard")})
+
+    wp11 = make_probe(
+        FIX["wine"],
+        {"case_id": "r11-wine", "design": "观察性（非随机）",
+         "group_key": "class", "value_key": "alcohol",
+         "output_contract": {"data_source": None, "units": None, "results_table": None,
+                             "statistics": None, "conclusion": None}},
+        "按 class 分组比较 alcohol 与 flavanoids 的差异。\n")
+    ww11 = fresh()
+    rcw11p, planw11 = prepare(ww11, input_dir=wp11)
+    rcw11a, aw11, _so11w, _se11w = auto_analyze(ww11)
+    rcw11o, resw11 = assemble(ww11, os.path.join(ww11, "out"))
+    md11w = open(os.path.join(ww11, "out", "analysis.md"), encoding="utf-8").read()
+    sec11 = resw11.get("secondary_tests") or []
+    add("R11c 多目标（Wine alcohol + flavanoids）：主分析之外自动分析第二个目标、"
+        "两者都独立复算；无单位来源写 not_declared 而不是编造单位",
+        rcw11p == 0 and rcw11a == 0 and rcw11o == 0
+        and planw11["data"].get("target_candidates", [])[:2] == ["alcohol", "flavanoids"]
+        and (aw11.get("test") or {}).get("value_key") == "alcohol"
+        and any((x.get("value_key") == "flavanoids"
+                 and x.get("test") in ("anova_oneway", "kruskal_wallis")
+                 and (x.get("recompute") or {}).get("checked") is True)
+                for x in sec11)
+        and resw11.get("status") == "ok" and not resw11.get("failed_hard")
+        and (resw11.get("units") or {}).get("unit_status") == "not_declared"
+        and "其他目标变量" in md11w,
+        {"rc": (rcw11p, rcw11a, rcw11o), "status": resw11.get("status"),
+         "targets": planw11["data"].get("target_candidates"),
+         "primary": (aw11.get("test") or {}).get("value_key"),
+         "secondary": [(x.get("value_key"), x.get("test")) for x in sec11],
+         "units": resw11.get("units"), "hard": resw11.get("failed_hard")})
+
+    wph11 = fresh()
+    rcp_h11, _pl_h11 = prepare(wph11, input_dir=FIX["placeholder"])
+    rca_h11, a_h11, _so_h11, _se_h11 = auto_analyze(wph11)
+    rco_h11, res_h11 = assemble(wph11, os.path.join(wph11, "out"))
+    wn11 = fresh()
+    prepare(wn11, input_dir=FIX["n2"])
+    rca_n11, a_n11, _so_n11, _se_n11 = auto_analyze(wn11)
+    rco_n11, res_n11 = assemble(wn11, os.path.join(wn11, "out"))
+    ws11 = fresh()
+    prepare(ws11, input_dir=FIX["single_member"])
+    rca_s11, a_s11, _so_s11, _se_s11 = auto_analyze(ws11)
+    rco_s11, res_s11 = assemble(ws11, os.path.join(ws11, "out"))
+    add("R11d 自动分析的安全降级：占位符/单例组 → descriptive_only；n=2 两组 → 非参数 U；"
+        "都不触发硬伤、不崩溃",
+        rcp_h11 == 0 and rca_h11 == 0 and rco_h11 == 0
+        and (a_h11.get("test") or {}).get("name") == "descriptive_only"
+        and res_h11.get("status") == "ok" and not res_h11.get("failed_hard")
+        and rca_n11 == 0 and rco_n11 == 0
+        and (a_n11.get("test") or {}).get("name") == "mann_whitney_u"
+        and res_n11.get("status") == "ok" and not res_n11.get("failed_hard")
+        and rca_s11 == 0 and rco_s11 == 0
+        and (a_s11.get("test") or {}).get("name") == "descriptive_only"
+        and res_s11.get("status") == "ok" and not res_s11.get("failed_hard"),
+        {"placeholder": ((a_h11.get("test") or {}).get("name"), res_h11.get("status")),
+         "n2": ((a_n11.get("test") or {}).get("name"), res_n11.get("status")),
+         "single": ((a_s11.get("test") or {}).get("name"), res_s11.get("status")),
+         "hard": [res_h11.get("failed_hard"), res_n11.get("failed_hard"), res_s11.get("failed_hard")]})
+
+    wr11 = fresh()
+    wor11 = os.path.join(wr11, "work")
+    oor11 = os.path.join(wr11, "out")
+    rcr11, so11, se11 = run([RUN, "--input", cp11, "--work", wor11, "--out", oor11])
+    rp11 = os.path.join(oor11, "result.json")
+    resr11 = json.load(open(rp11, encoding="utf-8-sig")) if os.path.exists(rp11) else {}
+    add("R11e run_case 一条命令串起 prep→auto_analyze→assemble：rc0、产物齐全、无硬伤",
+        rcr11 == 0 and (resr11.get("result") or {}).get("test") == "pearson_r"
+        and resr11.get("status") == "ok" and not resr11.get("failed_hard")
+        and all(os.path.exists(os.path.join(oor11, f)) for f in
+                ("result.json", "analysis.md", "results-table.csv", "recompute.json",
+                 "verification.json", "report.md")),
+        {"rc": rcr11, "status": resr11.get("status"), "test": (resr11.get("result") or {}).get("test"),
+         "hard": resr11.get("failed_hard"), "stderr_tail": (se11 or "")[-160:]})
 
     # ============================ 汇总 ============================
     passed = sum(1 for c in checks if c["status"] == "pass")

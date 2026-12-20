@@ -901,12 +901,17 @@ def _ok(rows, source, kind, input_dir, extra, case, failed=None, notation=None):
 
 
 def unit_evidence(provenance):
-    """给合同里的「单位」类字段用：只有登记了单位才给，否则如实说没有。"""
+    """给合同里的「单位」类字段用：有登记就报登记值，没有就明确写未声明。
+
+    注意：没有量纲时仍返回结构化记录（units=None + unit_status=not_declared + reason），
+    这样合同字段能给出**真实内容**而不是空 missing；本包不会猜测或编造单位。
+    """
     prov = provenance or {}
     if prov.get("units"):
-        return {"units": prov["units"], "note": prov.get("units_note"),
+        return {"units": prov["units"], "unit_status": "declared",
+                "note": prov.get("units_note"),
                 "source": prov.get("dataset_title")}
-    return {"missing": True,
+    return {"units": None, "unit_status": "not_declared",
             "reason": prov.get("units_note") or "来源未声明量纲，且输入数据内没有单位信息",
             "source": prov.get("dataset_title")}
 

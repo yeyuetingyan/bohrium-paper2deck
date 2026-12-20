@@ -1,0 +1,25 @@
+{
+  "_template_note": "stats-analysis-recompute analysis.json 模板。auto_analyze.py 会自动生成同结构文件；手写时请替换数字为 work/data.json 的实际复算值，并在 stats_assemble.py 通过复算门禁。",
+  "missing_policy": "complete_case",
+  "test": {
+    "name": "welch_t",
+    "groups": ["group_a", "group_b"],
+    "group_key": "group",
+    "value_key": "value",
+    "alpha": 0.05,
+    "statistic": null,
+    "p_value": null,
+    "p_method": "t_distribution_exact",
+    "p_note": "由 statsmath 的 t 分布精确双侧 P 值填写",
+    "effect_size": {"name": "cohens_d", "value": null},
+    "ci": {"level": 0.95, "low": null, "high": null},
+    "multiple_comparison": {"corrected": false, "method": "none", "note": "仅两组比较"}
+  },
+  "assumptions": [
+    {"name": "min_group_n", "ok": true, "note": "每组 n>=5"},
+    {"name": "missing_rate", "ok": true, "note": "按 complete_case 处理"},
+    {"name": "normality_hint", "ok": true, "note": "偏度提示未发现强偏态"},
+    {"name": "variance_homogeneity", "ok": true, "note": "Brown-Forsythe p>=0.05（只对等方差检验设闸）"}
+  ],
+  "conclusion": "用观察性/关联性语言描述结果；不要写导致/证明有效。"
+}

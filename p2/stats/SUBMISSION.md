@@ -40,10 +40,14 @@
 | `scripts/tabular.py` | **表头判定**：按整列类型一致性区分"有表头 / 无表头"，无表头时保留首行、生成列名、按列位置解析 case.json 的列指示；**列名归一化与中英文别名匹配**；**数值解析接受 `.28` / `-.5` / `1.`** |
 | `scripts/figures.py` | **纯标准库确定性 SVG 图表**：按组箱线图 + 直方图；输出 `figures/*.svg` 与 `chart_choice`（图表选择 + 理由）；不依赖 matplotlib |
 | `scripts/contract.py` | **合同字段真镜像**：**合同归一化单一入口 `normalize_contract`（dict / list / JSON-Schema `properties`+`required` / `fields` / JSON 字符串）**；按字段语义逐个解析 → 真实内容 / 如实标 missing；**规范根键保护**；区分同义字段与真造假的防伪检测；七类情形覆盖自证（异常值/统计假设/图表选择/重复记录等） |
-| `scripts/stats_prep.py` | 预处理：数据结构与缺失统计、来源溯源、表头判定、**目标/分组列自动选择（case 别名 + task.md 线索 + 数值编码分组列门控）**、分组描述统计、**异常值扫描（IQR+MAD 只标记）**、前提体检（含 **Brown-Forsythe 方差齐性**）、候选检验、禁止项、task.md 记录 |
-| `scripts/stats_assemble.py` | **复算核验（统计量 + P 值 + 效应量 + CI；p=0 绝对容差 + CI 相对容差）** + 逐条检查 + **分析列覆盖并刷新体检** + 假设门禁（方差齐性只拦等方差检验）+ 生成结果表/分析报告/复算明细/**清洗表/图表** + 状态判定 + 合同字段填充 + 根层 `sources`/`uncertainty`/`change_records` |
+| `scripts/stats_prep.py` | 预处理：数据结构与缺失统计、来源溯源、表头判定、**目标/分组列自动选择（case 别名 + task.md 线索 + 数值编码分组列门控）**、分组/单变量总体描述统计、**异常值扫描（IQR+MAD 只标记）**、前提体检（含 **Brown-Forsythe 方差齐性**）、候选检验、禁止项、task.md 记录 |
+| `scripts/auto_analyze.py` | **确定性自动分析**：读取 `plan.json` + `data.json`，按 n/缺失/偏度提示/Brown-Forsythe 选择 8 种受控检验或 `descriptive_only`；自动生成 `analysis.json`（含效应量、CI、假设、结论），支持相关扫描 `correlation_scan` 与多目标 `secondary_tests`；选择依据写入 `test_selection` |
+| `scripts/run_case.py` | **一条命令流程**：`stats_prep` → `auto_analyze` → `stats_assemble`，子进程强制 `PYTHONDONTWRITEBYTECODE=1`，减少固定案例漏步骤/手估数字 |
+| `scripts/stats_assemble.py` | **复算核验（统计量 + P 值 + 效应量 + CI；p=0 绝对容差 + CI 相对容差）** + 逐条检查 + **分析列覆盖并刷新体检** + 假设门禁（方差齐性只拦等方差检验）+ 生成结果表/分析报告/复算明细/**清洗表/图表** + 状态判定 + 合同字段填充 + 根层 `sources`/`uncertainty`/`change_records`；透传 `test_selection` / `secondary_tests` / `correlation_scan` 并复算多目标 |
+| `references/method-selection.md` + `references/effect-size-ci.md` + `references/input-and-contract.md` | 方法选择规则、8 种检验的效应量/区间口径、输入源与合同归一化说明（可复用参考文档） |
+| `templates/analysis_spec.template.json` + `templates/report-outline.md` | 手写 `analysis.json` 最小结构模板与报告复核提纲 |
 | `examples/make_fixtures.py` | **运行时**生成自检夹具（含临时 SQLite 库：UCI 表放库里 / 干扰表 / 无数值列表 / 损坏库 / 占位符 / 无表头文件 / 同义与撞车合同） |
-| `tests/selftest.py` | 120 项断言真跑全流程（含 R1–R10 第一轮评分修复回归） |
+| `tests/selftest.py` | 125 项断言真跑全流程（含 R1–R10 评分修复回归 + R11 自动分析/多目标/降级/一条命令） |
 | `demos/fail_demo.py` | 30 秒现场抓错演示 |
 | `REVISIONS.md` | 独立盲验 8 条否决项的逐条处置（改了什么 / 为什么 / 哪处有意收紧 / 哪处书面驳回） |
 
@@ -95,12 +99,18 @@
     不改写值、不插补、不去重、不剔除异常值，变更记入 `change_records`。
 18. **图表**：纯标准库生成箱线图（分组比较）与直方图（分布）SVG，记录 `chart_choice`（推荐图型 + 理由 + 已生成清单）；
     `figures` 合同字段现在填真实清单，不再恒为 missing。
+19. **自动分析**：`auto_analyze.py` 按 plan 的体检结果自动选择检验，直接复用 `statkit.recompute_statistic` 生成数字；
+    选择依据落盘 `test_selection`，不新增硬门槛；`run_case.py` 可用一条命令跑完三步。
+20. **单变量与多目标**：无分组时目标列仍计算单变量总体描述（`descriptives.all`）并进 `results-table.csv`；
+    任务点名多个目标列时主分析之外逐个写入 `secondary_tests` 并在组装阶段独立复算（未做跨目标校正，如实写明）。
+21. **单位字段**：来源未声明量纲时 `units_evidence` 返回 `{"units": null, "unit_status": "not_declared", "reason": ..., "source": ...}`，
+    合同 `units` 字段给出真实说明而不是编造单位，也不再用空 missing 白白降低完整性。
 
 ## 好效果
 
 **做过的验证**（全部可复跑；命令与输出都是实际跑出来的，不是描述）：
 
-- `python tests/selftest.py --json tests/selftest-report.json` → **120 项断言全过，rc=0**。
+- `python tests/selftest.py --json tests/selftest-report.json` → **125 项断言全过，rc=0**。
 - 合成数据（41 行、两组各 20 例、1 个缺失）：描述统计可复算（干预组均值 1.099、对照组 0.5405）；
   Welch t **报告 5.8069 = 复算 5.8069445（Δ=4.5e-05）**；
   **P 值报告 1.5978e-06 = 独立复算 1.5978046e-06（相对偏差 2.9e-06）**；
@@ -133,10 +143,20 @@
   选 `class`/`alcohol`；`alcohol` ANOVA → rc0/ok（BF p=0.550，η²=0.6069），
   改看 `flavanoids` 时列覆盖刷新体检（BF p=1.4e-05 → ANOVA 被拦，`kruskal_wallis` → rc0/ok，ε²=0.7340），
   10 个 list 合同字段全落根上。
+- **本轮 R3 自动分析/多目标实跑证据**（断言 `R11a`–`R11e`；本机夹具，输入与包分离）：
+  - Concrete 形态：无分组、任务写“描述统计与相关性分析” → `plan.descriptives.all` 给 n=1030 单变量统计；
+    `auto_analyze.py` 选 `pearson_r`，生成 8 个预测列的 `correlation_scan`，`stats_assemble.py` rc0/ok，
+    统计量/P 值独立复算 Δ=0；
+  - Iris 形态：三组 `species` / `petal_length` → 自动在 ANOVA/Kruskal-Wallis 间按 Brown-Forsythe 结果选择
+    （合成夹具 ANOVA，真实方差齐性失败夹具走 Kruskal-Wallis），效应量口径匹配、rc0/ok；
+  - Wine 形态：`class` / `alcohol` + `flavanoids` → 主分析 `alcohol`，`secondary_tests` 自动分析 `flavanoids` 并独立复算；
+    无单位来源写 `unit_status=not_declared`，`status=ok`；
+  - 占位符/单例组 → `descriptive_only`；两组 n=2 → `mann_whitney_u`；均 rc0、无硬伤；
+  - `run_case.py` 一条命令端到端 rc0、六类产物齐全。
 - 十组"故意做错"的分析都被抓到（断言 `C1`~`C10`），两条降级路径照旧（断言 `D1`/`D2`）。
 - **确定性**：连续两次运行自检，报告文件 sha256 完全一致。
-- **包卫生**：23 个文件、526,575 字节（约 514.2 KiB；实测见行首数字随自检报告重写而微变）、
-  单文件最大 107,715 字节（`tests/selftest.py`），全部为 UTF-8 纯文本，无二进制、无 `.db`、无 `__pycache__`
+- **包卫生**：30 个文件、约 598 KB（以 `Get-ChildItem -Recurse -File | Measure-Object Length -Sum` 实测为准）、
+  单文件最大约 117 KB（`tests/selftest.py`），全部为 UTF-8 纯文本，无二进制、无 `.db`、无 `__pycache__`
   （远低于 50 文件 / 500KB 单文件 / 2MB 总上限）。
 - `python demos/fail_demo.py --brief` → `全部通过`，37 条反例/降级条目 **0 条漏掉**。
 - **本次提交未改动** `bohrium/monthly/`（基线目录）下任何文件。

@@ -67,7 +67,13 @@ description: 科研数据分析与结果解读——从数据算描述统计、�
 此时 `case.json` 的列指示按**列位置**解析：`group_key`/`value_key` 写成
 `column_3` 或数字，或直接用 `group_index` / `value_index`（0 基下标）。
 
-## 流程（三步，第一与第三步确定性）
+## 流程（推荐一条命令；底层三步，第 1/2/3 步确定性）
+
+推荐先跑一条命令（等价于下面三步；`run_case.py` 会给子进程加 `PYTHONDONTWRITEBYTECODE=1`）：
+
+```bash
+python scripts/run_case.py --input /input --work /app/work --out /app/output
+```
 
 ### 第 1 步：`scripts/stats_prep.py`
 
@@ -75,7 +81,7 @@ description: 科研数据分析与结果解读——从数据算描述统计、�
 python scripts/stats_prep.py --input /input --out /app/work
 ```
 
-产出 `work/plan.json`：数据结构（列 / 行 / 每列缺失数）、**来源溯源**（数据集族 / 版本 / 库文件 + sha256 / 表 / 列 / 选表理由）、**列选择记录**（`column_resolution`：目标/分组候选、来源、任务线索）、**数据质量体检**（疑似占位符扫描、重复行计数 + `duplicate_row_indices`）、**分组描述统计**（n / 均值 / 标准差 / 中位数 / 四分位）、**异常值扫描**（`outlier_scan`：每列 IQR(1.5) + MAD 修正 z>3.5 **只标记不删除**，给出行号）、前提体检（`min_group_n` / `missing_rate` / `normality_hint` / **`variance_homogeneity`（Brown-Forsythe，F 分布精确 p）**）、候选检验清单、`forbidden`（禁止做的检验）；`work/data.json` 保留逐行数据供复算。
+产出 `work/plan.json`：数据结构（列 / 行 / 每列缺失数）、**来源溯源**（数据集族 / 版本 / 库文件 + sha256 / 表 / 列 / 选表理由）、**列选择记录**（`column_resolution`：目标/分组候选、来源、任务线索）、**数据质量体检**（疑似占位符扫描、重复行计数 + `duplicate_row_indices`）、**描述统计**（分组 n / 均值 / 标准差 / 中位数 / 四分位；无分组时是 `all` 单变量总体统计）、**异常值扫描**（`outlier_scan`：每列 IQR(1.5) + MAD 修正 z>3.5 **只标记不删除**，给出行号）、前提体检（`min_group_n` / `missing_rate` / `normality_hint` / **`variance_homogeneity`（Brown-Forsythe，F 分布精确 p）**）、候选检验清单、`forbidden`（禁止做的检验）；`work/data.json` 保留逐行数据供复算。
 
 **SQLite 选表规则（写进 `selection_reason`，可复核）**：
 
@@ -85,7 +91,25 @@ python scripts/stats_prep.py --input /input --out /app/work
 3. 若全是说明表且没有显式指定 → 才退回行数最多的表，并写明这是"退化选择"
 4. 一张表都没有 / 文件损坏 → 如实失败并写明原因
 
-### 第 2 步：Agent 写 `work/analysis.json`
+### 第 2 步：`scripts/auto_analyze.py`（推荐，确定性）
+
+```bash
+python scripts/auto_analyze.py --work /app/work
+```
+
+它读取 `plan.json` + `data.json`，**自动生成 `work/analysis.json`**，选择依据写入
+`analysis.test_selection`（并透传到 `result.test_selection` / `auto_analysis`）：
+
+- 2 组：前提未失败 → `welch_t`；否则 `mann_whitney_u`；n<2 的组或缺失率过高 → `descriptive_only`。
+- 3 组及以上：前提未失败且 Brown-Forsythe p>=0.05 → `anova_oneway`；方差不齐/偏度提示失败/小样本 → `kruskal_wallis`。
+- 任务文本要求"相关性/correlation"且没有分组比较：在目标列与预测列之间选 `pearson_r` 或 `spearman_rho`，
+  并输出 `correlation_scan`（目标列 × 其他数值列的 r/rho、P、n、Fisher z 95% CI）。
+- 任务提到多个目标列（如 Wine 的 alcohol 与 flavanoids）：主分析之外逐个写进
+  `analysis.secondary_tests`，`stats_assemble.py` 会把它们连同独立复算记录落到 `result.secondary_tests` 和 `analysis.md`。
+- 输入疑似重复占位符 → 强制 `descriptive_only`，不硬算；所有统计量直接调用 `statkit.recompute_statistic`，
+  不经过 Agent 手估数字。
+
+规则详解见 `references/method-selection.md`；若 Agent 要手写或覆盖 `work/analysis.json`，形态如下（手写路径与旧版兼容）：
 
 ```json
 {
@@ -117,7 +141,8 @@ python scripts/stats_assemble.py --work /app/work --out /app/output
 
 产出 `result.json`（**合同字段真的填在根上**；根层另有 `sources` / `uncertainty` / `change_records` /
 `cleaned_table` / `figures` / `chart_choice` / `outlier_scan` / `duplicate_report` /
-`variance_homogeneity` / `column_resolution`）、`analysis.md`、`results-table.csv`、`cleaned-table.csv`
+`variance_homogeneity` / `column_resolution`；自动分析时还有 `test_selection` / `auto_analysis` /
+`secondary_tests` / `correlation_scan`）、`analysis.md`、`results-table.csv`、`cleaned-table.csv`
 （仅按分析列完整案例筛选，**不改写值、不插补、不去重、不剔除异常值**）、`figures/*.svg`
 （纯标准库确定性箱线图 / 直方图，附 `chart_choice` 图表选择理由）、`recompute.json`、`report.md`、`verification.json`。
 
@@ -242,7 +267,7 @@ python tests/selftest.py --json tests/selftest-report.json
 python demos/fail_demo.py
 ```
 
-120 项断言真跑「读数据 → 读 task.md → 溯源 → 表头判定 → 目标/分组选择 → 体检 → 出分析 → 复算核验」，覆盖：
+125 项断言真跑「读数据 → 读 task.md → 溯源 → 表头判定 → 目标/分组选择 → 体检 → 自动分析/复算核验」，覆盖：
 原有 60 条（含 SQLite 输入源、UCI 快照识别、占位符、合同字段真镜像、不插补、单位口径），
 加上**两轮独立盲验提出的否决项回归断言**：`V1`–`V8`（假设门禁读值 / P 值复算 /
 小样本策略可见 / 根键保护 / task.md 真读 / 全检验复算 / 无表头判定 / 同义字段不误杀），
@@ -250,15 +275,17 @@ python demos/fail_demo.py
 `V10` 系列（卡方 P 值用对分布、正确值放行 + 错误值判死、原七种检验分布对账；第 8 种 `kruskal_wallis` 的 χ² 上尾由 `R9c` 覆盖），
 `NB1`–`NB5`（口径同步：区间与效应量按检验对齐、假设声明规则一致），
 `M1`（一条独立实现重算 Welch t 与 P 值的交叉验证）、`O1`（核验名单一致性），
-以及本轮第一轮评分修复回归 `R1`–`R10`（datasets/data 别名与 task 线索选列、数值编码分组列、
+以及评分修复回归 `R1`–`R10`（datasets/data 别名与 task 线索选列、数值编码分组列、
 无表头 Wine + 前导小数点、SQLite 跳过 notes、声明路径优先、合同归一化、根层
 `sources`/`uncertainty`/`change_records`/清洗表、P 下溢 0 与 CI 相对容差、analysis 列覆盖 +
-体检刷新、Kruskal-Wallis、异常值 IQR/MAD 标记、重复记录行号、Brown-Forsythe 方差齐性）。
+体检刷新、Kruskal-Wallis、异常值 IQR/MAD 标记、重复记录行号、Brown-Forsythe 方差齐性），
+以及本轮 `R11a`–`R11e`（自动分析 `auto_analyze.py`：相关性/多目标/安全降级；`run_case.py` 一条命令；
+无分组目标列单变量描述 `all`）。
 
 ## 预算与边界
 
 - 预处理与核验是纯脚本（**仅标准库**；numpy 若已安装只记录版本、不参与任何计算；含自己实现的不完全 Beta / t / F / 卡方分布），
-  Agent 只写一遍分析；3 个案例不需要 64 次请求。
+  自动路径只跑 `run_case.py`（prep → auto_analyze → assemble）即可，3 个案例不需要 64 次请求；手写 `analysis.json` 仍被支持。
 - **P 值不再用正态近似兜底**：t / F / 卡方（含 Kruskal-Wallis）都用分布函数精确求；只有 Mann-Whitney U
   在样本较大时用含并列校正的正态近似（这是该检验的既定做法，`p_method` 会写明）。
 - 不做多重插补、不做 Bootstrap、不做混合效应模型；这些需要额外依赖。
