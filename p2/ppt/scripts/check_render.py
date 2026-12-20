@@ -197,10 +197,6 @@ def main(argv=None):
     #   不是通过。rc=3 + status=not_available，让 result.json 记成未验证。
     pymupdf = _deps.require("pymupdf")
     if pymupdf is None:
-        # Older PyMuPDF releases/installations expose only the legacy `fitz`
-        # import name; both expose the same open()/document API.
-        pymupdf = _deps.require("fitz")
-    if pymupdf is None:
         rep = {"schema": "render-check/v1", "status": "not_available",
                "reason": "PyMuPDF 不可用，无法重开 PDF 读字体/尺寸/包围盒 —— "
                          "导出件内部**未核**，不得据此声称渲染无误",

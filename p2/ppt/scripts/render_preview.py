@@ -7,8 +7,7 @@ Order of preference:
   2. WPS Presentation via COM on Windows
   3. give up honestly and report renderer=missing
 
-PDF -> PNG prefers PyMuPDF (pymupdf or legacy fitz) and falls back to
-poppler's pdftoppm when PyMuPDF is unavailable.
+PDF -> PNG uses PyMuPDF, so poppler is not required.
 
 Usage:
   python render_preview.py deck.pptx --out previews [--dpi 110] [--json render.json]
@@ -85,61 +84,15 @@ def convert_wps(pptx, outdir):
     return pdf
 
 
-def canonical_pdf_target(pptx, outdir, pdf_out=None):
-    """Return the canonical (root) PDF path, or None to keep the PDF in outdir."""
-    if pdf_out:
-        return os.path.abspath(pdf_out)
-    if os.path.basename(os.path.normpath(outdir)).lower() in ("preview", "previews"):
-        stem = os.path.splitext(os.path.basename(pptx))[0]
-        return os.path.join(os.path.dirname(os.path.abspath(outdir)), stem + ".pdf")
-    return None
-
-
 def pdf_to_png(pdf, outdir, dpi=110):
-    """Rasterize PDF pages to slide-XX.png.
-
-    PyMuPDF is preferred (importable as either ``pymupdf`` or the legacy
-    ``fitz`` name); when it is absent fall back to poppler's ``pdftoppm``
-    when that binary is installed. If neither is available, raise a clear
-    error so the caller can keep the PDF and report previews as unverified.
-    """
-    mod = None
-    for name in ("pymupdf", "fitz"):
-        try:
-            mod = __import__(name)
-            break
-        except Exception:
-            mod = None
-    if mod is not None:
-        doc = mod.open(pdf)
-        pages = []
-        for i, page in enumerate(doc):
-            pix = page.get_pixmap(dpi=dpi, alpha=False)
-            name = f"slide-{i+1:02d}.png"
-            path = os.path.join(outdir, name)
-            pix.save(path)
-            pages.append(name)
-        doc.close()
-        return pages
-    exe = shutil.which("pdftoppm")
-    if not exe:
-        raise RuntimeError("no PDF rasterizer (PyMuPDF/fitz or pdftoppm) available")
-    prefix = os.path.join(outdir, ".slide-raster")
-    for old in glob.glob(prefix + "*.png"):
-        try:
-            os.remove(old)
-        except OSError:
-            pass
-    subprocess.run([exe, "-png", "-r", str(dpi), pdf, prefix],
-                   capture_output=True, text=True, timeout=600)
-    produced = sorted(glob.glob(prefix + "*.png"))
-    if not produced:
-        raise RuntimeError("pdftoppm produced no PNG files")
+    import pymupdf as fitz
+    doc = fitz.open(pdf)
     pages = []
-    for i, src in enumerate(produced, 1):
-        name = f"slide-{i:02d}.png"
-        dst = os.path.join(outdir, name)
-        shutil.move(src, dst)
+    for i, page in enumerate(doc):
+        pix = page.get_pixmap(dpi=dpi, alpha=False)
+        name = f"slide-{i+1:02d}.png"
+        path = os.path.join(outdir, name)
+        pix.save(path)
         pages.append(name)
     return pages
 
@@ -149,10 +102,6 @@ def main():
     ap.add_argument("pptx")
     ap.add_argument("--out", default="previews")
     ap.add_argument("--dpi", type=int, default=110)
-    ap.add_argument("--pdf-out", dest="pdf_out", default=None,
-                    help="canonical PDF path (e.g. /app/output/presentation.pdf); "
-                         "when omitted and --out is a preview* directory, also copy "
-                         "the PDF beside it as <pptx-stem>.pdf")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
 
@@ -173,36 +122,14 @@ def main():
                       ensure_ascii=False, indent=1)
         return 3
 
-    pages = []
-    preview_error = None
-    try:
-        pages = pdf_to_png(pdf, args.out, args.dpi)
-    except Exception as e:
-        preview_error = "%s: %s" % (type(e).__name__, e)
-    pdf_src = pdf
-    pdf_out = canonical_pdf_target(pptx, args.out, args.pdf_out)
-    canonical_pdf = pdf_src
-    if pdf_out:
-        pdf_out = os.path.abspath(pdf_out)
-        try:
-            if os.path.abspath(pdf_src) != pdf_out:
-                os.makedirs(os.path.dirname(pdf_out) or ".", exist_ok=True)
-                shutil.copyfile(pdf_src, pdf_out)
-            canonical_pdf = pdf_out
-        except Exception as e:
-            preview_error = ((preview_error + "; ") if preview_error else "") + \
-                "pdf copy failed: %s" % e
-    result = {"status": "ok" if pages else "no_previews", "renderer": renderer,
-              "pdf": canonical_pdf, "previews": pages, "out": args.out,
-              "pdf_preview": pdf_src if os.path.abspath(pdf_src) != os.path.abspath(canonical_pdf) else None}
-    if preview_error:
-        result["preview_error"] = preview_error
-        result["reason"] = preview_error
+    pages = pdf_to_png(pdf, args.out, args.dpi)
+    result = {"status": "ok", "renderer": renderer, "pdf": pdf,
+              "previews": pages, "out": args.out}
     print(json.dumps(result, ensure_ascii=False))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=1)
-    return 0 if pages else 1
+    return 0
 
 
 if __name__ == "__main__":

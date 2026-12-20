@@ -37,6 +37,10 @@ from pptx.util import Emu
 
 MIN_FONT_PT_DEFAULT = 10.0
 
+# 页脚/日期/页码属于非内容占位符：空着是正常的版式状态，不是"内容没填"。
+# 只豁免这三类；TITLE/BODY/OBJECT/SUBTITLE 等空位仍按 placeholder_filled 硬检查。
+NON_CONTENT_PLACEHOLDER_KINDS = ("FOOTER", "DATE", "SLIDE_NUMBER")
+
 
 def inches(v):
     return v / 914400.0
@@ -267,9 +271,22 @@ def para_need(paragraph, width_in, default_size=None, default_ls=None,
     return lines, h + sa + sb, size, known
 
 
-def placeholder_audit(slide):
-    """每页占位符的填充情况：返回 (filled, unfilled)。"""
-    filled, unfilled = [], []
+def _is_non_content_placeholder(ph):
+    """FOOTER / DATE / SLIDE_NUMBER 空位是合法版式状态，不计入未填内容位。"""
+    try:
+        kind = str(ph.placeholder_format.type).upper()
+    except Exception:
+        return False
+    return any(k in kind for k in NON_CONTENT_PLACEHOLDER_KINDS)
+
+
+def placeholder_audit_detailed(slide):
+    """每页占位符的填充情况：返回 (filled, unfilled, exempt)。
+
+    `unfilled` 只包含**内容占位符**的空位；`exempt` 单独记录空着的
+    FOOTER/DATE/SLIDE_NUMBER，便于审计（不把豁免当静默消失）。
+    """
+    filled, unfilled, exempt = [], [], []
     for ph in slide.placeholders:
         t = (ph.text_frame.text or "").strip() if ph.has_text_frame else ""
         rec = {"idx": ph.placeholder_format.idx,
@@ -278,8 +295,17 @@ def placeholder_audit(slide):
         if t:
             rec["chars"] = len(t)
             filled.append(rec)
+        elif _is_non_content_placeholder(ph):
+            rec["exempt"] = "non_content"
+            exempt.append(rec)
         else:
             unfilled.append(rec)
+    return filled, unfilled, exempt
+
+
+def placeholder_audit(slide):
+    """兼容旧调用：仍返回 (filled, unfilled)；豁免项见 detailed 版本。"""
+    filled, unfilled, _ = placeholder_audit_detailed(slide)
     return filled, unfilled
 
 
@@ -382,7 +408,7 @@ def main():
         info = {"slide": no, "text_boxes": 0, "images": 0, "min_font": None,
                 "overflow": [], "chars": 0,
                 "layout_in_template": None, "placeholders_filled": 0,
-                "placeholders_unfilled": []}
+                "placeholders_unfilled": [], "placeholders_exempt": []}
         notes = ""
         if slide.has_notes_slide:
             notes = (slide.notes_slide.notes_text_frame.text or "").strip()
@@ -425,10 +451,11 @@ def main():
             if want != lay_name:
                 warnings.append("slide %d: 计划声明版式 %r，实际 %r" % (no, want, lay_name))
 
-        # ---- 占位符填充
-        filled, unfilled = placeholder_audit(slide)
+        # ---- 占位符填充（FOOTER/DATE/SLIDE_NUMBER 空位豁免；空内容位仍硬失败）
+        filled, unfilled, exempt = placeholder_audit_detailed(slide)
         info["placeholders_filled"] = len(filled)
         info["placeholders_unfilled"] = unfilled
+        info["placeholders_exempt"] = exempt
 
         # ---- 溢出估计（按**解析出来的继承字号与行距**算，解析不到就记未知）
         size_unknown_shapes = []
@@ -630,10 +657,15 @@ def main():
                                        "不得据此声称已套用模板")),
                  "severity": "hard"})
     unfilled_total = sum(len(s["placeholders_unfilled"]) for s in per_slide)
+    exempt_total = sum(len(s.get("placeholders_exempt") or []) for s in per_slide)
+    placeholder_detail = ("全部占位符已填" if unfilled_total == 0
+                          else "%d 个占位符为空" % unfilled_total)
+    if exempt_total:
+        placeholder_detail += ("（FOOTER/DATE/SLIDE_NUMBER 空位豁免 %d 个）"
+                               % exempt_total)
     hard.append({"check": "placeholder_filled",
                  "status": "pass" if unfilled_total == 0 else "fail",
-                 "detail": ("全部占位符已填" if unfilled_total == 0
-                            else "%d 个占位符为空" % unfilled_total),
+                 "detail": placeholder_detail,
                  "severity": "hard"})
 
     # ★ 溢出估计的前提是"字号能解析出来"。解析不出就**不算核过** ——

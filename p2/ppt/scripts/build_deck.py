@@ -796,139 +796,6 @@ def _strip_leading_bullets(text):
     return "\n".join(LEADING_BULLET_RE.sub("", ln) for ln in lines)
 
 
-def _shape_fit_metrics(slide, shape, prs):
-    """Return (need_in, have_in, unknown) using the same metric as check_deck.
-
-    Lazy import avoids a module-level cycle: check_deck imports wrap_count from
-    this module. If a font size cannot be resolved we explicitly return
-    unknown=True instead of guessing 12pt.
-    """
-    from check_deck import para_need, resolve_inherited_size, resolve_spacing
-    tf = shape.text_frame
-    w = (shape.width - (tf.margin_left or 0) - (tf.margin_right or 0)) / 914400.0
-    h_avail = (shape.height - (tf.margin_top or 0) - (tf.margin_bottom or 0)) / 914400.0
-    need = 0.0
-    unknown = False
-    for pi, p in enumerate(tf.paragraphs):
-        lv = 0
-        try:
-            lv = int(p.level or 0)
-        except Exception:
-            lv = 0
-        dsz = resolve_inherited_size(slide, shape, prs, lv)
-        dls, dspb, dspa = resolve_spacing(slide, shape, prs, lv)
-        _lines, ph, _sz, known = para_need(
-            p, max(0.1, w), dsz, dls,
-            space_before=(dspb if pi else 0), space_after=dspa)
-        need += ph
-        if not known:
-            unknown = True
-    return round(need, 3), round(max(0.0, h_avail), 3), unknown
-
-
-def _fit_placeholder_to_box(slide, shape, prs, floor=10.0, tolerance=1.0):
-    """Shrink explicitly-set run fonts only when measured text would overflow.
-
-    In-place editing keeps the template layout/master intact; this bounded
-    fit is the in-place counterpart of the template-new-slide fitting ladder.
-    It never goes below `floor` and records exact before/after sizes and
-    measured need/have so check_deck.py can re-verify the result independently.
-    """
-    if shape is None or not getattr(shape, "has_text_frame", False):
-        return None
-    if not (shape.text_frame.text or "").strip():
-        return None
-    # python-pptx lazily materializes <a:pPr/>/<a:rPr/> on attribute reads.
-    # Snapshot txBody so a no-op measurement leaves the XML byte-identical
-    # (normal examples must not change just because we looked at them).
-    orig_tx = copy.deepcopy(shape.text_frame._txBody)
-
-    def _restore():
-        tx = shape.text_frame._txBody
-        for ch in list(tx):
-            tx.remove(ch)
-        for k, v in orig_tx.attrib.items():
-            tx.set(k, v)
-        for ch in orig_tx:
-            tx.append(copy.deepcopy(ch))
-
-    need0, have, unknown0 = _shape_fit_metrics(slide, shape, prs)
-    if unknown0 or not have or need0 <= have * tolerance:
-        _restore()
-        return {"changed": False, "need_in": need0, "have_in": have,
-                "unknown": unknown0, "fits": need0 <= have * tolerance}
-    # Capture per-run base size: explicit run size if present, otherwise the
-    # template-inherited size at that paragraph's level. If any text-bearing
-    # run has neither, do not guess — leave the shape untouched.
-    from check_deck import resolve_inherited_size
-    base = []
-    for p in shape.text_frame.paragraphs:
-        lv = 0
-        try:
-            lv = int(p.level or 0)
-        except Exception:
-            lv = 0
-        inh = resolve_inherited_size(slide, shape, prs, lv)
-        for r in p.runs:
-            if not (r.text or "").strip():
-                continue
-            cur = r.font.size.pt if r.font.size else inh
-            if not cur:
-                _restore()
-                return {"changed": False, "need_in": need0, "have_in": have,
-                        "unknown": True, "fits": False}
-            base.append((r, cur))
-    if not base:
-        _restore()
-        return {"changed": False, "need_in": need0, "have_in": have,
-                "unknown": unknown0, "fits": need0 <= have * tolerance}
-    max_base = max(s for _r, s in base)
-    chosen = None
-    fits = False
-    # Descending ladder, 2% per step, bounded by the 10pt floor. Stop at the
-    # first size whose measured height fits; no unbounded "shrink until it
-    # looks okay" behavior.
-    factor = 1.0
-    while factor > 0.20:
-        factor = round(factor - 0.02, 2)
-        targets = []
-        for r, cur in base:
-            t = round(max(floor if cur >= floor else cur, cur * factor) * 2) / 2.0
-            t = min(cur, max(t, floor if cur >= floor else cur))
-            targets.append((r, t))
-        for r, t in targets:
-            r.font.size = Pt(t)
-        need, have2, unknown2 = _shape_fit_metrics(slide, shape, prs)
-        if not unknown2 and have2 and need <= have2 * tolerance:
-            chosen = (targets, need, have2)
-            fits = True
-            break
-        if factor <= 0.20:
-            chosen = (targets, need, have2)
-            break
-    if chosen is None:
-        _restore()
-        return {"changed": False, "need_in": need0, "have_in": have,
-                "unknown": unknown0, "fits": False}
-    targets, need, have2 = chosen
-    after_sizes = sorted(set(round(t, 1) for _r, t in targets))
-    rec = {
-        "kind": "font_fit", "name": shape.name,
-        "placeholder_idx": (shape.placeholder_format.idx
-                            if getattr(shape, "is_placeholder", False) else None),
-        "need_in_before": need0, "have_in": have,
-        "need_in_after": need, "have_in_after": have2,
-        "font_pt_before": round(max_base, 1),
-        "font_pt_after": max(after_sizes) if after_sizes else None,
-        "fits": bool(fits), "changed": True,
-        "reason": ("按模板继承字号测得 %.2f in > %.2f in；按测量阶梯缩到不低于 %.1fpt"
-                   % (need0, have, floor)),
-    }
-    if not fits:
-        rec["overflow_remains"] = True
-    return rec
-
-
 # --------------------------------------------------- in-place editing mode
 def _norm(s):
     return re.sub(r"[\s_\-·]+", "", str(s or "").lower())
@@ -974,7 +841,6 @@ def edit_existing(prs, plan, warnings, log):
             continue
         s = deck_slides[i]
         page_log = {"slide": i + 1, "slide_id": sl.get("id"), "changes": []}
-        touched_shapes = []
 
         # 目标：标题占位符 + 正文占位符（按 idx 优先，其次按类型）
         target_ph = {}
@@ -1052,7 +918,6 @@ def edit_existing(prs, plan, warnings, log):
                     rec["note"] = ("该占位符继承自带项目符号，已剥掉文本行首手工符号，"
                                    "以免渲染成『• •』")
                 page_log["changes"].append(rec)
-                touched_shapes.append(ph)
             except Exception as e:
                 warnings.append("slide %d: 写占位符 idx=%s 失败 %r" % (i + 1, idx, e))
 
@@ -1075,26 +940,8 @@ def edit_existing(prs, plan, warnings, log):
                     "name": bullet_ph.name, "kind": "bullets", "bullets": len(items),
                     "before": (before or "")[:200], "after": tf.text[:200],
                     "changed": before != tf.text})
-                touched_shapes.append(bullet_ph)
             except Exception as e:
                 warnings.append("slide %d: 写要点失败 %r" % (i + 1, e))
-
-        # 文本框溢出：用与 check_deck 相同的真实度量估算；只缩到测量能放下
-        # 且不低于 10pt，并记录 before/after 与 need/have 供独立复核。
-        for _ph in touched_shapes:
-            try:
-                _fit = _fit_placeholder_to_box(s, _ph, prs, floor=10.0)
-            except Exception as e:
-                warnings.append("slide %d: 自动字号适配失败 %r" % (i + 1, e))
-                continue
-            if _fit and _fit.get("changed"):
-                page_log["changes"].append(_fit)
-                if not _fit.get("fits"):
-                    warnings.append(
-                        "slide %d: 占位符 %r 缩到 %.1fpt 仍放不下（need %.2f > have %.2f），"
-                        "已如实告警，请改文案"
-                        % (i + 1, _ph.name, _fit.get("font_pt_after") or 0,
-                           _fit.get("need_in_after") or 0, _fit.get("have_in_after") or 0))
 
         # 备注
         if sl.get("notes"):
@@ -1182,6 +1029,110 @@ def new_slide_from_template(prs, plan, warnings):
 
 
 # --------------------------------------------------- workorder execution
+def _is_footer_placeholder(ph):
+    try:
+        return "FOOTER" in str(ph.placeholder_format.type).upper()
+    except Exception:
+        return False
+
+
+def _first_footer_placeholder(container):
+    try:
+        for ph in container.placeholders:
+            if _is_footer_placeholder(ph):
+                return ph
+    except Exception:
+        pass
+    return None
+
+
+def _placeholder_text(ph):
+    try:
+        return (ph.text_frame.text or "")[:200] if ph.has_text_frame else ""
+    except Exception:
+        return ""
+
+
+def _next_shape_id(slide):
+    ids = []
+    try:
+        for sh in slide.shapes:
+            try:
+                ids.append(int(sh.shape_id))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return (max(ids) + 1) if ids else 2
+
+
+def _clone_footer_placeholder(slide, src_ph):
+    """把版式/母版的 FOOTER 位复制到当前页，并给它一个当前页唯一的 shape id。"""
+    el = copy.deepcopy(src_ph._element)
+    c_nv_pr = el.find(
+        "{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+    if c_nv_pr is not None:
+        c_nv_pr.set("id", str(_next_shape_id(slide)))
+        existing_names = {sh.name for sh in slide.shapes}
+        nm = c_nv_pr.get("name") or "Footer Placeholder"
+        if nm in existing_names:
+            nm += " (footer)"
+            c_nv_pr.set("name", nm)
+    slide.shapes._spTree.append(el)
+    for ph in slide.placeholders:
+        if ph._element is el:
+            return ph
+    raise ValueError("cloned footer placeholder is not addressable on slide")
+
+
+def _set_footer_text(ph, txt):
+    """写入页脚文本并把字号显式钉在 10pt（不低于 check_deck 的正文下限，
+    也避免模板继承字号把 0.3in 高的页脚位撑成溢出）。"""
+    ph.text_frame.text = txt
+    for p in ph.text_frame.paragraphs:
+        for r in p.runs:
+            try:
+                r.font.size = Pt(10)
+            except Exception:
+                pass
+    return True
+
+
+def _set_container_footer_text(container, txt, target):
+    """写 layout/master 上已有的 FOOTER 位（不改几何/名称，保持模板血缘）。"""
+    touched = []
+    try:
+        phs = list(container.placeholders)
+    except Exception:
+        return touched
+    for ph in phs:
+        if not _is_footer_placeholder(ph):
+            continue
+        before = _placeholder_text(ph)
+        if not ph.has_text_frame:
+            continue
+        _set_footer_text(ph, txt)
+        touched.append({"target": target,
+                        "idx": ph.placeholder_format.idx,
+                        "name": ph.name,
+                        "before": before,
+                        "after": (str(txt) or "")[:200]})
+    return touched
+
+
+def _new_footer_textbox(slide, prs, txt):
+    """页面、版式、母版都没有 FOOTER 位时的按页新建兜底（可编辑文本框，10pt）。"""
+    W = prs.slide_width / 914400.0 if prs.slide_width else SW
+    H = prs.slide_height / 914400.0 if prs.slide_height else SH
+    tb = add_text(slide, M, max(0.0, H - 0.62), max(0.5, W - 2 * M), 0.5,
+                  str(txt), 10, False, GRAY, line_spacing=1.12)
+    try:
+        tb.name = "Footer"
+    except Exception:
+        pass
+    return tb
+
+
 def apply_workorder(prs, wo, warnings, log):
     """真执行工单里状态为 `executable` 的条目，并把 before/after 回填进报告。
 
@@ -1291,28 +1242,107 @@ def apply_workorder(prs, wo, warnings, log):
                     continue
             elif act == "set_footer":
                 txt = str(ev.get("footer", ""))
-                seen = []
-                for si, s in enumerate(deck_slides):
-                    for ph in s.placeholders:
-                        pt = str(ph.placeholder_format.type)
-                        if "FOOTER" in pt:
-                            seen.append((si + 1, (ph.text_frame.text or "")[:60]))
-                            ph.text_frame.text = txt
-                it["before"] = seen
-                it["after"] = {"footer_text": txt, "slides_touched": [x[0] for x in seen]}
-                if not seen:
-                    # ★ 措辞要准：实测**所有版式**都带 `FOOTER(idx=11)`，
-                    #   缺的是**页面**上没把这个位放出来 —— 说"版式没有页脚占位符"
-                    #   与事实不符，会把人往错方向指。
-                    # ★ 另外两个动作（set_title / set_subtitle）的 `not_applicable`
-                    #   会把 `applied=False`、`after=None`；这里以前留着 `applied=None`
-                    #   且照写 `after`，下游按 `applied == false` 统计时会漏掉页脚这一类。
+                if not deck_slides:
                     it["applied"] = False
                     it["after"] = None
                     it["state"] = "not_applicable"
-                    it["reason"] = ("本产物**页面上**没有页脚占位符（版式里通常有 FOOTER 位，"
-                                    "但该页未把它放到页面上），无对象可写 —— 未执行，不算落地")
+                    it["reason"] = "本产物没有页面，无对象可写 —— 未执行，不算落地"
                     continue
+                seen, targets, strategies = [], [], {}
+                # 先处理每一页：已有 FOOTER 占位符就直接写；没有就从该页的
+                # layout → master 克隆一个真正的 FOOTER 占位符再写；连版式/母版
+                # 都没有时才按页新建可编辑页脚文本框。这样"整册页脚统一"在无
+                # 页面 FOOTER 位的起始稿件上也能真落地，而不是报 not_applicable。
+                used_layouts, used_masters = [], []
+                for s in deck_slides:
+                    lay = s.slide_layout
+                    if lay is not None and all(lay is not x for x in used_layouts):
+                        used_layouts.append(lay)
+                    try:
+                        m = lay.slide_master if lay is not None else None
+                    except Exception:
+                        m = None
+                    if m is not None and all(m is not x for x in used_masters):
+                        used_masters.append(m)
+                for si, s in enumerate(deck_slides):
+                    no = si + 1
+                    existing = [ph for ph in s.placeholders
+                                if _is_footer_placeholder(ph)]
+                    touched_here = False
+                    for ph in existing:
+                        before = _placeholder_text(ph)
+                        if not ph.has_text_frame:
+                            continue
+                        _set_footer_text(ph, txt)
+                        seen.append((no, before[:60]))
+                        targets.append({"page": no, "via": "slide_placeholder",
+                                        "idx": ph.placeholder_format.idx,
+                                        "name": ph.name, "before": before,
+                                        "after": txt[:200]})
+                        strategies["slide_placeholder"] = \
+                            strategies.get("slide_placeholder", 0) + 1
+                        touched_here = True
+                    if touched_here:
+                        continue
+                    lay = s.slide_layout
+                    src = _first_footer_placeholder(lay) if lay is not None else None
+                    via = "cloned_from_layout"
+                    if src is None:
+                        try:
+                            m = lay.slide_master if lay is not None else None
+                        except Exception:
+                            m = None
+                        src = _first_footer_placeholder(m) if m is not None else None
+                        via = "cloned_from_master"
+                    cloned = None
+                    if src is not None:
+                        try:
+                            cloned = _clone_footer_placeholder(s, src)
+                        except Exception as e:
+                            warnings.append(
+                                "slide %d: 克隆页脚占位符失败，改用页脚文本框：%r"
+                                % (no, e))
+                    if cloned is not None and cloned.has_text_frame:
+                        before = _placeholder_text(cloned)
+                        _set_footer_text(cloned, txt)
+                        seen.append((no, before[:60]))
+                        targets.append({"page": no, "via": via,
+                                        "idx": cloned.placeholder_format.idx,
+                                        "name": cloned.name, "before": before,
+                                        "after": txt[:200]})
+                        strategies[via] = strategies.get(via, 0) + 1
+                        continue
+                    tb = _new_footer_textbox(s, prs, txt)
+                    seen.append((no, None))
+                    targets.append({"page": no, "via": "new_textbox",
+                                    "shape_id": getattr(tb, "shape_id", None),
+                                    "name": getattr(tb, "name", None),
+                                    "before": None, "after": txt[:200]})
+                    strategies["new_textbox"] = \
+                        strategies.get("new_textbox", 0) + 1
+                # 再把实际使用的 layout/master 上已有 FOOTER 位的文本也统一，
+                # 让整册页脚状态不只存在于页面副本（不改几何/名称，保留继承）。
+                layout_master_targets = []
+                for lay in used_layouts:
+                    layout_master_targets.extend(
+                        _set_container_footer_text(lay, txt, "layout"))
+                for m in used_masters:
+                    layout_master_targets.extend(
+                        _set_container_footer_text(m, txt, "master"))
+                if not targets:
+                    it["applied"] = False
+                    it["after"] = None
+                    it["state"] = "not_applicable"
+                    it["reason"] = ("本产物**页面上**没有可写的页脚对象（无法定位"
+                                    " layout/master 页脚位，且页脚文本框创建失败）"
+                                    " —— 未执行，不算落地")
+                    continue
+                it["before"] = seen
+                it["after"] = {"footer_text": txt,
+                               "slides_touched": [x[0] for x in seen],
+                               "targets": targets,
+                               "strategies": strategies,
+                               "layout_master_targets": layout_master_targets}
             else:
                 it["state"] = "needs_human"
                 it["reason"] = "构建阶段不支持的动作 %r" % act

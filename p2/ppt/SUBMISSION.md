@@ -50,14 +50,14 @@ scripts/
   template_autopsy.py       模板解剖 → template_map.json（母版/版式/占位符/主题）
   workorder_run.py          --case 自动发现工单并从 case 读 slide_count；逐条判定终态
   validate_plan.py          页计划硬门：版式名与占位符 idx 真在模板里 + --case 精确 slide_count
-  build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；长文本就地有界缩字号（min 10pt）并记 change_log.kind=font_fit；产出 content_map.change_log
+  build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；产出 content_map.change_log
   check_deck.py             溢出/字号下限/占位符填充/等比/按版式分组的一致性
   scan_placeholders.py      残留占位符正则扫描（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）
   layout_budget.py          构建前 layout budget（逐页逐块 fill_ratio → layout_budget.json）
   pptx_minimal.py           缺 python-pptx/Pillow 时的 stdlib-only 最小降级（独立 16:9 PPTX）
   check_render.py           重开导出 PDF：页宽高比/字体内嵌/文字包围盒/图片裁切（PyMuPDF 软降级）
   check_inheritance.py      模板血缘：主题语义哈希 + 母版形状几何/填充/线色（模板 ⊆ 产物）
-  render_preview.py         LibreOffice 优先、WPS 回退；PDF 可落输出根目录（--pdf-out 或 preview* 自动旁置）；PNG 栅格化 PyMuPDF/fitz 缺失回退 pdftoppm；缺渲染器如实 no_renderer
+  render_preview.py         LibreOffice 优先、WPS 回退；缺渲染器如实 no_renderer
   make_result.py            case 合同字段对齐；工单未落地条目进 exceptions/workorder；数字与导出复核进 compliance_checks
   audit_numbers.py          页面数字对源材料逐条溯源（无源材料记 not_checked）
   _deps.py                  可选依赖软导入与降级登记
@@ -97,7 +97,7 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
    不降 status；实际核出问题仍是 hard fail。
 9. **诚实降级**：起始稿件/模板打不开、无渲染器、PyMuPDF 缺失、工单读不懂都走明确退路并写入 `warnings`/`exceptions`，
    与 `status` 联动，不静默成功。
-10. **残留占位符单独一刀**：`placeholder_filled` 只查占位符有没有字，查不出 "TODO: 待补充"；
+10. **残留占位符单独一刀**：`placeholder_filled` 只查内容占位符有没有字（空 `FOOTER`/`DATE`/`SLIDE_NUMBER` 豁免并记入 `per_slide[].placeholders_exempt`，空 TITLE/BODY 仍 fail），查不出 "TODO: 待补充"；
     `check_deck.py` 增 `no_residual_placeholders`（hard fail，rc=1），独立 `scan_placeholders.py`
     扫最终 deck + result（JSON 只扫交付内容字段，不扫引文/旧值/说明）；自检同时证脏样本红、干净绿。
 11. **构建前 layout budget**：`build_deck.py --budget-out` / `layout_budget.py` 在构建前按真实字体度量
@@ -107,6 +107,7 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
     `result.json.artifact_schema.path` 指回前者；缺 `python-pptx`/`Pillow` 时 `build_deck.py` 不崩在 import 行上，
     转 `pptx_minimal.py` 生成独立 16:9 可编辑 PPTX，如实记 `mode=pptx_minimal` / `inheritance_verified=false` /
     `notes_embedded=false` / `degraded`（不声称套了模板）。
+13. **整册页脚工单真落地（R4）**：`set_footer` 先写页面 FOOTER 位；页面没有时从 layout/master 克隆 FOOTER 占位符到该页并写 10pt，同时写实际使用的 layout/master 已有 FOOTER 文本；连 layout/master 也没有时按页新建可编辑页脚文本框；仅无页面/无法创建时 `not_applicable`。`after.targets`/`strategies` 记录每条落点，不再让无页面 FOOTER 位的起始稿件卡在 `not_applicable`。
 
 ## 好效果
 
@@ -114,12 +115,12 @@ examples/                   示意 plan 与 paper（示例数据，非正式案�
 
 | 验证 | 结果 |
 |---|---|
-| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 **15 项子检查全过**：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / **make_result 无显式工单不读 plan 目录残留** / **工单 refused 与未运行 numbers/render 记 unknown+soft、不 hard** / **check.json 缺 no_residual_placeholders 键记 unknown+soft、不 hard（P5）** / **少页 validate warning + build 自动补页** / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净 / **R3 就地长文本 font_fit 契约（build rc=0、check pass、记录 fits=true）** / **R3 render 根目录 presentation.pdf 目标契约**；起始稿件、工单与 `case.json` 现场现造 |
+| `python scripts/selftest.py --json ...` | **rc=0，status=pass，9/9 阶段通过**（template_autopsy / build_starting_deck / workorder_run / validate_plan / build_deck(in_place_edit) / check_deck / check_inheritance / in_place_invariants / r2_contract_checks）；第 9 阶段 **15 项子检查全过**：预算预检 pass / 压力页 warn / 占位符扫描干净绿、脏样本红（deck 与 result 均红）/ check_deck 脏 deck 红 / schema 有效且 result 指向 / **make_result 无显式工单不读 plan 目录残留** / **工单 refused 与未运行 numbers/render 记 unknown+soft、不 hard** / **check.json 缺 no_residual_placeholders 键记 unknown+soft、不 hard（P5）** / **少页 validate warning + build 自动补页** / 缺库时 pptx_minimal 降级产物 4 页可打开且扫描干净 / **R4 `noncontent_placeholders_exempt_not_content`（空 FOOTER/DATE/SLIDE_NUMBER 豁免、空 BODY 仍 fail）** / **R4 `set_footer_done_on_starting_deck_without_slide_footer`（W03 `not_applicable`→`done`，页面/layout/master 均写页脚）**；起始稿件、工单与 `case.json` 现场现造 |
 | 本轮审核整改探针（2026-12-19，T1 同一夹具） | 补正后的复现命令（含 `--render`/`--evidence-check`）：`ppt-base` status=ok、`ppt-r1` partial（唯一 hard 为 workorder_items_resolved，另有 numbers/render 未核）；当前 R2 用 R2 `check.json`：不给 `--workorder-report` → status=ok、exceptions=[]；显式给报告（含 W04 refused）→ status=ok、hard=[]、exceptions=[workorder:W03/W04/W05]、`workorder_items_resolved` 为 unknown+info；短 1 页 plan：`validate_plan --case` rc=0 warning `auto_pad_slides=1`，`build_deck --case --plan-out` 补到 4 页、check_deck pass；**P5 复核：旧 R1 `check.json`（缺 `no_residual_placeholders` 键）→ status=ok、hard=[]、`no_residual_placeholders` 为 unknown/soft** |
 | 最小示例三条命令（`examples/example_plan.json` + `examples/example_paper.json`） | `validate_plan` rc=0 pass；`build_deck` rc=0（4 页）；`verify_evidence --paper` rc=0（3/3） |
-| 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 9/9 |
-| 包体预检 | 30 个文件 / 542,076 B（约 529 KiB）/ 单文件最大 77,732 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
-| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；R3 已同步到仓库副本并推 GitHub（包提交见 `repo-sync` 历史） |
+| 第十一轮独立盲审（`_verify-ppt` 工作区） | verdict=`pass_with_issues`，**无未决 P0/P1**；随后按 3 条轻微意见修了 `build_deck.py`，本轮复跑自检仍 8/8 |
+| 包体预检 | 30 个文件 / 546,408 B（约 534 KiB）/ 单文件最大 78,694 B 全部 UTF-8 文本（无二进制、无 `__pycache__`、无软链接、无本机绝对路径），文件数/单文件/总大小均低于平台上限 |
+| GitHub 镜像 | `GITHUB_URL.txt` 指向公开仓库 `p2/ppt` 深链；提交前把本包同步到仓库副本（本轮只改本地包，未触碰 repo-sync） |
 
 ### 仍会失败 / 已知限制（诚实栏）
 

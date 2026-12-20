@@ -91,6 +91,7 @@ python "$SKILL/scripts/build_deck.py" ... --workorder-report "$W/workorder_repor
 ```
 
 构建器会执行 `executable` 条目、把状态改成 **`done`** 并回填 `before` / `after`。
+其中 `set_footer` 先写页面已有 FOOTER 占位符；页面没有时，从该页的 layout（再退到 master）克隆真正的 FOOTER 占位符到页面并写 10pt；同时把实际使用的 layout/master 上已有 FOOTER 位的文本统一；连 layout/master 也没有页脚位时，按页新建可编辑的 10pt 页脚文本框。只有没有页面或对象创建失败才如实 `not_applicable`（`after.strategies` 记录 `slide_placeholder` / `cloned_from_layout` / `cloned_from_master` / `new_textbox`）。
 **只有 `done` 与 `not_applicable` 算已落地**，所以"一条都没跑"的工单报告必然是 `partial`，
 不可能是 `ok`。这条规则不是形式主义：一份一条都没执行的报告写 `ok`，
 等于替模型宣称"工单已完整落地"，而题面明令 `Do not fabricate missing software state`。
@@ -181,7 +182,7 @@ python "$SKILL/scripts/check_deck.py" "$O/presentation.pptx" --plan "$W/slot_pla
 逐页报告：文本框溢出（按真实字体度量）、字号是否低于下限（`--min-font`，默认 10pt）、
 占位符是否都填了、图片是否等比，以及**残留占位符**（`no_residual_placeholders`，hard）：
 lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 等命中即 fail（rc=1）。
-`placeholder_filled` 只查"占位符有没有字"，查不出 "TODO: 待补充" 这种"有字的占位符"，所以这一刀单独做；
+`placeholder_filled` 只查"内容占位符有没有字"；空着的 `FOOTER` / `DATE` / `SLIDE_NUMBER` 属于非内容占位符，**不再误触**该检查，单独记录在 `per_slide[].placeholders_exempt`（空 TITLE/BODY/OBJECT/SUBTITLE 仍判 fail）。查不出 "TODO: 待补充" 这种"有字的占位符"，所以残留占位符这一刀单独做；
 也可独立重跑：`python "$SKILL/scripts/scan_placeholders.py" "$O/presentation.pptx" "$O/result.json" --json "$O/placeholder_scan.json"`（有命中 rc=1）。
 
 **批量一致性按版式分组比较**：
@@ -192,9 +193,6 @@ lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 
 这条区分很重要：不做分组就会把模板的正常设计报成缺陷，**那等于自己制造假警报**。
 
 **溢出优先改文案或减少要点，不要靠缩字号硬塞**；缩到下限仍溢出就如实报溢出，**不静默截断**。
-就地编辑使用模板继承字号时，若测得溢出，`build_deck.py` 会按 2% 阶梯只缩到测量能放下且
-不低于 10pt，并把 `kind=font_fit`、before/after 字号与 `need_in/have_in` 写入
-`content_map.change_log`；仍放不下则保留告警，交给 `check_deck` 如实判 fail。
 
 `check.json` 里的 `compliance_checks` 直接喂给 `result.json` 的同名字段（带 `severity`）。
 
@@ -207,10 +205,7 @@ lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 
 
 ```bash
 # 导出预览（有渲染器才有 PDF；没有就如实标 no_renderer）
-# --out 为 preview/previews 时默认也会把 PDF 复制到输出根目录 presentation.pdf；
-# --pdf-out 可显式指定规范路径（公开合同要求 output/presentation.pdf）。
-python "$SKILL/scripts/render_preview.py" "$O/presentation.pptx" --out "$O/preview" \
-  --pdf-out "$O/presentation.pdf" --json "$O/render.json"
+python "$SKILL/scripts/render_preview.py" "$O/presentation.pptx" --out "$O/preview" --json "$O/render.json"
 
 # 导出物复核：重开 PDF 读页面宽高比、字体是否内嵌、文字包围盒、图片摆放框
 # PyMuPDF 缺失时 soft-degrade 成 status=not_available（未核），不崩、不假装通过
@@ -356,7 +351,7 @@ result.json 才是真的该被扣分。
 | 某种版式在模板里不存在 | 记明用了哪个替代版式**以及为什么** |
 | 没有渲染器 | `render.json` 写 `no_renderer` + 原因；`exceptions` 记"导出件一致性未在本机核对" |
 | 字体缺失 | 记明回退到哪个字体、影响哪几页 |
-| 占位符没填 | `compliance_checks` 里 `placeholder_filled` 判 fail，并说明原因 |
+| 占位符没填 | 内容占位符空着时 `compliance_checks` 里 `placeholder_filled` 判 fail，并说明原因；`FOOTER` / `DATE` / `SLIDE_NUMBER` 空位豁免并记入 `placeholders_exempt` |
 | 溢出没解决 | 如实报溢出，**不许静默截断文案** |
 | 引文核验不过 | 回去改证据，**不许带着坏证据出片** |
 | 数字无法溯源 / 没有源材料 | `numbers_traceable` 记 fail（未核），`exceptions` 写明该数字或原因；**不许写"数字已核"** |
@@ -393,7 +388,7 @@ result.json 才是真的该被扣分。
 **先落一版能打开的整册，再增量改进**；每轮都覆盖 `/app/output`，**不要留半成品**。
 
 Skill 资源上限：≤50 个文本文件、单文件 ≤500KB、总计 ≤2MB、无软链接。
-（当前包：30 个文件 / 542,076 B（约 529 KiB）/ 单个最大 77,732 B（`scripts/build_deck.py`），**全部是文本文件**。
+（当前包：30 个文件 / 546,408 B（约 534 KiB）/ 单个最大 78,694 B（`scripts/build_deck.py`），**全部是文本文件**。
 这个数字会随改动变化，**以实测为准**，别信文档里的数 ——
 本行曾因未同步而被验收员点过名。）
 
@@ -406,7 +401,9 @@ python "$SKILL/scripts/selftest.py" --keep   # 保留现场，便于逐文件核
 
 离线跑完整条链（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** →
 体检 → 继承证据 → **就地编辑不变量** → **R2 契约件正反例**：占位符扫描有占位符红/干净绿、
-构建前预算对压力页 warn、schema 与 result 互指、`pptx_minimal` 缺库降级产物可打开），
+构建前预算对压力页 warn、schema 与 result 互指、`pptx_minimal` 缺库降级产物可打开；
+第 9 阶段 15 项子检查含 R4 的 `noncontent_placeholders_exempt_not_content` 与
+`set_footer_done_on_starting_deck_without_slide_footer`），
 起始稿件、工单与 `case.json`（含 `slide_count`）
 都是**临时现造**的，所以验收者能在自己机器上一键确认。`status=partial` 出现在工单那一步是**故意的**
 —— 自检刻意混入一条会被主动拒绝的条目和一条越界页号，用来证明"拒绝与越界会被如实上报"。

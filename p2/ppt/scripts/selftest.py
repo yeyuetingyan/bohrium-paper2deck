@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import shutil
@@ -176,6 +177,49 @@ def make_workorder(tmp, slide_count):
     with open(p, "w", encoding="utf-8", newline="\n") as f:
         json.dump(wo, f, ensure_ascii=False, indent=1)
     return p
+
+
+def add_empty_noncontent_placeholders(starting_deck, out_path):
+    """给每页克隆空的 FOOTER / DATE / SLIDE_NUMBER 占位符（测候选 C-a）。"""
+    from pptx import Presentation
+    from pptx.enum.shapes import PP_PLACEHOLDER
+
+    def next_id(slide):
+        ids = []
+        for sh in slide.shapes:
+            try:
+                ids.append(int(sh.shape_id))
+            except Exception:
+                pass
+        return (max(ids) + 1) if ids else 2
+
+    prs = Presentation(starting_deck)
+    for slide in prs.slides:
+        lay = slide.slide_layout
+        existing_types = {ph.placeholder_format.type for ph in slide.placeholders}
+        for typ in (PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE,
+                    PP_PLACEHOLDER.SLIDE_NUMBER):
+            if typ in existing_types:
+                continue
+            src = None
+            for ph in lay.placeholders:
+                if ph.placeholder_format.type == typ:
+                    src = ph
+                    break
+            if src is not None:
+                el = copy.deepcopy(src._element)
+                c = el.find(
+                    "{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+                if c is not None:
+                    c.set("id", str(next_id(slide)))
+                slide.shapes._spTree.append(el)
+        for ph in slide.placeholders:
+            kind = str(ph.placeholder_format.type).upper()
+            if any(k in kind for k in ("FOOTER", "DATE", "SLIDE_NUMBER")):
+                if ph.has_text_frame:
+                    ph.text_frame.text = ""
+    prs.save(out_path)
+    return out_path
 
 
 def main(argv=None):
@@ -540,72 +584,107 @@ def main(argv=None):
                 _r2("missing_residual_scan_not_hard", False, repr(e))
                 _r2("short_plan_autopad_at_build", False, repr(e))
 
-            # ⑤c R3：就地编辑长文本自动字号有界适配（normal 短文本不触发）
+            # ⑦ R4 候选 C：非内容空位豁免；set_footer 在无页面 FOOTER 位时也能真落地
             try:
-                with open(plan, encoding="utf-8") as f:
-                    _lp = json.load(f)
-                _lt = ("这是一个非常非常长的标题用于测试模板文本框会不会溢出页面边界"
-                       "以及构建器是否会主动缩小字号")
-                _lb = ("这是一条非常长的要点，用来测试文本框在模板固定版心内是否需要"
-                       "自动缩小字号以避免页面溢出，" * 3)
-                if len(_lp.get("slides") or []) >= 2:
-                    _lp["slides"][1]["title"] = _lt
-                    _lp["slides"][1]["placeholders"]["0"] = _lt
-                    _lp["slides"][1]["placeholders"]["1"] = _lb
-                    _lp["slides"][1]["bullets"] = [{"text": _lb, "level": 0}]
-                long_plan = os.path.join(tmp, "slot_plan_long.json")
-                with open(long_plan, "w", encoding="utf-8", newline="\n") as f:
-                    json.dump(_lp, f, ensure_ascii=False, indent=1)
-                long_deck = os.path.join(tmp, "long_deck.pptx")
-                long_cmap = os.path.join(tmp, "long_content_map.json")
-                lbld = run("build_deck(long text fit)", [
-                    os.path.join(HERE, "build_deck.py"), long_plan, "--out", long_deck,
-                    "--starting-deck", os.path.join(tmp, "starting-deck.pptx"),
-                    "--template-map", tmap, "--map-out", long_cmap], tmp)
-                long_chk_path = os.path.join(tmp, "long_check.json")
-                lchk = run("check_deck(long text fit)", [
-                    os.path.join(HERE, "check_deck.py"), long_deck, "--plan", long_plan,
-                    "--template-map", tmap, "--json", long_chk_path], tmp)
-                ldoc = _load(long_chk_path)
-                lcm = _load(long_cmap) or {}
-                lfits = [c for e in ((lcm.get("change_log") or {}).get("edited") or [])
-                         for c in (e.get("changes") or []) if c.get("kind") == "font_fit"]
-                fit_ok = (
-                    lbld["returncode"] == 0 and lchk["returncode"] == 0
-                    and ldoc is not None and ldoc.get("status") == "pass"
-                    and any(c.get("fits") is True
-                            and (c.get("font_pt_after") or 999) <
-                            (c.get("font_pt_before") or 0) for c in lfits))
-                _r2("in_place_font_fit_contract", fit_ok,
-                    "build_rc=%s check_rc=%s status=%s fits=%s fit_records=%s" % (
-                        lbld["returncode"], lchk["returncode"],
-                        (ldoc or {}).get("status"), [c.get("fits") for c in lfits][:4],
-                        len(lfits)))
-            except Exception as e:
-                _r2("in_place_font_fit_contract", False, repr(e))
+                from pptx import Presentation as _P4
+                # a) 空 FOOTER/DATE/SLIDE_NUMBER 不再误触 placeholder_filled；
+                #    但空 BODY 必须仍然 fail（放宽只限非内容占位符）。
+                nc_deck = os.path.join(tmp, "noncontent-probe.pptx")
+                add_empty_noncontent_placeholders(deck, nc_deck)
+                nc_json = os.path.join(tmp, "noncontent_check.json")
+                nc_run = run("check_deck(empty non-content)", [
+                    os.path.join(HERE, "check_deck.py"), nc_deck,
+                    "--json", nc_json], tmp)
+                nc_doc = _load(nc_json) or {}
+                nc_checks = {c.get("check"): c
+                             for c in (nc_doc.get("compliance_checks") or [])}
+                nc_pf = nc_checks.get("placeholder_filled") or {}
+                nc_exempt = sum(len(s.get("placeholders_exempt") or [])
+                                for s in (nc_doc.get("per_slide") or []))
+                nc_unfilled = sum(len(s.get("placeholders_unfilled") or [])
+                                  for s in (nc_doc.get("per_slide") or []))
 
-            # ⑤d R3：预览目录旁必须能定位到根目录 presentation.pdf
-            try:
-                from render_preview import canonical_pdf_target
-                rt_auto = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
-                                               os.path.join(out, "preview"))
-                rt_explicit = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
-                                                   os.path.join(out, "figs"),
-                                                   os.path.join(out, "custom.pdf"))
-                rt_other = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
-                                                os.path.join(out, "figs"))
-                root_ok = (
-                    os.path.normcase(os.path.abspath(rt_auto)) ==
-                    os.path.normcase(os.path.abspath(os.path.join(out, "presentation.pdf")))
-                    and os.path.normcase(os.path.abspath(rt_explicit)) ==
-                    os.path.normcase(os.path.abspath(os.path.join(out, "custom.pdf")))
-                    and rt_other is None)
-                _r2("render_pdf_root_target", root_ok,
-                    "auto=%s explicit=%s other=%s" % (
-                        os.path.basename(rt_auto or ""),
-                        os.path.basename(rt_explicit or ""), rt_other))
+                bad_deck = os.path.join(tmp, "content-empty-probe.pptx")
+                _bp = _P4(template)
+                _bs = _bp.slides.add_slide(_bp.slide_layouts[1])
+                _bs.shapes.title.text_frame.text = "内容空位负例"
+                _bp.save(bad_deck)
+                bad_json = os.path.join(tmp, "content_empty_check.json")
+                bad_run = run("check_deck(empty content)", [
+                    os.path.join(HERE, "check_deck.py"), bad_deck,
+                    "--json", bad_json], tmp)
+                bad_doc = _load(bad_json) or {}
+                bad_checks = {c.get("check"): c
+                              for c in (bad_doc.get("compliance_checks") or [])}
+                bad_pf = bad_checks.get("placeholder_filled") or {}
+                bad_unfilled = sum(len(s.get("placeholders_unfilled") or [])
+                                   for s in (bad_doc.get("per_slide") or []))
+                noncontent_ok = (
+                    nc_run["returncode"] == 0
+                    and nc_pf.get("status") == "pass"
+                    and nc_exempt == n_pages * 3
+                    and nc_unfilled == 0
+                    and bad_run["returncode"] == 0
+                    and bad_pf.get("status") == "fail"
+                    and bad_unfilled > 0)
+                _r2("noncontent_placeholders_exempt_not_content", noncontent_ok,
+                    "noncontent=%s exempt=%s unfilled=%s; content=%s unfilled=%s"
+                    % (nc_pf.get("status"), nc_exempt, nc_unfilled,
+                       bad_pf.get("status"), bad_unfilled))
+
+                # b) 起始稿件页面没有 FOOTER 位：W03 必须 done（克隆 layout/master
+                #    FOOTER 位到每页），且 layout/master 文本同步，check_deck 通过。
+                wo_doc = _load(os.path.join(work, "workorder_report.json")) or {}
+                w03 = next((it for it in (wo_doc.get("items") or [])
+                            if it.get("id") == "W03"), {})
+                waft = w03.get("after") or {}
+                targets = waft.get("targets") or []
+                lm_targets = waft.get("layout_master_targets") or []
+                _dp = _P4(deck)
+                slide_footer_texts = []
+                for _s in _dp.slides:
+                    slide_footer_texts.append([
+                        (ph.text_frame.text or "").strip()
+                        for ph in _s.placeholders
+                        if "FOOTER" in str(ph.placeholder_format.type).upper()])
+                layout_footer_texts, master_footer_texts = [], []
+                for _s in _dp.slides:
+                    for ph in _s.slide_layout.placeholders:
+                        if "FOOTER" in str(ph.placeholder_format.type).upper():
+                            layout_footer_texts.append(
+                                (ph.text_frame.text or "").strip())
+                    for ph in _s.slide_layout.slide_master.placeholders:
+                        if "FOOTER" in str(ph.placeholder_format.type).upper():
+                            master_footer_texts.append(
+                                (ph.text_frame.text or "").strip())
+                footer_ok = (
+                    w03.get("state") == "done" and w03.get("applied") is True
+                    and waft.get("footer_text") == "2026 自检"
+                    and waft.get("slides_touched") == list(range(1, n_pages + 1))
+                    and (waft.get("strategies") or {}).get("cloned_from_layout")
+                    == n_pages
+                    and len(targets) == n_pages
+                    and all(t.get("via") == "cloned_from_layout"
+                            for t in targets)
+                    and any(t.get("target") == "layout" for t in lm_targets)
+                    and any(t.get("target") == "master" for t in lm_targets)
+                    and all(ts and all(x == "2026 自检" for x in ts)
+                            for ts in slide_footer_texts)
+                    and layout_footer_texts
+                    and all(x == "2026 自检" for x in layout_footer_texts)
+                    and master_footer_texts
+                    and all(x == "2026 自检" for x in master_footer_texts))
+                _r2("set_footer_done_on_starting_deck_without_slide_footer",
+                    footer_ok,
+                    "W03=%s applied=%s strategies=%s layout_master=%d "
+                    "slide_footers=%s"
+                    % (w03.get("state"), w03.get("applied"),
+                       waft.get("strategies"), len(lm_targets),
+                       slide_footer_texts[:2]))
             except Exception as e:
-                _r2("render_pdf_root_target", False, repr(e))
+                _r2("noncontent_placeholders_exempt_not_content", False, repr(e))
+                _r2("set_footer_done_on_starting_deck_without_slide_footer",
+                    False, repr(e))
 
             # ⑥ pptx_minimal 降级：模拟 python-pptx 缺失（PYTHONPATH 前置假包）
             blockdir = os.path.join(tmp, "nopkg")

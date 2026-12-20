@@ -45,7 +45,7 @@
 > 所以自检不依赖任何预置 `.pptx`：它在临时目录里**现场造模板**（内置模板 + 改一个主题色），
 > 起始稿件与工单同样是现造的。
 
-（当前包体：30 个文件 / 542,076 B（约 529 KiB）/ 单个最大 77,732 B（`scripts/build_deck.py`） —— **全是文本**。）
+（当前包体：30 个文件 / 546,408 B（约 534 KiB）/ 单个最大 78,694 B（`scripts/build_deck.py`） —— **全是文本**。）
 
 ## 1. 适用条件
 
@@ -104,9 +104,7 @@ python "$SKILL/scripts/scan_placeholders.py" out/presentation.pptx out/result.js
     --json out/placeholder_scan.json
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template target-template.pptx \
     --json out/inherit.json
-python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview \
-    --pdf-out out/presentation.pdf --json out/render.json
-# PNG 栅格化优先 PyMuPDF（pymupdf/fitz），缺失时回退 poppler pdftoppm；PDF 根路径见 render.json.pdf
+python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
 python "$SKILL/scripts/check_render.py" out/presentation.pptx --render out/render.json \
     --json out/render_check.json
 python "$SKILL/scripts/audit_numbers.py" work/slot_plan.json --paper work/paper.json \
@@ -173,16 +171,16 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 4. **矢量图也能抽**：期刊 PDF 的图多为矢量绘制（不是嵌入位图），旧做法抽到 0 张。现在按"图形簇聚类 + 图注邻接区域"渲染成 PNG，并在 `paper.json` 里记录 `clip` 与 `page_size`，构建时按比例裁切，避免把图注或邻栏带进画面。
 5. **粘连词修复**：部分 PDF 把一句话挤成一串无空格字符（`GPTusedthesamelearningrate`）。抽取层用字符盒间隙重算词边界，页码、图注、要点都从这里取，避免把粘连串当正文。
 6. **数字不被改写**：表格单元格解析不可靠时，改用表格渲染图（`tab_*.png`）嵌入，保留原始排版、单位与小数位；表注无法逐字定位的表页直接跳过（不可核验的表页比缺页更糟）。
-7. **版面可容纳**：以真实字体度量计算换行与行高，标题按实际渲染行数预留高度（避免双行标题压住副标题），逐步缩小字号；就地编辑会对测量溢出的占位符做有界适配（2% 阶梯、下限 10pt，记录 `change_log.kind=font_fit` 与 need/have），仍放不下则报警告并建议改文案，不静默截断、不把正文压到 9 pt 以下。
-8. **模板优先**：有模板时只填占位符，保留母版配色、页脚、页号与版式层级；无匹配版式才回退内置 16:9 版式，并在 `warnings` 与 `uncertainty` 中说明。
+7. **版面可容纳**：以真实字体度量计算换行与行高，标题按实际渲染行数预留高度（避免双行标题压住副标题），逐步缩小字号；仍放不下则报警告并建议改文案，不静默截断、不把正文压到 9 pt 以下。
+8. **模板优先**：有模板时只填占位符，保留母版配色、页脚、页号与版式层级；无匹配版式才回退内置 16:9 版式，并在 `warnings` 与 `uncertainty` 中说明。工单 `set_footer` 先写页面已有 FOOTER 位；页面没有时从 layout/master 克隆 FOOTER 位到该页并写 10pt（同时写 layout/master 已有的 FOOTER 位）；连 layout/master 也没有时按页新建可编辑页脚文本框，只有没有页面/无法创建时才如实 `not_applicable`。
 9. **讲稿与页面分离**：`notes` 写过渡、强调点与被追问时的补充证据，不复述页面文字（`validate_plan.py` 对"备注等于标题"给出警告，`check_deck.py` 对缺讲稿给出警告）。
 
 10. **证据可复核而非可宣称**：`verify_evidence.py` 在出片前重新打开源 PDF，逐条断言"页码在范围内、引文真的出现在该页（忽略空白与断词）、图/表标签存在且图片非空"，产出机器可读的 `evidence_check.json`；报告末尾固定写明它**不**判什么（引文是否真的支撑该主张、图像内容是否与图注一致）。把"每页可回溯"从自述变成别人能重跑的一步。
-11. **一键自测**：`selftest.py` 离线跑完整 9 个阶段（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** → 体检 → 继承证据 → **就地编辑不变量** → **R2 契约件正反例**），起始稿件、工单与 `case.json` 都是临时现造的，评审不需要任何外部论文或模板就能确认这套脚本在本机可用。第 9 阶段证明：占位符扫描有占位符会红（rc=1）、干净会绿（rc=0）；预算对压力页报 warn；schema 与 result 互相指向；缺库时 `pptx_minimal` 降级产物可打开。
+11. **一键自测**：`selftest.py` 离线跑完整 9 个阶段（模板解剖 → 现造起始稿件 → 工单 → 计划校验 → **就地编辑** → 体检 → 继承证据 → **就地编辑不变量** → **R2 契约件正反例**），起始稿件、工单与 `case.json` 都是临时现造的，评审不需要任何外部论文或模板就能确认这套脚本在本机可用。第 9 阶段共 **15 项子检查**：占位符扫描有占位符会红（rc=1）、干净会绿（rc=0）；预算对压力页报 warn；schema 与 result 互相指向；缺库时 `pptx_minimal` 降级产物可打开；R4 新增 `noncontent_placeholders_exempt_not_content`（空 FOOTER/DATE/SLIDE_NUMBER 豁免、空 BODY 仍红）与 `set_footer_done_on_starting_deck_without_slide_footer`（W03 由 `not_applicable`→`done`，页面/layout/master 均落页脚）。
 12. **工单不藏在中间文件里**：`workorder_run.py --case` 自动发现工单并按 case 的 `slide_count` 判越界；`make_result.py` **只在显式 `--workorder-report` 时**读 `workorder_report.json`，每条 `state != done` 都进 `result.json.exceptions`（`workorder:<id>`）与 `result.json.workorder`；`refused_by_policy` / `unreadable` 只记 `unknown` + info，不 hard、不改 status；`exceptions: []` 是合法的"没有问题"值，不再用 `{"item":"none"}` 撑非空。
 13. **导出物与数字各有证人**：`check_render.py` 从磁盘重开导出 PDF，核页数/宽高比/文字包围盒/图片摆放框/字体是否内嵌（PyMuPDF 缺失时 `not_available` 软降级）；`audit_numbers.py` 逐条核页面上每个数字能否在源材料里找到同一个数，high/medium 进 `exceptions`（无源材料时 `not_checked`，不当 pass）。
 14. **构建前就已估版面**：`layout_budget.py`（或 `build_deck.py --budget-out`）在构建前按真实字体度量逐页逐块算 `needed_in / available_in`，落 `layout_budget.json`；`fill_ratio > 1.0` 的页记 `overflow_risk` 并写入 `build_deck` 的 warnings，只告警不阻断（`--strict` 可选 rc=1）。有 `template_map.json` 时用版式占位符几何，没有时用内置 16:9 安全区，`font_metrics.engine` 如实记录度量来源。
-15. **残留占位符是单独一刀**：`check_deck.py` 的 `placeholder_filled` 只查占位符有没有字；`no_residual_placeholders`（+ 独立 `scan_placeholders.py`）按正则扫 lorem/TODO/TBD/xxx/[insert]/`<placeholder>`/待替换/待补充 等。命中即 hard fail（check_deck rc=1）；对 result/plan JSON 只扫交付内容字段（不扫引文、修改前旧值、说明文字），避免误报。
+15. **残留占位符是单独一刀**：`check_deck.py` 的 `placeholder_filled` 只查占位符有没有字，查不出 "TODO: 待补充" 这种"有字的占位符"；空着的 FOOTER/DATE/SLIDE_NUMBER 属于非内容占位符，不触犯 `placeholder_filled`，单独记入 `per_slide[].placeholders_exempt`（空 BODY/TITLE 仍硬失败）。`no_residual_placeholders`（+ 独立 `scan_placeholders.py`）按正则扫 lorem/TODO/TBD/xxx/[insert]/`<placeholder>`/待替换/待补充 等。命中即 hard fail（check_deck rc=1）；对 result/plan JSON 只扫交付内容字段（不扫引文、修改前旧值、说明文字），避免误报。
 16. **契约可机读、缺库可降级**：`schema/artifact.schema.json` 与 `schema/plan.schema.json` 是 JSON Schema 2020-12，result 根层 `artifact_schema.path` 指回前者；`build_deck.py` 的第三方 import 失败时不崩在 import 行上，而是由 `pptx_minimal.py` 只用标准库生成独立 16:9 可编辑 PPTX，并在输出里记 `mode=pptx_minimal` / `inheritance_verified=false` / `notes_embedded=false` / `degraded`（**不声称套了模板**）。
 
 ### 关于"继承是否真实"的判据（重要）
@@ -243,6 +241,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 | 占位符不足 | 回退内置版式 + warning | `warnings` 字段 |
 | 页数与案例指定值不符 | 多页：`validate_plan.py --case` 硬错；少页：`build_deck.py --case` 构建时自动补 section 页（`auto_padded_slides`）并写回 plan；`build_deck` 对超过 `max_slides` 兜底截断并记 warning | `validate_plan` 的 `slide_count_matches_case` / `build_deck` 的 `auto_padded_slides` / `max_slides` 校验 |
 | 无渲染器 | `render.status=no_renderer`，不伪造预览 | `render.json` |
+| 整册页脚工单 `set_footer` | 写页面 FOOTER；页面没有时克隆 layout/master FOOTER 到每页并同步 layout/master 文本；都没有时按页新建可编辑页脚文本框；仅无页面/无法创建时 `not_applicable` | `workorder_report.json` 的 W 条目 `state` / `after.targets` / `after.strategies` |
 | 文字溢出 | 缩字号至下限后报 warning，不静默截断 | `check.json.per_slide[].overflow` |
 | 导出 PDF 字体未内嵌 / 出界 / 图被裁 | `check_render` 记 hard fail，逐条进 `exceptions` | `render_check.json.compliance_checks` |
 | 数字对不上源材料 | `audit_numbers` 记 high/medium，逐条进 `exceptions`；无源材料记 `not_checked`（未核） | `numbers_check.json.by_number` |
@@ -255,7 +254,7 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 
 ## 9. 版本与维护
 
-- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）；v0.4（2026-12-19 审核整改：工单报告仅显式 `--workorder-report` 读取；`refused_by_policy`/`unreadable` 与未运行 `numbers_traceable`/`render_pdf_reverified` 记 `unknown`/soft，不 hard、不降 status；`validate_plan --case` 少页改 warning，`build_deck --case --plan-out` 构建时自动补页）；v0.5（2026-12-20 R3：就地长文本按真实度量有界缩字号且不低于 10pt，记 `change_log.kind=font_fit`；render_preview 支持 `--pdf-out`/`preview*` 自动根目录 PDF、PyMuPDF/fitz 缺失回退 pdftoppm，check_render 兼容 fitz 旧导入名）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
+- 版本：v0.1（2026-11-24）；v0.2（2026-12-17：工单往 result.json 落账、`validate_plan --case` 精确页数、空 `exceptions` 合法、自动发现工单报告）；v0.3（2026-12-18 R2：残留占位符正则扫描（含 check_deck hard 检查与正反例自检）、构建前 `layout_budget.json`、`schema/{artifact,plan}.schema.json` 并在 result 里用 `artifact_schema` 指向、`pptx_minimal` 缺库降级）；v0.4（2026-12-19 审核整改：工单报告仅显式 `--workorder-report` 读取；`refused_by_policy`/`unreadable` 与未运行 `numbers_traceable`/`render_pdf_reverified` 记 `unknown`/soft，不 hard、不降 status；`validate_plan --case` 少页改 warning，`build_deck --case --plan-out` 构建时自动补页）；v0.5（2026-12-20 R4：空 FOOTER/DATE/SLIDE_NUMBER 豁免 `placeholder_filled`；`set_footer` 写 layout/master、克隆页面 FOOTER 位或按页新建文本框，无页面 FOOTER 位的整册页脚工单可 `done`）。已验证的端到端用例：arXiv:1706.03762《Attention Is All You Need》，15 页 PDF → 11 页 PPT，2 图、4 表、16 条证据、渲染 11 张 PNG，`plan-check`/`deck-check` 均 pass（历史记录）。
 - 变更记录随 `result.json.change_log` 输出；脚本接口保持"一个脚本一件事"，新增版式在 `build_deck.py` 内按 `type` 扩展，不改调用方式。
 - 外部工具出处：字体度量用 matplotlib 自带 DejaVu；渲染走 LibreOffice 命令行或 Windows WPS COM（`Kwpp.Application`）；PDF 解析用 PyMuPDF（`fitz`）。以上均为通用开源组件或本机已装软件，无私有依赖、无网络调用。
 
@@ -265,4 +264,4 @@ python scripts/verify_evidence.py examples/example_plan.json --paper examples/ex
 
 ---
 
-最后更新：2026-12-18（R2：残留占位符扫描、构建前 layout budget、artifact/plan JSON Schema 与 result 指向、pptx_minimal 缺库降级；自检 9 阶段）。
+最后更新：2026-12-20（R4：非内容占位符空位豁免、`set_footer` layout/master 与页面新建/文本框兜底；自检 9 阶段 / 第 9 阶段 15 项子检查）。
