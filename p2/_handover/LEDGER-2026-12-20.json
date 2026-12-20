@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-20 20:07（stats R3 #172890 由 lead 提交（4/5，剩 1；lead 复核通过，见 REVIEW-stats-R3-2026-12-20.md）；ppt R4 #172843=73.6667（best 74.6667，5/5 用尽）；active 5）",
+ "_updated": "2026-12-20 20:24（stats #172890=74.0（best 仍 75，剩 1）；ppt R4 #172843=73.6667（best 74.6667，5/5 用尽）；viz 81.3333；active 5）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -32,10 +32,10 @@
     "149675 = 64.3333",
     "160414 = 70.3333",
     "167606 = 75（12-18 R1）",
-    "172890 = pending（12-20 20:05 lead 提交 R3：auto_analyze + 无分组描述 + 相关扫描 + run_case）"
+    "172890 = **74.0**（12-20 20:22 出分，R3 auto_analyze/相关扫描/run_case；低于 167606 的 75）"
    ],
-   "next_submit_goal": "还剩 1 笔；若 #172890 不涨，最后一笔换方向（当前最好 75，北化最高 80）",
-   "best_score_note": "二期最好 75.0（167606，12-18 R1，+4.67 over 70.3333）"
+   "next_submit_goal": "最后一笔：换【边界/输入健壮类】方向（dataclean 边界 +3、mda 边界修正 +11.67 都属于这一类）",
+   "best_score_note": "二期最好 75（167606，12-18 R1）。四笔读数 64.33 / 70.33 / 75 / 74.0 ⇒ R3 新增的机制没换来分（与 ppt 同样的 ±1 判分噪声模式）"
   },
   "challenge-9562cc8d": {
    "title": "科研数据可视化",
