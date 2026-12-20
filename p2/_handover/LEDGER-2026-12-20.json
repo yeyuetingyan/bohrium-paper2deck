@@ -3,7 +3,7 @@
  "_cap_semantics": "平台回执字段 contest_upload_quota（policy contest-rounds-v5-20261203-bohr-dec-5）实测：limit=5，used 数的是【平台已接收的提交次数】。⇒ 到 5 次后第 6 次在提交那一刻被拒（refused=true），进不了队列。『多交几次抽签』行不通。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-20 10:57（dataclean 171787 = 72.0（与 R3 持平）；额度 5/5 用尽；active 9；探针待批）",
+ "_updated": "2026-12-20 11:00（dataclean 171787 = 72.0（与 R3 持平）；额度 5/5 用尽；ppt 170501 = 74.67 补记，R3 本地就绪待复核未提交；active 9；探针待批）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -119,13 +119,13 @@
    "title": "模板适配",
    "submitted_december": 3,
    "remaining": 2,
-   "best_score": 66.6667,
+   "best_score": 74.6667,
    "attempts_december": [
-    "161971 = 66.6667（12-14，仍是最好）",
+    "161971 = 66.6667（12-14，R2 前最高）",
     "167609 = 63.3333（12-18，R1 版，−3.33）",
-    "170501 = pending（12-19，R2 版）"
+    "170501 = 74.6667（12-19，R2 版，partial；+8.0 over 161971）"
    ],
-   "next_submit_goal": "R1 版掉了 3.33 分。R2 版加了 schema/占位符扫描/布局预算/pptx_minimal；交前同样要权衡"
+   "next_submit_goal": "R2 170501 已出 74.67；R3 本地就绪（就地长文本有界自动字号 + 渲染根 PDF/回退），等 lead 复核后再决定是否提交"
   }
  },
  "active_remaining_total": 9,
