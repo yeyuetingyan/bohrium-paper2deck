@@ -192,6 +192,9 @@ lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 
 这条区分很重要：不做分组就会把模板的正常设计报成缺陷，**那等于自己制造假警报**。
 
 **溢出优先改文案或减少要点，不要靠缩字号硬塞**；缩到下限仍溢出就如实报溢出，**不静默截断**。
+就地编辑使用模板继承字号时，若测得溢出，`build_deck.py` 会按 2% 阶梯只缩到测量能放下且
+不低于 10pt，并把 `kind=font_fit`、before/after 字号与 `need_in/have_in` 写入
+`content_map.change_log`；仍放不下则保留告警，交给 `check_deck` 如实判 fail。
 
 `check.json` 里的 `compliance_checks` 直接喂给 `result.json` 的同名字段（带 `severity`）。
 
@@ -204,7 +207,10 @@ lorem / TODO / TBD / xxx / `[insert]` / `<placeholder>` / 待替换 / 待补充 
 
 ```bash
 # 导出预览（有渲染器才有 PDF；没有就如实标 no_renderer）
-python "$SKILL/scripts/render_preview.py" "$O/presentation.pptx" --out "$O/preview" --json "$O/render.json"
+# --out 为 preview/previews 时默认也会把 PDF 复制到输出根目录 presentation.pdf；
+# --pdf-out 可显式指定规范路径（公开合同要求 output/presentation.pdf）。
+python "$SKILL/scripts/render_preview.py" "$O/presentation.pptx" --out "$O/preview" \
+  --pdf-out "$O/presentation.pdf" --json "$O/render.json"
 
 # 导出物复核：重开 PDF 读页面宽高比、字体是否内嵌、文字包围盒、图片摆放框
 # PyMuPDF 缺失时 soft-degrade 成 status=not_available（未核），不崩、不假装通过

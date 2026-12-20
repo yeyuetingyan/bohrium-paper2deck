@@ -104,7 +104,9 @@ python "$SKILL/scripts/scan_placeholders.py" out/presentation.pptx out/result.js
     --json out/placeholder_scan.json
 python "$SKILL/scripts/check_inheritance.py" out/presentation.pptx --template target-template.pptx \
     --json out/inherit.json
-python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview --json out/render.json
+python "$SKILL/scripts/render_preview.py" out/presentation.pptx --out out/preview \
+    --pdf-out out/presentation.pdf --json out/render.json
+# PNG 栅格化优先 PyMuPDF（pymupdf/fitz），缺失时回退 poppler pdftoppm；PDF 根路径见 render.json.pdf
 python "$SKILL/scripts/check_render.py" out/presentation.pptx --render out/render.json \
     --json out/render_check.json
 python "$SKILL/scripts/audit_numbers.py" work/slot_plan.json --paper work/paper.json \
@@ -171,7 +173,7 @@ python scripts/selftest.py --json st.json   # 报告里 tmp_dir 字段给出临�
 4. **矢量图也能抽**：期刊 PDF 的图多为矢量绘制（不是嵌入位图），旧做法抽到 0 张。现在按"图形簇聚类 + 图注邻接区域"渲染成 PNG，并在 `paper.json` 里记录 `clip` 与 `page_size`，构建时按比例裁切，避免把图注或邻栏带进画面。
 5. **粘连词修复**：部分 PDF 把一句话挤成一串无空格字符（`GPTusedthesamelearningrate`）。抽取层用字符盒间隙重算词边界，页码、图注、要点都从这里取，避免把粘连串当正文。
 6. **数字不被改写**：表格单元格解析不可靠时，改用表格渲染图（`tab_*.png`）嵌入，保留原始排版、单位与小数位；表注无法逐字定位的表页直接跳过（不可核验的表页比缺页更糟）。
-7. **版面可容纳**：以真实字体度量计算换行与行高，标题按实际渲染行数预留高度（避免双行标题压住副标题），逐步缩小字号；仍放不下则报警告并建议改文案，不静默截断、不把正文压到 9 pt 以下。
+7. **版面可容纳**：以真实字体度量计算换行与行高，标题按实际渲染行数预留高度（避免双行标题压住副标题），逐步缩小字号；就地编辑会对测量溢出的占位符做有界适配（2% 阶梯、下限 10pt，记录 `change_log.kind=font_fit` 与 need/have），仍放不下则报警告并建议改文案，不静默截断、不把正文压到 9 pt 以下。
 8. **模板优先**：有模板时只填占位符，保留母版配色、页脚、页号与版式层级；无匹配版式才回退内置 16:9 版式，并在 `warnings` 与 `uncertainty` 中说明。
 9. **讲稿与页面分离**：`notes` 写过渡、强调点与被追问时的补充证据，不复述页面文字（`validate_plan.py` 对"备注等于标题"给出警告，`check_deck.py` 对缺讲稿给出警告）。
 

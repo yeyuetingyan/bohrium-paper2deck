@@ -540,6 +540,73 @@ def main(argv=None):
                 _r2("missing_residual_scan_not_hard", False, repr(e))
                 _r2("short_plan_autopad_at_build", False, repr(e))
 
+            # ⑤c R3：就地编辑长文本自动字号有界适配（normal 短文本不触发）
+            try:
+                with open(plan, encoding="utf-8") as f:
+                    _lp = json.load(f)
+                _lt = ("这是一个非常非常长的标题用于测试模板文本框会不会溢出页面边界"
+                       "以及构建器是否会主动缩小字号")
+                _lb = ("这是一条非常长的要点，用来测试文本框在模板固定版心内是否需要"
+                       "自动缩小字号以避免页面溢出，" * 3)
+                if len(_lp.get("slides") or []) >= 2:
+                    _lp["slides"][1]["title"] = _lt
+                    _lp["slides"][1]["placeholders"]["0"] = _lt
+                    _lp["slides"][1]["placeholders"]["1"] = _lb
+                    _lp["slides"][1]["bullets"] = [{"text": _lb, "level": 0}]
+                long_plan = os.path.join(tmp, "slot_plan_long.json")
+                with open(long_plan, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(_lp, f, ensure_ascii=False, indent=1)
+                long_deck = os.path.join(tmp, "long_deck.pptx")
+                long_cmap = os.path.join(tmp, "long_content_map.json")
+                lbld = run("build_deck(long text fit)", [
+                    os.path.join(HERE, "build_deck.py"), long_plan, "--out", long_deck,
+                    "--starting-deck", os.path.join(tmp, "starting-deck.pptx"),
+                    "--template-map", tmap, "--map-out", long_cmap], tmp)
+                long_chk_path = os.path.join(tmp, "long_check.json")
+                lchk = run("check_deck(long text fit)", [
+                    os.path.join(HERE, "check_deck.py"), long_deck, "--plan", long_plan,
+                    "--template-map", tmap, "--json", long_chk_path], tmp)
+                ldoc = _load(long_chk_path)
+                lcm = _load(long_cmap) or {}
+                lfits = [c for e in ((lcm.get("change_log") or {}).get("edited") or [])
+                         for c in (e.get("changes") or []) if c.get("kind") == "font_fit"]
+                fit_ok = (
+                    lbld["returncode"] == 0 and lchk["returncode"] == 0
+                    and ldoc is not None and ldoc.get("status") == "pass"
+                    and any(c.get("fits") is True
+                            and (c.get("font_pt_after") or 999) <
+                            (c.get("font_pt_before") or 0) for c in lfits))
+                _r2("in_place_font_fit_contract", fit_ok,
+                    "build_rc=%s check_rc=%s status=%s fits=%s fit_records=%s" % (
+                        lbld["returncode"], lchk["returncode"],
+                        (ldoc or {}).get("status"), [c.get("fits") for c in lfits][:4],
+                        len(lfits)))
+            except Exception as e:
+                _r2("in_place_font_fit_contract", False, repr(e))
+
+            # ⑤d R3：预览目录旁必须能定位到根目录 presentation.pdf
+            try:
+                from render_preview import canonical_pdf_target
+                rt_auto = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
+                                               os.path.join(out, "preview"))
+                rt_explicit = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
+                                                   os.path.join(out, "figs"),
+                                                   os.path.join(out, "custom.pdf"))
+                rt_other = canonical_pdf_target(os.path.join(out, "presentation.pptx"),
+                                                os.path.join(out, "figs"))
+                root_ok = (
+                    os.path.normcase(os.path.abspath(rt_auto)) ==
+                    os.path.normcase(os.path.abspath(os.path.join(out, "presentation.pdf")))
+                    and os.path.normcase(os.path.abspath(rt_explicit)) ==
+                    os.path.normcase(os.path.abspath(os.path.join(out, "custom.pdf")))
+                    and rt_other is None)
+                _r2("render_pdf_root_target", root_ok,
+                    "auto=%s explicit=%s other=%s" % (
+                        os.path.basename(rt_auto or ""),
+                        os.path.basename(rt_explicit or ""), rt_other))
+            except Exception as e:
+                _r2("render_pdf_root_target", False, repr(e))
+
             # ⑥ pptx_minimal 降级：模拟 python-pptx 缺失（PYTHONPATH 前置假包）
             blockdir = os.path.join(tmp, "nopkg")
             os.makedirs(blockdir, exist_ok=True)

@@ -50,14 +50,14 @@ scripts/
   template_autopsy.py       模板解剖 → template_map.json（母版/版式/占位符/主题）
   workorder_run.py          --case 自动发现工单并从 case 读 slide_count；逐条判定终态
   validate_plan.py          页计划硬门：版式名与占位符 idx 真在模板里 + --case 精确 slide_count
-  build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；产出 content_map.change_log
+  build_deck.py             就地编辑优先；真执行 executable 工单并回填 before/after；长文本就地有界缩字号（min 10pt）并记 change_log.kind=font_fit；产出 content_map.change_log
   check_deck.py             溢出/字号下限/占位符填充/等比/按版式分组的一致性
   scan_placeholders.py      残留占位符正则扫描（lorem/TODO/TBD/xxx/[insert]/<placeholder>/待替换…）
   layout_budget.py          构建前 layout budget（逐页逐块 fill_ratio → layout_budget.json）
   pptx_minimal.py           缺 python-pptx/Pillow 时的 stdlib-only 最小降级（独立 16:9 PPTX）
   check_render.py           重开导出 PDF：页宽高比/字体内嵌/文字包围盒/图片裁切（PyMuPDF 软降级）
   check_inheritance.py      模板血缘：主题语义哈希 + 母版形状几何/填充/线色（模板 ⊆ 产物）
-  render_preview.py         LibreOffice 优先、WPS 回退；缺渲染器如实 no_renderer
+  render_preview.py         LibreOffice 优先、WPS 回退；PDF 可落输出根目录（--pdf-out 或 preview* 自动旁置）；PNG 栅格化 PyMuPDF/fitz 缺失回退 pdftoppm；缺渲染器如实 no_renderer
   make_result.py            case 合同字段对齐；工单未落地条目进 exceptions/workorder；数字与导出复核进 compliance_checks
   audit_numbers.py          页面数字对源材料逐条溯源（无源材料记 not_checked）
   _deps.py                  可选依赖软导入与降级登记

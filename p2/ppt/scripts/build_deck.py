@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -795,6 +796,139 @@ def _strip_leading_bullets(text):
     return "\n".join(LEADING_BULLET_RE.sub("", ln) for ln in lines)
 
 
+def _shape_fit_metrics(slide, shape, prs):
+    """Return (need_in, have_in, unknown) using the same metric as check_deck.
+
+    Lazy import avoids a module-level cycle: check_deck imports wrap_count from
+    this module. If a font size cannot be resolved we explicitly return
+    unknown=True instead of guessing 12pt.
+    """
+    from check_deck import para_need, resolve_inherited_size, resolve_spacing
+    tf = shape.text_frame
+    w = (shape.width - (tf.margin_left or 0) - (tf.margin_right or 0)) / 914400.0
+    h_avail = (shape.height - (tf.margin_top or 0) - (tf.margin_bottom or 0)) / 914400.0
+    need = 0.0
+    unknown = False
+    for pi, p in enumerate(tf.paragraphs):
+        lv = 0
+        try:
+            lv = int(p.level or 0)
+        except Exception:
+            lv = 0
+        dsz = resolve_inherited_size(slide, shape, prs, lv)
+        dls, dspb, dspa = resolve_spacing(slide, shape, prs, lv)
+        _lines, ph, _sz, known = para_need(
+            p, max(0.1, w), dsz, dls,
+            space_before=(dspb if pi else 0), space_after=dspa)
+        need += ph
+        if not known:
+            unknown = True
+    return round(need, 3), round(max(0.0, h_avail), 3), unknown
+
+
+def _fit_placeholder_to_box(slide, shape, prs, floor=10.0, tolerance=1.0):
+    """Shrink explicitly-set run fonts only when measured text would overflow.
+
+    In-place editing keeps the template layout/master intact; this bounded
+    fit is the in-place counterpart of the template-new-slide fitting ladder.
+    It never goes below `floor` and records exact before/after sizes and
+    measured need/have so check_deck.py can re-verify the result independently.
+    """
+    if shape is None or not getattr(shape, "has_text_frame", False):
+        return None
+    if not (shape.text_frame.text or "").strip():
+        return None
+    # python-pptx lazily materializes <a:pPr/>/<a:rPr/> on attribute reads.
+    # Snapshot txBody so a no-op measurement leaves the XML byte-identical
+    # (normal examples must not change just because we looked at them).
+    orig_tx = copy.deepcopy(shape.text_frame._txBody)
+
+    def _restore():
+        tx = shape.text_frame._txBody
+        for ch in list(tx):
+            tx.remove(ch)
+        for k, v in orig_tx.attrib.items():
+            tx.set(k, v)
+        for ch in orig_tx:
+            tx.append(copy.deepcopy(ch))
+
+    need0, have, unknown0 = _shape_fit_metrics(slide, shape, prs)
+    if unknown0 or not have or need0 <= have * tolerance:
+        _restore()
+        return {"changed": False, "need_in": need0, "have_in": have,
+                "unknown": unknown0, "fits": need0 <= have * tolerance}
+    # Capture per-run base size: explicit run size if present, otherwise the
+    # template-inherited size at that paragraph's level. If any text-bearing
+    # run has neither, do not guess — leave the shape untouched.
+    from check_deck import resolve_inherited_size
+    base = []
+    for p in shape.text_frame.paragraphs:
+        lv = 0
+        try:
+            lv = int(p.level or 0)
+        except Exception:
+            lv = 0
+        inh = resolve_inherited_size(slide, shape, prs, lv)
+        for r in p.runs:
+            if not (r.text or "").strip():
+                continue
+            cur = r.font.size.pt if r.font.size else inh
+            if not cur:
+                _restore()
+                return {"changed": False, "need_in": need0, "have_in": have,
+                        "unknown": True, "fits": False}
+            base.append((r, cur))
+    if not base:
+        _restore()
+        return {"changed": False, "need_in": need0, "have_in": have,
+                "unknown": unknown0, "fits": need0 <= have * tolerance}
+    max_base = max(s for _r, s in base)
+    chosen = None
+    fits = False
+    # Descending ladder, 2% per step, bounded by the 10pt floor. Stop at the
+    # first size whose measured height fits; no unbounded "shrink until it
+    # looks okay" behavior.
+    factor = 1.0
+    while factor > 0.20:
+        factor = round(factor - 0.02, 2)
+        targets = []
+        for r, cur in base:
+            t = round(max(floor if cur >= floor else cur, cur * factor) * 2) / 2.0
+            t = min(cur, max(t, floor if cur >= floor else cur))
+            targets.append((r, t))
+        for r, t in targets:
+            r.font.size = Pt(t)
+        need, have2, unknown2 = _shape_fit_metrics(slide, shape, prs)
+        if not unknown2 and have2 and need <= have2 * tolerance:
+            chosen = (targets, need, have2)
+            fits = True
+            break
+        if factor <= 0.20:
+            chosen = (targets, need, have2)
+            break
+    if chosen is None:
+        _restore()
+        return {"changed": False, "need_in": need0, "have_in": have,
+                "unknown": unknown0, "fits": False}
+    targets, need, have2 = chosen
+    after_sizes = sorted(set(round(t, 1) for _r, t in targets))
+    rec = {
+        "kind": "font_fit", "name": shape.name,
+        "placeholder_idx": (shape.placeholder_format.idx
+                            if getattr(shape, "is_placeholder", False) else None),
+        "need_in_before": need0, "have_in": have,
+        "need_in_after": need, "have_in_after": have2,
+        "font_pt_before": round(max_base, 1),
+        "font_pt_after": max(after_sizes) if after_sizes else None,
+        "fits": bool(fits), "changed": True,
+        "reason": ("按模板继承字号测得 %.2f in > %.2f in；按测量阶梯缩到不低于 %.1fpt"
+                   % (need0, have, floor)),
+    }
+    if not fits:
+        rec["overflow_remains"] = True
+    return rec
+
+
 # --------------------------------------------------- in-place editing mode
 def _norm(s):
     return re.sub(r"[\s_\-·]+", "", str(s or "").lower())
@@ -840,6 +974,7 @@ def edit_existing(prs, plan, warnings, log):
             continue
         s = deck_slides[i]
         page_log = {"slide": i + 1, "slide_id": sl.get("id"), "changes": []}
+        touched_shapes = []
 
         # 目标：标题占位符 + 正文占位符（按 idx 优先，其次按类型）
         target_ph = {}
@@ -917,6 +1052,7 @@ def edit_existing(prs, plan, warnings, log):
                     rec["note"] = ("该占位符继承自带项目符号，已剥掉文本行首手工符号，"
                                    "以免渲染成『• •』")
                 page_log["changes"].append(rec)
+                touched_shapes.append(ph)
             except Exception as e:
                 warnings.append("slide %d: 写占位符 idx=%s 失败 %r" % (i + 1, idx, e))
 
@@ -939,8 +1075,26 @@ def edit_existing(prs, plan, warnings, log):
                     "name": bullet_ph.name, "kind": "bullets", "bullets": len(items),
                     "before": (before or "")[:200], "after": tf.text[:200],
                     "changed": before != tf.text})
+                touched_shapes.append(bullet_ph)
             except Exception as e:
                 warnings.append("slide %d: 写要点失败 %r" % (i + 1, e))
+
+        # 文本框溢出：用与 check_deck 相同的真实度量估算；只缩到测量能放下
+        # 且不低于 10pt，并记录 before/after 与 need/have 供独立复核。
+        for _ph in touched_shapes:
+            try:
+                _fit = _fit_placeholder_to_box(s, _ph, prs, floor=10.0)
+            except Exception as e:
+                warnings.append("slide %d: 自动字号适配失败 %r" % (i + 1, e))
+                continue
+            if _fit and _fit.get("changed"):
+                page_log["changes"].append(_fit)
+                if not _fit.get("fits"):
+                    warnings.append(
+                        "slide %d: 占位符 %r 缩到 %.1fpt 仍放不下（need %.2f > have %.2f），"
+                        "已如实告警，请改文案"
+                        % (i + 1, _ph.name, _fit.get("font_pt_after") or 0,
+                           _fit.get("need_in_after") or 0, _fit.get("have_in_after") or 0))
 
         # 备注
         if sl.get("notes"):
