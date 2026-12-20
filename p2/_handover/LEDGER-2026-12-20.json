@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-20 14:10（12-19 R2 批与 12-20 读数已用 /api/attempts/<id> 权威核对后写回；viz 70→75.3333、ppt2 71.6667→76.0、p2ppt 二期 71→75.0（榜面 76.33 是一期旧值）；dataclean 5/5 用尽=72；active 9；十题：二期口径 707.2500 / 榜面口径 708.5833）",
+ "_updated": "2026-12-20 15:02（lead 已交 ppt R3 #172245（used 4/5、剩 1）；active 8；其余同 14:10 权威核对结果）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -123,19 +123,20 @@
   },
   "ppt-710fbc72": {
    "title": "模板适配",
-   "submitted_december": 3,
-   "remaining": 2,
+   "submitted_december": 4,
+   "remaining": 1,
    "best_score": 74.6667,
    "attempts_december": [
     "161971 = 66.6667",
     "167609 = 63.3333（12-18 R1，被误杀）",
-    "170501 = 74.6667（12-19，修 P1/P1b/P3/P4/P5）"
+    "170501 = 74.6667（12-19，修 P1/P1b/P3/P4/P5）",
+    "172245 = pending（12-20 15:00 lead 提交 R3：就地长文本有界字号 + 根 PDF/poppler 回退）"
    ],
-   "next_submit_goal": "交第 4 次（R3 长文本有界字号 + 根 PDF/poppler 回退）",
+   "next_submit_goal": "已用 4/5；若 172245 不涨，最后一笔换方向",
    "best_score_note": "二期最好 74.6667（170501，12-19）；R3 已由 lead 复核通过（基线 fail→当前 pass、产物 sz=2800），待交第 4 次"
   }
  },
- "active_remaining_total": 9,
+ "active_remaining_total": 8,
  "rules": [
   "每题上限 5 次；实测口径：限制的是平台已接收的提交次数（见 _cap_semantics）。",
   "交前三关：本地全量自检 rc=0 → 贴近真实结构的夹具跑通 → 包体预检（≤50 文件 / ≤500KB 单文件 / ≤2MB / 纯文本 / 无 __pycache__）。",
