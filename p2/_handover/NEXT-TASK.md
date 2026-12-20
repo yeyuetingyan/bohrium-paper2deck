@@ -94,6 +94,20 @@ lead：复核 → 由 lead 提交 → lead 盯出分
 ```
 **因为只剩 1 次，改动必须"本机有证据 + 可被平台评分"**，不许赌概率；改动前把"这一版比 167607/170496 强在哪且可被评分"写清楚。
 
+**lead 粗扫（12-20 15:34 · 仅供参考，以你自己的逐条对照为准）** —— 关键词扫描 `viz*/SKILL/references/tests`：
+```
+① 300-DPI 三格式      11 个文件命中（viz_check / viz_render / SKILL / SUBMISSION）→ 看起来【已有】
+② 空单元格 vs 真实零  **0 命中**（empty-cell / real-zero / 空单元格 / 真实零）
+   · 现有 missing 处理是"complete-case + 记账"（viz_assemble.py:640 `缺失 N 处；只做 complete-case 并记账`）
+   · 即【缺失就丢弃并记账】，**没有把 0 与缺失在图上分开编码** ← 正是 80 分那串 method 点名的东西
+③ WCAG/CVD            12 个文件命中（palette_select.py 22 处）                  → 看起来【已有】
+④ exact-N/溯源        8 个文件命中（viz_assemble.py 15 处）                     → 看起来【已有】
+⑤ 硬门槛              照旧：不许新增能把旧 ok 打死的门
+⇒ 候选优先级建议：先把【② 空单元格 vs 真实零】三段打通 ——
+  viz_prep（读入/清洗/统计：缺失与 0 分开记）→ viz_render（图上分开编码：缺失留白/断线/空心 vs 0 实心）
+  → viz_check（一条可核验的检查 + 记账字段），再配一条新断言；其余四项若真有缺口再补。
+```
+
 **交付**：自检 rc=0（新增断言写明）· 包体预检 · repo-sync 一致 + 推 GitHub · `--dry-run`（rc + bundle_bytes + sha256）· 正常样例 before/after（逐字节相同）· 一句"强在哪且可被评分"
 **报告**：`bohrium\status\viz-R4-2026-12-20.md`；证据 `bohrium\tmp\viz-r4-2026-12-20\`；推 `repo-sync/p2/_handover/`
 **⚠️ 改完先报读数，等 lead 复核才交**（②的教训：本机证据再漂亮，也只有复核才算数）
