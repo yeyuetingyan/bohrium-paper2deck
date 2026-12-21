@@ -250,14 +250,9 @@ def claim_for(sents, fallback):
     return fallback, (sents[0] if sents else None)
 
 
-def notes_for(role, label=""):
-    """Draft notes: transition + emphasis + likely question; no digits, no echo."""
-    role_word = {"problem": "问题", "method": "方法", "evidence": "证据",
-                 "conclusion": "结论", "limitation": "限制"}.get(role, "内容")
-    extra = ("，页面上的定位标记给出了它的出处" if label else "")
-    return ("过渡：这一页承接上一拍，落到论文的%s。强调：只陈述原文能支撑的内容%s；"
-            "若被追问，先翻回论文对应页核对，不补充论文未报告的实验或数值。"
-            % (role_word, extra))
+def notes_for(role, label="", page=None, title=False):
+    """Evidence-bearing notes: transition + emphasis + locator/page anchor."""
+    return C.fallback_notes(role, [(label, page)] if label else [], title=title)
 
 
 def make_section_slide(role, sid, title, sents, model, support, n=None):
@@ -275,9 +270,10 @@ def make_section_slide(role, sid, title, sents, model, support, n=None):
             if claim_src not in [e["quote"] for e in ev]:
                 ev.append({"kind": "section", "label": sid, "quote": claim_src})
         bullets.append({"text": b["text"], "evidence": ev})
+    page = C.locator_page(model, sid, sents[0] if sents else None)
     slide = {"role": role, "layout": "title_bullets", "support_level": support,
              "claim": claim, "bullets": bullets,
-             "notes": notes_for(role, sid)}
+             "notes": notes_for(role, sid, page)}
     if n is not None:
         slide["n"] = n
     return slide
@@ -317,9 +313,10 @@ def make_figure_slide(fig, model, n=None, support="supporting"):
                             "evidence": [{"kind": "section", "label": sid or "S0",
                                           "quote": s}]})
             break
+    page = fig.get("page") or C.locator_page(model, label, quote)
     slide = {"role": "evidence", "layout": "title_bullets", "support_level": support,
              "claim": claim, "bullets": bullets,
-             "notes": notes_for("evidence", label)}
+             "notes": notes_for("evidence", label, page)}
     if n is not None:
         slide["n"] = n
     return slide
@@ -350,9 +347,10 @@ def make_table_slide(tab, model, n=None, support="supporting"):
                             "evidence": [{"kind": "section", "label": sid or "S0",
                                           "quote": s}]})
             break
+    page = tab.get("page") or C.locator_page(model, label, quote)
     slide = {"role": "evidence", "layout": "title_table", "support_level": support,
              "claim": claim, "bullets": bullets,
-             "notes": notes_for("evidence", label)}
+             "notes": notes_for("evidence", label, page)}
     if n is not None:
         slide["n"] = n
     return slide
@@ -511,12 +509,15 @@ def build(paper, case, max_slides, want_figures, want_tables):
     title_sub = ""
     if isinstance(case, dict):
         title_sub = case.get("audience") or case.get("subtitle") or ""
+    first_sec = problem_sec or (secs[0] if secs else None)
+    title_label = first_sec.get("id") if first_sec else ""
+    title_page = C.locator_page(paper, title_label) if title_label else None
+    title_notes = notes_for("title", title_label, title_page, title=True)
     slides.append({
         "n": 1, "role": "title", "layout": "title", "support_level": "main",
         "claim": title, "subtitle": title_sub or "论文汇报",
         "bullets": [],
-        "notes": "开场先交代这篇论文要解决的问题与主线，再按页展开；"
-                 "页面上只保留论文原文能支撑的主张与数字。"})
+        "notes": title_notes})
 
     ps = make_section_slide("problem", problem_sec["id"] if problem_sec else "S0",
                             problem_sec.get("title") if problem_sec else "问题",

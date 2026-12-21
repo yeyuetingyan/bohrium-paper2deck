@@ -6,14 +6,14 @@
 - 入口：`SKILL.md`
 - 设计说明与实测效果：`SUBMISSION.md`
 - 规则 / 字段字典 / 异常处置 / 环境：`references/`
-- 自检：`tests/selftest.py`（60 项，含 11 类异常注入、篡改/快照注入与 37 项修复回归）
+- 自检：`tests/selftest.py`（62 项，含 11 类异常注入、篡改/快照注入与 39 项修复回归）
 - 对照实验：`evidence/baseline_vs_skill/`
 
 ## 环境
 
 - Python **3.9+**（开发与实测：3.14.6）
 - **零第三方依赖**：仅标准库（`csv` `json` `sqlite3` `hashlib` `re` `math` `statistics` 等）
-- 可选：`matplotlib`（有则额外导出 PNG 预览；没有也照样出 SVG 图，不影响任何检查）
+- 可选（本地 B1 自检的 PNG 断言需要）：`matplotlib`（有则每张图额外导出 PNG 预览；无则运行时仍出 SVG，PNG 缺失记入 `png_note` / `informational`、`status` 仍 `ok`；但本地 `tests/selftest.py` 的 B1 会因 PNG 缺失变红）
 
 不需要 pandas / numpy / scipy / scikit-learn —— 统计检验（t / F / χ² 分布、Levene、ANOVA、
 Kruskal-Wallis、Mann-Whitney、Holm 校正）都在 `scripts/mda_stats.py` 里用标准库实现。
@@ -113,7 +113,7 @@ references/         字段字典 / 规则 / 异常 / 环境 / 契约 / 创新点
 templates/          R2 契约件：clean/stats/figure 计划、report 模板、output_contract 模板
 schema/             R2 result.json 顶层 schema
 examples/           最小案例、示意输出、数据生成器
-tests/selftest.py   60 项自检
+tests/selftest.py   62 项自检
 evidence/baseline_vs_skill/  公平对照实验（脚本 + 结果表）
 ```
 

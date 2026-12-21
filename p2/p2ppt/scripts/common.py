@@ -415,6 +415,96 @@ def locator_family(lab, kind=None):
     return kind or "unknown"
 
 
+def locator_page(model, label, quote=None):
+    """Return the real 1-based paper page for a locator, or None when unknown.
+
+    Resolution order: figure/table/equation/section records first, then the
+    sentence that carries the quote.  Nothing is guessed: an absent page stays
+    None so notes can say "页码未标注" instead of inventing a number.
+    """
+    label = norm(label)
+    if not model or not label:
+        return None
+    for coll in ("figures", "tables", "equations"):
+        for it in model.get(coll) or []:
+            if isinstance(it, dict) and norm(it.get("label")) == label:
+                p = it.get("page")
+                if p not in (None, ""):
+                    return p
+    for sec in model.get("sections") or []:
+        if isinstance(sec, dict) and norm(sec.get("id")) == label:
+            p = sec.get("page")
+            if p not in (None, ""):
+                return p
+    if quote:
+        qc = compact(quote)
+        for s in model.get("sentences") or []:
+            if not isinstance(s, dict) or s.get("page") in (None, ""):
+                continue
+            tc = compact(s.get("text"))
+            if qc and tc and (qc in tc or tc in qc):
+                return s.get("page")
+    return None
+
+
+ROLE_LABELS = {
+    "title": "开场", "background": "背景", "problem": "问题", "method": "方法",
+    "evidence": "证据", "result": "结果", "conclusion": "结论",
+    "limitation": "限制", "outlook": "展望",
+}
+ROLE_HINTS = {
+    "background": "先交代背景与缺口，不把背景铺陈当成论文结论",
+    "problem": "点出待解决的问题及原文证据，不把背景陈述当结论",
+    "method": "按原文顺序交代步骤与条件，不补充未报告的参数",
+    "evidence": "先读图表的坐标、单位与样本量，再说明它支持什么、不支持什么",
+    "result": "把结果限定在本页证据覆盖的范围内，不外推到未测条件",
+    "conclusion": "只在已展示证据范围内收束结论，不补充论文未报告的实验或数值",
+    "limitation": "把限制讲成适用边界，不替作者辩护，也不弱化原文表述",
+    "outlook": "把展望与已证结论分开，不把未来工作说成已经完成",
+}
+
+
+def notes_anchor_text(anchors):
+    """Format up to two (label, page) anchors with their real page numbers."""
+    parts, seen = [], set()
+    for item in anchors or []:
+        if isinstance(item, dict):
+            label, page = item.get("label"), item.get("page")
+        else:
+            label, page = (item + (None,))[:2] if isinstance(item, tuple) else (item, None)
+        label = norm(label)
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        parts.append(f"{label}（p.{page}）" if page not in (None, "")
+                     else f"{label}（页码未标注）")
+        if len(parts) >= 2:
+            break
+    return "、".join(parts)
+
+
+def fallback_notes(role, anchors, title=False):
+    """Information-bearing speaker notes anchored to real locators + pages.
+
+    Used by plan_assist for deterministic plans and by build_deck whenever a
+    plan slide arrives without notes.  It deliberately does not quote the slide
+    text, so the measured notes/slide overlap stays well below the 0.45 gate.
+    """
+    is_title = title or role == "title"
+    anchor = notes_anchor_text(anchors)
+    if not anchor:
+        anchor = "论文正文（页码未标注）" if is_title else "页面证据卡所列定位（页码未标注）"
+    if is_title:
+        return ("过渡：开场先交代论文要解决的问题与主线，再按页展开；"
+                "强调：全程只使用原文可核实的证据，不补充论文未报告的实验或数值；"
+                "补充证据：%s，后续逐页核对。" % anchor)
+    role_label = ROLE_LABELS.get(role, "内容")
+    hint = ROLE_HINTS.get(role, "先讲清本页主张的原文依据，再区分事实与推断")
+    return ("过渡：这一页承接上一拍，进入论文的%s；强调：%s；"
+            "补充证据：%s，若被追问，翻回对应页核对条件与样本量。"
+            % (role_label, hint, anchor))
+
+
 IMAGE_EXT = (".png", ".jpg", ".jpeg")
 
 

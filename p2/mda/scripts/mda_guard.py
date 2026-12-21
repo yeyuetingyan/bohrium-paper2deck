@@ -40,6 +40,7 @@ SEVERITY = {
     # 任何未预期异常都必须降级（不能以 informational 记完就当成功）
     "unexpected_error": "degrading",
     "chart_failed": "degrading",
+    "chart_png_unavailable": "informational",
     "report_placeholder_unresolved": "degrading",
     "self_check_failed": "degrading",
     # 快照未产出/未核（环境/路径）只记 soft，不把完整分析降成 partial；
@@ -67,6 +68,7 @@ HANDLING = {
     "missing_input": "登记缺失路径，其余数据源继续",
     "unexpected_error": "登记异常类型/消息/阶段并把状态降级为 partial（不得假装成功）；不撤销已落盘产物",
     "chart_failed": "记录失败图表与错误原文并降级；其余图表照常交付",
+    "chart_png_unavailable": "PNG 预览未生成但 SVG 已交付：作为 informational 记入 anomalies 与 figures[].png_note，不据此降级",
     "self_check_failed": "状态降级为 partial，并把失败项写进 summary、报告第 8 节与 result.json.checks",
     "input_snapshot_unavailable": "登记未产出/未核快照的路径与原因（soft）；在 result.raw_snapshot.verification/uncertainty 明示，不据此单独降 status",
     "input_snapshot_failed": "已复制快照与源哈希不一致：降级为 partial，并把失败项写入结果；不隐藏",

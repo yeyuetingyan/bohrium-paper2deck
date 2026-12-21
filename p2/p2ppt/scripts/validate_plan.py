@@ -263,9 +263,12 @@ def main():
         overlaps.append({"slide": s.get("n"), "overlap": round(r, 3)})
         if r > args.max_notes_overlap:
             notes_echo.append((s.get("n"), round(r, 3)))
+    # A missing note on a plan slide is no longer a hard failure: build_deck
+    # fills an anchored fallback (real locator + page) and the deck-level gate
+    # measures the saved pptx.  Keep the finding visible as soft.
     add("notes_present", not notes_missing,
         "every content slide has speaker notes" if not notes_missing
-        else f"slides without notes: {notes_missing}")
+        else f"slides without notes: {notes_missing}", severity="soft")
     add("notes_substantive", not notes_short,
         "notes长于一句话" if not notes_short
         else f"notes shorter than 24 weighted chars: {notes_short}", severity="soft")

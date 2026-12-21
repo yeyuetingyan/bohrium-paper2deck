@@ -34,7 +34,7 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
   results/ledger.json       行数守恒账本
   results/numbers.json      报告数字登记簿（每个数字带 recompute 规格）
   results/datasets.json     数据源清单与跨表对齐证据
-  figures/*.svg (+*.png)    图表（SVG 必出，PNG 有 matplotlib 时额外导出）
+  figures/*.svg (+*.png)    图表（SVG 必出；有 matplotlib 时每张图都导出 PNG 预览，箱线图也不例外）
   evidence/manifest.json    输入/产物/代码的 sha256 与版本
   evidence/inputs/          原始输入逐字节快照（含输入数据、case.json、task.md）
   evidence/run.log          运行日志
@@ -45,9 +45,10 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
 ## Workflow
 
 1. **看现场**（30 秒内）：`ls -R /input`，读 `case.json` 与 `task.md` 全文。记下三件事：数据文件是哪个、契约要求哪些字段、任务说明里点名了哪些变量（例如"比较 alcohol 与 flavanoids 的组间差异"——这句就是分析目标）。
-2. **跑管线**（一条命令，不要手写分析代码）：
+2. **跑管线**（一条命令，不要手写分析代码）。先 `cd` 到含 `SKILL.md` 的目录（平台挂载点为 `/skills/weekly-skill`；本机为解压后的包根），再运行：
    ```bash
-   python scripts/run_analysis.py --input /input --output /app/output --work /app/work
+   python3 scripts/run_analysis.py --input /input --output /app/output --work /app/work
+   # 若环境没有 python3，把命令里的 python3 换成 python
    ```
    它按 S1 装载 → S2 读入 → S3 字段对齐 → S4 清洗 → S5 统计 → S6 图表 → S7 报告 → S8 自检 → S9 落盘 执行，每阶段成功都会写检查点，失败会登记 failed 事件并按 degrading 异常把状态降级为 `partial`/`blocked`（不撤销已落盘产物，也不假装成功）。
 3. **看状态**：`result.json` 的 `status` 必须是 `ok`；若是 `partial`/`blocked`，**先读 `anomalies`**，那里逐条写了类型、严重级、处置动作。不许把 `partial` 当 `ok` 交付。
@@ -109,17 +110,17 @@ description: 把一份原始科研表（CSV/JSON/SQLite）推进成可交回的�
 - `references/method_selection.md`、`references/caption_statistics.md`、`references/qa_checklist.md`、`references/missing_codes.csv`、`references/unit_conversions.csv`：方法选择速查、图注统计要素、交付前 QA、缺失码与显式单位换算表
 - `schema/result.schema.json`：`result.json` 顶层契约（`schema/id/status/row_counts/contract/anomalies/...`）
 
-**自检脚本（覆盖 60 项，含 11 类异常注入、篡改/快照注入与 37 项修复回归）**：
+**自检脚本（覆盖 62 项，含 11 类异常注入、篡改/快照注入与 39 项修复回归）**：
 
 ```bash
-python tests/selftest.py            # 期望输出：共 60 项：通过 60，失败 0；退出码 0
+python tests/selftest.py            # 期望输出：共 62 项：通过 62，失败 0；退出码 0
 ```
 
 ## Failure modes
 
 | 症状 | 动作 |
 |---|---|
-| `ModuleNotFoundError: matplotlib` | 不影响：图表用纯标准库写 SVG，PNG 只是可选预览 |
+| `ModuleNotFoundError: matplotlib` | 运行时不影响：SVG 照常交付，PNG 缺失记 `png_note` + `informational`、`status` 仍 `ok`；但本地 B1 自检要求 PNG 成对，会变红；开发环境请装 matplotlib |
 | `status=blocked` + `empty_table` | 输入是空表/0 字节；报告已写明"该数据源不可用"，不要重跑到出结果为止 |
 | `status=partial` + `type_mismatch` | 某些列有不可解析值，已按缺失处理；报告第 8 节会列出列名与条数 |
 | `missing_column` | 先看 `detail.resolved_to`（同义列救援）；`resolved_to` 为空才说明真的没有该列 |
@@ -141,6 +142,6 @@ templates/                  R2 契约件：clean/stats/figure 计划、报告模
 schema/                     R2 result.json 顶层 schema
 scripts/                    run_analysis + 10 个模块（只用标准库）
 examples/                   最小示例、示意输出、数据生成器
-tests/selftest.py           60 项自检（端到端 + 负向注入 + 修复回归 + 包体）
+tests/selftest.py           62 项自检（端到端 + 负向注入 + 修复回归 + 包体）
 evidence/baseline_vs_skill/ 公平对照实验（可复跑）
 ```

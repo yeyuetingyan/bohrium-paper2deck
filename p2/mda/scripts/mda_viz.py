@@ -586,7 +586,13 @@ def _matplotlib_png(spec: dict, table, path: str) -> Tuple[bool, str]:
                 if g is not None and isinstance(v, (int, float)):
                     buckets.setdefault(str(g), []).append(float(v))
             levels = sorted(buckets)
-            ax.boxplot([buckets[g] for g in levels], labels=levels)
+            # matplotlib 3.9 removed `labels=`; 3.9+ takes `tick_labels=`.
+            # Keep the old keyword as a fallback so the same package still renders
+            # on older containers that have not renamed the argument yet.
+            try:
+                ax.boxplot([buckets[g] for g in levels], tick_labels=levels)
+            except TypeError:
+                ax.boxplot([buckets[g] for g in levels], labels=levels)
         elif spec["type"] == "scatter_fit":
             xc, yc = spec["params"]["x"], spec["params"]["y"]
             xs, ys = [], []

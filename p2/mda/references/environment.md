@@ -6,7 +6,7 @@
 |---|---|
 | Python | **3.9+**（开发/实测：3.14.6，Windows 11；CPython） |
 | 第三方依赖 | **无**（仅标准库） |
-| 可选依赖 | `matplotlib`（有则额外导出 PNG 预览；无则只出 SVG，不影响任何检查） |
+| 可选依赖（本地 B1 自检需要） | `matplotlib`：有则每张图额外导出 PNG 预览；无则运行时只出 SVG，PNG 缺失记入 `png_note` / `informational`、`status` 仍 `ok`，但本地 B1 断言会因缺 PNG 变红 |
 | 操作系统 | 与 OS 无关（路径统一 `os.path`，输出统一 UTF-8 + `\n`） |
 
 用到的标准库：`csv` `json` `sqlite3` `hashlib` `re` `math` `os` `sys` `time` `statistics`（部分）`argparse`
@@ -28,7 +28,7 @@
 | 工作目录 | `/app/work` | `--work` 默认 `/app/work`；检查点写这里，不进交付物 |
 | 结果目录 | `/app/output` | `--output` 默认 `/app/output` |
 | 结果元数据 | `result.json` 含 `case_id` + `output_contract` 全字段 | `contract.fields` 逐项回填，并把解析成功的字段提升到顶层 |
-| 文本资源上限 | ≤50 个 UTF-8 文件、单文件 ≤500KB、总 ≤2MB、无符号链接 | 当前 30 个文件、约 456 KB（`tests/selftest.py` D1–D4 每次验） |
+| 文本资源上限 | ≤50 个 UTF-8 文件、单文件 ≤500KB、总 ≤2MB、无符号链接 | 当前 41 个文件、约 510.6 KB（最大单文件 tests/selftest.py 67.4 KB；`tests/selftest.py` D1–D4 每次验） |
 | 执行预算 | 64 次模型请求、900 秒、单响应 ≤16384 tokens | 一条命令跑完（105 秒内的机器时间；实测单案例 1–3 秒） |
 | 真实性 | 如实说明状态、来源与限制 | `status`/`anomalies`/`uncertainty.limitations` 都来自实际运行 |
 
@@ -40,7 +40,7 @@
 python scripts/run_analysis.py --input /input --output /app/output --work /app/work
 ```
 
-若要 PNG 预览（可选）：
+若要 PNG 预览并让本地 B1 自检全绿（运行时可选，自检需要）：
 
 ```bash
 python -m pip install matplotlib     # 仅此一项可选依赖

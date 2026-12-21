@@ -654,6 +654,109 @@ def main():
                f"validate={rc_v} {apc.get('hard_failures')} "
                f"evidence={rc_e} {aep.get('hard_failures')}")
 
+        print("== 2f. notes: anchored, non-echo, fallback for missing notes")
+        ap_slides = ap.get("slides", [])
+        anchored, anchor_misses, overlaps_pa = 0, [], []
+        for sl in ap_slides:
+            nt = C.norm(sl.get("notes"))
+            page_text = " ".join([C.norm(sl.get("claim"))] + [
+                C.norm(b.get("text")) for b in (sl.get("bullets") or [])])
+            overlaps_pa.append(round(C.overlap_ratio(nt, page_text), 3))
+            exp = []
+            for b in sl.get("bullets") or []:
+                for e in (b.get("evidence") or []):
+                    lab = e.get("label")
+                    pg = C.locator_page(pm, lab, e.get("quote"))
+                    if lab and pg not in (None, ""):
+                        exp.append(f"{lab}（p.{pg}）")
+            if sl.get("role") == "title":
+                exp += [f"{s.get('id')}（p.{s.get('page')}）"
+                        for s in (pm or {}).get("sections") or []
+                        if s.get("id") and s.get("page") not in (None, "")]
+            if nt and any(x in nt for x in exp):
+                anchored += 1
+            else:
+                anchor_misses.append((sl.get("n"), exp[:3], nt[:60]))
+        expect("plan_assist_notes_cite_locator_and_page",
+               len(ap_slides) == 9 and anchored == len(ap_slides) and not anchor_misses,
+               f"anchored={anchored}/{len(ap_slides)} misses={anchor_misses[:2]}")
+        expect("plan_assist_notes_low_overlap",
+               bool(overlaps_pa) and max(overlaps_pa) <= 0.45,
+               f"max={max(overlaps_pa or [0])} per_slide={overlaps_pa}")
+
+        # Strip notes from four content slides: build_deck must fill every page
+        # with an anchored fallback, no hard gate may fire, and status stays ok.
+        strip_plan = copy.deepcopy(plan)
+        dropped = []
+        for sl in strip_plan.get("slides") or []:
+            if sl.get("role") == "title" or sl.get("n") in (2, 3, 5, 6):
+                if sl.pop("notes", None):
+                    dropped.append(sl.get("n"))
+        strip_path = jdump(strip_plan, os.path.join(W, "plan_missing_notes.json"))
+        FW, FO = os.path.join(W, "fallback_work"), os.path.join(W, "fallback_out")
+        rc_fb, out_fb, err_fb = run(
+            "run_all.py", "--plan", strip_path, "--paper-model", os.path.join(W, "pm.json"),
+            "--case", case, "--template", template, "--work", FW, "--out", FO,
+            "--figure-dir", figdir, "--json", os.path.join(W, "fallback_pipeline.json"))
+        fchk = jload(os.path.join(FO, "check.json")) or {}
+        fres = jload(os.path.join(FO, "result.json")) or {}
+        fbuild = jload(os.path.join(FW, "build.json")) or {}
+        fpc = jload(os.path.join(FW, "plan_check.json")) or {}
+        per_fb = fchk.get("per_slide") or []
+        no_notes_fb = [s.get("slide") for s in per_fb if not s.get("has_notes")]
+        srcs = {x.get("slide"): x.get("notes_source")
+                for x in (fbuild.get("per_slide") or [])}
+        fallback_slides = [n for n in dropped if srcs.get(n) == "fallback_locator_page"]
+        from pptx import Presentation as _FbPrs
+        fb_prs = _FbPrs(os.path.join(FO, "presentation.pptx")) if os.path.exists(
+            os.path.join(FO, "presentation.pptx")) else None
+        actual_notes = {i: (sl.notes_slide.notes_text_frame.text or "")
+                        for i, sl in enumerate(fb_prs.slides, 1)} if fb_prs else {}
+        fb_anchor_ok = True
+        for sl in strip_plan.get("slides") or []:
+            n = sl.get("n")
+            if n not in fallback_slides:
+                continue
+            nt = actual_notes.get(n, "")
+            exp = []
+            for b in sl.get("bullets") or []:
+                for e in (b.get("evidence") or []):
+                    lab = e.get("label")
+                    pg = C.locator_page(pm, lab, e.get("quote"))
+                    if lab and pg not in (None, ""):
+                        exp.append(f"{lab}（p.{pg}）")
+            if sl.get("role") == "title":
+                exp += [f"{s.get('id')}（p.{s.get('page')}）"
+                        for s in (pm or {}).get("sections") or []
+                        if s.get("id") and s.get("page") not in (None, "")]
+            if not nt or not any(x in nt for x in exp):
+                fb_anchor_ok = False
+        expect("fallback_notes_fill_every_page_with_locator_page",
+               rc_fb == 0 and bool(per_fb) and not no_notes_fb
+               and len(fallback_slides) == len(dropped) and fb_anchor_ok
+               and all((x.get("notes_chars") or 0) > 0
+                       for x in (fbuild.get("per_slide") or [])),
+               f"rc={rc_fb} dropped={dropped} fallback={fallback_slides} "
+               f"no_notes={no_notes_fb} anchors_ok={fb_anchor_ok}")
+        plan_np = next((c for c in (fpc.get("checks") or [])
+                        if c.get("check") == "notes_present"), {})
+        deck_np = next((c for c in (fchk.get("checks") or [])
+                        if c.get("check") == "notes_present"), {})
+        nr = fres.get("notes_review") or {}
+        cmap_fb = {x.get("slide"): x.get("notes_chars")
+                   for x in fres.get("content_map") or []}
+        expect("fallback_notes_keep_status_ok_and_overlap_low",
+               fres.get("status") == "ok" and plan_np.get("severity") == "soft"
+               and not fpc.get("hard_failures") and deck_np.get("status") == "pass"
+               and (fchk.get("metrics") or {}).get("max_notes_overlap", 1) <= 0.45
+               and nr.get("slides", 0) > 0 and nr.get("slides_with_notes") == nr.get("slides")
+               and set(nr.get("fallback_slides") or []) == set(fallback_slides)
+               and all((cmap_fb.get(n) or 0) > 0 for n in fallback_slides),
+               f"status={fres.get('status')} plan_notes={plan_np.get('severity')}/"
+               f"{plan_np.get('status')} deck_notes={deck_np.get('status')} "
+               f"maxov={(fchk.get('metrics') or {}).get('max_notes_overlap')} "
+               f"notes_review={nr} content_map_notes={[(n, cmap_fb.get(n)) for n in fallback_slides]}")
+
         print("== 3. template preserved")
         tpl_before = C.sha256_file(template)
         rc, out, err = run("check_deck.py", deck, "--plan", plan_path,

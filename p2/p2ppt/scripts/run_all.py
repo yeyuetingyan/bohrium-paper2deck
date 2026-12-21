@@ -339,7 +339,8 @@ def main():
     outs.append("build_parameters=" + params_path)
     cmds = []
     for s in report["steps"]:
-        cmds.append("python " + s["cmd"])
+        if s.get("cmd"):
+            cmds.append("python " + s["cmd"])
     run("record_rerun", [os.path.join(HERE, "record_rerun.py"), "--mode", "record",
                          "--out", rr, "--deck", deck, "--case-id", case_id,
                          "--input"] + [inputs[0]] + sum(

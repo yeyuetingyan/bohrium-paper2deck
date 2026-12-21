@@ -8,7 +8,8 @@ Design rules that are deliberate, not incidental:
   paragraphs -- the validator has already refused anything longer
 * every bullet that has a figure/table source gets a visible locator marker
   (〔图2〕) so the audience can find the evidence without the notes
-* speaker notes are written from the plan, never generated from the slide text
+* speaker notes come from the plan; when a slide arrives without notes, an
+  anchored fallback uses that slide's real locator + paper page -- never the slide text
 * font sizes are FITTED with real metrics and never auto-shrunk by the viewer:
   auto-fit is the mechanism that turns "long sentence in a narrow box" into
   "unreadable 6pt text", which the task statement names as a failure
@@ -346,6 +347,42 @@ def table_facts(model, lab):
             rows = [r for r in rows if any(c.strip() for c in r)]
             return rows, (t.get("caption") or "").strip(), t.get("page")
     return [], "", None
+
+
+def layout_notes_anchors(layout, model):
+    """Real (locator, page) pairs cited by one slide, in first-seen order."""
+    anchors, seen = [], set()
+    for b in layout.get("bullets") or []:
+        ev = (b.get("evidence") if isinstance(b, dict) else None) or []
+        if isinstance(ev, dict):
+            ev = [ev]
+        for e in ev:
+            if not isinstance(e, dict):
+                continue
+            lab = C.norm(e.get("label"))
+            if not lab:
+                continue
+            page = C.locator_page(model, lab, e.get("quote"))
+            key = (lab, str(page))
+            if key not in seen:
+                seen.add(key)
+                anchors.append({"label": lab, "page": page})
+    if not anchors and model and layout.get("role") == "title":
+        secs = [sec for sec in model.get("sections") or []
+                if isinstance(sec, dict) and sec.get("id")]
+        ordered = ([s for s in secs if str(s.get("title") or "").strip().lower() != "front"]
+                   + [s for s in secs if str(s.get("title") or "").strip().lower() == "front"])
+        for sec in ordered:
+            anchors.append({"label": sec.get("id"),
+                            "page": sec.get("page") or C.locator_page(model, sec.get("id"))})
+            break
+    return anchors
+
+
+def fallback_notes_for(layout, model):
+    """Notes for a plan slide that arrived without notes: anchored, not echo."""
+    return C.fallback_notes(layout.get("role"), layout_notes_anchors(layout, model),
+                            title=(layout.get("role") == "title"))
 
 
 def _col_weights(rows, n_cols):
@@ -988,8 +1025,13 @@ def edit_existing_slide(slide, layout, idx, ctx):
         set_cjk_font(rp, font_cjk)
         track["boxes"]["page_number"] = pbox
 
-    # ---- notes
+    # ---- notes: plan text wins; an omitted note gets an anchored fallback
     notes = C.norm(layout.get("notes"))
+    if notes:
+        track["notes_source"] = "plan"
+    else:
+        notes = C.norm(fallback_notes_for(layout, ctx.get("model")))
+        track["notes_source"] = "fallback_locator_page"
     if notes:
         try:
             before_n = slide.notes_slide.notes_text_frame.text or ""
@@ -998,7 +1040,8 @@ def edit_existing_slide(slide, layout, idx, ctx):
         slide.notes_slide.notes_text_frame.text = notes
         track["notes_chars"] = round(C.cjk_len(notes), 1)
         page_log["changes"].append({"kind": "notes", "before": before_n[:120],
-                                    "after": notes[:120]})
+                                    "after": notes[:120],
+                                    "source": track.get("notes_source")})
     track["evidence_card_labels"] = labels
     return track, page_log
 
@@ -1577,8 +1620,13 @@ def main():
         track["boxes"]["page_number"] = pbox
         track["footer_text"] = short
 
-        # ---- notes: written by the model, never copied from the slide
+        # ---- notes: plan text wins; never copy slide text; omitted -> anchored fallback
         notes = C.norm(layout.get("notes"))
+        if notes:
+            track["notes_source"] = "plan"
+        else:
+            notes = C.norm(fallback_notes_for(layout, model))
+            track["notes_source"] = "fallback_locator_page"
         if notes:
             slide.notes_slide.notes_text_frame.text = notes
             track["notes_chars"] = round(C.cjk_len(notes), 1)

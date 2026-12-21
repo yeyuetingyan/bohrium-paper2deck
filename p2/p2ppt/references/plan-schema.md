@@ -78,7 +78,7 @@ python scripts/plan_assist.py work/paper_model.json --case /input/case.json \
 | `title_first` | hard | 第 1 页必须是 `role: "title"` |
 | `narrative_order` | hard | 结论/限制是同级收尾（两种顺序都接受），其余顺序倒置要调 |
 | `support_hierarchy_declared` / `support_level_values` | hard | 标 `main`/`supporting`（至少一页 `main`），否则没有骨架；值只用白名单 |
-| `notes_present` / `notes_substantive` | hard/soft | 备注写给"讲的人"，不是给读的人 |
+| `notes_present` / `notes_substantive` | **soft**/soft | 备注写给"讲的人"，不是给读的人；计划漏写由 `build_deck` 按真实 locator + 页码补兜底，成品层仍会实测并点名 |
 | `notes_do_not_repeat_slide_text` | hard | 重写为过渡、语气、被追问时的证据 |
 | `evidence_locators_exist` | hard | 引用了论文里不存在的编号 → 先在计划层拦下 |
 | `evidence_kind_vocabulary` | hard | kind 只用白名单值 |

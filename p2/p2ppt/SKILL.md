@@ -34,7 +34,7 @@ python "$SKILL/tests/selftest.py"          # 现场造样例，跑完整链 + �
 python "$SKILL/tests/selftest.py" --keep   # 保留现场目录便于逐文件核对
 ```
 
-全绿返回 0（当前 98 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
+全绿返回 0（当前 102 条）。它会自己合成一篇中文论文 PDF、一个带自定义主题色的模板、
 一份 `case.json`，**包内不含任何二进制文件**。命令一律加 `PYTHONDONTWRITEBYTECODE=1`，
 包目录里出现 `__pycache__` 会让平台预检失败。
 
@@ -88,7 +88,7 @@ python "$SKILL/scripts/paper_extract.py" "$PAPER" --out "$W/paper_model.json"
 - 一页一个主张，标题是**主张句**不是标签（`性能表征` ✗ / `钝化不改变体相结构` ✓）；
 - 要点是短语 + 出处，**每条都要有 `evidence`**，没出处的要点不上页；
 - 页数上限是硬约束，不够就压每拍厚度，别砍"限制"那一拍；
-- 备注写给讲的人：过渡、强调点、被追问时的补充证据——**不是把页面文字再说一遍**。
+- 备注写给讲的人：过渡、强调点、被追问时的补充证据——**不是把页面文字再说一遍**；`plan_assist` 生成的每页备注都带本页真实 locator 与页码，计划漏写备注时 `build_deck` 也会用该页的真实 locator + 页码补兜底备注（`build.json.per_slide[].notes_source=fallback_locator_page`）。
 
 ### 4. 计划闸门（不构建也要先跑）
 

@@ -541,6 +541,17 @@ def run(input_dir: str, output_dir: str, work_dir: str,
                 charts.append(rec)
                 log(f"S6 图表 {spec['chart_id']}：{rec['status']}"
                     f"（{rec.get('engine')}）", logs)
+            png_missing = [c for c in charts if c.get("png_note")]
+            if png_missing:
+                # PNG 是可选预览，缺了只作 informational（不降 status）；但必须
+                # 留痕，不能像此前那样只写进内存 rec 就丢掉。
+                guard.record(
+                    "chart_png_unavailable",
+                    "部分图表未生成 PNG 预览（SVG 已交付；逐图原因见 detail 与 figures[].png_note）",
+                    stage="S6",
+                    detail={"charts": [{"chart_id": c.get("chart_id"),
+                                        "png_note": c.get("png_note")}
+                                       for c in png_missing]})
             ckpt.save("S6_charts", {"n_charts": len(charts),
                                     "ok": sum(1 for c in charts if c["status"] == "ok")})
         except Exception as exc:
@@ -745,6 +756,9 @@ def _limitations(ctx: dict, case: dict, guard, verification: Optional[dict] = No
         else:
             lim.append(f"检出 {flagged} 个 IQR 围栏外的观测，默认只标记不删除，"
                        "因此极端值会保留在均值与图上")
+    if any(a.get("type") == "chart_png_unavailable" for a in guard.anomalies):
+        lim.append("部分图表未生成 PNG 预览（SVG 已交付）；逐图原因见 anomalies.detail "
+                   "与 result.json.figures[].png_note")
     if guard.blocking:
         lim.append("存在 blocking 级异常，部分阶段未执行；结果不完整，见 anomalies")
     elif guard.degrading:
@@ -1035,6 +1049,7 @@ def finalize(ctx, case, guard, ledger, ckpt, output_dir, results_dir, figures_di
             "reason": ch["reason"], "role": ch.get("role"),
             "status": ch["status"], "engine": ch.get("engine"),
             "files": files, "meta": ch.get("meta"), "error": ch.get("error"),
+            "png_note": ch.get("png_note"),
         })
     ctx["figures"] = figures_rel
 

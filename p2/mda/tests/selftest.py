@@ -7,11 +7,11 @@
 
 检查分组：
   A 端到端（4）：iris 同结构 / wine 同结构(SQLite) / concrete 同结构 / 脏数据演示
-  B 可核验（4）：图表落盘、报告数字回算、结果确定性、契约字段齐全
+  B 可核验（4）：图表 SVG+PNG 成对落盘、报告数字回算、结果确定性、契约字段齐全
   C 负向注入（11）：行数守恒被破坏能被抓 / 报告数字被改能被抓 /
                     空表 / 空文件 / 列缺失(可救援+不可救援) / 类型不符 / 除零 /
                     GBK 编码与编码链失败 / 数据库连接失败与查询失败 / 权限不足
-  E 修复回归（P0 + 第 1/2 轮，37）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
+  E 修复回归（P0 + 第 1/2 轮，39）：SVG 合法 XML / 异常进报告 / 未预期异常降级 /
                     自检失败状态一致 / Mann-Whitney 统计量 / 效应量 0.0 /
                     浮点边界 / 丢弃列不选图 / 超阈值类型不符降级 / 前导说明行 /
                     重复列名 / 空表报告与契约 / 反向数值审计 / JSONL+inf /
@@ -20,7 +20,8 @@
                     无表头 .data / SQLite 选表 / 任务解析(英中) / sources 与契约别名 /
                     图表排除编码分组列 / 端到端 Wine SQLite / 原始快照 /
                     显式 task_data.csv 读取 / 快照 soft 未核 / 快照篡改 hard fail /
-                    figures[].role / 复制后源变化交叉核对
+                    figures[].role / 复制后源变化交叉核对 /
+                    boxplot labels= 反证 / PNG 缺失 informational 不降级
   D 包体（4）：文件数、单文件体积、总体积、纯文本 + 无 __pycache__
 
 说明：本包**不含数据文件**，默认用 examples/make_demo_data.py 合成同结构数据；
@@ -155,25 +156,48 @@ def _scrub(obj, root: str, tokens: Optional[List[str]] = None):
     return obj
 
 
+def chart_artifact_check(charts, out_dir):
+    """B1 判据：每张图都要有可读的 SVG + PNG（PNG 魔数校验），不设“至少 SVG”例外。"""
+    svg_ok = png_ok = 0
+    missing, bad_png = [], []
+    for ch in charts:
+        files = ch.get("files") or {}
+        for kind in ("svg", "png"):
+            rel = files.get(kind)
+            if not rel:
+                missing.append(f"{ch.get('chart_id')}:{kind}")
+                continue
+            p = rel if os.path.isabs(rel) else (
+                rel if os.path.exists(rel) else os.path.join(out_dir, rel))
+            if not os.path.exists(p) or os.path.getsize(p) == 0:
+                missing.append(f"{ch.get('chart_id')}:{kind}")
+                continue
+            if kind == "svg":
+                svg_ok += 1
+            else:
+                with open(p, "rb") as fh:
+                    head = fh.read(8)
+                if head == b"\x89PNG\r\n\x1a\n":
+                    png_ok += 1
+                else:
+                    bad_png.append(ch.get("chart_id"))
+    ok = (bool(charts) and not missing and not bad_png
+          and svg_ok == len(charts) and png_ok == len(charts))
+    detail = f"{len(charts)} 张图：SVG {svg_ok} 个，PNG {png_ok} 个，缺失 {missing}"
+    if bad_png:
+        detail += f"，PNG 魔数非法 {bad_png}"
+    return ok, detail
+
+
 def group_b(root: str) -> None:
     print("\n[B] 可核验性")
     out = os.path.join(root, "_out", "demo")
     result = load_json(os.path.join(out, "result.json"))
 
-    # B1 图表落盘（SVG 必出，PNG 可选）
+    # B1 图表落盘（每个图件都必须有 SVG + PNG 预览；箱线图不再例外）
     charts = result["figures"]
-    svg_ok, png_ok, missing = 0, 0, []
-    for ch in charts:
-        for kind, rel in (ch.get("files") or {}).items():
-            p = os.path.join(out, rel)
-            if not os.path.exists(p) or os.path.getsize(p) == 0:
-                missing.append(f"{ch['chart_id']}:{kind}")
-            elif kind == "svg":
-                svg_ok += 1
-            elif kind == "png":
-                png_ok += 1
-    check("B1 图表落盘", bool(charts) and not missing and svg_ok == len(charts),
-          f"{len(charts)} 张图：SVG {svg_ok} 个，PNG {png_ok} 个，缺失 {missing}")
+    b1_ok, b1_detail = chart_artifact_check(charts, out)
+    check("B1 图表落盘", b1_ok, b1_detail)
 
     # B2 报告数字回算
     ver = mda_verify.verify(out)
@@ -1141,6 +1165,80 @@ def group_e(root: str) -> None:
     check("E37 复制后源变化被 V8 交叉核对抓住", ok37,
           f"status={rj37['status']} verify={v37.get('ok')} failed={failed37} "
           f"cross_bad={[(os.path.basename(i.get('path', '')), i.get('sha256') != i.get('snapshot_sha256')) for i in cross37]}")
+
+    # E38 反证：把 boxplot 的关键字改回 labels=，PNG 必须缺失且 B1 变红
+    viz_src_path = os.path.join(SCRIPTS, "mda_viz.py")
+    viz_src = open(viz_src_path, encoding="utf-8").read()
+    new_block = ("            try:\n"
+                 "                ax.boxplot([buckets[g] for g in levels], tick_labels=levels)\n"
+                 "            except TypeError:\n"
+                 "                ax.boxplot([buckets[g] for g in levels], labels=levels)")
+    old_block = "            ax.boxplot([buckets[g] for g in levels], labels=levels)"
+    anchor_found = new_block in viz_src
+    mut_path = os.path.join(root, "_old_mda_viz_labels.py")
+    write_text(mut_path, viz_src.replace(new_block, old_block, 1) if anchor_found else viz_src)
+    old_viz = _load_module(mut_path, "mda_viz_old_labels")
+
+    class _MiniCol:
+        unit = "u"
+
+    class _MiniTable:
+        rows = [{"g": "A", "v": 1.0}, {"g": "A", "v": 2.0},
+                {"g": "B", "v": 3.0}, {"g": "B", "v": 4.0}]
+
+        def column(self, _name):
+            return _MiniCol()
+
+    old_out = os.path.join(inj, "old_labels_png_38")
+    rec38 = old_viz.render(
+        {"chart_id": "box_old_38", "type": "boxplot_by_group", "title": "old",
+         "reason": "E38 negative mutation", "params": {"column": "v", "group": "g"}},
+        _MiniTable(), old_out)
+    b1_38, d38 = chart_artifact_check([rec38], old_out)
+    ok38 = (anchor_found and not b1_38 and bool(rec38.get("png_note"))
+            and not (rec38.get("files") or {}).get("png"))
+    check("E38 反证：boxplot 用回 labels= 会让 PNG/B1 变红", ok38,
+          f"anchor={anchor_found} png_note={str(rec38.get('png_note'))[:90]} "
+          f"B1_ok={b1_38} detail={d38}")
+
+    # E39 PNG 预览失败只记 informational（不新增硬门），png_note 落进 result.json.figures
+    orig_png39 = mda_viz._matplotlib_png
+
+    def no_png39(_spec, _table, _path):
+        return (False, "matplotlib 渲染失败（TypeError: Axes.boxplot() got an "
+                       "unexpected keyword argument 'labels'）；SVG 已交付")
+
+    mda_viz._matplotlib_png = no_png39
+    try:
+        d39, res39 = mk(
+            "png_unavailable_39",
+            {"case_id": "png-note", "datasets": [{"path": "t.csv", "target": "a"}],
+             "output_contract": ["status", "statistics", "figures", "report"]},
+            {"t.csv": "a,g\n" + "\n".join(
+                f"{i},{'X' if i % 2 else 'Y'}" for i in range(1, 31)) + "\n"})
+    finally:
+        mda_viz._matplotlib_png = orig_png39
+    rj39 = res39["result"]
+    figs39 = rj39.get("figures") or []
+    an39 = [(a.get("type"), a.get("severity")) for a in (rj39.get("anomalies") or [])]
+    v7_39 = next((c for c in (rj39.get("checks") or [])
+                  if c.get("check", "").startswith("V7")), {})
+    ok39 = (rj39.get("status") == "ok"
+            and res39["verification"].get("ok") is True
+            and bool(figs39)
+            and all(bool(f.get("png_note")) for f in figs39)
+            and all(not (f.get("files") or {}).get("png") for f in figs39)
+            and ("chart_png_unavailable", "informational") in an39
+            and not any(a.get("severity") in ("degrading", "blocking")
+                        and "png" in str(a.get("type"))
+                        for a in (rj39.get("anomalies") or []))
+            and v7_39.get("status") == "pass"
+            and any("PNG 预览" in x for x in
+                    (rj39.get("uncertainty") or {}).get("limitations") or []))
+    check("E39 PNG 缺失只记 informational 且不降 status", ok39,
+          f"status={rj39.get('status')} verify={res39['verification'].get('ok')} "
+          f"figs={len(figs39)} png_notes={sum(1 for f in figs39 if f.get('png_note'))} "
+          f"anomalies={an39} V7={v7_39.get('status')}")
 
 
 # --------------------------------------------------------------------------- #

@@ -38,7 +38,7 @@ python -m pip install python-pptx pymupdf pillow lxml
 ```bash
 export PYTHONDONTWRITEBYTECODE=1        # 包目录里出现 __pycache__ 会让平台预检失败
 
-python tests/selftest.py                # 先跑这条：98 条自检，现场造样例，全绿 rc=0
+python tests/selftest.py                # 先跑这条：102 条自检，现场造样例，全绿 rc=0
 python tests/selftest.py --keep         # 保留临时目录，可逐文件核对
 
 python scripts/paper_extract.py paper.pdf --out work/paper_model.json   # 1 读论文面
@@ -70,7 +70,7 @@ scripts/             十四个脚本：9 个主链入口 + 模板/起始稿件�
                      plan_assist / workorder_run + layout_metrics + coverage_gate
 templates/           result-slides.template.json（结果模板：字段骨架 + 占位符约定）
 examples/            自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py    98 条自检（正常路径 + 8 处负向注入 + 起始稿件/工单/软失败 + 覆盖闸门（含未核/缺 map） + 复跑 + 包体）
+tests/selftest.py    102 条自检（正常路径 + 8 处负向注入 + 起始稿件/工单/软失败 + 覆盖闸门（含未核/缺 map） + 备注锚点/兜底 + 复跑 + 包体）
 ```
 
 ## 包体与文件类型

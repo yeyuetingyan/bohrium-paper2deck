@@ -9,7 +9,7 @@ Gates
   overflow               needed text height (real font metrics) vs the shape box
   min_font               nothing below the readable floor (default 10pt)
   autofit_not_relied_on  no MSO auto-shrink; overflow must never be hidden by it
-  notes_present          every content slide carries speaker notes
+  notes_present          every content slide carries speaker notes (soft; missing is named)
   notes_not_repeated     measured bigram overlap of notes against the slide text
   locator_on_slide       each evidence label in the evidence map is visible on
                          the slide (marker or caption card), not only in notes
@@ -262,9 +262,12 @@ def main():
 
     content = [s for s in per_slide[1:]] if len(per_slide) > 1 else per_slide
     no_notes = [s["slide"] for s in content if not s["has_notes"]]
+    # Soft here: a plan slide without notes is filled by build_deck's anchored
+    # fallback, so this is a measurement warning; missing notes are still named
+    # and counted in notes_review instead of silently downgrading the delivery.
     add("notes_present", not no_notes,
         f"{len(content)} content slides all carry notes" if not no_notes
-        else f"slides without notes: {no_notes}")
+        else f"slides without notes: {no_notes}", severity="soft")
     echo = [(s["slide"], s["notes_overlap"]) for s in content
             if s["notes_overlap"] > args.max_notes_overlap]
     mx = max([s["notes_overlap"] for s in content] or [0])

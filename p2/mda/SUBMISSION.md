@@ -22,7 +22,7 @@
 
 ## 好作品
 
-一条命令跑完整链，**只用 Python 标准库**（matplotlib 可选，仅用于额外导出 PNG 预览）：
+一条命令跑完整链，运行时只用 Python 标准库（matplotlib 用于额外导出 PNG 预览并让本地 B1 自检全绿；无 matplotlib 时运行时仍交付 SVG + `png_note` informational、`status` 仍 `ok`，但 B1 会提示缺 PNG）：
 
 ```bash
 python scripts/run_analysis.py --input /input --output /app/output --work /app/work
@@ -106,16 +106,16 @@ python evidence/baseline_vs_skill/run_experiment.py --out /tmp/mda_exp
 
 **效率要说实话**：单次机时本 Skill 更慢（+1~4 秒，多做哈希、账本、回算）。效率增益体现在**减少返工**——基线在 7 个注入场景里 7 次需要人回去收拾（2 次崩溃、5 次静默给了错结论），本 Skill 是 0 次。
 
-### 3. 自检覆盖（60 项，全绿）
+### 3. 自检覆盖（62 项，全绿）
 
 ```bash
-python tests/selftest.py    # 共 60 项：通过 60，失败 0，跳过 0；rc=0
+python tests/selftest.py    # 共 62 项：通过 62，失败 0，跳过 0；rc=0
 ```
 
 - A 端到端 4 项（iris/wine/concrete 同结构 + 脏数据演示，各 10 张图、8/8 自检）
-- B 可核验 4 项（图表落盘 / 数字回算 / **同输入两次运行产物一致** / 契约字段齐全）
+- B 可核验 4 项（图表 SVG+PNG 成对落盘 / 数字回算 / **同输入两次运行产物一致** / 契约字段齐全）
 - C 负向注入 11 项：**行数守恒被破坏能被抓**、**报告数字被改能被抓**、**登记册被改能被抓**、空表、0 字节、列缺失（可救援+不可救援）、类型不符、除零、GBK 编码与编码链失败、数据库连接/查询失败、权限不足
-- E 修复回归 37 项：SVG 合法 XML、报告第 8 节列异常、未预期异常降级并进报告、自检失败时状态三处一致、Mann-Whitney 统计量/效应量、效应量 0.0 不丢、浮点边界不误报、丢弃列不选图、超阈值类型不符降级、前导说明行跳过、重复列名唯一化、空表也出报告、空产物契约不谎报 resolved、反向审计抓正文/表格凭空数字、JSONL 与 inf、离群配置透传、datasets/change_records 契约、中文两字列名、Holm 结论、result.json 写失败退出码、检查点字段诚实、异常默认严重级别、describe 过滤 inf/nan、自检不写 `__pycache__`、无表头 `.data` 保留全部行并合成列名、SQLite 自动选表跳过 notes、Wine/Iris/Concrete 英中任务解析、`sources` 根字段与契约别名、图表排除编码分组列并带角色、端到端 Wine SQLite 分组与选表、**显式声明的 `task_data.csv` 不被当说明文件跳过、快照未产出按 soft 未核处理、快照篡改仍 hard fail、`figures[].role` 落盘、复制后源变化被 V8 交叉核对抓住**
+- E 修复回归 39 项：SVG 合法 XML、报告第 8 节列异常、未预期异常降级并进报告、自检失败时状态三处一致、Mann-Whitney 统计量/效应量、效应量 0.0 不丢、浮点边界不误报、丢弃列不选图、超阈值类型不符降级、前导说明行跳过、重复列名唯一化、空表也出报告、空产物契约不谎报 resolved、反向审计抓正文/表格凭空数字、JSONL 与 inf、离群配置透传、datasets/change_records 契约、中文两字列名、Holm 结论、result.json 写失败退出码、检查点字段诚实、异常默认严重级别、describe 过滤 inf/nan、自检不写 `__pycache__`、无表头 `.data` 保留全部行并合成列名、SQLite 自动选表跳过 notes、Wine/Iris/Concrete 英中任务解析、`sources` 根字段与契约别名、图表排除编码分组列并带角色、端到端 Wine SQLite 分组与选表、**显式声明的 `task_data.csv` 不被当说明文件跳过、快照未产出按 soft 未核处理、快照篡改仍 hard fail、`figures[].role` 落盘、复制后源变化被 V8 交叉核对抓住、boxplot 用回 `labels=` 的反证会让 PNG/B1 变红、PNG 缺失只记 informational 且不降 status**
 - D 包体 4 项（≤50 文件、单文件 ≤500KB、总计 ≤2MB、纯文本且无 `__pycache__`）
 
 ### 4. 仍会失败的地方（不粉饰）

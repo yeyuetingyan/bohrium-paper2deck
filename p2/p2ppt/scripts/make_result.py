@@ -175,9 +175,14 @@ def main():
                            "impact": "case_id and output_contract taken from CLI/defaults"})
 
     # ---- canonical content
+    build_notes_chars = {ps.get("slide"): ps.get("notes_chars")
+                         for ps in (build or {}).get("per_slide") or []}
     content_map = []
     if emap:
         for s in emap.get("slides", []):
+            notes_chars = s.get("notes_len")
+            if not notes_chars and build_notes_chars.get(s.get("slide")):
+                notes_chars = build_notes_chars.get(s.get("slide"))
             content_map.append({
                 "slide": s.get("slide"), "role": s.get("role"),
                 "support_level": s.get("support_level"), "layout": s.get("layout"),
@@ -186,7 +191,7 @@ def main():
                               "page": e.get("page"), "quote": e.get("quote")}
                              for e in s.get("evidence", [])],
                 "evidence_count": len(s.get("evidence", [])),
-                "notes_chars": s.get("notes_len"),
+                "notes_chars": notes_chars,
             })
 
     editable = None
@@ -491,6 +496,7 @@ def main():
                 "figure_embedded": bool(ps.get("figure_embedded")),
                 "table_rendered": bool(ps.get("table_rendered")),
                 "notes_chars": ps.get("notes_chars"),
+                "notes_source": ps.get("notes_source"),
             })
         for e in build.get("exceptions") or []:
             if isinstance(e, dict):
@@ -518,6 +524,8 @@ def main():
             "slides_with_notes": sum(1 for s in content if s.get("has_notes")),
             "max_overlap_with_slide_text": max([s.get("notes_overlap", 0) for s in content] or [0]),
             "threshold": 0.45,
+            "fallback_slides": [ps.get("slide") for ps in (build or {}).get("per_slide") or []
+                                if ps.get("notes_source") == "fallback_locator_page"],
             "method": "character-bigram overlap of notes against all slide text, "
                       "measured from the saved pptx",
         }

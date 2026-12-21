@@ -88,7 +88,7 @@ scripts/
 references/                 计划 schema、证据规则、主线判据、评分对照
 templates/                  result-slides.template.json（结果模板）
 examples/                   自备中文论文样例 + 示意计划 + 示意 case.json（全部文本）
-tests/selftest.py           98 条自检（含 8 处负向注入、起始稿件/工单/软失败/覆盖闸门与未核/复跑/包体）
+tests/selftest.py           102 条自检（含 8 处负向注入、起始稿件/工单/软失败/覆盖闸门与未核/备注锚点与兜底/复跑/包体）
 ```
 
 ### 关键流程与判断规则
@@ -156,7 +156,7 @@ unreadable / not_applicable`；可执行文字覆盖在闸门前应用到有效�
 
 ### 实际做过的验证（数字来自本机实跑）
 
-`tests/selftest.py`：**98/98 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
+`tests/selftest.py`：**102/102 通过，rc=0**。它现场合成中文论文 PDF、带自定义主题色
 （accent1=`C00000`）的模板、`case.json`，跑完整链、8 处负向注入，以及模板自动发现、
 起始稿件就地编辑、workorder 分类/应用、覆盖闸门（真实需求对得上 / 缺失需求硬缺口 /
 soft 不降档 / 工单条目落点 / **缺 evidence_map 与工单报告不可读逐条 unknown/not_verified、
@@ -167,6 +167,9 @@ soft 不降档 / 工单条目落点 / **缺 evidence_map 与工单报告不可�
 - 定位覆盖 `图1–图4`、`表1`、`§引言/§方法/§表征/§光学与电学性质/§结论/§局限`，引用页 `p.1,3,4,5,6`；
 - 版面：**44 个文本框，溢出 0**，最小字号 10pt（无 auto-fit 缩放）；
 - 备注：最大与页面文字重叠 **0.083**（阈值 0.45），8 页内容页全部有备注；
+  `plan_assist` 骨架的 9 页备注全部引用真实 locator + 页码（实测最大重叠 0.016）；
+  从样例计划删掉 4 页 notes 后，`build_deck` 逐页补锚点兜底，9 页全部有备注、
+  最大重叠 0.075，`plan/check` 的 `notes_present` 均为 soft 且 `result.status=ok`；
 - 导出：WPS COM 真实渲染 9 页 PDF（147,652 B），**4 个字体全部嵌入**
   （`SimHei` + `ArialMT/Italic/Bold`，均带子集前缀，证明是嵌入子集）；
 - 结果：`result.json` `status=ok`，41 条 `compliance_checks`，`exceptions=[]`，
@@ -205,7 +208,7 @@ soft 不降档 / 工单条目落点 / **缺 evidence_map 与工单报告不可�
 
 **没有做平台对照，因此不写对照数字。** 题面写明白板与对照由平台生成，
 本包不含也不假造基准分数。本包提供的可核验材料是：
-可复跑的 98 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
+可复跑的 102 条自检、8 处会变红的注入、以及一次完整运行的产物与哈希。
 
 ### 仍会失败的情况与限制
 
