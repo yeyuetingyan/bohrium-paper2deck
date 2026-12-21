@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-21 21:15（二期收官：十题全部交完、额度用尽；九题口径我们 714.58 = 北化第 2）",
+ "_updated": "2026-12-21 21:41（论文转PPT 正确包试交被额度拒（成本 0，政策未松））",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -171,5 +171,6 @@
  "_s06_offline": "2026-12-21 17:15 用户转达群通知：S06 下线、不计入总分。同口径重算（bohrium\\tmp\\station-buct9.mjs）：九题口径我们 714.58 = 北化【第 2】（十题口径第 14）；#1 A4吉吉国王 715.67（领先 1.09）；#3 26ly 713.67（落后我们 0.91）。平台自己的站榜 score 口径我们 3125.2 = 全站 #72 / 北化 #3。详见 bohrium\\status\\S06-OFFLINE-2026-12-21.md",
  "_scoring_variance_measured": "实测三发同源（bundle_bytes 109,896,802 + trace d3236804…，G04）：#166322=100（12-16）· #174363=90（12-21）· #174601=100（12-21）⇒ 判分随机、run-to-run 方差 ≥10 分。⇒ 单笔 delta(±1~4) 不可用于评价改动；「在好包上做加法不涨」应改为「无法证明有效」。",
  "_incident_2026_12_21": "并发提交竞态：mda #174663 与 p2ppt #174664 同 cwd 并发，抢同一个默认 bundle 路径 ⇒ #174664 上传了 mda 的包（回执 bundle_bytes 110,256,179 = mda 自己的 dry-run 值；p2ppt 自己的 dry-run 实测 110,267,989）。榜面无损；若 #174664 未出分则额度按平台规则不计，可重交正确包。纪律：禁止并发提交 + 必须显式 --bundle-out + 核对回执三件套。",
- "_phase2_final": "九题口径（S06 剔除）：我们 714.58 = 北化第 2（#1 A4吉吉国王 715.67）。十题口径第 16。平台站榜 score 口径 3125.2 = 北化第 3。末两笔无增益（mda 72.33 方差内；p2ppt #174664 错包作废）。详见 status\\P2-FINAL-2026-12-21.md"
+ "_phase2_final": "九题口径（S06 剔除）：我们 714.58 = 北化第 2（#1 A4吉吉国王 715.67）。十题口径第 16。平台站榜 score 口径 3125.2 = 北化第 3。末两笔无增益（mda 72.33 方差内；p2ppt #174664 错包作废）。详见 status\\P2-FINAL-2026-12-21.md",
+ "_cap_semantics_reprobe_2026_12_21": "2026-12-21 21:40 用【正确包】对论文转PPT 试交一次（走 tools\\submit-locked.py）：被拒 quota_exceeded=true · max=5 · used=5 · window 2026-12-02T13:00Z→2026-12-31T16:00Z · attempt 174772 status=evaluation_failed · **本次未进入评测 ⇒ 不扣次数** ⇒ 成本 0。与 12-20 那次（dataclean）同一口径 ⇒ 政策未松。正确包与锁定入口已就绪，一松口即可一键交。"
 }
