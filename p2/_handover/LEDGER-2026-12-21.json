@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-21 14:05（ppt2 R3 已交 #173996；active 剩 2：论文转PPT 1 · mda 1）",
+ "_updated": "2026-12-21 15:03（ppt2 R3 #173996=74.0 出分；active 剩 2）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -121,10 +121,10 @@
     "166206 = 66.3333",
     "167610 = 71.6667（12-18 R1）",
     "170500 = 76.0（12-19 R2，+4.33）【权威核对】",
-    "173996 = 待出分（12-21 R3：逐页来源落进产物 0/7→7/7 页 + 输入归一化/case 事实进 plan+封面 + 工单自然语序）"
+    "173996 = 74.0（12-21 R3，−2.0 vs 最好 76）"
    ],
    "next_submit_goal": "已用尽（5/5）· 锁 76.0",
-   "best_score_note": "二期最好 76.0（170500，12-19 R2，+4.33）。R3 已交 #173996，期望 ≥77（单题前 5 线 77），但按 12-21 规律不保证涨。"
+   "best_score_note": "二期最好 76.0（#170500，12-19 R2）。R3（逐页来源 0/7→7/7 页）只等到 74.0 ⇒ 再次印证「在好包上做加法不涨」。"
   },
   "ppt-710fbc72": {
    "title": "模板适配",
