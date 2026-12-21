@@ -266,7 +266,7 @@ python tests/selftest.py    →  283 条断言，rc=0
   I  交付配置复现不出配色（否决级注入）   19
   J  可选依赖缺失时的降级                10
   K  调色板槽位不够用时的派生色            6
-  L  真实导出风格夹具（inkscape/mpl/tspan） 10
+  L  真实导出风格夹具（inkscape/mpl/tspan；R3 另有 rotated/N 组） 10
   M  生图协议/模板/schema/位图登记        28
   N  源几何保留/原布局/图例去重/无标记绑定 9
 python tests/check_skill_md.py  →  22 条，rc=0

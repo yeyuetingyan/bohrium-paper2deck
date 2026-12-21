@@ -128,16 +128,17 @@ g01/
 ## 自检
 
 ```bash
-python tests/selftest.py          # 246 条断言，rc=0 即全过
+python tests/selftest.py          # 283 条断言，rc=0 即全过
 python tests/selftest.py --only C # 只跑跨图一致性负向注入（试金石）
 python tests/selftest.py --only I # 只跑"交付配置复现不出配色"的负向注入
 python tests/selftest.py --only J # 只跑"可选依赖缺失"的降级路径
 python tests/selftest.py --only K # 只跑"调色板槽位不够用时"的派生色
+python tests/selftest.py --only N # 只跑 R3 源几何/布局/图例/无标记绑定
 python tests/check_skill_md.py    # SKILL.md 与代码对齐
 python tests/audit_imports.py     # 非标准库 import 是否都加了降级保护
 ```
 
-包体：38 个文件、总计 614,443 B（约 600.0 KiB）、单文件最大 71,363 B，全部纯文本。
-（上限 50 文件 / 单文件 500 KB / 总计 2 MB）
+包体当前约 47 个文件、约 0.66 MiB，单文件最大约 84 KB（`tests/selftest.py`），全部纯文本。
+（上限 50 文件 / 单文件 500 KB / 总计 2 MB；精确读数以交付时的包体预检记录为准）
 
 自检报告默认写在系统临时目录；即使用 `--json` 指到包内路径也会被改写出去。
