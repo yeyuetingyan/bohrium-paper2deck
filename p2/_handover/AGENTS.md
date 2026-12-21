@@ -128,6 +128,32 @@
 - **重交前必须问**「这一版比出分那版强在哪，且是可被评分的强」。
 - 提交前先看 `bohrium\status\SUBMIT-HOLDS.md`（哪些题被冻结不许交）。
 
+## ⛔ 提交必须走唯一入口 `tools\submit-locked.py`（2026-12-21 事故后，硬规则）
+
+**背景**：2026-12-21 两笔提交【并发】、同 cwd，抢同一个默认 `playground-arm.zip`，
+导致论文转PPT 那一笔上传了 mda 的包（`#174664` = 20.33，作废）。详见
+`bohrium\status\INCIDENT-2026-12-21-wrong-bundle-174664.md`。
+
+⇒ **从此禁止手工裸调 `playground submit`**，一律：
+
+```powershell
+D:\Python\python.exe tools\submit-locked.py --challenge-id <id> --outputs <包目录>
+# 只做预检与干跑、不真交：  加 --dry-run-only
+```
+
+它保证六件事：
+
+| # | 保证 | 失败时的退出码 |
+|---|---|---|
+| ① | **互斥锁**：同一时刻只允许一笔提交（活进程持锁即拒绝） | **3** |
+| ② | **唯一 bundle 路径**：`bohrium\tmp\bundles\<挑战>-<UTC时间>-<pid>.zip`，绝不落到公共名字 | — |
+| ③ | **先干跑、再用同一份 zip 真交**（`--bundle`，不重新打包） | 4 |
+| ④ | **bundle 里的 `outputs/` 必须与本包文件清单完全一致**（缺/多即判"打错包"） | **5** |
+| ⑤ | **回执 `challenge_id` 硬校验**；`bundle_bytes` 与干跑偏差 >1KB 告警 | 6 |
+| ⑥ | 每次提交追加审计 `bohrium\tmp\submit-audit.jsonl`（包指纹/干跑读数/回执/退出码） | 7 |
+
+交完仍要人眼确认一句：**回执的 `bundle_bytes` 与该包自己 dry-run 的读数对得上**（这是本次发现错误的那个判据）。
+
 ## 常用命令
 
 ```powershell
