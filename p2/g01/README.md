@@ -48,10 +48,10 @@ g01/
     png_fallback.py         自带的最小栅格化器（PNG 预览的降级路径）
     series_ingest.py        读 /input：图稿与素材分类、样式单、素材映射、保留项
     series_style.py         样式抽取/合并/落盘/指纹
-    series_plan.py          每张图要画什么（对象/素材/角色/保留要求）
+    series_plan.py          每张图要画什么（对象/素材/角色/保留要求/原图非节点几何）
     series_prep.py          第 1 步
-    series_render.py        第 2 步
-    series_check.py         第 3 步（跨图一致性 + 配置可复现性 + 保留项 + 像素反抽）
+    series_render.py        第 2 步（对象按样式单重画，坐标轴/箭头/连线保真保留）
+    series_check.py         第 3 步（跨图一致性 + 配置可复现性 + 保留项 + 源几何 + 像素反抽，36 条）
     series_assemble.py      第 4 步（result.json + 可复用配置 + 报告）
     palette_select.py       现算一组色觉障碍安全的类别色
     image_gen_client.py     可选生图适配器（只读探测/显式配置；无配置不联网）
@@ -76,7 +76,7 @@ g01/
     case-01-01.md           案例形状说明
     case-01-02-03-04.md     案例形状说明
   tests/
-    selftest.py             274 条断言的端到端自检（十四组）
+    selftest.py             283 条断言的端到端自检（十五组）
     check_skill_md.py       核对 SKILL.md 的断言与代码是否一致
     audit_imports.py        静态把关：非标准库 import 是否都已降级保护
 ```

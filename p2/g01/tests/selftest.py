@@ -18,6 +18,7 @@
 | F | 降级路径：缺 case.json / 缺 task.md / 坏 JSON / 空 SVG / 坏 SVG / 缺素材 | 20 |
 | G | 诚实性：每条检查带 measured、skip 不算 pass、状态与磁盘一致 | 10 |
 | H | 包体自查：文件数 / 单文件 / 总量 / 纯文本 / 无 __pycache__ | 21 |
+| N | 原图坐标轴/箭头保留、原排版方向、图例不重复、无标记图素材绑定（R3） | 9 |
 | M | 生图协议/模板/schema/位图登记（不联网） | 28 |
 
 **负向注入的期望不是"随便报点错"**，而是"rc=2 且**指名的那条检查**出现在
@@ -1404,6 +1405,177 @@ def group_L(t, tmp_root):
     return t
 
 
+# ===========================================================================
+# N. 原图坐标轴/箭头等非节点图形保真 + 原排版方向 + 图例不重复（R3）
+# ===========================================================================
+
+def group_N(t, tmp_root):
+    G = "N"
+    import make_real_fixture as RF
+
+    # --- 旋转条形图：坐标轴、旋转轴标题、竖排布局都要保留 ---
+    base = os.path.join(tmp_root, "N_rotated")
+    K.ensure_dir(base)
+    RF.build_case(base, "01-03", style="rotated")
+    inp = os.path.join(base, "input")
+    # 手工加一条节点间箭头（path + polygon）：检验非直线几何与填充映射
+    sa_in = os.path.join(inp, "inputs", "series", "series_a.svg")
+    src_svg = io.open(sa_in, encoding="utf-8").read()
+    connector = (
+        '<g id="series_a-connectors" class="connectors">'
+        '<path d="M 250 132 L 250 168" fill="none" stroke="#3c3c3c" '
+        'stroke-width="1.4"/>'
+        '<polygon points="245,164 255,164 250,174" fill="#3c3c3c"/>'
+        '</g>')
+    K.dump_text(sa_in, src_svg.replace("</svg>", connector + "</svg>"))
+    work = os.path.join(base, "work")
+    out = os.path.join(base, "out")
+    r = pipeline(inp, work, out)
+    t.check(G, "N1_rotated_pipeline_ok",
+            r["prep"][0] == 0 and r["render"][0] == 0
+            and r["check"][0] == 0
+            and os.path.exists(os.path.join(out, "result.json")),
+            "prep=%s render=%s check=%s" % (
+                r["prep"][0], r["render"][0], r["check"][0]))
+
+    plan = load(os.path.join(work, "plan.json"), {}) or {}
+    fa = next((f for f in plan.get("figures") or []
+               if f.get("figure_id") == "series_a"), {})
+    decor = fa.get("decor") or []
+    axis_lines = [d for d in decor if d.get("kind") == "line"]
+    arrow_paths = [d for d in decor if d.get("kind") == "path"
+                   and "M 250 132 L 250 168" in (d.get("d") or "")]
+    arrow_polys = [d for d in decor if d.get("kind") == "polygon"]
+    t.check(G, "N2_axes_extracted_as_decor",
+            len(axis_lines) >= 2
+            and any(abs(float(d.get("x1")) - 140.0) < 0.01
+                    and abs(float(d.get("y2")) - 360.0) < 0.01
+                    for d in axis_lines)
+            and len(arrow_paths) == 1 and len(arrow_polys) == 1,
+            "n_decor=%s lines=%s paths=%s polys=%s" % (
+                len(decor), len(axis_lines), len(arrow_paths),
+                len(arrow_polys)))
+
+    svg_path = os.path.join(out, "figures", "series_a.svg")
+    svg = io.open(svg_path, encoding="utf-8").read()
+    ir, _w = R.read_svg(svg_path)
+    out_lines = [e for e in ir["elements"] if e["kind"] == "line"]
+    t.check(G, "N3_decor_axes_rendered_verbatim",
+            'class="preserved-decor"' in svg
+            and any(abs(float(e.get("x1", -1)) - 140.0) < 0.01
+                    and abs(float(e.get("y1", -1)) - 70.0) < 0.01
+                    and abs(float(e.get("y2", -1)) - 360.0) < 0.01
+                    for e in out_lines),
+            "lines=%d bboxes=%s" % (
+                len(out_lines), [e.get("bbox") for e in out_lines][:4]))
+
+    out_paths = [e for e in ir["elements"] if e["kind"] == "path"
+                 and "M 250 132 L 250 168" in (e.get("d") or "")]
+    out_polys = [e for e in ir["elements"] if e["kind"] == "polygon"
+                 and abs(float((e.get("bbox") or [0, 0, 0, 0])[2]) - 10.0) < 0.5]
+    t.check(G, "N7_connector_path_and_arrowhead_preserved",
+            len(out_paths) == 1 and len(out_polys) == 1,
+            "paths=%d polys=%d" % (len(out_paths), len(out_polys)))
+
+    rects = [e for e in ir["elements"] if e["kind"] == "rect"
+             and (e.get("data") or {}).get("data-node-id")
+             and abs(float(e["bbox"][2]) - 132.0) < 0.5
+             and abs(float(e["bbox"][3]) - 84.0) < 0.5]
+    rects.sort(key=lambda e: str((e.get("data") or {}).get("data-node-id")))
+    got_xy = [(round(float(e["bbox"][0]), 1), round(float(e["bbox"][1]), 1))
+              for e in rects]
+    want_xy = [(140.0, 80.0), (140.0, 170.0), (140.0, 260.0)]
+    t.check(G, "N4_layout_keeps_source_top_left_positions",
+            got_xy == want_xy,
+            "got=%s want=%s" % (got_xy, want_xy))
+
+    texts = R.texts(ir)
+    rot_axis = [x for x in texts if x.get("text") == "Retention (%)"]
+    group_axis = [x for x in texts if x.get("text") == "Group"]
+
+    def _ctr(e):
+        bb = e.get("bbox") or [0, 0, 0, 0]
+        return (float(bb[0]) + float(bb[2]) / 2.0,
+                float(bb[1]) + float(bb[3]) / 2.0)
+
+    t.check(G, "N5_rotated_axis_titles_kept_in_place",
+            len(rot_axis) == 1 and rot_axis[0].get("rotated")
+            and len(group_axis) == 1
+            and abs(_ctr(group_axis[0])[0] - 420.0) < 5.0
+            and abs(_ctr(group_axis[0])[1] - 392.0) < 10.0,
+            "rot=%s group=%s" % (
+                [x.get("bbox") for x in rot_axis],
+                [x.get("bbox") for x in group_axis]))
+
+    # --- 输入图例文字不能又被当注释叠到对象上（demo 含 legend）---
+    demo_out = os.path.join(tmp_root, "N_demo_out")
+    demo_work = os.path.join(tmp_root, "N_demo_work")
+    demo_in = os.path.join(EXAMPLES, "demo")
+    r2 = pipeline(demo_in, demo_work, demo_out)
+    da = os.path.join(demo_out, "figures", "series_a.svg")
+    rir, _w2 = R.read_svg(da)
+    ann_texts = [x.get("text") for x in R.texts(rir)
+                 if x.get("use_from") is None
+                 and ("annotation" in (x.get("classes") or []))]
+    legend_texts = [x.get("text") for x in rir["elements"]
+                    if x.get("kind") == "text"
+                    and "legend-text" in (x.get("classes") or [])]
+    t.check(G, "N6_legend_not_drawn_twice_as_annotation",
+            r2["check"][0] == 0
+            and "sample" not in ann_texts and "device" not in ann_texts
+            and legend_texts.count("sample") == 1
+            and legend_texts.count("device") == 1,
+            "annotations=%s legend=%s" % (ann_texts, legend_texts))
+
+    # 负向注入：把生成图里的 preserved-decor 组删掉，检查必须点名抓出
+    mut = os.path.join(base, "out_missing_decor")
+    shutil.rmtree(mut, ignore_errors=True)
+    shutil.copytree(out, mut)
+    mp = os.path.join(mut, "figures", "series_a.svg")
+    mtxt = io.open(mp, encoding="utf-8").read()
+    a0 = mtxt.find('<g class="preserved-decor"')
+    b0 = mtxt.find('</g>', a0) if a0 >= 0 else -1
+    n_sub = 1 if (a0 >= 0 and b0 >= 0) else 0
+    if n_sub:
+        mtxt = mtxt[:a0] + mtxt[b0 + 4:]
+    K.dump_text(mp, mtxt)
+    rcm, om, _em = run("series_check.py", "--work", work, "--out", mut)
+    t.check(G, "N8_missing_source_geometry_is_named",
+            n_sub == 1 and rcm == 2
+            and "source_geometry_preserved" in (om.get("failed_hard") or []),
+            "n_sub=%s rc=%s failed=%s" % (
+                n_sub, rcm, om.get("failed_hard")))
+
+    # 无 node 标记的真实导出图（去掉 class=node）：素材要绑定、对象不能
+    # 被 decor 叠画第二遍
+    base2 = os.path.join(tmp_root, "N_unmarked")
+    K.ensure_dir(base2)
+    RF.build_case(base2, "01-03")
+    for fn in ("series_a.svg", "series_b.svg"):
+        fp = os.path.join(base2, "input", "inputs", "series", fn)
+        txt = io.open(fp, encoding="utf-8").read()
+        txt = (txt.replace('class="node node-sample"', 'class="obj x-sample"')
+               .replace('class="node node-device"', 'class="obj x-device"'))
+        K.dump_text(fp, txt)
+    inp2 = os.path.join(base2, "input")
+    work2 = os.path.join(base2, "work")
+    out2 = os.path.join(base2, "out")
+    r3 = pipeline(inp2, work2, out2)
+    plan2 = load(os.path.join(work2, "plan.json"), {}) or {}
+    all_assets = [o.get("asset") for f in plan2.get("figures") or []
+                  for o in f.get("objects") or []]
+    out2_svg = io.open(os.path.join(out2, "figures", "series_a.svg"),
+                       encoding="utf-8").read()
+    t.check(G, "N9_unmarked_real_input_binds_assets_no_duplicate_decor",
+            r3["check"][0] == 0 and len(all_assets) == 5
+            and all(a for a in all_assets)
+            and 'class="preserved-decor"' not in out2_svg,
+            "check_rc=%s assets=%s decor_group=%s" % (
+                r3["check"][0], all_assets,
+                'class="preserved-decor"' in out2_svg))
+    return t
+
+
 def group_M(t, tmp_root):
     """M. 生图协议/模板/schema/位图登记（R2 新增，不联网）。"""
     G = "M"
@@ -1596,6 +1768,8 @@ def main():
             group_K(t, tmp_root)
         if only is None or "L" in only:
             group_L(t, tmp_root)
+        if only is None or "N" in only:
+            group_N(t, tmp_root)
         if only is None or "H" in only:
             group_H(t)
         if only is None or "M" in only:

@@ -16,16 +16,19 @@
 
 **自检必须用"别人的渲染器画的图"当夹具**，否则它证明的只是"本包能读本包"。
 
-## 造哪三种写法
+## 造哪四种写法
 
 | 写法 | 特征 | 抓什么 |
 |---|---|---|
 | `inkscape` | 嵌套 `<g>` + 内嵌 `<style>` CSS class + **`<path>` 画的圆角框** + 盒子里**白色图形符号** | 最普通、也最容易踩的画法：主体是 path 不是 rect，图标填白色 |
 | `mpl` | `<defs>` + `<use>` 复用 + `transform="matrix(...)"` + 6 位小数坐标 | 主体藏在 `<use>` 后面，形状类型不在常见白名单里 |
 | `tspan` | 一个 `<text>` 挂多个 `<tspan>`（多行标签 + 副标签） | 多行文字被拆成多个元素时的标签认取 |
+| `rotated` | 横向条形图 + 坐标轴 `<line>` + `rotate(-90)` 轴标目 | 非节点图形（坐标轴/箭头/连线）保留与原排版方向 |
 
-三种都保持同一条**对象分组契约**（真实图稿也有）：
+四种都保持同一条**对象分组契约**（真实图稿也有）：
 `<g class="node node-<type>" data-node-id=... data-object-type=... data-asset-id=...>`。
+R3 自检 N 组还会故意去掉 `class="node ..."`，核对 `data-node-id` 回退、
+素材绑定与"非节点几何不被对象重复叠画"。
 
 ## 这些夹具被用来守什么（写进本包自检）
 
@@ -237,7 +240,55 @@ def tspan_figure(fig_id, title, panel, nodes, caption):
     return "".join(p)
 
 
-STYLES = {"inkscape": inkscape_figure, "mpl": mpl_figure, "tspan": tspan_figure}
+def rotated_figure(fig_id, title, panel, nodes, caption):
+    """写法四：横向条形图 + 坐标轴 + 旋转 y 轴标目（Origin/ggplot 常见）。"""
+    p = ['<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" '
+         'viewBox="0 0 %s %s">' % (_fmt(W), _fmt(H), _fmt(W), _fmt(H)),
+         '<rect x="0" y="0" width="%s" height="%s" fill="#ffffff"/>'
+         % (_fmt(W), _fmt(H)),
+         '<g id="%s-axes" class="axes">' % fig_id,
+         '<line x1="140" y1="70" x2="140" y2="360" stroke="#3c3c3c" '
+         'stroke-width="1.2"/>',
+         '<line x1="140" y1="360" x2="700" y2="360" stroke="#3c3c3c" '
+         'stroke-width="1.2"/>',
+         '<text transform="rotate(-90 108 215)" x="108" y="215" '
+         'text-anchor="middle" font-family="DejaVu Sans" font-size="11" '
+         'fill="#3c3c3c">Retention (%)</text>',
+         '<text x="420" y="392" text-anchor="middle" font-family="DejaVu Sans" '
+         'font-size="11" fill="#3c3c3c">Group</text>',
+         '</g>',
+         '<g id="%s-head" class="head">' % fig_id,
+         '<text class="panel-label" x="24" y="30" font-family="DejaVu Sans" '
+         'font-size="13" font-weight="bold" fill="#1c1c1c">%s</text>' % panel,
+         '<text class="figure-title" x="%s" y="30" text-anchor="middle" '
+         'font-family="DejaVu Sans" font-size="15" font-weight="bold" '
+         'fill="#1c1c1c">%s</text>' % (_fmt(W / 2.0), title),
+         '</g>',
+         '<g id="%s-bars" class="nodes">' % fig_id]
+    for i, n in enumerate(nodes):
+        y = 80.0 + i * 90.0
+        w = 120.0 + i * 90.0
+        p.append('<g id="n%s" class="node node-%s" data-node-id="%s" '
+                 'data-object-type="%s" data-asset-id="%s" data-label="%s">'
+                 % (n["node_id"], n["type"], n["node_id"], n["type"],
+                    n.get("asset") or "", n["label"]))
+        p.append('<rect x="140" y="%s" width="%s" height="52" fill="%s"/>'
+                 % (_fmt(y), _fmt(w), n["color"]))
+        p.append('<text x="132" y="%s" text-anchor="end" '
+                 'font-family="DejaVu Sans" font-size="11" '
+                 'fill="#1c1c1c">%s</text>'
+                 % (_fmt(y + 32), n["label"]))
+        p.append('</g>')
+    p.append('</g>')
+    p.append('<text class="figure-caption" x="%s" y="412" text-anchor="middle" '
+             'font-family="DejaVu Sans" font-size="9" fill="#5a5a5a">%s</text>'
+             % (_fmt(W / 2.0), caption))
+    p.append('</svg>')
+    return "".join(p)
+
+
+STYLES = {"inkscape": inkscape_figure, "mpl": mpl_figure,
+          "tspan": tspan_figure, "rotated": rotated_figure}
 
 
 def figure(style, fig_id, title, panel, nodes, caption):

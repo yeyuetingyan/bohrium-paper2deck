@@ -52,14 +52,23 @@
 
 ## 四、对象怎么挑到素材
 
-`series_render.scene_from_plan` 按这个顺序匹配：
+`series_plan.plan_figures` 在**计划阶段**就按下面顺序完成绑定（与渲染器
+`scene_from_plan` 共用同一条确定性规则；绑定结果写回 `plan.objects[].asset`，
+这样渲染出的 `data-asset-id` 与计划、素材计数不会互相打架）：
 
-1. 计划里对象带 `asset`（来自图上 `<g data-asset-id>`）→ 直接查映射
+1. 图上 `<g data-asset-id>` 指定了素材 → 直接查映射
 2. 图上没写素材编号时，按案例映射表的**键**去匹配对象的
    `label` / `node_id` / `object_type`（含小写与空格换下划线两种写法）
+3. 仍未指定、但案例给了素材映射时，按 `object_type`/`label` 与素材名的
+   包含关系绑定（如 `sample` ← `sample_tube`，多候选取最短、并列按键名）
+4. 案例没给素材映射或绑定不上 → 该对象按无图标渲染，记软伤
+   `asset_not_mapped` 并写进降级账本，**拒绝用别的图标顶替**（否则
+   "这个对象用了哪个素材"不可证）
 
-**匹配不上时是硬伤，不是降级**：`asset_not_mapped`。拒绝用别的图标顶替 ——
-那会让"这个对象用了哪个素材"变成不可证。
+真实导出图可能没有 `class="node node-<type>"`，甚至没有 `data-asset-id`：
+`series_plan.extract_objects_from_figure` 先按 `class` 标记分组，其次按
+`data-node-id` 分组，最后才走几何 + 就近文字推断；三条路都保留同一套
+素材绑定与类型色量取逻辑，避免"渲染绑了、计划没绑"的对账假失败。
 
 ## 五、数量核对
 

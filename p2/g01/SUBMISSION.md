@@ -48,7 +48,7 @@ input/
 
 | 产物 | 内容 |
 |---|---|
-| `figures/*.svg` | 统一风格后的图稿，文字是 `<text>`、图标是 `<symbol>`+`<use>`，每个对象带 `data-node-id`/`data-object-type`/`data-asset-id` |
+| `figures/*.svg` | 统一风格后的图稿，文字是 `<text>`、图标是 `<symbol>`+`<use>`，每个对象带 `data-node-id`/`data-object-type`/`data-asset-id`；原图坐标轴/箭头/连线保留在 `<g class="preserved-decor">` |
 | `figures/*.png` | 预览（供像素级反抽） |
 | `style_spec.json` | 本系列样式单：配色/字号层级/线宽/画布/图标/素材映射 + 复用说明 |
 | `asset_map.json` | 逐对象的素材对应关系，含素材文件 sha256 |
@@ -60,7 +60,7 @@ input/
 
 - **位图/PDF 输入**：本包主线读取 SVG 的几何与文字层；输入含 `.png`/`.jpg`/`.pdf` 时会在 `input_report.json:raster_inputs` 与 `result.json.uncertainty` 如实登记清单与哈希，**不伪装成可编辑 SVG**。只有按 `references/image-model-protocol.md` 调用生图/视觉工具或先外部转为 SVG 素材后，才进入本管线。
 - **不生成科学内容**：不推断对象、不补数据、不换算单位、不翻译术语。术语表用于对象类型匹配，不改写原标签。
-- **不做"局部重绘、非目标像素不变"**：那是另一类任务（在原图上贴补丁）。本包走的是"按样式单重画整套"，所以要靠保留项核对来证明原有内容还在。
+- **不做"局部重绘、非目标像素不变"**：本包的对象走"按样式单重画"，但会保留原图非节点几何（坐标轴/箭头/连线）与原对象左上角布局；保留项核对证明原有文字/数值/对象/源几何还在。若任务要求逐像素局部修补，本包路线不适用。
 - **不做领域判断**：不说"这个对象该不该出现""这个指标该不该测"。
 - **生图模型是可选增强**：平台提供工具时按 `references/image-model-protocol.md` 生成/替换素材并登记；没有工具时确定性 SVG 渲染，不伪造调用。一致性始终靠配置与确定性渲染。
 
@@ -91,10 +91,10 @@ input/
 | `scripts/png_fallback.py` | 自带的最小栅格化器，PNG 预览的降级路径（曲线 24 段展平） |
 | `scripts/series_ingest.py` | 读 `/input`：图稿/素材分类、样式单归一、素材映射压平、保留项抽取 |
 | `scripts/series_style.py` | 样式抽取（带离散度与分歧）/ 三级合并 / 落盘 / 样式指纹 |
-| `scripts/series_plan.py` | 每张图画什么：对象、素材、角色（保留/增补/替换）、保留要求 |
+| `scripts/series_plan.py` | 每张图画什么：对象、素材、角色（保留/增补/替换）、保留要求；`decor` 保留非节点几何（坐标轴/箭头/连线） |
 | `scripts/series_prep.py` | **第 1 步**：产出 `style.json`、`plan.json`、`invariants.json`、`assets.json`、`input_report.json` |
-| `scripts/series_render.py` | **第 2 步**：渲染双后端产物，回读落盘字节核对 |
-| `scripts/series_check.py` | **第 3 步**：跨图一致性 + 交付配置可复现性 + 对象素材 + 保留项 + 像素反抽，共 35 条检查 |
+| `scripts/series_render.py` | **第 2 步**：渲染双后端产物；对象按样式单统一，非节点几何保真写回，回读落盘字节核对 |
+| `scripts/series_check.py` | **第 3 步**：跨图一致性 + 交付配置可复现性 + 对象素材 + 保留项 + 源几何守恒 + 像素反抽，共 36 条检查 |
 | `scripts/series_assemble.py` | **第 4 步**：`result.json` + `style_spec.json` + `asset_map.json` + `report.md` + `series_code.py` |
 | `scripts/palette_select.py` | 现算一组色觉障碍安全且灰度可分的类别色 |
 | `scripts/image_gen_client.py` | 可选生图适配器：只读探测/显式配置/`--dry-run` 不联网；无配置返回 `available=false` |
@@ -103,7 +103,7 @@ input/
 | `schema/*.schema.json` | 样式单与 result.json 的 JSON Schema |
 | `examples/plans/*.json` | `full-compose`（素材组合新增）与 `restyle-assets`（仅统一风格）示例计划 |
 | `examples/make_fixture.py` | 现场合成四个公开案例形状 + 五类坏输入的测试夹具（**只写文本**） |
-| `tests/selftest.py` | 274 条断言的端到端自检（十四组，含四组负向注入/降级注入） |
+| `tests/selftest.py` | 283 条断言的端到端自检（十五组，含五组负向注入/降级/源几何注入） |
 | `tests/check_skill_md.py` | 核对 `SKILL.md` 的断言与本包代码是否真的对得上 |
 | `tests/audit_imports.py` | 静态把关：包内非标准库 import 必须都在 `try/except` 里并配有降级记账 |
 
@@ -253,7 +253,7 @@ frontmatter、三个小节、提到的脚本都存在、Validation 里的每个�
 ### 自检规模
 
 ```
-python tests/selftest.py    →  246 条断言，rc=0
+python tests/selftest.py    →  283 条断言，rc=0
   A  输入解析与颜色/几何原语真值        30
   B  正常路径端到端（四个案例形状）      73
   B2 可复用性（拿配置画新图）            7
@@ -267,13 +267,14 @@ python tests/selftest.py    →  246 条断言，rc=0
   J  可选依赖缺失时的降级                10
   K  调色板槽位不够用时的派生色            6
   L  真实导出风格夹具（inkscape/mpl/tspan） 10
-python tests/check_skill_md.py  →  21 条，rc=0
+  M  生图协议/模板/schema/位图登记        28
+  N  源几何保留/原布局/图例去重/无标记绑定 9
+python tests/check_skill_md.py  →  22 条，rc=0
 python tests/audit_imports.py   →  0 处未加保护的第三方 import，rc=0
 ```
 
-包体实测：**38 个文件 / 总计 614,443 B（约 600.0 KiB 快照）/ 单文件最大 71,363 B**（`series_check.py`，约 69.7 KiB），
-全部是纯文本（19 个 `.py`、10 个 `.md`、1 个 `.txt`、3 个 `.json`、5 个 `.svg`
-输入样例，后者全在 `examples/demo/inputs/` 下），无 `__pycache__`、
+包体实测（R3 快照）：**47 个文件 / 约 694 KB / 单文件最大约 84 KB**（`tests/selftest.py`；精确字节以交付时的包体预检记录为准），
+全部是纯文本（`.py/.md/.txt/.json/.svg` 输入样例，后者只在 `examples/demo/inputs/`），无 `__pycache__`、
 无任何图片或二进制文件。上限是 50 文件 / 单文件 500 KB / 总计 2 MB。
 
 ### 仍会失败 / 有限制的情况
@@ -297,12 +298,14 @@ python tests/audit_imports.py   →  0 处未加保护的第三方 import，rc=0
 6. **`shape_signature` 只记归一化宽高比**，能抓"圆被画成方"，
    抓不出"圆角从 12 变成 14" —— 后者靠样式单的 `radius` 一致性间接守住。
 7. **不做"像素不变"级别的保留证明。** 比的是语义层（对象、文字、颜色、
-   字号、线宽、计数、画布）。这对"按样式单重画"的路线是合适口径；
-   如果案例要求的是"在原图上局部修补、非目标像素逐像素不变"，
-   本包的口径不够。
-8. **检查数量是 35 条，不是"越多越好"堆出来的。** 有一条
+   字号、线宽、计数、画布）与非节点几何的种类/数量守恒。非节点图形
+   （坐标轴/箭头/连线）按原几何写回，但对象本体按样式单统一后形状/尺寸
+   可能有变。这对"按样式单重画"的路线是合适口径；如果案例要求的是
+   "在原图上局部修补、非目标像素逐像素不变"，本包的口径不够。
+8. **检查数量是 36 条，不是"越多越好"堆出来的。** 有一条
    `every_asset_used` 是软伤（素材没被用上只降 partial）——
-   因为存在"案例给了备用素材但本案例没用"的合理情形。
+   因为存在"案例给了备用素材但本案例没用"的合理情形；
+   `source_geometry_preserved` 对旧的无坐标轴/箭头案例为空集也判通过。
 
 9. **可选依赖缺失时覆盖度会下降，且状态会明说。** 没有 Pillow 就没有
    PNG 预览，像素级的三条检查转 `skip` 并记软伤，`status` 降为

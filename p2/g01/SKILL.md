@@ -59,7 +59,7 @@ python scripts/series_assemble.py --work /app/work --out /app/output --input /in
 | `input_report.json` | 找过哪些目录、读到哪些文件、每项 path+sha256 |
 | `style.json` | **成品样式单**（可直接给下一张图用） |
 | `style_report.json` | 样式每个值从哪来（声明/观察/默认）+ 参考图之间的分歧 |
-| `plan.json` | 每张图画什么：对象/素材/面板号/图题/图注/角色（保留·增补·替换） |
+| `plan.json` | 每张图画什么：对象/素材/面板号/图题/图注/角色（保留·增补·替换）；`decor` 保存非节点图形（坐标轴/箭头/连线）的原始几何 |
 | `invariants.json` | 必须保留项，逐项带出处与核对方式 |
 | `assets.json` | 素材账：要求数 / 给到数 / 可用数 / 计划用数 |
 
@@ -72,6 +72,10 @@ python scripts/series_assemble.py --work /app/work --out /app/output --input /in
   每个对象带稳定 `id` 与 `data-node-id` / `data-object-type` / `data-asset-id`。
 - **PNG 预览**：三级降级（cairosvg → 自带栅格化器 → 明确失败并记账）。
   用哪一级、降了什么，都写进 `work/render.json`。
+- **原图保真**：非节点图形（坐标轴、箭头、节点间连线等）按原几何/变换写回
+  `<g class="preserved-decor">`，只吸附颜色与线宽到样式单；对象左上角位置按
+  原图比例保留（若样式盒子会重叠则退回网格）。输入自带图例文字与对象类型
+  同名时由图例槽位只画一次，不再当注释叠第二遍。
 
 同一个 `object_type` 在系列每一张图里必然同色 —— 色槽由类型名稳定哈希得出，
 也可被样式单的 `object_type_colors` 钉死。
@@ -91,7 +95,9 @@ python scripts/series_assemble.py --work /app/work --out /app/output --input /in
 
 跨图一致性逐项比：配色集合、同类对象颜色、字号集合、字体族、线宽集合、
 画布、同类对象画法（形状签名+线宽+线色）、同一素材的图标、每张图 vs 样式单、
-以及 PNG 像素反抽。不一致时报的是**指名道姓的差异**，例如：
+以及 PNG 像素反抽。保留项除文字/对象外，还核 `source_geometry_preserved`：
+原图的坐标轴、箭头、连线等非节点图形必须按种类与数量出现在生成图里。
+不一致时报的是**指名道姓的差异**，例如：
 
 > 对象类型 device 在不同图里颜色不同：`['series_a']` 里是 `#2a9d8f`，
 > 而 `['series_b']` 里是 `#1b6ca8` —— 同一系列同类对象必须同色
@@ -281,7 +287,7 @@ python scripts/image_gen_client.py --probe
 补充：全量自检
 
 ```bash
-python tests/selftest.py            # 274 条断言，rc=0 即全过
+python tests/selftest.py            # 283 条断言，rc=0 即全过
 python tests/selftest.py --only C   # 只跑跨图一致性负向注入（试金石）
 python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见下）
 ```
@@ -301,8 +307,11 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 | 对象数按形状数 | 一个对象=主体+图标+文字，被数成 2–3 个，对账恒红 | L5 |
 | 图稿内部图标符号名当成素材 | `<use href="#fig-series_b-icon-0">` 被算成素材，素材数虚高、恒红 | L7/L8 |
 
-三种写法：`inkscape`（`<path>` 画的圆角框 + 内嵌 CSS + **盒子里白色图形符号**）、
-`mpl`（`<defs>`+`<use>`+`matrix()`）、`tspan`（一个 `<text>` 挂多个 `<tspan>`）。
+四种写法：`inkscape`（`<path>` 画的圆角框 + 内嵌 CSS + **盒子里白色图形符号**）、
+`mpl`（`<defs>`+`<use>`+`matrix()`）、`tspan`（一个 `<text>` 挂多个 `<tspan>`）、
+`rotated`（横向条形图 + 坐标轴 + 旋转 y 轴标目；用于核对非节点图形与
+排版方向保留）。`tests/selftest.py --only N` 另含无 class 标记图稿的
+素材绑定、非节点几何保留与 `source_geometry_preserved` 负向注入。
 真实案例里几张图常常不是同一个导出器画的，所以夹具也**混搭**。
 
 判据必须落在**渲染出来的 SVG 与真实像素**上，不能只落在函数返回值上 ——
@@ -329,6 +338,7 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 | `objects_match_plan` 失败（hard） | 图上对象（id/类型/标签/素材）与计划不符。`measured.diff` 给出 missing/extra |
 | `invariant_violated`（hard） | 案例声明要保留的数值/编号/文字被改了。`measured` 里带原值与所在图 |
 | `text_lost_or_altered`（hard） | 原有文字被删或改写。逐字比对，不能只"意思对" |
+| `source_geometry_lost`（hard） | 原图的坐标轴/箭头/连线等非节点图形没有完整保留（`source_geometry_preserved` 给出各图期望/实测种类计数）。从输入重新生成，不要用简化图替换 |
 | `figure_looks_blank`（hard） | 该图非背景像素占比过低。多半渲染失败或画布尺寸不对 |
 | `png_preview_unavailable`（soft） | 没有栅格化后端，PNG 反抽跳过。**已在 uncertainty 里说明**，不要声称做过像素级核对 |
 | `colourblind_indistinct`（soft） | 类别色在色觉障碍下分不开。用 `python scripts/palette_select.py --n <类数>` 现算一组 |
@@ -348,7 +358,7 @@ python tests/selftest.py --only L   # 只跑「真实导出风格」夹具（见
 ## 自检
 
 ```bash
-python tests/selftest.py          # 274 条断言，rc=0 即全过
+python tests/selftest.py          # 283 条断言，rc=0 即全过
 python tests/check_skill_md.py    # SKILL.md 的断言与本包代码对齐
 ```
 

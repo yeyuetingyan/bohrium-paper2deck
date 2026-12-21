@@ -98,6 +98,9 @@ def scene_from_plan(fig, style, issues, plan=None):
     legends = []
     seen_types = []
     objs = []
+    src_cv = fig.get("canvas") or {}
+    src_w = float(src_cv.get("width") or 0) or 0.0
+    src_h = float(src_cv.get("height") or 0) or 0.0
     for o in fig.get("objects") or []:
         asset = o.get("asset")
         # 素材编号 -> 图标名（素材文件名或去扩展名的 stem 都可）
@@ -171,6 +174,15 @@ def scene_from_plan(fig, style, issues, plan=None):
             fill_role = (plan.get("type_colors") or {}).get(t)
         if fill_role is None:
             fill_role = (style.get("object_type_colors") or {}).get(t)
+        bbox = o.get("bbox")
+        x_rel = y_rel = None
+        if (isinstance(bbox, (list, tuple)) and len(bbox) >= 4
+                and src_w > 0 and src_h > 0):
+            try:
+                x_rel = float(bbox[0]) / src_w
+                y_rel = float(bbox[1]) / src_h
+            except (TypeError, ValueError):
+                x_rel = y_rel = None
         objs.append({
             "node_id": o.get("node_id"),
             "object_type": t,
@@ -181,6 +193,9 @@ def scene_from_plan(fig, style, issues, plan=None):
             "icon": icon,
             "shape": o.get("shape") or None,
             "fill_role": fill_role,
+            # 原图对象左上角坐标（归一化）：保持原排版方向与对齐
+            # （横排/竖排/左对齐条形，不把每个对象都按中心重排）
+            "x_rel": x_rel, "y_rel": y_rel,
         })
     for t in seen_types:
         if t:
@@ -198,6 +213,8 @@ def scene_from_plan(fig, style, issues, plan=None):
         "objects": objs,
         "links": fig.get("links") or [],
         "legend": legends,
+        # 原图非节点图形（坐标轴/箭头/连线）：原样保留，不参与重排
+        "decor": fig.get("decor") or [],
         # 轴标题 / 对象外的注释：原样画出来，一个字符不改
         "annotations": fig.get("annotations") or [],
     }

@@ -354,6 +354,8 @@ class Scene:
         self.links = list(raw.get("links") or [])
         self.legend = list(raw.get("legend") or [])
         self.notes = list(raw.get("notes") or [])
+        # 原图非节点图形（坐标轴/箭头/连线）：原样保留，不参与重排
+        self.decor = list(raw.get("decor") or [])
         # 零散文字（坐标轴标题、对象外的测量值注释）：**原样保留**。
         # 位置用原图归一化比例，文字一个字符都不改 —— "原有科学内容完整保留"
         # 是要评的，所以宁可按比例摆得朴素一点，也不能丢。
@@ -420,6 +422,46 @@ def layout_objects(scene: Scene, style, top=None, bottom=None):
         avail = float(style["canvas"]["width"]) - 2 * ml
         fit = int((avail + gx) // (bw + gx)) if bw > 0 else 1
         cols = max(1, min(cols, max(1, fit)))
+    Wc = float(scene.canvas.get("width") or style["canvas"]["width"])
+    Hc = float(scene.canvas.get("height") or style["canvas"]["height"])
+    # 原图带对象左上角坐标时，优先把对象放回原位置（保持横排/竖排/2x2
+    # 的版面方向与左对齐）；只有新追加、没有来源坐标的对象才退回到网格排布。
+    use_centers = bool(n) and all(
+        o.get("x") is None and o.get("y") is None
+        and o.get("x_rel") is not None and o.get("y_rel") is not None
+        for o in scene.objects)
+    bottom_i = 0.0 if bottom is None else float(bottom)
+
+    def _src_xy(o):
+        w0 = float(o.get("w") or o.get("width") or bw)
+        h0 = float(o.get("h") or o.get("height") or bh)
+        try:
+            x0 = float(o["x_rel"]) * Wc
+            y0 = float(o["y_rel"]) * Hc
+        except (TypeError, ValueError):
+            return None
+        x0 = min(max(x0, ml * 0.25), max(ml * 0.25, Wc - ml * 0.25 - w0))
+        y0 = min(max(y0, top), max(top, Hc - bottom_i - h0))
+        return x0, y0, w0, h0
+
+    # 若样式单的对象盒子比原图大得多，原位置可能互相压住；此时退回网格，
+    # 保证旧案例不会因为保真反而叠图。没有重叠才按原位置放。
+    if use_centers:
+        boxes = [_src_xy(o) for o in scene.objects]
+        if any(b is None for b in boxes):
+            use_centers = False
+        else:
+            for i in range(len(boxes)):
+                for j in range(i + 1, len(boxes)):
+                    ax, ay, aw, ah = boxes[i]
+                    bx, by, bw0, bh0 = boxes[j]
+                    if (ax < bx + bw0 - 0.5 and ax + aw > bx + 0.5
+                            and ay < by + bh0 - 0.5 and ay + ah > by + 0.5):
+                        use_centers = False
+                        break
+                if not use_centers:
+                    break
+
     placed = []
     for i, o in enumerate(scene.objects):
         col = o.get("col")
@@ -428,10 +470,14 @@ def layout_objects(scene: Scene, style, top=None, bottom=None):
             col = i % cols
         if row is None:
             row = i // cols
-        x = o.get("x")
-        y = o.get("y")
         w = float(o.get("w") or o.get("width") or bw)
         h = float(o.get("h") or o.get("height") or bh)
+        x = o.get("x")
+        y = o.get("y")
+        if x is None and y is None and use_centers:
+            xy = _src_xy(o)
+            if xy is not None:
+                x, y = xy[0], xy[1]
         if x is None:
             x = ml + float(col) * (bw + gx)
         if y is None:
@@ -448,6 +494,139 @@ def _node_geometry(o, x, y, w, h, style, level="node_label"):
     max_lines = int(ob.get("label_max_lines", 2))
     lines, over = wrap_text(label, sz, max(10.0, w * 0.90), max_lines, fam)
     return sz, fam, lines, over
+
+
+def _compose_mat(A, B):
+    """仿射合成 A∘B；矩阵格式 [a,b,c,d,e,f]。"""
+    return [
+        A[0] * B[0] + A[2] * B[1],
+        A[1] * B[0] + A[3] * B[1],
+        A[0] * B[2] + A[2] * B[3],
+        A[1] * B[2] + A[3] * B[3],
+        A[0] * B[4] + A[2] * B[5] + A[4],
+        A[1] * B[4] + A[3] * B[5] + A[5],
+    ]
+
+
+def _render_decor(scene: Scene, style, W, H) -> str:
+    """原图非节点图形（坐标轴/箭头/连线）的保真重绘。
+
+    几何用原图的局部坐标 + ctm，套上画布缩放矩阵后逐字写回；只把颜色/
+    线宽吸附到样式单声明的值，保证跨图一致且不突破检查器的色池/线宽档位。
+    """
+    if not scene.decor:
+        return ""
+    src = scene.canvas or {}
+    sw_src = float(src.get("width") or W) or float(W) or 1.0
+    sh_src = float(src.get("height") or H) or float(H) or 1.0
+    G = [W / sw_src, 0.0, 0.0, H / sh_src, 0.0, 0.0]
+    pal = [K.norm_hex(c) for c in (style["palette"].get("colors") or [])]
+    pal = [c for c in pal if c]
+    bg = K.norm_hex(style["palette"].get("background")) or "#ffffff"
+    sws = style["stroke"]
+    thin = float(sws.get("thin") or 0.9)
+    wide = float(sws.get("width") or 1.4)
+    muted = role_color(style, "muted", "#5a5a5a")
+
+    def decor_fill(c):
+        h = K.norm_hex(c)
+        if not h or h == bg or min(K.hex_to_rgb(h)) > 240:
+            return "none"
+        if h in pal:
+            return h
+        if not pal:
+            return "none"
+        k = int(K.sha256_text("decor:" + h)[:8], 16) % len(pal)
+        return pal[k]
+
+    out = []
+    for d in scene.decor:
+        kind = d.get("kind")
+        if kind not in ("rect", "circle", "ellipse", "line", "polyline",
+                        "polygon", "path"):
+            continue
+        lb = d.get("local_bbox") or d.get("bbox") or [0, 0, 0, 0]
+        try:
+            lb = [float(v) for v in lb]
+        except (TypeError, ValueError):
+            continue
+        fill_o = d.get("fill")
+        stroke_o = d.get("stroke")
+        if kind in ("line", "polyline"):
+            fill = "none"
+        else:
+            fill = decor_fill(fill_o) if fill_o else "none"
+        sh = K.norm_hex(stroke_o)
+        stroke = muted if (sh and sh != bg) else "none"
+        if fill == "none" and stroke == "none":
+            continue
+        orig_w = 0.0
+        try:
+            orig_w = float(d.get("stroke_width") or 0.0)
+        except (TypeError, ValueError):
+            orig_w = 0.0
+        st_w = thin if orig_w <= 1.8 else wide
+        attrs = {"fill": fill, "stroke": stroke, "stroke-width": fmt(st_w)}
+        try:
+            op = float(d.get("opacity")) if d.get("opacity") is not None else 1.0
+            if 0.0 < op < 0.999:
+                attrs["opacity"] = fmt(op)
+        except (TypeError, ValueError):
+            pass
+        inner = None
+        if kind == "line":
+            inner = '<line%s/>' % attr({
+                "x1": fmt(d.get("x1") or 0.0), "y1": fmt(d.get("y1") or 0.0),
+                "x2": fmt(d.get("x2") or 0.0), "y2": fmt(d.get("y2") or 0.0),
+                "fill": "none", "stroke": stroke,
+                "stroke-width": fmt(st_w)})
+        elif kind in ("polyline", "polygon"):
+            pts = d.get("points_list") or []
+            if not pts:
+                continue
+            inner = '<%s%s/>' % (kind, attr({
+                **attrs,
+                "points": " ".join("%s,%s" % (fmt(p[0]), fmt(p[1]))
+                                   for p in pts if len(p) >= 2)}))
+        elif kind == "path":
+            dd = d.get("d") or ""
+            if not dd:
+                continue
+            inner = '<path%s/>' % attr({**attrs, "d": dd})
+        elif kind == "rect":
+            inner = '<rect%s/>' % attr({
+                **attrs,
+                "x": fmt(lb[0]), "y": fmt(lb[1]),
+                "width": fmt(lb[2]), "height": fmt(lb[3]),
+                "rx": fmt(d.get("rx") or 0.0),
+                "ry": fmt(d.get("ry") or d.get("rx") or 0.0)})
+        elif kind == "circle":
+            r = float(d.get("r") or lb[2] / 2.0)
+            inner = '<circle%s/>' % attr({
+                **attrs, "cx": fmt(lb[0] + lb[2] / 2.0),
+                "cy": fmt(lb[1] + lb[3] / 2.0), "r": fmt(r)})
+        elif kind == "ellipse":
+            inner = '<ellipse%s/>' % attr({
+                **attrs, "cx": fmt(lb[0] + lb[2] / 2.0),
+                "cy": fmt(lb[1] + lb[3] / 2.0),
+                "rx": fmt(d.get("rx") or lb[2] / 2.0),
+                "ry": fmt(d.get("ry") or lb[3] / 2.0)})
+        if not inner:
+            continue
+        ctm = d.get("ctm") or [1, 0, 0, 1, 0, 0]
+        try:
+            ctm = [float(v) for v in ctm]
+            if len(ctm) != 6:
+                ctm = [1, 0, 0, 1, 0, 0]
+        except (TypeError, ValueError):
+            ctm = [1, 0, 0, 1, 0, 0]
+        M = _compose_mat(G, ctm)
+        if all(abs(M[i] - [1, 0, 0, 1, 0, 0][i]) < 1e-9 for i in range(6)):
+            out.append(inner)
+        else:
+            out.append('<g transform="matrix(%s)">%s</g>'
+                       % (" ".join(fmt(v) for v in M), inner))
+    return "".join(out)
 
 
 def render_scene(scene: Scene, style) -> dict:
@@ -509,6 +688,15 @@ def render_scene(scene: Scene, style) -> dict:
         issues.append({"level": "hard", "code": "icon_role_invalid",
                        "detail": "图标 %s 的 role=%s 不在 {fill,stroke} 内"
                                  % (b["icon"], b["role"])})
+
+    # ---- 原图非节点图形（坐标轴/箭头/连线）：保真重绘 ----------------
+    decor_svg = _render_decor(scene, style, W, H)
+    if decor_svg:
+        body.append('<g%s>%s</g>' % (attr({
+            "id": "%s-preserved-decor" % scene.id,
+            "class": "preserved-decor",
+            "data-source-count": str(len(scene.decor)),
+        }), decor_svg))
 
     # ---- 连接线（画在节点下面，不挡字） --------------------------------
     link_body = []
@@ -786,6 +974,9 @@ def render_scene(scene: Scene, style) -> dict:
         decl_sizes = sorted({float(v) for v in (ty.get("levels") or {}).values()
                              if isinstance(v, (int, float))})
         band_h = max(content_bottom - top, 1.0)
+        ann_src = scene.canvas or {}
+        ann_sw = float(ann_src.get("width") or 0.0)
+        ann_sh = float(ann_src.get("height") or 0.0)
         for an in scene.annotations:
             txt = (an.get("text") or "").strip()
             if not txt:
@@ -793,6 +984,16 @@ def render_scene(scene: Scene, style) -> dict:
             rel = an.get("rel") or [0.5, 0.5]
             rx = min(max(float(rel[0]), 0.0), 1.0)
             ry = min(max(float(rel[1]), 0.0), 1.0)
+            abs_xy = None
+            bb = an.get("bbox")
+            if (scene.decor and isinstance(bb, (list, tuple))
+                    and len(bb) >= 4 and ann_sw > 0 and ann_sh > 0):
+                try:
+                    abs_xy = (
+                        (float(bb[0]) + float(bb[2]) / 2.0) / ann_sw * W,
+                        (float(bb[1]) + float(bb[3]) / 2.0) / ann_sh * H)
+                except (TypeError, ValueError):
+                    abs_xy = None
             raw_sz = float(an.get("font_size") or 0)
             if raw_sz > 0 and decl_sizes:
                 size = min(decl_sizes, key=lambda s: (abs(s - raw_sz), s))
@@ -803,8 +1004,11 @@ def render_scene(scene: Scene, style) -> dict:
             rotated = bool(an.get("rotated"))
             if rotated:
                 # 轴标题：贴左边缘竖排，绕自身锚点转 -90°
-                ax = max(ml * 0.55, 10.0)
-                ay = top + band_h * ry
+                if abs_xy:
+                    ax, ay = abs_xy
+                else:
+                    ax = max(ml * 0.55, 10.0)
+                    ay = top + band_h * ry
                 ann_body.append(
                     '<text%s transform="rotate(-90 %s %s)">%s</text>' % (
                         attr({"x": fmt(ax), "y": fmt(ay),
@@ -815,8 +1019,12 @@ def render_scene(scene: Scene, style) -> dict:
                               "class": "axis-label"}),
                         fmt(ax), fmt(ay), esc(txt)))
             else:
-                ax = ml + (W - 2 * ml) * rx
-                ay = top + 10.0 + band_h * 0.96 * ry
+                if abs_xy:
+                    ax = abs_xy[0]
+                    ay = abs_xy[1] + size * 0.35
+                else:
+                    ax = ml + (W - 2 * ml) * rx
+                    ay = top + 10.0 + band_h * 0.96 * ry
                 ann_body.append('<text%s>%s</text>' % (attr({
                     "x": fmt(ax), "y": fmt(ay),
                     "text-anchor": "middle",
@@ -849,6 +1057,7 @@ def render_scene(scene: Scene, style) -> dict:
         "asset_icon_aliases": dict(sorted((asset_icons or {}).items())),
         "icons_used": sorted({m["icon"] for m in meta_objects if m["icon"]}),
         "links": len(scene.links),
+        "decor_preserved": len(scene.decor),
         "issues": issues,
         "type_counts": scene.type_counts(),
     }

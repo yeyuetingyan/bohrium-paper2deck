@@ -975,6 +975,46 @@ def run_checks(work, out, png_min_px=None):
                     % (fid, d["missing"] or "无", d["extra"] or "无"),
                     {"figure": fid, **d})
 
+    # --- D1b 原图非节点图形（坐标轴/箭头/连线）按种类与数量保留 ---
+    decor_expected = {}
+    decor_found = {}
+    decor_mismatch = []
+    for fig in plan.get("figures") or []:
+        fid = fig.get("figure_id")
+        exp = {}
+        for d in fig.get("decor") or []:
+            k = str(d.get("kind") or "")
+            if k:
+                exp[k] = exp.get(k, 0) + 1
+        decor_expected[fid] = exp
+        if not exp:
+            continue
+        got = {}
+        ir = irs.get(fid)
+        if ir:
+            for e in ir["elements"]:
+                gp = e.get("group_path") or []
+                if any(isinstance(g, str)
+                       and (g == "preserved-decor"
+                            or g.endswith("-preserved-decor")) for g in gp):
+                    k = str(e.get("kind") or "")
+                    got[k] = got.get(k, 0) + 1
+        decor_found[fid] = got
+        if got != exp:
+            decor_mismatch.append({"figure": fid, "expected": exp,
+                                   "found": got})
+    checks.record("source_geometry_preserved", not decor_mismatch,
+                  {"expected": decor_expected, "found": decor_found,
+                   "n_source": sum(sum(v.values())
+                                   for v in decor_expected.values()),
+                   "mismatches": decor_mismatch},
+                  "原图的非节点图形（坐标轴/箭头/连线等）在生成图中按"
+                  "种类与数量保留，不能只保留节点盒子")
+    for d in decor_mismatch:
+        issues.hard("source_geometry_lost",
+                    "图 %s 的非节点图形没有完整保留：源图 %s，生成图 %s"
+                    % (d["figure"], d["expected"], d["found"]), d)
+
     req = assets_doc.get("required")
     have = assets_doc.get("n_usable")
     used = assets_doc.get("n_used")

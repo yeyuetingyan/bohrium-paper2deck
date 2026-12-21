@@ -85,19 +85,30 @@ def extract_objects_from_figure(ir, known_types=None, issues=None):
     for e in ir["elements"]:
         gp = e.get("group_path") or []
         node_idx, otype = node_index_in(gp)
-        if node_idx is None:
-            continue
-        # 容器 id 形如 "n<node_id>"（本包渲染器的约定），
-        # 或者在它前面第一个非 `node-*` 的容器名里找
-        nid = None
-        for g in reversed(gp[:node_idx]):
-            if not isinstance(g, str):
+        d_all = e.get("data") or {}
+        if node_idx is not None:
+            # 容器 id 形如 "n<node_id>"（本包渲染器的约定），
+            # 或者在它前面第一个非 `node-*` 的容器名里找
+            nid = None
+            for g in reversed(gp[:node_idx]):
+                if not isinstance(g, str):
+                    continue
+                if g.startswith("node-"):
+                    continue
+                nid = g[1:] if (len(g) > 1 and g[0] == "n") else g
+                break
+            if not nid:
+                nid = d_all.get("data-node-id") or None
+        else:
+            # 没 class 标记、但图稿带 data-node-id（导出器/数据集写入的
+            # 对象身份）：这仍是可靠的对象分组，不能因为少个 class 就
+            # 把整张图读成 0 个对象。
+            nid = (d_all.get("data-node-id") or "").strip() or None
+            if not nid:
                 continue
-            if g.startswith("node-"):
-                continue
-            nid = g[1:] if (len(g) > 1 and g[0] == "n") else g
-            break
-        if nid is None:
+            if not otype:
+                otype = d_all.get("data-object-type") or None
+        if not nid:
             continue
         if nid not in by_node:
             by_node[nid] = {"node_id": nid, "object_type": otype,
@@ -182,15 +193,19 @@ def _texts_by_node(ir, node_id):
             continue
         gp = e.get("group_path") or []
         ni, _t = node_index_in(gp)
-        if ni is None:
-            continue
-        nid = None
-        for g in reversed(gp[:ni]):
-            if not isinstance(g, str) or g.startswith("node-"):
-                continue
-            nid = g[1:] if (len(g) > 1 and g[0] == "n") else g
-            break
-        if nid == node_id:
+        matched = False
+        if ni is not None:
+            nid = None
+            for g in reversed(gp[:ni]):
+                if not isinstance(g, str) or g.startswith("node-"):
+                    continue
+                nid = g[1:] if (len(g) > 1 and g[0] == "n") else g
+                break
+            matched = (nid == node_id)
+        if not matched:
+            d = e.get("data") or {}
+            matched = (d.get("data-node-id") == node_id)
+        if matched:
             out.append(((e.get("text") or "").strip(), e))
     return out
 
@@ -246,22 +261,14 @@ def all_object_types(figures, known_types=None):
     """
     out = set()
     for f in figures:
-        marker_types = set()
-        for e in f["elements"]:
-            for g in (e.get("group_path") or []):
-                if isinstance(g, str) and g.startswith("node-"):
-                    marker_types.add(g[5:])
-                    break
-        out.update(marker_types)
-        if not marker_types:
-            try:
-                objs, _rep = O.infer_objects(
-                    f, known_types=known_types, issue_sink=None)
-            except Exception:
-                objs = []
-            for o in objs:
-                if o.get("object_type"):
-                    out.add(o["object_type"])
+        try:
+            objs, _rep = extract_objects_from_figure(
+                f, known_types=known_types, issues=None)
+        except Exception:
+            objs = []
+        for o in objs:
+            if o.get("object_type"):
+                out.add(o["object_type"])
     return sorted(out)
 
 
@@ -288,26 +295,15 @@ def type_color_table(figures, known_types=None):
     现在改成把形状**按对象归组**后挑主体（先排除背景/白，再取面积最大）。
     主体挑得对，"量出来的色"就等于"图上看到的色"。
     """
-    cf = None
-    for ir in figures:
-        c = O.canvas_fill_of(ir)
-        if c:
-            cf = c
-            break
     counts = {}      # type -> {colour: count}
     order = []
     for ir in figures:
-        fills = []
-        marker = O.object_body_fill(ir, cf)
-        if marker:
-            fills.extend((t, fill) for _nid, t, fill in marker)
-        else:
-            try:
-                objs, _rep = O.infer_objects(
-                    ir, known_types=known_types, issue_sink=None)
-            except Exception:
-                objs = []
-            fills.extend((o.get("object_type"), o.get("fill")) for o in objs)
+        try:
+            objs, _rep = extract_objects_from_figure(
+                ir, known_types=known_types, issues=None)
+        except Exception:
+            objs = []
+        fills = [(o.get("object_type"), o.get("fill")) for o in objs]
         for t, fill in fills:
             c = K.norm_hex(fill)
             if not t or not c:
@@ -328,6 +324,158 @@ def type_color_table(figures, known_types=None):
     return table, conflicts
 
 
+def _extract_decor(ir, limit=800, objects=None):
+    """提取图里**非节点**的几何图形（坐标轴、箭头、连线、注释框等）。
+
+    这些不是重新生成的对象，也不能在重绘时丢掉 —— 丢掉坐标轴或节点间的
+    箭头，图就从"科研图"退化成"几块彩色卡片"。保留原始局部几何 + 变换矩阵，
+    渲染时只替换颜色/线宽到样式单里已声明的档位，几何与位置不改。
+    """
+    canvas = O.canvas_of(ir)
+    bg = O.canvas_fill_of(ir)
+    obj_boxes = []
+    for o in (objects or []):
+        bb = o.get("bbox")
+        if (isinstance(bb, (list, tuple)) and len(bb) >= 4
+                and float(bb[2] or 0) > 0 and float(bb[3] or 0) > 0):
+            obj_boxes.append([float(v) for v in bb[:4]])
+
+    def _inside_an_object(b):
+        bx, by, bw, bh = [float(v) for v in b]
+        area = max(0.0, bw) * max(0.0, bh)
+        for ob in obj_boxes:
+            ox, oy, ow, oh = ob
+            if area <= 0.0:
+                # 零面积线/路径：两个端点（bbox 对角）都落进同一个对象盒子
+                # 才算对象内部图元；节点之间的连线只一端在盒内，必须保留。
+                if (ox <= bx <= ox + ow and oy <= by <= oy + oh
+                        and ox <= bx + bw <= ox + ow
+                        and oy <= by + bh <= oy + oh):
+                    return True
+                continue
+            ix0 = max(bx, ox)
+            iy0 = max(by, oy)
+            ix1 = min(bx + bw, ox + ow)
+            iy1 = min(by + bh, oy + oh)
+            if ix1 > ix0 and iy1 > iy0:
+                if (ix1 - ix0) * (iy1 - iy0) >= 0.65 * area:
+                    return True
+        return False
+
+    out = []
+    n_all = 0
+    for e in ir.get("elements") or []:
+        kind = e.get("kind")
+        if kind not in ("rect", "circle", "ellipse", "line", "polyline",
+                        "polygon", "path"):
+            continue
+        if e.get("use_from"):
+            continue
+        gp = e.get("group_path") or []
+        # 节点容器内部的主体/图标会被重新绘制，不能再作为原图装饰叠一遍。
+        if O.node_container(gp)[0] is not None:
+            continue
+        gp_s = " ".join(str(x) for x in gp).lower()
+        cls = [str(c).lower() for c in (e.get("classes") or [])]
+        if ("legend" in gp_s or "head" in gp_s or "foot" in gp_s
+                or any(("legend" in c or c in ("head", "foot"))
+                       for c in cls)
+                or any(c in ("canvas-bg", "plot-bg") for c in cls)):
+            continue
+        b = e.get("bbox")
+        if not b or O.is_background(e, canvas):
+            continue
+        if _inside_an_object(b):
+            # 无 node 标记的真实图稿里，对象主体与图标本来就会被推断成
+            # objects 再重绘一遍；这些形状不能再当装饰叠第二层。
+            continue
+        area = max(0.0, float(b[2] or 0.0)) * max(0.0, float(b[3] or 0.0))
+        if area <= 0.0 and kind not in ("line", "path", "polyline"):
+            continue
+        fill_c = K.norm_hex(e.get("fill"))
+        stroke_c = K.norm_hex(e.get("stroke"))
+        if not fill_c and not stroke_c:
+            continue
+        # 无描边的浅色大底块是画布/绘图区底色，不是内容。
+        if (fill_c and min(K.hex_to_rgb(fill_c)) > 240
+                and not stroke_c and area > 0.05 * max(1.0, canvas[2] * canvas[3])):
+            continue
+        rec = {
+            "kind": kind,
+            "id": e.get("id"),
+            "bbox": [round(float(v), 4) for v in b],
+            "local_bbox": [round(float(v), 4)
+                           for v in (e.get("local_bbox") or b)],
+            "ctm": [float(v) for v in (e.get("ctm") or [1, 0, 0, 1, 0, 0])],
+            "fill": fill_c,
+            "stroke": stroke_c,
+            "stroke_width": e.get("stroke_width"),
+            "opacity": e.get("opacity"),
+        }
+        if kind == "line":
+            rec.update({k: round(float(e.get(k) or 0.0), 4)
+                        for k in ("x1", "y1", "x2", "y2")})
+        elif kind in ("polyline", "polygon"):
+            rec["points_list"] = e.get("points_list") or []
+            if not rec["points_list"]:
+                continue
+        elif kind == "path":
+            d = e.get("d_full") or e.get("d") or ""
+            if not d:
+                continue
+            rec["d"] = d[:200000]
+        elif kind == "rect":
+            rec["rx"] = e.get("rx") or 0.0
+            rec["ry"] = e.get("ry") or 0.0
+        elif kind == "circle":
+            rec["r"] = e.get("r") or (e.get("local_bbox") or [0, 0, 0, 0])[2] / 2.0
+        elif kind == "ellipse":
+            rec["rx"] = e.get("rx") or (e.get("local_bbox") or [0, 0, 0, 0])[2] / 2.0
+            rec["ry"] = e.get("ry") or (e.get("local_bbox") or [0, 0, 0, 0])[3] / 2.0
+        n_all += 1
+        if len(out) < limit:
+            out.append(rec)
+    return out, {"n_decor": len(out), "n_decor_all": n_all,
+                 "decor_truncated": max(0, n_all - len(out))}
+
+
+def _bind_asset_for_plan(otype, label, node_id, alias):
+    """按案例素材映射给对象绑定素材（只在输入没指明对象↔素材时用）。
+
+    真实导出的 SVG 没有 `data-asset-id`；若不在 plan 里也落一次绑定，渲染器
+    会按类型名绑上素材、但 plan 仍写 `asset=None`，于是检查器会误报
+    "图上多出素材/素材没用到"。这里与渲染器用同一条确定性规则。
+    """
+    if not alias:
+        return None, None
+    for cand in (label, node_id, otype):
+        for key in ([cand] if cand else []) + \
+                ([str(cand).lower()] if cand else []) + \
+                ([str(cand).replace(" ", "_")] if cand else []):
+            if key and key in alias:
+                return key, alias[key]
+    keys = []
+    for cand in (otype, label):
+        if not cand:
+            continue
+        k = str(cand).strip().lower().replace(" ", "_")
+        if k and k not in keys:
+            keys.append(k)
+    hits = []
+    for key in alias:
+        stem = os.path.splitext(os.path.basename(str(key)))[0].lower()
+        for k in keys:
+            if k and (k == stem or stem.startswith(k)
+                      or ("_" + k + "_") in ("_" + stem + "_")):
+                hits.append((len(stem), str(key)))
+                break
+    if not hits:
+        return None, None
+    hits.sort()
+    best = hits[0][1]
+    return best, alias[best]
+
+
 def plan_figures(case, figures, style, asset_map, prose="", issues=None):
     """逐图出绘制计划。**对象、标签、素材一律来自输入**，不生成新内容。"""
     roles = figure_roles(case, figures, prose)
@@ -344,6 +492,7 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
         objs, obj_report = extract_objects_from_figure(
             ir, known_types=known, issues=issues)
         loose = obj_report.get("loose_texts") or []
+        decor, decor_report = _extract_decor(ir, objects=objs)
         plan_objs = []
         for i, o in enumerate(objs):
             data = o.get("data") or {}
@@ -355,12 +504,20 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
                     if v == o.get("icon"):
                         asset_file = k
                         break
+            icon_name = o.get("icon")
+            if not asset_file and not o.get("icon"):
+                # 真实导出图没有 data-asset-id：在 plan 阶段用同一套确定性
+                # 规则把案例素材绑到对象上，避免 render 绑了、plan 仍为空
+                # 导致 objects_match_plan / 素材计数互相打架。
+                asset_file, icon_name = _bind_asset_for_plan(
+                    o.get("object_type"), data.get("data-label") or o.get("label"),
+                    o.get("node_id"), alias)
             plan_objs.append({
                 "node_id": o["node_id"],
                 "object_type": o.get("object_type"),
                 "label": data.get("data-label") or o.get("label"),
                 "asset": asset_file,
-                "icon": o.get("icon"),
+                "icon": icon_name,
                 "bbox": o.get("bbox"),
                 "fill": o.get("fill"),
                 "stroke_width": o.get("stroke_width"),
@@ -407,8 +564,17 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
         # 早先 panel/title 已经被 `head` 容器认出来时，这里又把它当注释加进
         # `annotations`，于是同一段文字被画了两遍（黑色粗体 + 灰色细体错位叠着）。
         annotations = []
+        type_words = {str(o.get("object_type") or "").strip().lower()
+                      for o in plan_objs}
+        type_words |= {str(o.get("label") or "").strip().lower()
+                       for o in plan_objs}
         for lt in loose:
             role = lt.get("role")
+            if (role == "legend"
+                    and str(lt.get("text") or "").strip().lower() in type_words):
+                # 输入图例文字已经由渲染器按 object_type 重新生成，
+                # 再当注释叠一遍会变成悬浮在对象上的重复字。
+                continue
             slot = {"figure_title": "title", "panel_label": "panel",
                     "figure_caption": "caption"}.get(role)
             if slot:
@@ -436,12 +602,20 @@ def plan_figures(case, figures, style, asset_map, prose="", issues=None):
             "columns": (ir.get("_columns") or 0) or None,
             "objects": plan_objs,
             "links": links,
+            # 非节点图形（坐标轴/箭头/连线等）：原始几何 + 局部坐标变换，
+            # 渲染器原样重画，只做样式单允许的描边/填充替换。
+            "decor": decor,
+            "layout": "source-top-left",
             # 图题/面板标之外的零散文字（轴标题、外部测量值注释）：
             # 位置按原图归一化比例带下来，文字原样
             "annotations": annotations,
             "canvas": {"width": ir["viewbox"][2], "height": ir["viewbox"][3]},
             "source": {"path": ir.get("path"), "sha256": ir.get("sha256"),
                        "n_objects": len(plan_objs),
+                       "n_decor": decor_report.get("n_decor", 0),
+                       "n_decor_all": decor_report.get("n_decor_all", 0),
+                       "decor_truncated": decor_report.get("decor_truncated", 0),
+                       "n_annotations": len(annotations),
                        "object_method": obj_report.get("method") or
                        ("node-markers" if obj_report.get("method") else
                         "geometry+text"),

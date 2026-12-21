@@ -706,7 +706,9 @@ def classify_svgs(found, case, issues: K.Issues):
     for p in found.get("svg", []):
         base = os.path.basename(p)
         try:
-            ir, _w = R.read_svg(p)
+            # 保留完整几何：除了对象主体外，图里的坐标轴/箭头/连线等
+            # 非节点图形也要能在重绘时原样保留（见 series_plan._extract_decor）。
+            ir, _w = R.read_svg(p, keep_geometry=True)
         except K.Fatal as exc:
             issues.hard("figure_unreadable",
                         "SVG 读不出：%s（%s）—— 这个文件既不进图稿也不进素材"

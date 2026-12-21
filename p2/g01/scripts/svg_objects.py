@@ -420,7 +420,14 @@ def classify_loose_texts(loose, objects, canvas):
         size = float(t.get("font_size") or 0)
         rotated = bool(t.get("rotated"))
         cy = b[1] + b[3] / 2.0
-        if rotated:
+        cls = list(t.get("classes") or [])
+        gpath = list(t.get("group_path") or [])
+        gp = " ".join(str(x) for x in gpath).lower()
+        is_legend = ("legend" in gp or
+                     any("legend" in str(x).lower() for x in cls))
+        if is_legend:
+            role = "legend"
+        elif rotated:
             role = "axis_label"
         elif _is_panel_like(txt, size, max_size) and cy <= obj_top + 8:
             role = "panel_label"
@@ -439,6 +446,8 @@ def classify_loose_texts(loose, objects, canvas):
             "anchor": t.get("anchor") or "start",
             "rotated": rotated,
             "role": role,
+            "classes": cls,
+            "group_path": gpath,
             "rel": [round((b[0] + b[2] / 2.0) / (canvas[2] or 1), 4),
                     round(cy / (canvas[3] or 1), 4)],
         })
