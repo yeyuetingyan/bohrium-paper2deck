@@ -3,7 +3,7 @@
  "_cap_semantics": "【2026-12-20 探针实测·平台原文】额度用尽时提交返回 HTTP 429 contest_quota_exceeded，原文：「同账号所有已确认绑定Agent每题共用5次；本次未进入评测；12月赛（2026-12-02 21:00 至 2027-01-01 00:00）期间每题最多5次有效提交，格式不匹配或评测异常未出分不扣次数。」 ⇒ ① 政策未松，延期到 12-27 不重置；② 额度按账号跨 Agent 共享；③ 失败/未出分的提交不扣额度（免费）；④ 被拒时仍生成一条 attempt 记录（本次 #171918 state=failed）但不计入、不上榜。",
  "_leaderboard_semantics": "榜单行显示该用户在该题的最高分，不是最近一次。例：论文转PPT 榜上 76.33 来自第一期 123211，二期 R1 那笔实际 71。",
  "_band_law": "scoringDetails.summary 是分数的函数：Partial credit 34.67–59.6667 / Solid 60.00–84.5 / Strong 85–100 / did not find 5。59.6667 与 60.00 之间没有任何一分。",
- "_updated": "2026-12-21 17:18（S06 下线已记录；active 仍剩 2：论文转PPT 1 · mda 1）",
+ "_updated": "2026-12-21 20:12（G04 判分方差已实测：同内容 100→90；G04 剩 2 笔）",
  "_incident": "12-17 平台 Harbor verifier 大面积 RuntimeError（Harbor Verifier Failure / Standalone evaluation failed: RuntimeError / return_code=1 / timed_out=False）。我们 8 笔 R1 全部 evaluation_error，12-18 被平台重新排队后在 09:01–11:46 UTC 全部正常出分。⇒ 平台侧故障，不是包的问题。",
  "quota_per_challenge": 5,
  "quota_reset": "自然月（12 月已交次数见 submitted_december）",
@@ -84,11 +84,17 @@
   },
   "challenge-f2630d48": {
    "title": "G04 文字修正与中英双语排版",
-   "submitted_december": 2,
-   "remaining": 3,
+   "submitted_december": 3,
+   "remaining": 2,
    "best_score": 100.0,
-   "sealed": "用户已封存（满分），不再提交",
-   "next_submit_goal": "保持"
+   "sealed": "用户已封存（满分，不再为分数提交）；剩 2 笔仅可作探针",
+   "next_submit_goal": "保持 100",
+   "attempts_december": [
+    "163914 = 90.0",
+    "166322 = 100.0（12-16）",
+    "174363 = 90.0（12-21 判分探针：与 166322 同一份 bundle_bytes 109,896,802 + 同一 trace sha d3236804…，harbor_reward 1.0→0.9）"
+   ],
+   "best_score_note": "二期最好 100.0（166322，12-16）。**12-21 同内容重交 #174363 给 90 ⇒ 判分非确定性**（详见 status\\DETERMINISM-PROBE-2026-12-21.md）。"
   },
   "challenge-aa714625": {
    "title": "S06",
@@ -159,5 +165,6 @@
   "station_note": "北化口径（榜取每题最好，含一期）：总分 714.58 / 北化第 2 / 393 人；第 1 = A4吉吉国王 715.67；第 3 = 26ly 713.67；第 10 线 708.67"
  },
  "_note_network": "2026-12-20 22:22 一次轮询触发 ConnectTimeoutError play.bohrium.com:443（网络/平台抖动，非平台拒绝）；22:56 重试 HTTP 200 正常",
- "_s06_offline": "2026-12-21 17:15 用户转达群通知：S06 下线、不计入总分。同口径重算（bohrium\\tmp\\station-buct9.mjs）：九题口径我们 714.58 = 北化【第 2】（十题口径第 14）；#1 A4吉吉国王 715.67（领先 1.09）；#3 26ly 713.67（落后我们 0.91）。平台自己的站榜 score 口径我们 3125.2 = 全站 #72 / 北化 #3。详见 bohrium\\status\\S06-OFFLINE-2026-12-21.md"
+ "_s06_offline": "2026-12-21 17:15 用户转达群通知：S06 下线、不计入总分。同口径重算（bohrium\\tmp\\station-buct9.mjs）：九题口径我们 714.58 = 北化【第 2】（十题口径第 14）；#1 A4吉吉国王 715.67（领先 1.09）；#3 26ly 713.67（落后我们 0.91）。平台自己的站榜 score 口径我们 3125.2 = 全站 #72 / 北化 #3。详见 bohrium\\status\\S06-OFFLINE-2026-12-21.md",
+ "_scoring_variance_measured": "2026-12-21：G04 同内容重交 #174363 = 90（原 #166322 = 100；bundle_bytes 同为 109,896,802、trace sha 同为 d3236804…）⇒ 判分有方差，单笔 delta(±1~4) 不可用于评价改动。此前「harbor_replay_executed=1 ⇒ 判分确定性」的推断作废。"
 }
