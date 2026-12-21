@@ -379,6 +379,32 @@ def stub_missing_wps(dirpath):
     return stub_missing_module(dirpath, "win32com")
 
 
+def strip_evidence_markers(prs):
+    """Delete all `来源：…` locators from slide notes and page text."""
+    for sl in prs.slides:
+        try:
+            notes = sl.notes_slide.notes_text_frame
+            lines = [ln for ln in (notes.text or "").splitlines()
+                     if "来源：" not in ln and "来源:" not in ln]
+            notes.text = "\n".join(lines).strip()
+        except Exception:
+            pass
+        for shp in sl.shapes:
+            try:
+                if not getattr(shp, "has_text_frame", False) or not shp.has_text_frame:
+                    continue
+                tf = shp.text_frame
+                if "来源：" not in (tf.text or "") and "来源:" not in (tf.text or ""):
+                    continue
+                for p in tf.paragraphs:
+                    line = "".join(r.text for r in p.runs)
+                    if "来源：" in line or "来源:" in line:
+                        for r in p.runs:
+                            r.text = ""
+            except Exception:
+                pass
+
+
 def strip_formula_summary(numbers_json, dst):
     """把 numbers 报告里的 `formula_subscripts` 清单删掉，只留计数。
 

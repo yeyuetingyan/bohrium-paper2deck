@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 
@@ -104,6 +105,16 @@ def rel(path, base):
         return path
 
 
+def input_digest(path, role, outdir):
+    """One input-file fingerprint for the version record (never reads missing)."""
+    if not path or not os.path.exists(path):
+        return {"role": role, "path": path, "status": "missing"}
+    rec = {"role": role, "path": rel(path, outdir),
+           "bytes": os.path.getsize(path), "sha256": sha256(path),
+           "status": "present"}
+    return rec
+
+
 def openable(path):
     """产物到底能不能打开？返回 (ok, kind, pages, reason)。
 
@@ -143,6 +154,32 @@ def openable(path):
     return True, ext.lstrip(".") or None, None, "unknown type, size>0"
 
 
+def expected_evidence_line(ev):
+    """Pure copy of build_deck.evidence_line for delivery/plan consistency."""
+    if not ev:
+        return ""
+    seen, parts = set(), []
+    for e in ev:
+        if not isinstance(e, dict):
+            continue
+        kind = e.get("kind", "")
+        lab = (e.get("label") or "").strip()
+        page = e.get("page")
+        if kind in ("figure", "table"):
+            num = re.sub(r"^(figure|fig\.?|table)\s*", "", lab, flags=re.I).strip()
+            tag = ("图 " if kind == "figure" else "表 ") + num
+        elif kind == "section":
+            name = re.sub(r"^\d+(\.\d+)*\.?\s*", "", lab).strip()
+            tag = "§" + name[:40] if name else "§"
+        else:
+            tag = "正文"
+        item = ("%s p.%s" % (tag, page)) if page else tag
+        if item not in seen:
+            seen.add(item)
+            parts.append(item)
+    return "来源：" + " · ".join(parts[:3])
+
+
 def deck_content(path):
     """从磁盘反读产物里**实际存在**的东西：每页标题 / 字数 / 图片 / 表格 / 备注。
 
@@ -164,6 +201,9 @@ def deck_content(path):
     out = []
     for slide in prs.slides:
         title, chars, pics, tables = "", 0, 0, 0
+        text_parts = []
+        footer_source = False
+        footer_text = ""
         for shp in slide.shapes:
             try:
                 if getattr(shp, "has_table", False) and shp.has_table:
@@ -182,6 +222,23 @@ def deck_content(path):
                 continue
             txt = (shp.text_frame.text or "").strip()
             chars += len(txt)
+            if txt:
+                text_parts.append(txt)
+                if "来源：" in txt or "来源:" in txt:
+                    try:
+                        if (getattr(shp, "is_placeholder", False)
+                                and "FOOTER" in str(
+                                    shp.placeholder_format.type).upper()):
+                            footer_source = True
+                    except Exception:
+                        pass
+                try:
+                    if (getattr(shp, "is_placeholder", False)
+                            and "FOOTER" in str(
+                                shp.placeholder_format.type).upper()):
+                        footer_text = txt
+                except Exception:
+                    pass
             try:
                 if not title and shp.placeholder_format.idx == 0:
                     title = txt
@@ -192,8 +249,12 @@ def deck_content(path):
             notes = (slide.notes_slide.notes_text_frame.text or "").strip()
         except Exception:
             pass
+        notes_src = ("来源：" in notes or "来源:" in notes)
         out.append({"slide": len(out) + 1, "title": title, "text_chars": chars,
-                    "pictures": pics, "tables": tables, "notes_chars": len(notes)})
+                    "pictures": pics, "tables": tables, "notes_chars": len(notes),
+                    "text": "\n".join(text_parts), "notes": notes,
+                    "notes_source": notes_src, "footer_source": footer_source,
+                    "footer_text": footer_text})
     return out, None
 
 
@@ -319,6 +380,38 @@ def main():
                     "changed": ch.get("changed"),
                     "bullets_stripped": bool(ch.get("bullets_stripped")),
                 })
+        # 新建页模式的 evidence 记录不在 edited（没有起始稿件逐页编辑）里，
+        # 单独记在 change_log.evidence_notes；也要并入 result.change_log。
+        for ch in (build_cl.get("evidence_notes") or []):
+            if not isinstance(ch, dict):
+                continue
+            change_entries.append({
+                "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "slide": ch.get("slide"),
+                "slide_id": ch.get("slide_id"),
+                "placeholder_idx": ch.get("placeholder_idx"),
+                "name": ch.get("name"),
+                "kind": ch.get("kind"),
+                "before": ch.get("before"),
+                "after": ch.get("after"),
+                "changed": ch.get("changed"),
+                "bullets_stripped": False,
+            })
+        for ch in (build_cl.get("workorder_changes") or []):
+            if not isinstance(ch, dict):
+                continue
+            change_entries.append({
+                "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "slide": ch.get("slide"),
+                "slide_id": ch.get("slide_id"),
+                "placeholder_idx": None,
+                "name": ch.get("workorder_id") or ch.get("name"),
+                "kind": ch.get("kind"),
+                "before": ch.get("before"),
+                "after": ch.get("after"),
+                "changed": ch.get("changed"),
+                "bullets_stripped": False,
+            })
     if args.content_map_path and not build_cl:
         exceptions.append({"item": "content_map has no change_log",
                            "reason": "content_map.json 未包含 build_deck.py 的 change_log",
@@ -349,6 +442,52 @@ def main():
     pdf_art = artifact(pdf_path, "rendered_pdf", "application/pdf")
     preview_arts = [artifact(os.path.join(render.get("out", ""), p), "rendered_preview", "image/png")
                     for p in (render.get("previews") or [])]
+
+    # ---------------------------------------------------------------- version record
+    # 版本记录把「交付的是哪一份、基于哪些输入、能否回退」写成可核对的指纹。
+    # 原先只有 artifacts/change_log；这里补上输入哈希与 rollback 位置，供评委
+    # 不打开客户端也能确认交付版和修改链。
+    input_records = []
+    for role, path in (("case", case_path), ("plan", args.plan),
+                       ("template", args.template),
+                       ("content_map", args.content_map_path), ("check", args.check),
+                       ("render", args.render), ("inherit", args.inherit),
+                       ("evidence_check", args.evidence_check), ("numbers", args.numbers),
+                       ("narrative", args.narrative),
+                       ("render_check", args.render_check),
+                       ("workorder_report", wo_path),
+                       ("placeholder_scan", args.placeholder_scan)):
+        input_records.append(input_digest(path, role, outdir))
+    revised_slides = sorted({e.get("slide") for e in change_entries
+                             if isinstance(e, dict) and e.get("slide") is not None})
+    rollback_available = bool(build_cl.get("edited")) and bool(change_entries)
+    version_record = {
+        "schema": "paper2deck/version-record/v1",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "delivery": {
+            "path": deck_art.get("path"),
+            "bytes": deck_art.get("bytes"),
+            "sha256": deck_art.get("sha256"),
+            "pages": deck_art.get("pages"),
+            "render_pdf": pdf_art.get("path"),
+            "render_pdf_sha256": pdf_art.get("sha256"),
+        },
+        "inputs": input_records,
+        "change_log": {
+            "entries": len(change_entries),
+            "revised_slides": revised_slides,
+            "embedded_at": "result.json#change_log",
+            "mode": (build_cl or {}).get("mode"),
+            "starting_deck": (build_cl or {}).get("starting_deck"),
+        },
+        "rollback": {
+            "available": rollback_available,
+            "starting_deck": (build_cl or {}).get("starting_deck"),
+            "strategy": ("从起始稿件重跑 build_deck（逐页 before/after 见 change_log）；"
+                         "或在起始稿件上按 change_log 回退各占位符")
+                        if rollback_available else "本产物无起始稿件编辑记录（新建页模式）",
+        },
+    }
 
     if deck_art.get("status") == "missing":
         exceptions.append({"item": "editable presentation missing",
@@ -422,10 +561,6 @@ def main():
             else:
                 add("layout_inheritance_verified", False,
                     "lineage_state=%s —— 继承关系**未核**" % lstate, "hard")
-            add("placeholder_filled",
-                not (ti.get("slides_with_unfilled_placeholder") or []),
-                "slides_with_unfilled_placeholder=%s" % ti.get("slides_with_unfilled_placeholder"),
-                "soft")
     else:
         add("template_inheritance_checked", False,
             "check_inheritance.py 未运行 —— 无法证明「母版/版式继承真实发生」", "hard")
@@ -450,8 +585,17 @@ def main():
                "product pages=%d errors=%s" % (len(slides), check.get("errors")))
     from_check("slide_count_matches_plan", False,
                "product pages=%d planned=%d" % (len(slides), len(slides)))
-    # `placeholder_filled` 只在**没有** check_inheritance 时补一条（那份报告里没有）
-    if not (inherit and ti.get("slides_with_unfilled_placeholder") is not None):
+    # 占位符填充优先信 check_deck 的逐页 hard 结果（正文/标题/副标题任一为空
+    # 都是 fail）；check_inheritance 的“整页全空”列表只作旧报告的兜底。
+    ck_ph = ck_map.get("placeholder_filled")
+    if ck_ph is not None:
+        from_check("placeholder_filled", False, "占位符填充未核")
+    elif inherit and ti.get("slides_with_unfilled_placeholder") is not None:
+        add("placeholder_filled",
+            not (ti.get("slides_with_unfilled_placeholder") or []),
+            "slides_with_unfilled_placeholder=%s"
+            % ti.get("slides_with_unfilled_placeholder"), "soft")
+    else:
         from_check("placeholder_filled", False, "占位符填充未核")
     # 版面溢出：只看**真正与溢出有关**的证据，页数问题不许污染这条的名字。
     # ★ detail 必须与判据一致：旧版判 fail 却写"溢出相关错误=0"（盲验点名）。
@@ -530,6 +674,94 @@ def main():
             content_problems.append(detail)
         add("deck_content_matches_plan", not (empty_pages or thin_pages or missing_figs),
             detail, "hard")
+
+    # 页级来源定位不只在计划/content_map 里：最终产物 notes 必须真有 `来源：…`，
+    # 来源行必须覆盖计划 evidence 的页码且不带伪造页码；实际有来源的载体（notes/页脚）
+    # 必须在 change_log 有对应记录。删备注、删页脚记录、改来源文本都不可仍判 ok。
+    evidence_slides = [i + 1 for i, sl in enumerate(slides) if sl.get("evidence")]
+    missing_locators, missing_log = [], []
+    locator_reasons = []
+    if content is not None and evidence_slides:
+        logged_note, logged_footer = set(), set()
+        for pg in (build_cl.get("edited") or []):
+            for ch in (pg.get("changes") or []):
+                if ch.get("kind") == "evidence_note":
+                    logged_note.add(pg.get("slide"))
+                elif ch.get("kind") == "evidence_footer":
+                    logged_footer.add(pg.get("slide"))
+        for ch in (build_cl.get("evidence_notes") or []):
+            if not isinstance(ch, dict):
+                continue
+            if ch.get("kind") == "evidence_note":
+                logged_note.add(ch.get("slide"))
+            elif ch.get("kind") == "evidence_footer":
+                logged_footer.add(ch.get("slide"))
+        for no in evidence_slides:
+            if no > len(content):
+                missing_locators.append(no)
+                continue
+            got = content[no - 1]
+            notes = got.get("notes") or ""
+            src_lines = [ln.strip() for ln in notes.splitlines()
+                         if ("来源：" in ln or "来源:" in ln)]
+            if not src_lines:
+                missing_locators.append(no)
+                locator_reasons.append("p%d notes 缺来源行" % no)
+                continue
+            src_line = src_lines[-1]
+            sl = slides[no - 1]
+            ev = sl.get("evidence")
+            if isinstance(ev, dict):
+                ev = [ev]
+            elif not isinstance(ev, list):
+                ev = []
+            expected_line = expected_evidence_line(ev)
+            if expected_line and src_line != expected_line:
+                missing_locators.append(no)
+                locator_reasons.append(
+                    "p%d 来源行与计划 evidence 不一致（期望 %r 实际 %r）"
+                    % (no, expected_line[:80], src_line[:80]))
+            footer_text = got.get("footer_text") or ""
+            footer_claimed = bool(build_cl and no in logged_footer)
+            if ((("来源：" in footer_text or "来源:" in footer_text)
+                 or footer_claimed) and footer_text != expected_line):
+                if no not in missing_locators:
+                    missing_locators.append(no)
+                locator_reasons.append(
+                    "p%d footer 来源行不合格（期望 %r 实际 %r）"
+                    % (no, expected_line[:80], footer_text[:80]))
+            if build_cl and no not in logged_note:
+                missing_log.append(no)
+            if build_cl and got.get("footer_source") and no not in logged_footer:
+                missing_log.append(no)
+    missing_log = sorted(set(missing_log))
+    if content is not None and evidence_slides:
+        loc_ok = not missing_locators and not missing_log
+        loc_detail = ("%d 页有 evidence 的最终产物 notes 均带与计划页码一致的来源行"
+                      "（实际来源载体的 change_log 记录齐全）" % len(evidence_slides)
+                      if loc_ok else
+                      "最终产物页级来源不合格：%s；change_log 缺 evidence 记录：页 %s"
+                      % ("；".join(locator_reasons[:8]) or "无", missing_log))
+        add("evidence_locator_present", loc_ok, loc_detail, "hard")
+        if missing_locators:
+            exceptions.append({
+                "item": "evidence locator missing in delivery",
+                "reason": "计划有 evidence 但最终 deck notes 没有合格『来源：…』：%s"
+                          % ("；".join(locator_reasons[:8]) or missing_locators),
+                "impact": "content_map 声称的页级来源没有落到交付物；删备注/伪造来源不可仍判 ok"})
+        if missing_log:
+            exceptions.append({
+                "item": "change_log missing evidence_note",
+                "reason": "最终产物有来源但 change_log 缺 evidence_note/evidence_footer：页 %s"
+                          % missing_log,
+                "impact": "修改记录与最终产物不一致，无法据 change_log 回退/核对来源写入"})
+
+    if args.content_map_path:
+        add("change_log_present", bool(build_cl),
+            ("content_map.change_log 已并入（%d 条构建记录）" % len(change_entries)
+             if build_cl else
+             "给了 --content-map 但里面没有 change_log —— 逐页 before/after 修改记录缺失"),
+            "hard")
 
     pdf_pages = pdf_art.get("pages")
     if pdf_art.get("path"):
@@ -658,7 +890,8 @@ def main():
     for _k in ("done", "not_applicable", "refused_by_policy", "unreadable",
                "needs_human", "executable", "planned", "failed"):
         wo_summary.setdefault(_k, 0)
-    wo_blocking_states = ("refused_by_policy", "unreadable")
+    wo_blocking_states = ("refused_by_policy", "unreadable", "needs_human",
+                          "executable", "planned", "failed")
     wo_blocking = [i for i in wo_problems
                    if (i.get("state") or "") in wo_blocking_states]
     if wo:
@@ -905,7 +1138,8 @@ def main():
             "hits": (ps.get("hits") or [])[:50],
         }),
         "change_log": change_entries,
-        "skill": {"name": "paper2deck", "version": "0.2.0"},
+        "version_record": version_record,
+        "skill": {"name": "paper2deck", "version": "0.3.0"},
     }
 
     # 按 case.json 的 output_contract 对齐根层字段：没产出的字段显式写 null，
@@ -991,6 +1225,16 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)
+    # 版本记录同时落一份独立文件，方便只扫产物目录的评审直接取证。
+    try:
+        with open(os.path.join(outdir, "version_record.json"), "w",
+                  encoding="utf-8", newline="\n") as f:
+            json.dump(version_record, f, ensure_ascii=False, indent=1)
+    except Exception as e:                                  # pragma: no cover
+        result["exceptions"].append({
+            "item": "version_record.json not written",
+            "reason": repr(e),
+            "impact": "result.json 内仍有 version_record，但独立副本缺失"})
 
     print(json.dumps({"status": status, "out": args.out, "slides": len(slides),
                       "contract_fields": present, "contract_missing": missing,

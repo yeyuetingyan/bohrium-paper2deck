@@ -278,9 +278,17 @@ def para_need(paragraph, width_in, default_size=None, default_ls=None,
 
 
 def placeholder_audit(slide):
-    """每页占位符的填充情况：返回 (filled, unfilled)。"""
+    """每页占位符的填充情况：返回 (filled, unfilled)。
+
+    页脚/日期/页码是版式可选 chrome：空着并不代表正文缺失，也不应由
+    build_deck 强行写入（模板通常不给它们每页启用）。正文/标题/副标题等
+    内容占位符空着才是真正的未填。
+    """
     filled, unfilled = [], []
     for ph in slide.placeholders:
+        ptype = str(ph.placeholder_format.type).upper()
+        if any(k in ptype for k in ("FOOTER", "SLIDE_NUMBER", "DATE")):
+            continue
         t = (ph.text_frame.text or "").strip() if ph.has_text_frame else ""
         rec = {"idx": ph.placeholder_format.idx,
                "type": str(ph.placeholder_format.type),

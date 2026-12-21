@@ -158,6 +158,14 @@ def _build_actions():
         # 讲稿/备注
         (r"(?P<page_no>第\s*\d+\s*页)%s%s%s%s" % (_PRE, _NOTES, _PRE, act + tail),
          "set_notes"),
+        # 封面副标题写明受众与时长：没有可直接照抄的文本值，但可以从 case.json
+        # 的 audience/minutes 确定性派生（不是猜内容，来源就是案例约束）。
+        # 以前这条落入 unreadable，封面副标题为空、时长也没落到 deck.minutes。
+        (r"(?:封面页?|首页)[^。；;:：]{0,12}(?:副标题|subtitle)"
+         r"[^。；;:：]{0,12}(?:须|需|应|要)?(?:写明|注明|标注|体现|包含|补充|写出)"
+         r"[^。；;:：]{0,12}(?:受众|听众|audience)"
+         r"[^。；;:：]{0,10}(?:时长|时间|minutes|duration)",
+         "set_subtitle_from_case"),
         # 副标题（主语在前）：`封面页副标题统一为 X`
         (r"%s%s(副标题|subtitle)%s%s" % (_SUBJ, _PRE, _PRE, act + tail),
          "set_subtitle"),
@@ -370,6 +378,31 @@ def classify(item_id, text, extra, ctx):
             continue
         gd = m.groupdict()
         rec["action"] = act
+        if act == "set_subtitle_from_case":
+            # 显式动作词（`改为 写明受众与时长`）不是“派生受众/时长”的要求；
+            # 让正则继续走到普通 set_subtitle，按字面值写入。
+            if re.search(_AL, text):
+                rec["action"] = None
+                continue
+            if COLON_RE.search(text):
+                tail = norm_text(COLON_RE.split(text, 1)[1])
+                if tail:
+                    rec["action"] = "set_subtitle"
+                    rec["state"] = "executable"
+                    rec["evidence"] = {"page": 1, "subtitle": tail}
+                    return rec
+            if re.search(r"(汇报人|报告人|演讲人|主讲人|日期|单位|机构|姓名|导师|作者)",
+                         text):
+                rec["state"] = "needs_human"
+                rec["reason"] = ("工单除受众/时长外还要求汇报人、日期或单位等字段；"
+                                 "本派生只覆盖受众+时长，未假装整条已落地")
+                rec["evidence"] = {"page": 1, "derive": "audience_minutes",
+                                   "source": "case.json", "unsupported": True}
+                return rec
+            rec["state"] = "executable"
+            rec["evidence"] = {"page": 1, "derive": "audience_minutes",
+                               "source": "case.json"}
+            return rec
         # 取值统一走 cut_value：**直接用正则的 value 捕获组**，不做任何事后猜。
         val = cut_value(text, m)
         if act == "set_footer":

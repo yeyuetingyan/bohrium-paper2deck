@@ -4,9 +4,10 @@
 `audit_numbers.py` 的共同坐标系。字段大小写敏感；所有路径**相对 `plan.json` 所在目录**。
 
 > 可以先跑 `plan_assist.py <paper.json> --case case.json --out plan_draft.json` 出一份**骨架**
-> （页序 + 从原文回查过的证据锚点；`--case` 会读固定页数 `slide_count` 写进 `deck.slide_count`），再补三样东西才成稿：`deck.mainline`、每页 `role`、
-> 每页 `claim` + `notes`。骨架过不了 `validate_narrative.py` 是**设计如此**：
-> 主线与叙事角色是模型要做的判断，不是抽出来的。
+> （页序 + 从原文回查过的证据锚点；`--case` 会读固定页数 `slide_count` 写进 `deck.slide_count`，
+> 读 `audience/minutes` 写进 `deck.audience/minutes` 并（仅当两者都在时）生成封面副标题；
+> 四类章节齐全时从原文派生 `deck.mainline` 与每页 `role`，并给内容页生成草稿 `claim` + `notes`）。
+> 仍要按模板补 `layout`/`placeholders` 并改写文案与讲稿；缺 case 事实时不得编造受众/时长。
 
 ## deck
 
@@ -125,7 +126,9 @@
 - `kind`：`figure|table|section|text|equation`；
 - `quote`：10–40 词原文，不改写、不拼接两处不相邻的句子。
 
-`build_deck.py` 会把 evidence 压成页脚一行来源（`来源：图 1 p.3 · §Results p.3`）。
+`build_deck.py` 会把 evidence 压成页脚一行来源（`来源：图 1 p.3 · §Results p.3`），
+同时追加进该页讲稿备注（`kind=evidence_note`）并填入存在且为空的模板 `FOOTER` 占位符；
+`content_map.change_log` 会留下对应 before/after 记录。
 
 ## 阈值汇总（都可从命令行改，改过的值会写进报告）
 

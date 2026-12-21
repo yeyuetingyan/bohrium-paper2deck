@@ -98,6 +98,7 @@ python "$SKILL/scripts/extract_paper.py" "$PAPER_PDF" --out "$W/paper.json" --fi
 产出逐页 `page_text`、图表清单（标签 / 页码 / 图片文件）。**这是后面所有"证据"的坐标系**：
 页码一律是 PDF 物理页序。源材料是纯文本时，用换页符 `\f` 分页即可直接给 `audit_numbers.py --source`。
 若上面探针发现 `/input/material.json` 已含 `page_text` / `sections` / `figures`，**直接把它当 `paper.json`**，跳过本步。
+`plan_assist.py` 会自动归一化常见形态：`page_text` 为 list / dict / `{"page": n, "text": ...}`，`sections` 为 list 或 dict（`title/heading`、`text/content/body`），`figures/tables` 为 list 或 dict（`image/path/file`、`caption/text`），并把相对图片路径按 `material.json` 所在目录解析；缺 `sections` 时按页文本合成章节并在报告中记 `sections_from_pages=true`（只保留原文，不编造内容）。
 
 ### 2. 起草页计划 → `slot_plan.json`
 
@@ -108,13 +109,17 @@ python "$SKILL/scripts/plan_assist.py" "$W/paper.json" --case /input/case.json \
 
 `--case` 会读取固定页数（`slide_count` 等）并写进 `deck.slide_count` / 页数预算；**不要硬编码
 `--max-slides 10`**。确实要临时覆盖才加 `--max-slides N`（`validate_plan --case` 仍按 case 页数精确核对）。
+同时读取 `audience` 与 `minutes`（兼容 `duration_min` / `duration` / `time_limit` / 中文 `时长` 等字段），
+写入 `deck.audience` / `deck.minutes`（并保留 `duration_min`）以及封面副标题（仅当两个事实都在时才自动拼
+`受众 · N 分钟`，缺任一则留空，不编造固定受众或时长）。
 
-`plan_assist` 出的是**骨架**（页序 + 抽取到的证据锚点），不是成稿。必须由模型补三样，
-缺一样叙事链就是断的：
+`plan_assist` 出的是**可直接继续编辑的骨架**（页序 + 回查过的证据锚点 + 从真实章节派生的
+`role` / `mainline`，若四类章节齐全），不是成稿；模型仍需按模板补 `layout` / `placeholders`
+并打磨页面文字。叙事链三样缺一样就是断的：
 
-- `deck.mainline`：`question` / `method` / `results` / `limitations` 四项逐条写；
+- `deck.mainline`：`question` / `method` / `results` / `limitations` 四项逐条写（骨架从论文章节原句派生，可改不可删）；
 - 每页 `role`：词表见 `references/plan-schema.md`（`cover/question/method/result/figure/limitation/closing/...`）；
-- 每页 `claim`（一句话主张）+ `notes`（给嘴用的讲稿，不是页面文字的复读）。
+- 每页 `claim`（一句话主张）+ `notes`（给嘴用的讲稿，不是页面文字的复读）。骨架已生成草稿与来源提示，仍需改写成口语稿。
 
 ### 3. 解剖模板 → `template_map.json`
 
@@ -136,6 +141,9 @@ python "$SKILL/scripts/workorder_run.py" --case /input/case.json \
 并列出搜过的路径，**不假装执行过**。报告里 `executable` 的条目要在第 7 步构建时由
 `build_deck.py --workorder-report` **真正执行**并回填 `before`/`after`；未落地条目由第 9 步
 `make_result.py` 逐条写进 `result.json.exceptions`（`workorder:<id>`）。
+`封面副标题写明受众与时长` 这类没有可直接照抄文本值、但可由 `case` 的 `audience/minutes`
+确定性派生的要求，分类为 `set_subtitle_from_case` 并在构建时写入/确认封面副标题（已满足则保留并
+记 `kept_existing=true`）；显式的 `封面副标题改为 X` 仍按普通 `set_subtitle` 原样取 X。
 
 ### 5. 校验计划（构建之前，三类硬错）
 
@@ -180,6 +188,10 @@ python "$SKILL/scripts/build_deck.py" "$W/slot_plan.json" --out "$O/presentation
 新建模式记 `mode` / `output_pages` / `planned_pages`），第 9 步由 `make_result.py --content-map` 并入
 `result.json.change_log`。
 就地编辑只动文本与备注：不删页、不加页、不换 layout，每条改动记 `before`/`after` 进 `change_log`。
+每页 `evidence` 还会压成 `来源：…` 追加进讲稿备注（`kind=evidence_note`），并在存在且为空的模板
+`FOOTER` 占位符里填入同一来源行；不覆盖模板已有固定页脚，也不新增页面元素改变版式。
+版本可回退性由 `result.json.version_record` 与同目录 `version_record.json` 记录：交付 pptx/pdf 的
+sha256/bytes、case/plan/template/各检查报告的输入指纹、修改条数与 `rollback.available`。
 页数不变量分别报 `slides` / `output_pages` / `pages_match_plan`；起始稿件比计划长时尾部残留会被
 `surplus_deck_pages` 点名，**不静默删页**。
 
@@ -234,7 +246,8 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE_ID" --case /input/case.j
 **工单条目必须进 `result.json`**：每条 `state != done` 的工单条目都会落一条
 `{"item":"workorder:<id>","reason":"<state>: <原因>","detail":"<原要求原文>","action":"<做了什么/明确没做>"}`，
 条目数与工单未落地数**相等**（`tests/selftest.py` 有断言钉死）。
-`not_applicable` 如实记但**不降 status**；`refused_by_policy` / `unreadable` 才让 status 降 `partial`。
+`not_applicable` 如实记但**不降 status**；`refused_by_policy` / `unreadable` /
+`needs_human` / 未执行的 `executable|planned|failed` 都让 status 降 `partial`。
 `--workorder-report` 没给时 make_result 会就地找 `workorder_report.json` —— 别让"工单没落地"
 只活在中间产物里，而对外报告读起来"全好"。
 
@@ -383,7 +396,7 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 | 导出后字体被替换 | 记 `font_substitutions`，说明替代字体与影响页；换通用字体或嵌入 |
 | 导出后文字出界 / 图片被裁 | 改版心或缩图后重新导出，再跑一次 V7 |
 | 工单条目读不懂 / 强人所难 | 标 `needs_human` / `refused_by_policy` 并写原因，**不装作执行过** |
-| 工单有未执行/被拒条目 | 逐条进 `result.json` 的 `exceptions`（`workorder:<id>`），条目数 == 未落地数；被拒/读不懂降 `partial`，不适用不降 |
+| 工单有未执行/被拒条目 | 逐条进 `result.json` 的 `exceptions`（`workorder:<id>`），条目数 == 未落地数；被拒/读不懂/`needs_human`/未执行降 `partial`，不适用不降 |
 | 预算不够（64 请求 / 900 秒） | **先落一版能打开的整册**，再增量改进；不留半成品 |
 
 ---
@@ -420,8 +433,10 @@ python "$SKILL/tests/selftest.py" --keep   # 保留现场
 ├── inherit.json        # 母版血缘
 ├── render.json         # 渲染记录
 ├── render_check.json   # 重开 PDF 的核对
-└── result.json         # 合同字段在根层 + change_log（含 content_map 的逐页 before/after）
+├── version_record.json # 交付/输入 sha256、修改条数、rollback（与 result.version_record 同源）
+└── result.json         # 合同字段在根层 + change_log（含 content_map 的逐页 before/after）+ version_record
 ```
+`result.json.version_record` 与 `version_record.json` 记录交付 pptx/pdf 的 sha256/bytes/pages、输入文件指纹、`rollback.available` 与策略，用于回答"哪一版是交付版、基于什么输入、改坏后怎么回退"；它不替代根层合同字段。
 
 `make_result.py` 自带两条防呆：`summary.contract_fields_missing`（键不存在）与
 `summary.contract_fields_hollow`（键在但值为 `null`/空容器/缺子键）；合同字段清单来自

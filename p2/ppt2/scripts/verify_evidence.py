@@ -54,6 +54,10 @@ def load(path):
 
 def page_texts(paper, pdf_path=None):
     """Page texts from paper.json, or straight from the PDF when available."""
+    def _text(v):
+        if isinstance(v, dict):
+            return str(v.get("text") or v.get("content") or v.get("body") or "")
+        return str(v)
     if pdf_path and os.path.exists(pdf_path):
         try:
             # PyMuPDF 2.x：`fitz` 是已弃用的别名，会发 FutureWarning；优先用真名。
@@ -69,8 +73,51 @@ def page_texts(paper, pdf_path=None):
     pages = paper.get("page_text") or []
     if isinstance(pages, dict):
         items = sorted(pages.items(), key=lambda kv: int(kv[0]))
-        return [v for _, v in items], "paper.json"
-    return list(pages), "paper.json"
+        return [_text(v) for _, v in items], "paper.json"
+    if isinstance(pages, list):
+        if all(isinstance(p, dict) and ("page" in p or "page_no" in p)
+               for p in pages):
+            rows = []
+            for p in pages:
+                try:
+                    no = int(p.get("page", p.get("page_no")))
+                except (TypeError, ValueError):
+                    continue
+                rows.append((no, _text(p)))
+            rows.sort(key=lambda kv: kv[0])
+            return [t for _, t in rows], "paper.json"
+        return [_text(v) for v in pages], "paper.json"
+    return [_text(pages)], "paper.json"
+
+
+def _records(raw):
+    """Normalize figures/tables dict or list (file/path/image aliases)."""
+    out = []
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            d = dict(v) if isinstance(v, dict) else {"caption": str(v)}
+            d.setdefault("id", str(k))
+            if not d.get("label"):
+                d["label"] = str(k)
+            out.append(d)
+    elif isinstance(raw, list):
+        for i, v in enumerate(raw, 1):
+            if isinstance(v, dict):
+                d = dict(v)
+            else:
+                d = {"caption": str(v)}
+            if not d.get("label"):
+                d["label"] = str(d.get("id") or d.get("name") or i)
+            out.append(d)
+    return out
+
+
+def _image_of(rec):
+    for key in ("image", "path", "file", "src", "image_path", "图片"):
+        val = rec.get(key)
+        if val:
+            return str(val)
+    return ""
 
 
 def main(argv=None):
@@ -89,10 +136,10 @@ def main(argv=None):
 
     base = os.path.dirname(os.path.abspath(args.paper))
     figs = {}
-    for f in paper.get("figures") or []:
+    for f in _records(paper.get("figures")):
         figs[str(f.get("label") or f.get("id") or "").lower()] = f
     tabs = {}
-    for t in paper.get("tables") or []:
+    for t in _records(paper.get("tables")):
         tabs[str(t.get("label") or t.get("id") or "").lower()] = t
     norm_pages = [norm(p) for p in pages]
 
@@ -120,7 +167,7 @@ def main(argv=None):
             if not rec:
                 add(sid, "medium", "label_unknown", "figure label not in paper.json: %r" % label)
             else:
-                img = rec.get("image")
+                img = _image_of(rec)
                 if not img:
                     add(sid, "high", "image_missing_field", "%s has no image in paper.json" % label)
                 else:

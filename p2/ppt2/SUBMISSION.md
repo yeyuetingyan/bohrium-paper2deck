@@ -1,6 +1,6 @@
 # SUBMISSION — 学术 PPT 生成与编辑（`ppt-6ad93034`）
 
-作品：**AcademicDeckEvidenceMapper**（`SKILL.md` + 16 个脚本 + 4 篇 reference + 4 个示例（含 `examples/minimal/` 可跑最小输出）+ 5 个测试/自查）
+作品：**AcademicDeckEvidenceMapper**（`SKILL.md` + 17 个脚本 + 4 篇 reference + 4 个示例（含 `examples/minimal/` 可跑最小输出）+ 5 个测试/自查）
 题目要求：组织页面，**也保留证据映射**。本包的方向选的是题面第 5 项
 **「模板约束与导出渲染」**，并把第 1 项的"页级主张与讲解顺序"做成可执行判据一起交付。
 
@@ -74,7 +74,7 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json
 |---|---|
 | 输入 | `case.json`（固定页数 `slide_count` / 受众 / 时长 / `output_contract`）、论文 PDF 或纯文本材料（`/input/material.json` 若含 `page_text`/`sections`/`figures` 可直接当 `paper.json`）、目标模板或起始稿件、可选工单 |
 | 中间产物 | `paper.json`、`slot_plan.json`、`template_map.json`、`workorder_report.json` |
-| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源+`change_log`）、七份检查报告（含 `placeholder_scan.json`）、`result.json`（按 `case.json` 的 `output_contract` 对齐的合同字段在根层 + `change_log`） |
+| 输出 | `presentation.pptx`（可编辑）、真实导出的 `presentation.pdf` + 逐页 PNG、`content_map.json`（页级主张+来源+`change_log`）、七份检查报告（含 `placeholder_scan.json`）、`result.json`（按 `case.json` 的 `output_contract` 对齐的合同字段在根层 + `change_log` + `version_record`）与 `version_record.json` |
 
 ### 关键流程（每步都能独立跑、都带退出码）
 
@@ -105,30 +105,32 @@ python "$SKILL/scripts/make_result.py" --case-id "$CASE" --case /input/case.json
 
 ```bash
 python tests/e2e.py --out tmp/demo          # 从合成论文 PDF 走到 result.json，17 步
-python tests/selftest.py                    # 81 条成对断言（好产物 pass / 坏产物 fail）
+python tests/selftest.py                    # 88 条成对断言（好产物 pass / 坏产物 fail）
 python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 步全 rc=0
 ```
 
-`tests/e2e.py` 实测（2026-12-15 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
+`tests/e2e.py` 实测（2026-12-20 本机复跑，Windows + WPS COM 14.0 渲染，PyMuPDF 2.1 / python-pptx 1.0.2 / Pillow 12.3.0）：
 
 | 段 | 指标 | 实测值 |
 |---|---|---|
 | A 从 PDF 出发 | `extract_paper` 抽出章节 / 图 / 页 | 4 / 1 / 4 |
 | | `plan_assist` 骨架页数 / 用图 / 回查过的引文 | 7 / 1 / 5 |
+| | `plan_assist` 读取 case 后 | `deck.minutes=4`、`audience=组会（同行）`、封面副标题 `组会（同行） · 4 分钟`、`roles=7`、`mainline=true`（R3） |
 | B 成稿与核验 | `validate_plan` / `validate_narrative` | pass / pass |
 | | 数字可溯源 | 38 个数字里 **31 个逐字命中 + 1 条声明例外 + 3 个化学式下标（`SnO2`）+ 3 个定位符**；`numbers_unchecked=0`（**每个数字都有归类，没有"不判"的漏网**）；**high=0 / medium=0 / low=0** |
 | | 产物页数 / 与计划一致 | 7 / `pages_match_plan=true`，`surplus_deck_pages=0` |
-| | 工单账本 | 5 条：**1 条 `done`**（带 before/after）、2 条 `not_applicable`（无页脚占位符 / 指向第 99 页）、1 条 `refused_by_policy`（压字号违规要求）、1 条 `unreadable` —— **4 条未落地全部进 `exceptions`** |
+| | 工单账本 | 5 条：**2 条 `done`**（W01 `set_subtitle_from_case` 确认已有受众+时长、`kept_existing=true`；W02 `set_title`）、2 条 `not_applicable`（无页脚占位符 / 指向第 99 页）、1 条 `refused_by_policy`（压字号违规要求）—— **3 条未落地全部进 `exceptions`** |
 | | `check_deck` | pass，**errors=0** |
 | | 引文核验 | pass，7 条证据全部落在所声明的页上 |
 | | 母版血缘 | `lineage_state=verified` |
 | | 渲染 | `wps-com`，7 页 |
 | | 重开 PDF 实测 | 页面 720×540 pt，宽高比 1.3333 == 画布；字体 `SimSun`/`Calibri`/`ArialMT` **全部已内嵌**；**文字出界 0 处、图片被裁 0 张** |
-| | `result.json` | **`status=partial`**，29 条 `compliance_checks`，hard 失败 **1**（`workorder_items_resolved`），`exceptions` **4** 条 —— **全部是工单条目，条目数 == 工单未落地数** |
-| | 产物体积 | pptx 57,044 B；PDF 120,628 B；result.json 27,262 B（含 `change_log` 24 条：1 条组装 + 1 条 deck build + 22 条逐页 before/after） |
+| | `result.json` | **`status=partial`**，32 条 `compliance_checks`，hard 失败 **1**（`workorder_items_resolved`），`exceptions` **3** 条 —— **全部是工单条目，条目数 == 工单未落地数** |
+| | 可核验性 / 版本 | `change_log` 31 条（含 7 条 `evidence_note`：页级来源写入讲稿备注）；`version_record` 交付件 sha256 与 `editable_source.sha256` 一致，`version_record.json` 同目录落盘，`rollback.available=true` |
+| | 产物体积 | pptx 57,213 B；PDF 120,628 B；result.json 34,727 B |
 
-> 为什么端到端是 `partial` 而不是 `ok`：这份自检工单里**故意**放了 1 条违规要求（把字号压到 9pt 以下）
-> 与 1 条读不懂的要求，本就是"不该执行"的条目 —— 如实拒绝/未执行，`status` 就该是 `partial`。
+> 为什么端到端是 `partial` 而不是 `ok`：这份自检工单里**故意**放了 1 条违规要求（把字号压到 9pt 以下），
+> 本就是"不该执行"的条目 —— 如实拒绝，`status` 就该是 `partial`。
 > `ok` 的语义是"**所有能做的都做了、能核的都核了**"，不是"我没发现问题"。
 
 > 三个 0 不是"没测出东西"的 0：`tests/selftest.py` 里对应的三条注入
@@ -137,7 +139,7 @@ python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 �
 
 ### 与基础 Agent 的对照（同输入同模板）
 
-本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 81 条成对断言里的代表项：
+本包不是"更会写文案"，差别在于**同一批退化有没有人拦**。下表是 88 条成对断言里的代表项：
 左列是注入的坏产物，右列是**检查器实测输出的**判定（`tests/selftest.py` 报告里的原文截取）。
 
 | 注入的坏产物 | 判据 / 实测输出 |
@@ -299,18 +301,77 @@ python examples/minimal/run_example.py --out tmp/minimal   # 最小示例：4 �
    `sample_output.json`（本机实跑示意输出：4 步 rc=0、6 页、55 段文本、0 命中、44019 B）。
    另有 `examples/minimal/README.md` 说明"能证明/不能证明什么"。
 
-**实测（2026-12-19 本机，P6 审核整改后）**：`tests/selftest.py` **81/81、rc=0**（+14 条：占位符 6、discover 7、
-最小示例 1；全部成对：干净 pass / 注入后 fail）；P6：显式 `placeholder_scan` 报 `status=error`（无法运行）→
+**实测（2026-12-20 本机，R3 后）**：`tests/selftest.py` **88/88、rc=0**（R3 新增 7 条：
+`plan_assist_case_metadata` / `plan_assist_material_shapes` / `workorder_subtitle_derived` /
+`version_record_fingerprint` / `evidence_notes_in_delivery` /
+`evidence_locator_not_false_green` / `evidence_log_not_false_green`，全部成对）；P6 的 81 条基础断言
+（占位符 6、discover 7、最小示例 1 等）全部保留且仍过；P6：显式 `placeholder_scan` 报 `status=error`（无法运行）→
 `placeholder_residue=unknown/soft`、`status=ok`、无 `compliance check failed`，真扫到残留仍 fail/hard；
-`tests/e2e.py` **17 步全 rc=0**（新增 `B14.scan_placeholders`，干净产物 0 命中）；注入 7 种占位符到 deck
+`tests/e2e.py` **17 步全 rc=0**（`B14.scan_placeholders`，干净产物 0 命中）；注入 7 种占位符到 deck
 第 3 页 → 7 处命中、`placeholder_residue=fail`。
+
+### R3（2026-12-20）：可核验性、计划输入边界与工单派生
+
+1. **`plan_assist.py` 读全 case 约束 + 归一化 material.json 形态**：
+   - `minutes` 兼容 `duration_min` / `duration` / `time_limit` / 中文 `时长`（旧代码只认
+     `duration_min`，对公开夹具的 `minutes=4` 会静默默认成 12 分钟）；`audience` 兼容中文/对象/列表；
+     写入 `deck.minutes`、`deck.audience`，仅当两者都是 case 事实时才生成封面副标题
+     `受众 · N 分钟`（缺任一留空，不编造）。
+   - `material.json` 的 `page_text`（list / dict / `{page,text}` 记录）、`sections`（list 或 dict，
+     `heading/content` 等别名）、`figures/tables`（list 或 dict，`image/path/file` 等别名，相对图路径
+     按文件目录解析）统一归一化成 `paper.json`；缺 `sections` 时按页文本合成章节并记
+     `sections_from_pages=true`（原样保留文本，不合成科学结论）。
+   - 四类章节齐全时从原文派生 `deck.mainline` 与每页 `role`，并给内容页生成草稿 claim/notes；
+     缺章节仍留 warning 让模型补，叙事校验不会假绿。
+2. **工单派生副标题 `set_subtitle_from_case`**：`封面副标题写明受众与时长` 不再落
+   `unreadable`，而是从 plan/case 的 audience/minutes 确定性派生；已有副标题已满足时保留并记
+   `kept_existing=true`，缺 case 事实时 `needs_human` 不编造；显式 `封面副标题改为 X` 仍走普通
+   `set_subtitle` 原样取值（自检有正反例钉住）。
+3. **页级来源写入讲稿备注 + 空页脚占位符**：就地编辑/新建两条路径都把 `evidence` 的
+   `来源：…` 追加到 notes（已有则不重复），并填入存在且为空的模板 `FOOTER` 占位符（不覆盖模板
+   固定页脚）；`content_map.change_log` 记 `kind=evidence_note` / `evidence_footer` before/after。
+4. **版本记录**：`make_result.py` 在 `result.json` 增 `version_record`（交付 pptx/pdf 的
+   sha256/bytes/pages、case/plan/template/content_map/各检查报告输入指纹、change_log 条数与
+   revised_slides、`rollback.available` 与策略）并同目录写 `version_record.json`；不替代合同字段。
+5. **假绿防线（R3 盲验整改）**：`make_result.py` 反读最终 deck 的 notes/页面，逐页核对计划有
+   `evidence` 的页是否真有 `来源：…`（`evidence_locator_present` hard），并核对 in-place
+   `change_log` 是否真有 `evidence_note` 记录；任一缺失/仅删台账都会写 exception 并降
+   `partial`，不再出现“删掉备注/页脚或删掉 evidence 记录仍 status=ok”；`content_map` 给了但缺
+   `change_log` 也以 `change_log_present` hard 降级。缺 audience/minutes 的 case 不再写
+   默认 12 分钟/默认受众（留空，工单派生遇缺字段落 `needs_human` 不编造）。二轮盲验整改：
+   `sections` dict 的 `heading/content` 真正映射为 title/text；只删 `evidence_footer` 台账、
+   单删 notes 来源或把来源改成 `被篡改 p.99` 都会被 `evidence_locator_present` 抓到
+   （来源行按计划 evidence 精确比对）；工单改写进 `change_log.workorder_changes` 并可回退；
+   工单还要求汇报人/日期/单位等未覆盖字段时落 `needs_human` 不假装整条落地；空页脚来源行
+   10pt 不再触发字体下限告警。三轮盲验整改：`verify_evidence` 支持 `figures/tables` dict 与
+   page_text dict record；`make_result` 采用 `check_deck.placeholder_filled` 的逐页 hard 结果
+   （正文/标题/副标题任一为空即 partial，页脚/日期/页码 chrome 不计）；页脚来源行与 notes 一样
+   按计划 evidence 精确比对（清空/篡改都抓）；`find_quote` 修复 `is not` 身份比较丢含空白短句；
+   `new_from_template` 图页移除空 body 占位符、closing 填/删空 subtitle、来源行统一 10pt；
+   `needs_human`/未执行工单计入 `workorder_items_resolved` hard 降级。
+
+**R3 实测（2026-12-20 本机）**：`tests/selftest.py` **88/88、rc=0**（新增 7 条断言：
+`plan.plan_assist_case_metadata`、`plan.plan_assist_material_shapes`、
+`workorder.subtitle_from_case_derived`、`result.version_record_fingerprint`、
+`result.evidence_notes_written`、`result.evidence_locator_not_false_green`、
+`result.evidence_log_not_false_green`，全部成对：基线 pass / 注入 fail）；`tests/e2e.py` 17 步全 rc=0，
+正常工艺样本 before→after：`plan_draft` 从 `minutes` 缺失/0 role/no mainline/空副标题变为
+`minutes=4`/7 role/mainline/副标题 `组会（同行） · 4 分钟`；工单 W01 `unreadable→done`
+（exceptions 4→3）；deck notes_chars 248→333（+7 条 evidence_note）；`result.json` 新增
+`version_record` 且 delivery sha256 == editable_source sha256（`version_record.json` 同步落盘）；
+workorder 执行也记入 `change_log`（含 W01/W02 的 before/after，共 33 条）；
+deck 57,044→57,213 B，PDF 120,628 B（16:9 7 页，渲染 0 出界/0 裁切/字体内嵌不变），
+`result.status` 仍 `partial`（仅因故意保留的 W04 违规拒绝）。R3 同时吸收独立盲验发现：
+缺 audience/minutes 的 case 不再写默认 12 分钟/默认受众；`封面副标题改为 写明受众与时长`
+仍按字面值而非派生；删掉最终 deck 的来源或删掉 change_log 的 evidence_note 后
+make_result 会以 `evidence_locator_present=fail` + exception 降 `partial`，不再假绿。
 
 ### 已知短板（如实列，不藏）
 
-1. **`plan_assist.py` 出的是骨架**：它给页序与回查过的证据锚点，但不写 `mainline`/`role`/讲稿，
-   所以骨架**故意**过不了 `validate_narrative.py`（2026-12-15 用 e2e 的骨架复跑：status=fail、10 条 errors、3 条 warnings）。
-   主线与叙事角色是模型要做的判断，
-   本包只负责"没做就报出来"，不替模型编。
+1. **`plan_assist.py` 能派生但仍不是成稿**：它给页序、回查过的证据锚点、case 的
+   audience/minutes、从真实章节派生的 role/mainline 与草稿 notes，但不替模型按模板选
+   `layout`/`placeholders`，也不保证每篇论文都能识别出四类章节；缺章节时
+   `validate_narrative.py` 仍会如实 fail，模型必须补写并打磨文案/讲稿。
 2. **数字审计只比数字本身**：同一页有两个相近的数时，它只能证明"这个数在源材料里出现过"，
    不能证明"引用它的语境正确"。这类需要人看一眼（报告里 `numeric_mismatch` 就是给这一步留的）。
 3. **化学式下标按形态判，不是按"前面有字母"判**：`SnO2` 的 2 记 `formula_subscript` 并**逐条列出式样与理由**

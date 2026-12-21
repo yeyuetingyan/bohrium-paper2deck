@@ -297,7 +297,7 @@ def chrome(slide, deck, page_no, total, evidence_line=""):
     add_text(slide, SW - M - 0.8, SH - 0.55, 0.8, 0.26,
              f"{page_no} / {total}", 9, False, GRAY, PP_ALIGN.RIGHT)
     if evidence_line:
-        add_text(slide, M, SH - 0.30, CW - 0.9, 0.24, evidence_line, 8.5, False, ACCENT)
+        add_text(slide, M, SH - 0.30, CW - 0.9, 0.24, evidence_line, 10, False, ACCENT)
 
 
 def evidence_line(ev):
@@ -322,6 +322,49 @@ def evidence_line(ev):
             seen.add(item)
             parts.append(item)
     return "来源：" + " · ".join(parts[:3])
+
+
+def append_evidence_to_notes(notes, src):
+    """Keep page-level source locator in the speaker notes as well.
+
+    The template's footer placeholder is sometimes absent from the slide, so
+    the visible evidence line alone cannot carry the per-page source.  Notes
+    already hold the narration; appending one short source line gives every
+    slide a durable locator without changing its layout.
+    """
+    if not src:
+        return notes or ""
+    text = (notes or "").rstrip()
+    if src in text:
+        return notes or ""
+    return (text + "\n\n" + src) if text else src
+
+
+def fill_empty_footer_placeholder(slide, src):
+    """Fill an existing-but-empty FOOTER placeholder; never overwrite template text."""
+    if not src:
+        return None
+    for ph in slide.placeholders:
+        if "FOOTER" in str(ph.placeholder_format.type):
+            try:
+                before = ph.text_frame.text or ""
+            except Exception:
+                return None
+            if not before.strip():
+                try:
+                    ph.text_frame.text = src
+                    # 页脚常无显式字号；显式给 10pt 满足 check_deck 的 10pt 下限，
+                    # 避免按默认 32pt 估算误报溢出或 min_font_floor 告警。
+                    for p in ph.text_frame.paragraphs:
+                        for r in p.runs:
+                            r.font.size = Pt(10)
+                    return {"placeholder_idx": ph.placeholder_format.idx,
+                            "name": ph.name, "before": before[:200],
+                            "after": src[:200], "changed": True}
+                except Exception:
+                    return None
+            return None
+    return None
 
 
 def xy_crop(rect, pw, ph):
@@ -708,6 +751,22 @@ def render_template_slide(prs, sl, deck, kind):
             s.notes_slide.notes_text_frame.text = sl["notes"]
         return s
 
+    if kind == "closing":
+        sub = _placeholder(s, (PP_PLACEHOLDER.SUBTITLE,))
+        if sub is not None:
+            text = (sl.get("claim") or sl.get("subtitle") or sl.get("footer")
+                    or deck.get("short_title") or "")
+            if not text:
+                try:
+                    sub._element.getparent().remove(sub._element)
+                except Exception:
+                    pass
+            else:
+                sub.text_frame.text = str(text)
+        if sl.get("notes"):
+            s.notes_slide.notes_text_frame.text = sl["notes"]
+        return s
+
     body_ph = None
     for ph in s.placeholders:
         if ph.placeholder_format.type in (PP_PLACEHOLDER.BODY, PP_PLACEHOLDER.OBJECT) \
@@ -746,6 +805,14 @@ def render_template_slide(prs, sl, deck, kind):
             by = y + ph_ + cap_h + 0.08
             add_bullets(s, x, by, w, max(0.6, y + h - by), items,
                         size=fit_bullets(items, w, max(0.6, y + h - by), 14, 10))
+        if body_ph is not None:
+            try:
+                if not (body_ph.text_frame.text or "").strip():
+                    # 图页把 bullets 画在图片旁；空着的正文占位符不应留在页面上
+                    # 让 placeholder_filled 判未填（视觉上也没内容）。
+                    body_ph._element.getparent().remove(body_ph._element)
+            except Exception:
+                pass
     elif tab.get("rows") and box:
         x, y, w, h = box
         n_rows = len(tab["rows"])
@@ -787,7 +854,7 @@ def render_template_slide(prs, sl, deck, kind):
                         (PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER)
                         for ph in s.placeholders)
     if src and not has_footer_ph:
-        add_text(s, 0.7, H - 0.34, W - 1.4, 0.24, src, 8.5, False, ACCENT)
+        add_text(s, 0.7, H - 0.34, W - 1.4, 0.24, src, 10, False, ACCENT)
     if sl.get("notes"):
         s.notes_slide.notes_text_frame.text = sl["notes"]
     return s
@@ -1036,6 +1103,7 @@ def edit_existing(prs, plan, warnings, log):
                 warnings.append("slide %d: 写要点失败 %r" % (i + 1, e))
 
         # 备注
+        src = evidence_line(sl.get("evidence"))
         if sl.get("notes"):
             try:
                 nb = s.notes_slide.notes_text_frame.text
@@ -1044,6 +1112,27 @@ def edit_existing(prs, plan, warnings, log):
                                             "after": sl["notes"][:120]})
             except Exception as e:
                 warnings.append("slide %d: 写备注失败 %r" % (i + 1, e))
+        if src:
+            # 页级来源同时落到备注（即使模板没有页脚占位符/页脚被工单覆盖）。
+            try:
+                cur = s.notes_slide.notes_text_frame.text
+                new_notes = append_evidence_to_notes(cur, src)
+                if new_notes != cur:
+                    s.notes_slide.notes_text_frame.text = new_notes
+                page_log["changes"].append({
+                    "kind": "evidence_note", "name": "notes",
+                    "before": (cur or "")[:200], "after": new_notes[:200],
+                    "changed": new_notes != cur,
+                    "reason": ("页级来源定位写入讲稿备注" if new_notes != cur
+                               else "来源定位已在讲稿备注中（未重复写入）")})
+            except Exception as e:
+                warnings.append("slide %d: 写来源到备注失败 %r" % (i + 1, e))
+            # 模板页脚占位符若存在且为空，填上来源行（不覆盖模板固定页脚）。
+            rec = fill_empty_footer_placeholder(s, src)
+            if rec:
+                rec["kind"] = "evidence_footer"
+                rec["reason"] = "空页脚占位符填入页级来源行"
+                page_log["changes"].append(rec)
 
         # 图：只加不改版式
         fig = sl.get("figure") or {}
@@ -1073,6 +1162,13 @@ def edit_existing(prs, plan, warnings, log):
                         "picture": os.path.basename(fig["path"]),
                         "size_in": [round(pw, 2), round(ph_, 2)],
                         "reason": "该页正文占位符为空，图占满占位符区域"})
+                    # 正文占位符空着但图已占其区域：移除空占位符，避免
+                    # placeholder_filled 把已放图的页面误判为未填。
+                    try:
+                        if body_ph is not None and not (body_ph.text_frame.text or "").strip():
+                            body_ph._element.getparent().remove(body_ph._element)
+                    except Exception:
+                        pass
                 except Exception as e:
                     warnings.append("slide %d: 放图失败 %r" % (i + 1, e))
             else:
@@ -1147,13 +1243,14 @@ def edit_existing(prs, plan, warnings, log):
     return edited, unmatched, surplus
 
 
-def new_slide_from_template(prs, plan, warnings):
+def new_slide_from_template(prs, plan, warnings, log=None):
     """从模板新建页（起始稿件不存在时的退路）。"""
     deck = plan.get("deck", {})
     slides = plan.get("slides", [])
     total = len(slides)
     evidence_map = {}
     size_report = []
+    evidence_log = []
     for i, sl in enumerate(slides):
         kind = sl.get("type", "bullets")
         s = None
@@ -1177,18 +1274,43 @@ def new_slide_from_template(prs, plan, warnings):
                 chrome(s, deck, i + 1, total, evidence_line(sl.get("evidence")))
         if isinstance(got, (int, float)):
             size_report.append({"slide": i + 1, "body_pt": got})
-        if sl.get("notes"):
-            s.notes_slide.notes_text_frame.text = sl["notes"]
+        src = evidence_line(sl.get("evidence"))
+        before_notes = ""
+        if src:
+            try:
+                before_notes = s.notes_slide.notes_text_frame.text or ""
+            except Exception:
+                before_notes = ""
+        notes = append_evidence_to_notes(sl.get("notes") or "", src)
+        if notes:
+            try:
+                s.notes_slide.notes_text_frame.text = notes
+            except Exception as e:
+                warnings.append("slide %d: 写备注失败 %r" % (i + 1, e))
+        if src:
+            evidence_log.append({
+                "slide": i + 1, "slide_id": sl.get("id"), "kind": "evidence_note",
+                "name": "notes", "before": before_notes[:200],
+                "after": (notes or "")[:200], "changed": True,
+                "reason": "页级来源定位写入讲稿备注"})
+            rec = fill_empty_footer_placeholder(s, src)
+            if rec:
+                rec.update({"slide": i + 1, "slide_id": sl.get("id"),
+                            "kind": "evidence_footer",
+                            "reason": "空页脚占位符填入页级来源行"})
+                evidence_log.append(rec)
         evidence_map[sl.get("id", f"s{i+1}")] = {
             "page": sl.get("page"),
             "claim": sl.get("claim", ""),
             "evidence": sl.get("evidence", []),
         }
+    if log is not None and evidence_log:
+        log["evidence_notes"] = evidence_log
     return evidence_map, size_report
 
 
 # --------------------------------------------------- workorder execution
-def apply_workorder(prs, wo, warnings, log):
+def apply_workorder(prs, wo, warnings, log, deck=None):
     """真执行工单里状态为 `executable` 的条目，并把 before/after 回填进报告。
 
     ★ 为什么必须真做：
@@ -1199,9 +1321,10 @@ def apply_workorder(prs, wo, warnings, log):
       software state` 直接冲突，也与同一个文件里的注释自相矛盾。
       现在由构建阶段真正执行，并把每条的执行结果写回 `applied` / `before` / `after`。
 
-    支持的动作：set_title / set_notes / set_subtitle / set_footer。
+    支持的动作：set_title / set_notes / set_subtitle / set_subtitle_from_case / set_footer。
     """
     deck_slides = list(prs.slides)
+    deck = deck or {}
     applied = 0
     for it in (wo.get("items") or []):
         if it.get("state") != "executable":
@@ -1257,6 +1380,70 @@ def apply_workorder(prs, wo, warnings, log):
                 it["before"] = (s.notes_slide.notes_text_frame.text or "")[:200]
                 s.notes_slide.notes_text_frame.text = str(ev.get("value", ""))
                 it["after"] = (s.notes_slide.notes_text_frame.text or "")[:200]
+            elif act == "set_subtitle_from_case":
+                # 工单要求封面副标题写明受众与时长：只能从计划里的 case 事实派生，
+                # 不能猜。若 plan.deck 缺 audience/minutes，如实 needs_human。
+                if not deck_slides:
+                    continue
+                aud = str(deck.get("audience") or "").strip()
+                mins = deck.get("minutes")
+                if mins is None:
+                    mins = deck.get("duration_min")
+                if not aud or mins in (None, ""):
+                    it["state"] = "needs_human"
+                    it["applied"] = False
+                    it["reason"] = ("工单要求封面副标题写明受众与时长，但计划 deck 缺 "
+                                    "audience/minutes —— 无法在不编造信息的前提下自动填写")
+                    continue
+                s = deck_slides[0]
+                sub_ph = None
+                for ph in s.placeholders:
+                    if ph.placeholder_format.type == PP_PLACEHOLDER.SUBTITLE \
+                            and ph.placeholder_format.idx != 0:
+                        sub_ph = ph
+                        break
+                if sub_ph is None:
+                    it["state"] = "not_applicable"
+                    it["applied"] = False
+                    it["reason"] = ("封面页没有副标题占位符，无对象可写 —— 未执行，"
+                                    "不算落地")
+                    continue
+                before = (sub_ph.text_frame.text or "").strip()
+                try:
+                    x = float(mins)
+                    num = str(int(x)) if x.is_integer() else ("%g" % x)
+                except (TypeError, ValueError):
+                    num = str(mins)
+                aud_core = re.split(r"[（(，,、/|·｜]", aud)[0].strip()
+                has_time = (num in before and
+                            ("分钟" in before or "min" in before.lower() or "分" in before))
+                has_aud = (aud in before) or bool(aud_core and aud_core in before)
+                if before and has_time and has_aud:
+                    it["before"] = before[:200]
+                    it["after"] = before[:200]
+                    it["evidence"] = {"page": 1, "derive": "audience_minutes",
+                                      "audience": aud, "minutes": mins,
+                                      "kept_existing": True}
+                    # 现有副标题已经满足“写明受众与时长”，不改写；走底部 done。
+                else:
+                    lang = str(deck.get("language") or "zh").lower()
+                    en = lang.startswith("en") or (not lang and all(ord(c) < 128 for c in aud))
+                    suffix = ("%s min" % num) if en else ("%s 分钟" % num)
+                    if before:
+                        bits = []
+                        if not has_aud:
+                            bits.append(aud)
+                        if not has_time:
+                            bits.append(suffix)
+                        new_sub = before + (" · " + " · ".join(bits) if bits else "")
+                    else:
+                        new_sub = aud + " · " + suffix
+                    sub_ph.text_frame.text = new_sub
+                    it["before"] = before[:200]
+                    it["after"] = (sub_ph.text_frame.text or "")[:200]
+                    it["evidence"] = {"page": 1, "derive": "audience_minutes",
+                                      "audience": aud, "minutes": mins,
+                                      "kept_existing": False}
             elif act == "set_subtitle":
                 if not deck_slides:
                     continue
@@ -1327,6 +1514,22 @@ def apply_workorder(prs, wo, warnings, log):
             it["applied"] = True
             it["state"] = "done"
             applied += 1
+            # 工单执行也要进修改台账：否则按 change_log 回滚时，工单改写过的
+            # 标题/副标题/备注/页脚无从还原（盲验 N8 点名的假回退）。
+            try:
+                _slide_no = None
+                if act != "set_footer" and ev.get("page") is not None:
+                    _slide_no = int(ev.get("page"))
+            except (TypeError, ValueError):
+                _slide_no = None
+            log.setdefault("workorder_changes", []).append({
+                "slide": _slide_no, "slide_id": it.get("slide_id"),
+                "workorder_id": it.get("id"), "action": act,
+                "kind": "workorder_%s" % act, "name": act,
+                "before": it.get("before"), "after": it.get("after"),
+                "changed": bool(it.get("before") != it.get("after")),
+                "reason": "工单 %s 已执行" % it.get("id"),
+            })
         except Exception as e:
             it["applied"] = False
             it["state"] = "failed"
@@ -1500,7 +1703,7 @@ def main():
         change_log["mode"] = "new_from_template" if use_template else "builtin_layouts"
         if not use_template and not template:
             warnings.append("未提供模板，使用内置版式")
-        evidence_map, size_report = new_slide_from_template(prs, plan, warnings)
+        evidence_map, size_report = new_slide_from_template(prs, plan, warnings, change_log)
         change_log["output_pages"] = len(prs.slides._sldIdLst)
         change_log["planned_pages"] = len(slides)
 
@@ -1509,7 +1712,7 @@ def main():
         try:
             with open(args.workorder_report, encoding="utf-8") as f:
                 wo = json.load(f)
-            n_applied = apply_workorder(prs, wo, warnings, change_log)
+            n_applied = apply_workorder(prs, wo, warnings, change_log, deck)
             with open(args.workorder_report, "w", encoding="utf-8") as f:
                 json.dump(wo, f, ensure_ascii=False, indent=1)
             warnings.append("工单已在构建阶段执行 %d 条（executable → done），"

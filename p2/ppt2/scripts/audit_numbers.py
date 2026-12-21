@@ -465,6 +465,13 @@ def main(argv=None):
                        "deck 反向核验**未做**（不是通过）；页面上多余的数字未被发现不代表没有")
             per_slide_deck = []
             deck_unchecked = True
+        # 封面副标题可能由工单从 plan.deck.minutes 派生（`受众 · N 分钟`），
+        # 该数字是案例约束而非论文数据；只允许出现在封面，不进论文数字审计。
+        minutes_allowed = set()
+        _mins = deck_meta.get("minutes")
+        if isinstance(_mins, (int, float)) and not isinstance(_mins, bool):
+            minutes_allowed = {t.replace(",", "") for t, _ in
+                               tokens_of("%g" % float(_mins))}
         for si, toks in enumerate(per_slide_deck):
             plan_toks = set()
             if si < len(slides):
@@ -474,6 +481,8 @@ def main(argv=None):
                 if t.startswith("__ref__"):
                     continue
                 if t.replace(",", "") in plan_toks:
+                    continue
+                if si == 0 and t.replace(",", "") in minutes_allowed:
                     continue
                 deck_extra.append({"slide": si + 1, "token": t})
         if deck_extra:

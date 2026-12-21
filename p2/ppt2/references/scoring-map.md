@@ -11,7 +11,7 @@
 | 任务完成度 15：页数/页序/叙事角色/讲稿/导出件齐备 | `presentation.pptx` + `result.json.content_map[].role` + `narrative_check.json.role_map` + `render.json` | 打开 pptx 逐页对 `content_map`；`check_deck` 的 `slide_count_matches_plan` 必须 pass |
 | 结果正确性 15：数字/图注/引用编号与原文一致，无编造或取整 | `numbers_check.json.by_number`（每条带 `state`/`pages`/`detail`）+ `evidence_check.json.checks` | 抽一条 `numeric_verified` 回原文页核；抽一条 `numeric_rounding` 看是否被判 high |
 | 结果完整性 5：主线/页结构/图表引用/讲解逻辑/模板约束/导出渲染六类要素 | `narrative_check.json.mainline_covered`、`plan_check.json`、`inherit.json`、`render_check.json` | 六份报告各自有 `status`，缺一份就等于缺一类 |
-| 结果可核验性 5：源文件/页级映射/导出件/逐页 diff/日志/版本 | `content_map.json` 与 `content_map.change_log`（`build_deck` 输出）、`result.json.change_log`（`make_result --content-map` 并入）、`result.json.artifacts`（含 sha256/bytes） | `result.json` 的 `editable_source.sha256` 与产物对得上；`change_log` 里每页有 `before`/`after` |
+| 结果可核验性 5：源文件/页级映射/导出件/逐页 diff/日志/版本 | `content_map.json` 与 `content_map.change_log`（`build_deck` 输出）、`result.json.change_log`（`make_result --content-map` 并入）、`result.json.version_record` 与同目录 `version_record.json`（交付/输入 sha256、rollback）、`result.json.artifacts`（含 sha256/bytes） | `result.json` 的 `editable_source.sha256` 与产物对得上；`change_log` 里每页有 `before`/`after`；`version_record.delivery.sha256 == editable_source.sha256` |
 
 ## 使用增益 25
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | 新增能力 5 | `audit_numbers.py`（数字三级归类 + 反向核验）、`check_render.py`（重开 PDF 核字体/包围盒/裁切） | 基础 Agent 通常只"看一眼图"，这两项是**从产物反读**的判据 |
 | 方法改进 5 | `validate_narrative.py`（role→主线要素显式映射 + 页序不变量）、`check_inheritance.py`（主题语义哈希 + 模板 ⊆ 产物） | 都带"为什么不用更简单的判据"的注释（更简单的判据都被负向注入推翻过） |
-| 创新证据 5 | `tests/selftest.py` 的 67 条成对断言 + `references/*.md` 的边界说明 | 每条断言都有一个"把产物改坏"的反例 |
+| 创新证据 5 | `tests/selftest.py` 的 88 条成对断言 + `references/*.md` 的边界说明 | 每条断言都有一个"把产物改坏"的反例 |
 
 ## 可靠体验 10
 

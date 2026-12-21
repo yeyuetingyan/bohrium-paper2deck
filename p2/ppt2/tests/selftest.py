@@ -165,6 +165,41 @@ def baseline(ctx):
             json.dump({"case_id": "selftest-assist", "slide_count": n,
                        "output_contract": ["case_id", "status"]}, f,
                       ensure_ascii=False, indent=1)
+    with open(os.path.join(W, "case_meta.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump({"case_id": "selftest-meta", "slide_count": 6,
+                   "audience": "实验室组会", "minutes": 4, "language": "zh",
+                   "output_contract": ["case_id", "status"]}, f,
+                  ensure_ascii=False, indent=1)
+    # 组织方 material.json 的另一种常见形态：page_text=list of page dicts、
+    # sections=dict（heading/content）、figures=dict（file/caption），
+    # 图路径相对 material.json 所在目录。
+    material_shapes = {
+        "meta": {"title": "自检合成材料（形态测试）"},
+        "page_text": [{"page": i + 1, "text": p} for i, p in enumerate(fixtures.PAGES)],
+        "sections": {
+            "abstract": {"heading": "Abstract", "content": fixtures.PAGES[0], "page": 1},
+            "methods": {"heading": "1. Methods", "content": fixtures.PAGES[1], "page": 2},
+            "results": {"heading": "2. Results and Discussion",
+                        "content": fixtures.PAGES[2], "page": 3},
+            "limitations": {"heading": "3. Limitations",
+                            "content": fixtures.PAGES[3], "page": 4},
+        },
+        "figures": {"fig1": {"file": "figures/fig1.png",
+                             "caption": "图 1 给出两组效率随老化时间的演化",
+                             "page": 3}},
+    }
+    with open(os.path.join(W, "material_shapes.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump(material_shapes, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(W, "case_material.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump({"case_id": "selftest-material", "audience": "组会", "minutes": 5},
+                  f, ensure_ascii=False, indent=1)
+    with open(os.path.join(W, "material_bad.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump({"page_text": [{"page": 1, "text": "只有一页材料。"}]},
+                  f, ensure_ascii=False, indent=1)
     stages = []
 
     def stage(name, script, args, allow_rc=(0,)):
@@ -198,6 +233,14 @@ def baseline(ctx):
     stage("plan_assist", os.path.join(SCRIPTS, "plan_assist.py"),
           ["paper_assist.json", "--case", "case_assist6.json",
            "--out", "plan_assist_draft.json", "--json", "plan_assist.json"])
+    stage("plan_assist_meta", os.path.join(SCRIPTS, "plan_assist.py"),
+          ["paper_assist.json", "--case", "case_meta.json",
+           "--json", "plan_assist_meta.json",
+           "--out", "plan_meta.json"])
+    stage("plan_assist_material", os.path.join(SCRIPTS, "plan_assist.py"),
+          ["material_shapes.json", "--case", "case_material.json",
+           "--json", "plan_assist_material.json",
+           "--out", "plan_material.json"])
     stage("validate_narrative", os.path.join(SCRIPTS, "validate_narrative.py"),
           ["slot_plan.json", "--json", "narrative.json"])
     stage("audit_numbers", os.path.join(SCRIPTS, "audit_numbers.py"),
@@ -387,6 +430,59 @@ def build_cases(ctx, R):
                         (rep.get("deck") or {}).get("max_slides"))),
         "plan_assist --case 必须读 case.slide_count（6 / 5）作为页数预算并写进 deck.slide_count，"
         "不再依赖调用方硬编码 --max-slides")
+
+    # ---------------- R3：case 的受众/时长不是装饰；material.json 形态要健壮
+    add("plan.plan_assist_case_metadata", "plan_assist_case_metadata",
+        lambda rep: (rep.get("case_minutes") == 4
+                     and rep.get("case_audience") == "实验室组会"
+                     and rep.get("deck_minutes") == 4
+                     and "实验室组会" in str(rep.get("cover_subtitle") or "")
+                     and "4" in str(rep.get("cover_subtitle") or "")
+                     and rep.get("roles_assigned", 0) >= 6
+                     and rep.get("mainline_auto") is True,
+                     "case_minutes=%s audience=%s deck_minutes=%s cover=%r roles=%s mainline_auto=%s"
+                     % (rep.get("case_minutes"), rep.get("case_audience"),
+                        rep.get("deck_minutes"), rep.get("cover_subtitle"),
+                        rep.get("roles_assigned"), rep.get("mainline_auto"))),
+        os.path.join(SCRIPTS, "plan_assist.py"),
+        ["paper_assist.json", "--case", "case_assist5.json",
+         "--json", os.path.join(O, "assist_report_5.json"),
+         "--out", os.path.join(O, "assist_plan_5.json")],
+        lambda rep: (rep.get("case_minutes") is None
+                     and rep.get("case_audience") == ""
+                     and rep.get("cover_subtitle") == ""
+                     and rep.get("deck_minutes") is None,
+                     "无 audience/minutes 的 case：case_minutes=%s audience=%r subtitle=%r deck_minutes=%s"
+                     % (rep.get("case_minutes"), rep.get("case_audience"),
+                        rep.get("cover_subtitle"), rep.get("deck_minutes"))),
+        "case.json 的 minutes/audience（含别名与中文）必须读进 deck.minutes/audience 并写入封面副标题；"
+        "没有这两个事实时（case_assist5）不得编造默认受众/时长或封面副标题；roles/mainline 由论文真实章节派生，"
+        "不再让骨架缺 role/mainline 等模型手工补")
+
+    add("plan.plan_assist_material_shapes", "plan_assist_material_shapes",
+        lambda rep: (rep.get("slides", 0) >= 5
+                     and rep.get("figures_used") == 1
+                     and rep.get("quotes_verified", 0) >= 1
+                     and rep.get("sections_from_pages") is False
+                     and (rep.get("section_titles") or [])[:2] == ["Abstract",
+                                                                   "1. Methods"],
+                     "material_shapes：slides=%s figures_used=%s quotes=%s "
+                     "sections_from_pages=%s titles=%s"
+                     % (rep.get("slides"), rep.get("figures_used"),
+                        rep.get("quotes_verified"), rep.get("sections_from_pages"),
+                        (rep.get("section_titles") or [])[:4])),
+        os.path.join(SCRIPTS, "plan_assist.py"),
+        ["material_bad.json", "--json", os.path.join(O, "plan_material_bad_report.json"),
+         "--out", os.path.join(O, "plan_material_bad.json")],
+        lambda rep: (rep.get("slides", 0) <= 3
+                     and rep.get("sections_from_pages") is True
+                     and rep.get("quotes_verified", 0) == 0,
+                     "bad material：slides=%s sections_from_pages=%s quotes=%s"
+                     % (rep.get("slides"), rep.get("sections_from_pages"),
+                        rep.get("quotes_verified"))),
+        "组织方 material.json 的 page_text=list[dict]/sections=dict(heading,content)/"
+        "figures=dict(file) 必须归一化并正常出页与验证引文；只有一页无章节的坏材料走页文本合成章节，"
+        "只出诚实的少量页面，不凭空造内容")
 
     # ---------------- validate_narrative
     def narr(fn, tag):
@@ -1333,6 +1429,193 @@ def build_cases(ctx, R):
         "make_result 必须自己就地找到 work/workorder_report.json 并把未落地条目写进 exceptions ——"
         "否则 result.json 的 exceptions=[] 会让 status=ok 读起来像「工单全做了」")
 
+    # ---------------- R3：工单「封面副标题写明受众与时长」自动派生
+    wo_done = os.path.join(W, "workorder_report.json")
+    with open(os.path.join(W, "wo_literal.json"), "w", encoding="utf-8",
+              newline="\n") as f:
+        json.dump([{"id": "L01", "requirement": "封面副标题改为 自定副标题"},
+                   {"id": "L02",
+                    "requirement": "封面副标题改为 写明受众与时长"},
+                   {"id": "L03",
+                    "requirement": "封面副标题写明受众、时长与汇报人"}], f,
+                  ensure_ascii=False, indent=1)
+    def _w01():
+        try:
+            with open(wo_done, encoding="utf-8") as f:
+                items = json.load(f).get("items") or []
+        except Exception:
+            return {}
+        return next((x for x in items if x.get("id") == "W01"), {})
+    def _wo_literal_bad(rep):
+        items = (json.load(open(os.path.join(O, "wo_literal_report.json"),
+                                encoding="utf-8")).get("items") or [])
+        by = {x.get("id"): x for x in items}
+        a, b = by.get("L01") or {}, by.get("L02") or {}
+        c = by.get("L03") or {}
+        ok = (a.get("state") == "executable" and a.get("action") == "set_subtitle"
+              and (a.get("evidence") or {}).get("subtitle") == "自定副标题"
+              and b.get("state") == "executable" and b.get("action") == "set_subtitle"
+              and (b.get("evidence") or {}).get("subtitle") == "写明受众与时长"
+              and c.get("state") == "needs_human")
+        return ok, ("L01=%s/%s; L02=%s/%s; L03=%s; evidence=%s"
+                    % (a.get("action"), (a.get("evidence") or {}).get("subtitle"),
+                       b.get("action"), (b.get("evidence") or {}).get("subtitle"),
+                       c.get("state"), b.get("evidence")))
+    add("workorder.subtitle_from_case_derived", "workorder_subtitle_derived",
+        lambda rep: (lambda w: (
+            w.get("state") == "done"
+            and w.get("action") == "set_subtitle_from_case"
+            and ((w.get("evidence") or {}).get("derive") == "audience_minutes")
+            and ((w.get("evidence") or {}).get("kept_existing") in (True, False)),
+            "W01 state=%s action=%s evidence=%s"
+            % (w.get("state"), w.get("action"), w.get("evidence"))))(_w01()),
+        os.path.join(SCRIPTS, "workorder_run.py"),
+        ["--case", "case.json", "--workorder", "wo_literal.json",
+         "--slide-count", 7, "--out", os.path.join(O, "wo_literal_report.json")],
+        _wo_literal_bad,
+        "工单要求「封面副标题写明受众与时长」时，从 case/plan 的 audience/minutes 派生"
+        "（build_deck 落成 done），不再落 unreadable；但显式的「封面副标题改为 自定副标题」"
+        "与「封面副标题改为 写明受众与时长」都仍必须走普通 set_subtitle 原样取值，不能被派生规则抢走")
+
+    # ---------------- R3：版本记录 + 页级来源写入备注
+    try:
+        with open(os.path.join(O, "content_map.json"), encoding="utf-8") as f:
+            _cm = json.load(f)
+        _cm.pop("change_log", None)
+        with open(os.path.join(W, "cm_no_log.json"), "w", encoding="utf-8",
+                  newline="\n") as f:
+            json.dump(_cm, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+    def _baseline_result():
+        try:
+            with open(os.path.join(O, "result.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def _version_base(_rep):
+        r = _baseline_result()
+        vr = r.get("version_record") or {}
+        d = vr.get("delivery") or {}
+        ed = r.get("editable_source") or {}
+        ok = (bool(r)
+              and d.get("sha256") == ed.get("sha256")
+              and d.get("bytes") == ed.get("bytes")
+              and (vr.get("rollback") or {}).get("available") is True
+              and any(i.get("role") == "template" and i.get("sha256")
+                      for i in (vr.get("inputs") or []))
+              and any(i.get("role") == "content_map" and i.get("sha256")
+                      for i in (vr.get("inputs") or [])))
+        return ok, ("delivery_sha=%s editable_sha=%s rollback=%s inputs=%s"
+                    % (d.get("sha256"), ed.get("sha256"),
+                       (vr.get("rollback") or {}).get("available"),
+                       [i.get("role") for i in (vr.get("inputs") or [])
+                        if i.get("sha256")]))
+
+    def _version_bad(rep):
+        vr = rep.get("version_record") or {}
+        n = sum(1 for e in (rep.get("change_log") or [])
+                if isinstance(e, dict) and e.get("kind") == "evidence_note")
+        ok = ((vr.get("rollback") or {}).get("available") is False and n == 0)
+        return ok, "no change_log: rollback=%s evidence_notes=%s" % (
+            (vr.get("rollback") or {}).get("available"), n)
+
+    add("result.version_record_fingerprint", "version_record_fingerprint",
+        _version_base,
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_version.json",
+                          content_map_path="cm_no_log.json"),
+        _version_bad,
+        "交付版 result.json 必须带 version_record（交付件 sha256/bytes、输入模板与计划指纹、"
+        "rollback 可用性）；删掉 content_map.change_log 后 rollback 必须如实变 false，"
+        "且不得把不存在的 evidence_note 修改记录当已发生")
+
+    def _notes_base(_rep):
+        r = _baseline_result()
+        n = sum(1 for e in (r.get("change_log") or [])
+                if isinstance(e, dict) and e.get("kind") == "evidence_note")
+        return n >= 5, "evidence_note entries=%s" % n
+
+    def _notes_bad(rep):
+        n = sum(1 for e in (rep.get("change_log") or [])
+                if isinstance(e, dict) and e.get("kind") == "evidence_note")
+        return n == 0, "no change_log evidence_notes=%s" % n
+
+    add("result.evidence_notes_written", "evidence_notes_in_delivery",
+        _notes_base,
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_no_notes_meta.json",
+                          content_map_path="cm_no_log.json"),
+        _notes_bad,
+        "就地编辑产物把页级来源写进讲稿备注，并在 content_map/result.change_log 留 "
+        "evidence_note 记录；没有构建修改记录时不能声称写过备注来源")
+
+    # ---------------- R3：最终产物/修改记录里的 evidence 不得假绿
+    no_ev_deck = mutate.pptx_variant(
+        deck, os.path.join(O, "deck_no_evidence.pptx"),
+        mutate.strip_evidence_markers)
+    try:
+        with open(os.path.join(O, "content_map.json"), encoding="utf-8") as f:
+            _cm_ev = json.load(f)
+        for pg in ((_cm_ev.get("change_log") or {}).get("edited") or []):
+            pg["changes"] = [ch for ch in (pg.get("changes") or [])
+                             if ch.get("kind") not in ("evidence_note",
+                                                       "evidence_footer")]
+        with open(os.path.join(W, "cm_no_evidence_log.json"), "w",
+                  encoding="utf-8", newline="\n") as f:
+            json.dump(_cm_ev, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+    def _loc_base(_rep):
+        r = _baseline_result()
+        sts = statuses(r, "evidence_locator_present")
+        ok = r.get("status") == "ok" and sts == ["pass"]
+        return ok, "baseline status=%s evidence_locator_present=%s" % (
+            r.get("status"), sts)
+
+    def _loc_bad(rep):
+        sts = statuses(rep, "evidence_locator_present")
+        ok = (rep.get("status") == "partial"
+              and "fail" in sts
+              and any(e.get("item") == "evidence locator missing in delivery"
+                      for e in (rep.get("exceptions") or [])))
+        return ok, "status=%s evidence_locator_present=%s exceptions=%s" % (
+            rep.get("status"), sts,
+            [e.get("item") for e in (rep.get("exceptions") or [])
+             if "evidence" in str(e.get("item"))])
+
+    add("result.evidence_locator_not_false_green", "evidence_locator_present",
+        _loc_base,
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(no_ev_deck, "bad_result_no_ev_deck.json"),
+        _loc_bad,
+        "把最终 deck 的 notes/页面『来源：…』全部删掉后重跑 make_result："
+        "必须判 evidence_locator_present=fail、status=partial，并写 exception，"
+        "不许因页数/字数还在就继续 ok")
+
+    def _evlog_bad(rep):
+        sts = statuses(rep, "evidence_locator_present")
+        ok = (rep.get("status") == "partial"
+              and "fail" in sts
+              and any(e.get("item") == "change_log missing evidence_note"
+                      for e in (rep.get("exceptions") or [])))
+        return ok, "status=%s evidence_locator_present=%s exceptions=%s" % (
+            rep.get("status"), sts,
+            [e.get("item") for e in (rep.get("exceptions") or [])])
+
+    add("result.evidence_log_not_false_green", "evidence_locator_present",
+        _loc_base,
+        os.path.join(SCRIPTS, "make_result.py"),
+        clean_result_args(deck, "bad_result_no_ev_log.json",
+                          content_map_path="cm_no_evidence_log.json"),
+        _evlog_bad,
+        "把 content_map.change_log 里的 evidence_note/evidence_footer 记录删掉后重跑："
+        "必须判 change_log 与最终产物不一致（evidence_locator_present=fail、"
+        "status=partial、exception），不能让假台账继续报告 ok")
+
     # ================ R2：残留占位符扫描（成对：干净 pass / 有残留 fail）
     def clean_scan_base(rep):
         sts = statuses(rep, "placeholder_residue")
@@ -1831,6 +2114,12 @@ def base_report_for(check, R):
         "workorder_items_not_applicable": "make_result",
         "workorder_report_source": "make_result",
         "plan_assist_case_slide_count": "plan_assist",
+        "plan_assist_case_metadata": "plan_assist_meta",
+        "plan_assist_material_shapes": "plan_assist_material",
+        "workorder_subtitle_derived": "workorder_run",
+        "version_record_fingerprint": "make_result",
+        "evidence_notes_in_delivery": "make_result",
+        "evidence_locator_present": "make_result",
         "contract_fields_source": "make_result",
         "change_log": "make_result",
         # R2：残留占位符扫描 / 输入自动发现 / 最小示例
