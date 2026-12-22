@@ -1,0 +1,13 @@
+{
+  "materials": [
+    {"id": "M1", "title": "Yield notes", "path": "minimal_notes.md", "page": 2, "available": true,
+     "text": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."},
+    {"id": "M2", "title": "Table 2 subgroup breakdown", "path": "minimal_table2.csv", "page": null,
+     "available": false, "missing_reason": "missing_page"}
+  ],
+  "citations": [
+    {"key": "S1", "title": "Synthetic yield trial", "authors": "Demo Author", "year": 2024,
+     "journal": "Demo Journal", "doi": "10.0000/demo.s1", "page": 2,
+     "quote": "Treatment increased yield by 25% compared with the control."}
+  ]
+}

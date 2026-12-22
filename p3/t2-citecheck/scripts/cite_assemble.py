@@ -34,27 +34,38 @@ def make_report(result, checklist, materials):
         (s.get("issue_counts") or {}).get("quote_mismatch", 0),
         (s.get("issue_counts") or {}).get("unsupported_claim", 0)))
     lines.append("")
-    lines.append("## 1. 逐条核验清单")
+    lines.append("## 1. 逐条核验清单（位置 / 原文 / 判定 / 严重度 / 修改建议）")
     lines.append("")
-    lines.append("| claim | 位置 | 引用 | 判定 | 问题类型 | 来源/页码 | 来源原文 | 依据 |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| claim | 位置 | 原文 | 类别 | 判定 | 严重度 | 引用存在 | 引用支持 | 问题类型 | 来源/页码/逐字引文 | 修改建议 |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for f in result.get("findings") or []:
-        loc = f.get("claim_locator") or {}
+        loc = f.get("location") or f.get("claim_locator") or {}
         loc_s = "%s p%s" % (loc.get("path") or "-", loc.get("paragraph") if loc.get("paragraph") is not None else "-")
         src = f.get("source") or "-"
         if f.get("source_title"):
             src += " / " + str(f.get("source_title"))
         page = f.get("page")
-        quote = f.get("quote") or ""
+        quote = f.get("verbatim_quote") or f.get("quote") or ""
         ev = f.get("evidence") or {}
         why = ev.get("rule") or ""
         if f.get("issue_type") == "fabricated_citation":
             why = "引用键在资料库与参考文献表中都不存在"
-        lines.append("| %s: %s | %s | %s | %s | %s | %s p%s | %s | %s |" % (
-            f.get("claim_id"), md_escape(f.get("claim"))[:160], md_escape(loc_s),
-            md_escape(f.get("citation")), f.get("verdict"), f.get("issue_type"),
-            md_escape(src), page if page is not None else "?",
-            md_escape(quote)[:220], md_escape(why)[:160]))
+        cat_s = "%s / %s" % (f.get("category") or "-", ",".join(f.get("categories") or []))
+        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s p%s: %s | %s |" % (
+            f.get("claim_id"), md_escape(loc_s), md_escape(f.get("claim"))[:140],
+            md_escape(cat_s), f.get("verdict"), f.get("severity"),
+            f.get("citation_exists"), f.get("citation_supports"),
+            f.get("issue_type"), md_escape(src), page if page is not None else "?",
+            md_escape(quote)[:180], md_escape(f.get("suggestion") or why)[:160]))
+    lines.append("")
+    lines.append("### 六类问题计数")
+    lines.append("")
+    cats = (result.get("summary") or {}).get("categories") or {}
+    counts = (result.get("summary") or {}).get("category_counts") or {}
+    for k, label in cats.items():
+        lines.append("- %s（`%s`）：%d" % (label, k, counts.get(k, 0)))
+    lines.append("")
+    lines.append("> 判定列中 `citation_exists` 表示引用的来源是否存在于资料库；`citation_supports` 表示该来源原文是否真正支持论断。")
     lines.append("")
     lines.append("## 2. 需要处理的问题")
     lines.append("")
@@ -133,6 +144,21 @@ def main():
         "summary": summary,
         "claims": checklist.get("claims") or [],
         "findings": findings,
+        "itemized_checklist": [{
+            "finding_id": f.get("finding_id"), "claim_id": f.get("claim_id"),
+            "location": f.get("location"), "original_text": f.get("original_text"),
+            "verdict": f.get("verdict"), "severity": f.get("severity"),
+            "suggestion": f.get("suggestion"), "category": f.get("category"),
+            "categories": f.get("categories"), "issue_type": f.get("issue_type"),
+            "citation_exists": f.get("citation_exists"),
+            "citation_supports": f.get("citation_supports"),
+            "source": f.get("source"), "source_title": f.get("source_title"),
+            "page": f.get("page"), "verbatim_quote": f.get("verbatim_quote"),
+            "evidence": f.get("evidence"),
+        } for f in findings],
+        "categories": summary.get("categories") or {},
+        "category_counts": summary.get("category_counts") or {},
+        "citation_exists_vs_supports": summary.get("citation_exists_vs_supports") or {},
         "sources": checklist.get("sources") or materials.get("sources") or [],
         "evidence": findings,
         "uncertainty": {

@@ -105,6 +105,28 @@ def make_at_input(root):
     return inp
 
 
+def make_sixcat_input(root):
+    """Explicit six-category fixture: each official category must be judgeable."""
+    inp = os.path.join(root, "input")
+    os.makedirs(inp, exist_ok=True)
+    cats = ["fact_check", "citation_support", "method_design",
+            "statistical_reporting", "argument_chain", "academic_norms"]
+    claims = [{
+        "id": "K%d" % (i + 1),
+        "text": "Claim %d reports a result [S1]." % (i + 1),
+        "category": cat,
+        "citations": [{"key": "S1", "page": 1}],
+    } for i, cat in enumerate(cats)]
+    jsave(os.path.join(inp, "case.json"), {
+        "case_id": "selftest-sixcat-001",
+        "claims": claims,
+        "sources": [{"id": "S1", "title": "Six category source",
+                     "pages": [{"page": 1, "text": "An unrelated statement about a different system."}]}],
+    })
+    open(os.path.join(inp, "task.md"), "w", encoding="utf-8").write("# 任务\n六类问题分类。\n")
+    return inp
+
+
 def main():
     failures = []
     checks = []
@@ -160,6 +182,42 @@ def main():
                   for x in ("lunar sample", "activation energy", "Bananas")),
               "report missing one of the negative claims")
         check("check_rc0", jload(os.path.join(work, "checks.json"))["status"] == "pass")
+        official_fields = ("location", "original_text", "verdict", "severity", "suggestion",
+                           "category", "categories", "citation_exists", "citation_supports",
+                           "verbatim_quote")
+        check("official_checklist_fields",
+              all(all(k in f for k in official_fields) for f in checklist["findings"]) and
+              findings["C1"]["citation_exists"] is True and findings["C1"]["citation_supports"] is True and
+              findings["C2"]["citation_exists"] is False and findings["C2"]["citation_supports"] is False and
+              findings["C3"]["citation_exists"] is True and findings["C3"]["citation_supports"] is False and
+              len(result.get("itemized_checklist") or []) == len(checklist["findings"]) and
+              all(x in open(os.path.join(out, "report.md"), encoding="utf-8").read()
+                  for x in ("修改建议", "引用存在", "引用支持")),
+              (findings["C1"], findings["C2"], findings["C3"], result.get("itemized_checklist")))
+
+        # Official six-category fixture: summary must expose all six categories.
+        six_in = make_sixcat_input(os.path.join(td, "six"))
+        six_work = os.path.join(td, "sixwork")
+        six_ok = True
+        six_detail = ""
+        for script, args in [
+            ("cite_prep.py", ["--input", six_in, "--work", six_work]),
+            ("cite_verify.py", ["--work", six_work]),
+            ("cite_check.py", ["--work", six_work]),
+        ]:
+            p = run(os.path.join(SCRIPTS, script), *args)
+            if p.returncode != 0:
+                six_ok = False
+                six_detail += "%s rc=%s %s" % (script, p.returncode, (p.stdout + p.stderr)[-200:])
+        six_cl = jload(os.path.join(six_work, "checklist.json")) if os.path.exists(
+            os.path.join(six_work, "checklist.json")) else {}
+        six_counts = (six_cl.get("summary") or {}).get("category_counts") or {}
+        six_cats = ["fact_check", "citation_support", "method_design",
+                    "statistical_reporting", "argument_chain", "academic_norms"]
+        check("six_categories_all_judgeable",
+              six_ok and all(six_counts.get(k, 0) >= 1 for k in six_cats) and
+              all((six_cl.get("summary") or {}).get("categories", {}).get(k) for k in six_cats),
+              (six_ok, six_detail, six_counts))
 
         # Negative injection 1: pretend the fabricated citation is supported.
         bad_work = os.path.join(td, "bad_work")

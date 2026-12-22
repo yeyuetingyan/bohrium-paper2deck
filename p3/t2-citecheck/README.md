@@ -62,3 +62,10 @@ python scripts/cite_assemble.py --input examples/demo --work /tmp/citecheck-work
 - 词面支持度是保守筛查，不替代领域专家对语义的最终判断；同义改写、跨段推论、反讽需要人工复核。
 - 只读取输入材料，不联网检索、不据标题补全文；PDF 文本层质量差时如实记录。
 - 输入多份稿件/多个来源时按文件顺序处理；复杂引用格式若未识别，会作为 `no_citation` 明确暴露，而不是猜来源。
+
+## 返修版新增（2026-12-22）
+
+- 官方清单对齐：逐条含 `location / original_text / verdict / severity / suggestion`，六类问题 `fact_check / citation_support / method_design / statistical_reporting / argument_chain / academic_norms` 固定计数，`citation_exists` 与 `citation_supports` 分列，`verbatim_quote` + 页码定位。
+- `RUNBOOK.md`：完整调用/输入输出/关键方法/适用条件/限制/失败处理/自查/脚本资源表。
+- `EVIDENCE-GAIN.md` + `evidence-gain/`：同输入 base vs Skill 可复跑对照与原始输出；`scripts/gain_compare.py`。
+- `examples/minimal/`：最小调用示例（**示例，非正式案例结果**）。

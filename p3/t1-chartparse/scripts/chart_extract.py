@@ -100,6 +100,92 @@ def axis_tolerance(axis, cal_value):
     return max(0.02 * span, 0.02 * abs(cal_value or 0.0), 1e-6)
 
 
+def is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+
+
+def unit_magnitude(unit):
+    """Describe printed unit and SI prefix magnitude without unit conversion."""
+    s = str(unit or "").strip()
+    if not s:
+        return {"printed": None, "prefix": None, "exponent": None,
+                "base_unit": None, "status": "not_reported"}
+    # Non-prefix / base units must win before SI prefix splitting (min, ppm, counts...).
+    base_units = {"%", "‰", "°C", "K", "M", "m", "s", "h", "min", "V", "A", "Hz",
+                  "Pa", "mol", "Da", "bp", "kb", "x", "times", "rpm", "g", "L",
+                  "eV", "J", "W", "N", "C", "ppm", "ppb", "ppt", "counts", "count"}
+    if s in base_units:
+        return {"printed": s, "prefix": None, "exponent": 0, "base_unit": s,
+                "status": "parsed_base"}
+    prefixes = [("da", 1), ("k", 3), ("M", 6), ("G", 9), ("T", 12),
+                ("m", -3), ("u", -6), ("µ", -6), ("μ", -6), ("n", -9),
+                ("p", -12), ("c", -2), ("d", -1)]
+    # A bare unit such as "m" or "M" is not a prefix on an empty base unit.
+    for pref, exp in prefixes:
+        if s.startswith(pref) and len(s) > len(pref) and not s.startswith("mol"):
+            return {"printed": s, "prefix": pref, "exponent": exp,
+                    "base_unit": s[len(pref):], "status": "parsed_prefix"}
+    return {"printed": s, "prefix": None, "exponent": 0, "base_unit": s,
+            "status": "unparsed_prefix_treated_as_base"}
+
+
+def decimal_places(values):
+    dp = 0
+    for v in values:
+        s = ("%g" % float(v))
+        if "e" in s.lower():
+            continue
+        if "." in s:
+            dp = max(dp, len(s.split(".", 1)[1]))
+    return dp
+
+
+def axis_summary(ax, cal):
+    """Tick start/end/interval, unit magnitude and resolution for one axis."""
+    vals = []
+    for t in (ax or {}).get("ticks") or []:
+        try:
+            vals.append(float(t["value"]))
+        except Exception:
+            pass
+    vals = sorted(set(vals))
+    interval = None
+    interval_type = None
+    if len(vals) >= 2:
+        if (ax or {}).get("scale", "linear").lower() == "log":
+            ratios = [vals[i + 1] / vals[i] for i in range(len(vals) - 1) if vals[i] > 0]
+            if ratios:
+                ratios.sort()
+                interval = round(ratios[len(ratios) // 2], 6)
+                interval_type = "ratio"
+        else:
+            diffs = [abs(vals[i + 1] - vals[i]) for i in range(len(vals) - 1)]
+            diffs.sort()
+            interval = round(diffs[len(diffs) // 2], 6) if diffs else None
+            interval_type = "additive"
+    resolution = None
+    if cal and cal.get("ok"):
+        slope = abs(float(cal.get("slope") or 0.0))
+        if slope > 0 and (ax or {}).get("scale", "linear").lower() != "log":
+            resolution = round(slope, 6)
+    stated_precision = ax.get("precision") if is_number(ax.get("precision")) else None
+    precision = stated_precision if stated_precision is not None else resolution
+    return {
+        "tick_start": vals[0] if vals else None,
+        "tick_end": vals[-1] if vals else None,
+        "tick_interval": interval,
+        "interval_type": interval_type,
+        "tick_count": len(vals),
+        "unit": ax.get("unit"),
+        "unit_magnitude": unit_magnitude(ax.get("unit")),
+        "resolution": resolution,
+        "precision": precision,
+        "precision_source": "reading" if stated_precision is not None else "derived_from_ticks",
+        "decimal_places": (int(ax.get("decimal_places"))
+                           if is_number(ax.get("decimal_places")) else decimal_places(vals)),
+    }
+
+
 def pixel_color(rows, x, y, w, h, radius=1):
     vals = []
     for yy in range(max(0, y - radius), min(h, y + radius + 1)):
@@ -201,16 +287,23 @@ def main():
             rows = None
     # If inventory lacks input_dir (older prep), derive it from known layout is impossible; charts still work with facts dimensions.
     ax_in = reading.get("axes") or {}
-    cal_x = fit_axis(ax_in.get("x"))
-    cal_y = fit_axis(ax_in.get("y"))
+    axis_names = ["x", "y"] + (["y2"] if ax_in.get("y2") else [])
+    cal_by_name = {name: fit_axis(ax_in.get(name)) for name in axis_names}
+    cal_x = cal_by_name["x"]
+    cal_y = cal_by_name["y"]
+    cal_y2 = cal_by_name.get("y2")
     axes_out = {}
-    for name, ax, cal in (("x", ax_in.get("x") or {}, cal_x), ("y", ax_in.get("y") or {}, cal_y)):
+    for name in axis_names:
+        ax = ax_in.get(name) or {}
+        cal = cal_by_name[name]
+        summary = axis_summary(ax, cal)
         axes_out[name] = {
             "label": ax.get("label"), "unit": ax.get("unit"),
             "unit_status": "reported" if ax.get("unit") else "not_reported",
             "scale": ax.get("scale") or "linear",
             "ticks": ax.get("ticks") or [],
             "calibration": cal,
+            **summary,
         }
         if not cal.get("ok"):
             not_verified.append("axis:%s:%s" % (name, cal.get("reason")))
@@ -218,6 +311,20 @@ def main():
             not_verified.append("axis:%s:unit_not_reported" % name)
         if not ax.get("label"):
             not_verified.append("axis:%s:label_not_reported" % name)
+    scales = [axes_out[n].get("scale") for n in axis_names if n in axes_out]
+    dual_axis = "y2" in axes_out
+    if reading.get("axis_type"):
+        axis_type = str(reading.get("axis_type")).lower()
+    elif dual_axis:
+        axis_type = "dual"
+    elif any(str(s).lower() == "log" for s in scales):
+        axis_type = "log"
+    else:
+        axis_type = "linear"
+    axis_types = {"label": axis_type, "x": axes_out.get("x", {}).get("scale"),
+                  "y": axes_out.get("y", {}).get("scale"),
+                  "y2": axes_out.get("y2", {}).get("scale") if dual_axis else None,
+                  "dual_axis": dual_axis}
 
     unreadable = None
     if not readable:
@@ -238,6 +345,14 @@ def main():
             sname = s.get("name") or ("series_%d" % (si + 1))
             color = s.get("color")
             rgb_target = parse_color(color)
+            x_unit = axes_out["x"].get("unit")
+            y_axis = "y2" if (s.get("axis") in ("y2", "right") and "y2" in axes_out) else "y"
+            y_ax_out = axes_out.get(y_axis) or axes_out["y"]
+            y_ax_in = ax_in.get(y_axis) or ax_in.get("y") or {}
+            cal_y_use = cal_by_name.get(y_axis) or cal_y
+            y_unit = y_ax_out.get("unit")
+            x_precision = axes_out["x"].get("precision")
+            y_precision = y_ax_out.get("precision")
             pts_out = []
             for pi, p in enumerate(s.get("points") or []):
                 pix = p.get("pixel")
@@ -256,21 +371,21 @@ def main():
                         bounds_ok = False
                         warnings.append("%s.p%d:pixel_out_of_bounds" % (sname, pi + 1))
                 xcal = calibrate(cal_x, px_x) if bounds_ok else None
-                ycal = calibrate(cal_y, px_y) if bounds_ok else None
-                x_claim = p.get("x")
-                y_claim = p.get("y")
+                ycal = calibrate(cal_y_use, px_y) if bounds_ok else None
+                x_claim = p.get("x") if is_number(p.get("x")) else None
+                y_claim = p.get("y") if is_number(p.get("y")) else None
                 # choose the claimed value if present, but keep calibrated value and consistency flag
-                x = x_claim if isinstance(x_claim, (int, float)) else xcal
-                y = y_claim if isinstance(y_claim, (int, float)) else ycal
+                x = x_claim if x_claim is not None else xcal
+                y = y_claim if y_claim is not None else ycal
                 consistent = None
                 tol_x = tol_y = None
-                if xcal is not None and isinstance(x_claim, (int, float)):
+                if xcal is not None and x_claim is not None:
                     tol_x = axis_tolerance(ax_in.get("x"), xcal)
                     consistent = abs(xcal - x_claim) <= tol_x
                     if not consistent:
                         warnings.append("%s.p%d:x_calibration_mismatch" % (sname, pi + 1))
-                if ycal is not None and isinstance(y_claim, (int, float)):
-                    tol_y = axis_tolerance(ax_in.get("y"), ycal)
+                if ycal is not None and y_claim is not None:
+                    tol_y = axis_tolerance(y_ax_in, ycal)
                     cy = abs(ycal - y_claim) <= tol_y
                     consistent = cy if consistent is None else (consistent and cy)
                     if not cy:
@@ -281,39 +396,74 @@ def main():
                     color_match = close_color(observed, rgb_target)
                     if color_match is False and rgb_target is not None:
                         warnings.append("%s.p%d:pixel_color_mismatch" % (sname, pi + 1))
-                calibrated_ok = bool(cal_x.get("ok") and cal_y.get("ok"))
+                calibrated_ok = bool(cal_x.get("ok") and cal_y_use.get("ok"))
                 verified = bool(bounds_ok and calibrated_ok and consistent is not False and
                                 color_match is not False)
                 if not bounds_ok:
                     not_verified.append("%s.p%d:pixel_not_verified" % (sname, pi + 1))
                 elif not calibrated_ok:
                     not_verified.append("%s.p%d:axis_calibration_incomplete" % (sname, pi + 1))
+                if not verified:
+                    reading_state = "cannot_determine"
+                    if bounds_ok and calibrated_ok:
+                        not_verified.append("%s.p%d:cannot_determine" % (sname, pi + 1))
+                elif color_match is True and consistent is not False:
+                    reading_state = "directly_readable"
+                else:
+                    reading_state = "reasonable_inference"
+                err_x = p.get("error_x") if is_number(p.get("error_x")) else None
+                err_y = p.get("error_y") if is_number(p.get("error_y")) else None
+                x_range = ([round(x - err_x, 6), round(x + err_x, 6)]
+                           if (is_number(x) and err_x is not None) else None)
+                y_range = ([round(y - err_y, 6), round(y + err_y, 6)]
+                           if (is_number(y) and err_y is not None) else None)
+                reading_path = ("%s#pixel(%s,%s) -> x[%s scale] ticks->value -> y[%s scale] ticks->value"
+                                % (img_rel, px_x, px_y, axes_out["x"].get("scale"),
+                                   y_ax_out.get("scale")))
                 pts_out.append({
                     "point_id": "%s.P%d" % (re.sub(r"[^A-Za-z0-9_]+", "_", sname)[:24] or ("S%d" % (si + 1)), pi + 1),
                     "pixel": [px_x, px_y],
-                    "x": round(x, 6) if isinstance(x, (int, float)) else None,
-                    "y": round(y, 6) if isinstance(y, (int, float)) else None,
+                    "x": round(x, 6) if is_number(x) else None,
+                    "y": round(y, 6) if is_number(y) else None,
                     "x_calibrated": round(xcal, 6) if xcal is not None else None,
                     "y_calibrated": round(ycal, 6) if ycal is not None else None,
-                    "x_claimed": x_claim if isinstance(x_claim, (int, float)) else None,
-                    "y_claimed": y_claim if isinstance(y_claim, (int, float)) else None,
-                    "error_y": p.get("error_y"), "error_x": p.get("error_x"),
+                    "x_claimed": x_claim,
+                    "y_claimed": y_claim,
+                    "x_unit": x_unit, "y_unit": y_unit,
+                    "x_precision": x_precision, "y_precision": y_precision,
+                    "error_y": err_y, "error_x": err_x,
+                    "error_range": {"x": x_range, "y": y_range},
+                    "x_error_range": x_range, "y_error_range": y_range,
+                    "reading_state": reading_state,
+                    "reading_state_label": {
+                        "directly_readable": "图中直接可读",
+                        "reasonable_inference": "合理推断",
+                        "cannot_determine": "无法确定",
+                    }[reading_state],
+                    "reading_path": reading_path,
                     "label": p.get("label"),
                     "calibrated": calibrated_ok and bounds_ok,
                     "calibration_consistent": consistent,
                     "pixel_color_match": color_match,
                     "verified": verified,
-                    "value_source": ("reported" if isinstance(x_claim, (int, float)) and isinstance(y_claim, (int, float))
+                    "value_source": ("reported" if x_claim is not None and y_claim is not None
                                      else "calibrated_from_pixel" if calibrated_ok else "reported_only"),
                     "locator": {"type": "pixel", "image": img_rel, "pixel": [px_x, px_y],
-                                "method": "visual_reading+axis_calibration"},
+                                "method": "visual_reading+axis_calibration",
+                                "y_axis": y_axis},
                 })
             series_out.append({
                 "name": sname, "color": color, "marker": s.get("marker"),
-                "unit": s.get("unit"), "points": pts_out,
+                "unit": s.get("unit"), "axis": y_axis, "points": pts_out,
             })
         status = "ok" if (cal_x.get("ok") and cal_y.get("ok") and not warnings) else "partial"
 
+    state_counts = {"directly_readable": 0, "reasonable_inference": 0, "cannot_determine": 0}
+    for s in series_out:
+        for p in s.get("points") or []:
+            st = p.get("reading_state")
+            if st in state_counts:
+                state_counts[st] += 1
     chart = {
         "case_id": inventory.get("case_id"),
         "image": facts,
@@ -321,8 +471,25 @@ def main():
         "unreadable": unreadable,
         "chart_type": reading.get("chart_type") or "unknown",
         "source": reading.get("source") or {},
+        "axis_type": axis_type,
+        "axis_types": axis_types,
         "axes": axes_out,
+        "calibration_record": {
+            name: {"scale": axes_out[name].get("scale"),
+                   "ticks": axes_out[name].get("ticks"),
+                   "calibration": axes_out[name].get("calibration"),
+                   "tick_start": axes_out[name].get("tick_start"),
+                   "tick_interval": axes_out[name].get("tick_interval"),
+                   "unit_magnitude": axes_out[name].get("unit_magnitude")}
+            for name in axes_out
+        },
         "series": series_out,
+        "reading_states": state_counts,
+        "three_state_labels": {
+            "directly_readable": "图中直接可读",
+            "reasonable_inference": "合理推断",
+            "cannot_determine": "无法确定",
+        },
         "other_images": [i for i in images if i.get("path") != img_rel],
         "not_verified": not_verified,
         "warnings": warnings,

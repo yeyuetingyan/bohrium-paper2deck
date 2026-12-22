@@ -1,0 +1,24 @@
+{
+  "case_id": "minimal-cite-demo",
+  "status": "ok",
+  "findings": [
+    {
+      "finding_id": "F1",
+      "claim_id": "C1",
+      "claim": "Treatment increased yield by 25% compared with the control [S1].",
+      "verdict": "supported"
+    },
+    {
+      "finding_id": "F2",
+      "claim_id": "C2",
+      "claim": "A lunar sample contained 7.5% helium [S404].",
+      "verdict": "supported"
+    },
+    {
+      "finding_id": "F3",
+      "claim_id": "C3",
+      "claim": "The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].",
+      "verdict": "supported"
+    }
+  ]
+}

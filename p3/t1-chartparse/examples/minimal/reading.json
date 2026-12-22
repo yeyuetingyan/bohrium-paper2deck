@@ -1,0 +1,37 @@
+{
+  "image": "minimal_chart.png",
+  "chart_type": "line_with_error",
+  "axis_type": "linear",
+  "axes": {
+    "x": {
+      "label": "Time",
+      "unit": "s",
+      "scale": "linear",
+      "ticks": [{"pixel": 60, "value": 0}, {"pixel": 440, "value": 10}]
+    },
+    "y": {
+      "label": "Signal",
+      "unit": "mV",
+      "scale": "linear",
+      "ticks": [{"pixel": 280, "value": 0}, {"pixel": 40, "value": 100}]
+    }
+  },
+  "series": [
+    {
+      "name": "signal",
+      "color": "#dc3230",
+      "axis": "y",
+      "points": [
+        {"pixel": [140, 200], "error_y": 3.0, "label": "p1"},
+        {"pixel": [300, 120], "error_y": 2.5, "label": "p2"}
+      ]
+    }
+  ],
+  "source": {
+    "paper": "minimal_example.md",
+    "page": 3,
+    "figure": "Figure 1",
+    "caption": "Synthetic minimal chart (example, not a formal case)"
+  },
+  "notes": "示例输入，非正式案例结果；reading.json 只给出像素读数，数值由坐标轴刻度标定。"
+}

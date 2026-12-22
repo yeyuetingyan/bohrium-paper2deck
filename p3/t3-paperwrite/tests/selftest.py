@@ -60,6 +60,7 @@ def make_fixture(root):
             {"id": "M3", "title": "Table 3 raw values", "path": "table3.csv", "page": 3,
              "available": False, "missing_reason": "data_missing"},
         ],
+        "conflicts": ["M1 vs M2: subgroup page missing while main notes report page 2"],
         "citations": [
             {"key": "S1", "title": "Synthetic yield trial", "authors": "Demo Author",
              "year": 2024, "journal": "Demo Journal", "doi": "10.0000/demo.s1", "page": 2,
@@ -68,6 +69,9 @@ def make_fixture(root):
     })
     jsave(os.path.join(inp, "plan.json"), {
         "title": "Synthetic Results draft (selftest fixture; not a real case)",
+        "citation_format": "inline bracket key + page [S1, p. 2]",
+        "figures": [{"label": "Figure 1", "caption": "Synthetic yield comparison.", "section": "Results"}],
+        "tables": [{"label": "Table 1", "caption": "Synthetic subgroup summary."}],
         "sections": [{
             "heading": "Results", "level": 1, "paragraphs": [
                 {"paragraph_id": "P1",
@@ -101,6 +105,8 @@ def make_fixture(root):
                              "text": "Treatment increased yield by [90%] compared with the control.",
                              "evidence_ids": ["M1"]}]},
             ],
+        }, {
+            "heading": "Subgroup limitation", "level": 2, "paragraphs": [],
         }],
     })
     return inp
@@ -216,6 +222,34 @@ def main():
               "90%" in rows["C7"].get("missing_numbers", []) and
               any(x["code"] == "number_not_in_materials" for x in rows["C7"]["reasons"]),
               rows["C7"])
+        official_ok = (
+            any(f.get("fact_type") == "sample_size" and f.get("token") == "n = 40" and
+                f.get("status") == "verified" and f.get("source_locator")
+                for f in result.get("fact_consistency") or []) and
+            any(f.get("fact_type") == "doi" and f.get("value") == "10.0000/demo.s1" and
+                f.get("source_locator") for f in result.get("fact_consistency") or []) and
+            any(f.get("fact_type") == "statistical" and f.get("token") == "p = 0.01"
+                for f in result.get("fact_consistency") or []) and
+            result.get("citation_format") == "inline bracket key + page [S1, p. 2]" and
+            result.get("figures") and result.get("tables") and
+            "**Figure 1.**" in (result.get("manuscript_markdown") or "") and
+            "**Table 1.**" in (result.get("manuscript_markdown") or "") and
+            "### Subgroup limitation" in (result.get("manuscript_markdown") or "") and
+            isinstance((result.get("material_index") or {}).get("materials"), list) and
+            all(all(k in m for k in ("supports", "redundancy", "conflict", "missing"))
+                for m in (result.get("material_index") or {}).get("materials") or []) and
+            any("C1" in (m.get("supports_claim_ids") or [])
+                for m in (result.get("material_index") or {}).get("materials") or []) and
+            any(m.get("missing") and m.get("missing_reason") == "missing_page"
+                for m in (result.get("material_index") or {}).get("materials") or []) and
+            bool((result.get("material_index") or {}).get("conflicts"))
+        )
+        check("official_fact_table_and_material_index", official_ok,
+              {"facts": result.get("fact_consistency"),
+               "material_index": result.get("material_index"),
+               "citation_format": result.get("citation_format"),
+               "figures": result.get("figures"), "tables": result.get("tables"),
+               "md_tail": (result.get("manuscript_markdown") or "")[-400:]})
         unsup_ids = {r["claim_id"] for r in result["unsupported_claims"]}
         check("result_lists_red_claims",
               {"C2", "C5", "C6"} <= unsup_ids and

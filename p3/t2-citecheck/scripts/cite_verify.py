@@ -21,6 +21,99 @@ import common as C  # noqa: E402
 SUPPORT_THRESHOLD = 0.55
 PARTIAL_THRESHOLD = 0.30
 
+# Official six problem categories (官方口径六类问题).
+CATEGORIES = {
+    "fact_check": "事实核验",
+    "citation_support": "引用支持",
+    "method_design": "方法设计",
+    "statistical_reporting": "统计报告",
+    "argument_chain": "论证链",
+    "academic_norms": "学术规范",
+}
+CATEGORY_ALIASES = {
+    "事实核验": "fact_check", "fact": "fact_check", "fact_check": "fact_check",
+    "引用支持": "citation_support", "citation": "citation_support", "citation_support": "citation_support",
+    "方法设计": "method_design", "method": "method_design", "method_design": "method_design",
+    "统计报告": "statistical_reporting", "statistics": "statistical_reporting",
+    "statistical_reporting": "statistical_reporting",
+    "论证链": "argument_chain", "argument": "argument_chain", "argument_chain": "argument_chain",
+    "学术规范": "academic_norms", "norms": "academic_norms", "academic_norms": "academic_norms",
+}
+CATEGORY_RULES = [
+    ("method_design", re.compile(
+        r"(?i)method|protocol|experimental\s+design|sample\s+size|randomi[sz]ed|control\s+group|"
+        r"assay|synth(?:esis|esized)|方法|实验设计|样本|随机|对照组|合成")),
+    ("statistical_reporting", re.compile(
+        r"(?i)\bp\s*[<=>]|confidence\s+interval|95\s*%\s*ci|significan|standard\s+deviation|"
+        r"\bsd\b|\bsem\b|anova|regression|mean\b|median\b|统计|显著性|标准差|误差|均值|中位数")),
+    ("argument_chain", re.compile(
+        r"(?i)therefore|thus|consequently|because|suggests?\s+that|implies|we\s+conclude|"
+        r"demonstrates?\s+that|因此|由此可见|表明|证明|说明")),
+    ("academic_norms", re.compile(
+        r"(?i)\bdoi\b|journal|reference|citation\s+format|author|year|ethic|consent|funding|"
+        r"期刊|参考文献|署名|伦理|知情同意|基金")),
+    ("fact_check", re.compile(
+        r"(?i)increase|decrease|yield|concentration|temperature|measured|reported|"
+        r"数值|结果|浓度|温度|产量|比例|含量")),
+]
+
+
+def normalize_categories(value):
+    vals = value if isinstance(value, list) else [value]
+    out = []
+    for v in vals:
+        key = str(v or "").strip()
+        mapped = CATEGORY_ALIASES.get(key) or CATEGORY_ALIASES.get(key.lower())
+        if mapped and mapped not in out:
+            out.append(mapped)
+    return out
+
+
+def classify_categories(claim, finding):
+    """Return primary category and full category list for a finding.
+
+    Explicit claim.category/categories wins (so all six official categories can
+    be judged on request); otherwise deterministic issue+keyword rules apply.
+    """
+    explicit = normalize_categories(claim.get("categories") or claim.get("category") or
+                                    claim.get("problem_category"))
+    text = " ".join(str(x or "") for x in (
+        claim.get("text"), finding.get("issue_type"), finding.get("evidence", {}).get("rule")))
+    cats = []
+    for name, pat in CATEGORY_RULES:
+        if pat.search(text) and name not in cats:
+            cats.append(name)
+    # Citation findings always concern citation support; issues around fabricated
+    # citations / page / quote also touch academic norms.
+    if finding.get("issue_type") != "none":
+        if "citation_support" not in cats:
+            cats.insert(0, "citation_support")
+        if finding.get("issue_type") in ("fabricated_citation", "page_mismatch",
+                                         "quote_mismatch", "source_text_missing",
+                                         "no_citation") and "academic_norms" not in cats:
+            cats.append("academic_norms")
+    if not cats:
+        cats = ["citation_support" if claim.get("citations") else "fact_check"]
+    if explicit:
+        # keep explicit as primary while retaining rule-derived categories
+        cats = [c for c in cats if c not in explicit]
+        cats = explicit + cats
+    return cats[0], cats
+
+
+def annotate_finding(f, claim, source):
+    primary, cats = classify_categories(claim, f)
+    f["source_found"] = source is not None
+    f["citation_exists"] = bool(source is not None and (f.get("evidence") or {}).get("source_found") is True)
+    f["citation_supports"] = f.get("verdict") == "supported"
+    f["support_level"] = f.get("verdict")
+    f["location"] = f.get("claim_locator")
+    f["original_text"] = f.get("claim")
+    f["verbatim_quote"] = f.get("quote")
+    f["category"] = primary
+    f["categories"] = cats
+    return f
+
 # Citation markers are removed only for lexical support scoring; raw claim text
 # and locator stay intact in the output.
 MARKER_RE = re.compile(r"\[[^\[\]]{1,80}\]|\([^()]{1,80}\d{4}[a-z]?\)|（[^（）]{1,40}，\s*\d{4}[a-z]?）|@[A-Za-z0-9_.:-]+")
@@ -334,11 +427,35 @@ def aggregate_claims(materials, findings):
                 issue = issues[0] if issues else "not_verified"
                 sev = max([f["severity"] for f in fs],
                           key=lambda x: {"none": 0, "low": 1, "medium": 2, "high": 3}.get(x, 0))
+        fs = by_claim.get(c["claim_id"], [])
+        cats = []
+        for f in fs:
+            for cat in f.get("categories") or []:
+                if cat not in cats:
+                    cats.append(cat)
+        if not cats and (c.get("categories") or c.get("category")):
+            cats = normalize_categories(c.get("categories") or c.get("category"))
+        if not cats:
+            cats = ["citation_support" if c.get("citations") else "fact_check"]
+        suggestion = ""
+        for f in fs:
+            if f.get("verdict") != "supported" and f.get("suggestion"):
+                suggestion = f.get("suggestion")
+                break
+        if not suggestion:
+            suggestion = "无需修改；保留页码与定位信息。" if fs else "为该论断补充可核查的引用，或将其明确标为作者推断。"
         claims_out.append({
             "claim_id": c["claim_id"], "claim": c.get("text"),
+            "original_text": c.get("text"),
+            "location": c.get("locator"),
             "locator": c.get("locator"),
             "citations": c.get("citations") or [],
             "verdict": verdict, "issue_type": issue, "severity": sev,
+            "suggestion": suggestion,
+            "category": cats[0] if cats else "citation_support",
+            "categories": cats,
+            "citation_exists": bool(fs and any(f.get("citation_exists") for f in fs)),
+            "citation_supports": bool(fs and all(f.get("citation_supports") for f in fs)),
             "finding_ids": [f["finding_id"] for f in fs],
         })
     return claims_out
@@ -362,18 +479,24 @@ def main():
         citations = claim.get("citations") or []
         if not citations:
             fid += 1
-            findings.append(make_finding(fid, claim, {"raw": None, "key": None}, None, "no_citation"))
+            f = make_finding(fid, claim, {"raw": None, "key": None}, None, "no_citation")
+            findings.append(annotate_finding(f, claim, None))
             continue
         for cit in citations:
             src, how = find_source(cit, sources, refs)
             fid += 1
-            findings.append(make_finding(fid, claim, cit, src, how))
+            f = make_finding(fid, claim, cit, src, how)
+            findings.append(annotate_finding(f, claim, src))
     claims_out = aggregate_claims(materials, findings)
     verdict_counts = {}
     issue_counts = {}
+    category_counts = {k: 0 for k in CATEGORIES}
     for f in findings:
         verdict_counts[f["verdict"]] = verdict_counts.get(f["verdict"], 0) + 1
         issue_counts[f["issue_type"]] = issue_counts.get(f["issue_type"], 0) + 1
+        for cat in f.get("categories") or [f.get("category")]:
+            if cat in category_counts:
+                category_counts[cat] += 1
     checklist = {
         "case_id": materials.get("case_id"),
         "findings": findings,
@@ -384,6 +507,14 @@ def main():
             "n_fabricated_citations": issue_counts.get("fabricated_citation", 0),
             "n_page_mismatch": issue_counts.get("page_mismatch", 0),
             "n_not_verified": sum(1 for f in findings if f["verdict"] == "not_verified"),
+            "category_counts": category_counts,
+            "categories": CATEGORIES,
+            "citation_exists_vs_supports": {
+                "exists_true": sum(1 for f in findings if f.get("citation_exists")),
+                "exists_false": sum(1 for f in findings if not f.get("citation_exists")),
+                "supports_true": sum(1 for f in findings if f.get("citation_supports")),
+                "supports_false": sum(1 for f in findings if not f.get("citation_supports")),
+            },
         },
         "sources": [{
             "source_id": s.get("source_id"), "title": s.get("title"),

@@ -1,40 +1,33 @@
-# STATUS · t3-paperwrite
+# STATUS · t3-paperwrite（返修版）
 
 - 更新日期：2026-12-22
-- 状态：**作者自检 + 独立盲验（R1/R2/R3/R4 最终结论：通过）+ 包体预检均已完成；未提交（任何情况下不得由本包作者提交）**。
-- 任务：`bohrium\status\TASK-T3-paperwrite-2026-12-22.md` / TASK-P3-INDEX T3。
+- 状态：**返修任务书七项已实施；本轮独立子代理盲验通过（返修轮最终结论：通过）；未提交（任何情况下不得由本包作者提交）**。
+- 任务：`bohrium\status\TASK-P3-REVISION-2026-12-22.md`。
 
-## 已完成
+## 本轮新增 / 修改
 
-1. 包体：`bohrium\p3\t3-paperwrite\`
-   - `SKILL.md`（合法 YAML `name: evidence-anchored-paper-writing` + 单行 `description`、编号 `## Workflow`、7 条 `## Validation`、`## Failure modes`）
-   - 脚本：`scripts/common.py`、`pw_prep.py`、`pw_draft.py`、`pw_check.py`、`pw_assemble.py`
-   - 测试：`tests/selftest.py`
-   - 说明：`README.md`、`SUBMISSION.md`、`references/plan-schema.md`
-   - 示例：`examples/demo/`（合成输入 + plan + 示意输出说明；明确标注不是正式案例）
-   - `GITHUB_URL.txt`：指向计划发布路径 `.../p3/t3-paperwrite`（需 lead 发布后生效；作者未动 `repo-sync\`）
-2. 自检：`tests/selftest.py` → **27/27 checks passed，rc=0**。
-   - 夹具 7 条 claims：C1 supported；C2 数字缺失的未支持 claim（`number_not_in_materials`，`severity=red`，点名）；C3 缺页（`not_verified` / `missing_page`）；C4 缺数据（`not_verified` / `data_missing`）；C5 编造引用（`fabricated_citation`，红色点名）；C6 弱支持（`weak_support`，红色点名）；C7 方括号内数字 `[90%]` 保留并被数字核对抓红（`number_not_in_materials`）。
-   - 断言：`unsupported_claims` 含 C2/C5/C6 且均 `severity=red`；`report.md` 含 `RED C2`/`RED C5`；`not_verified` 同时含输入缺口（M2/M3）与 claim 级记录；C1 带 locator；`manuscript.md` 可编辑；契约镜像；伪造 plan quote 与错误 citation page probe 均红；inline 引用页码不算正文数字。
-   - 负向注入：C2 `verified=true` → `pw_check` 非零点名 `verified_flags_match_checks` + C2。
-   - 变异测试：临时把 `SUPPORT_THRESHOLD=0.35` 改为 0 → C6 从红色翻成 supported（C2 因数字缺失仍红）；R2 独立复验另证明关闭 page/quote 检查会让 probe 翻白，证明断言非永绿。
-3. 盲验修复记录（`bohrium\status\BLIND-T3-paperwrite-2026-12-22.md`，含 R1 五节 + R2 复验）：
-   - R1 P0 已修：plan 自带伪造 `citations[].quote` 不再当证据（与输入源 quote 比对，`quote_mismatch` 红）；错误 citation page 不再绕过（`citation_page_mismatch` 红）；`pw_check` 不再把 plan quote 当源文。
-   - R1 P1 已修：inline 引用页码 `[S1, p. 9]` 不再进入正文数字；`numbers_with_units` 不再把 `Ni-Co-3 still` 抽成 `3 s`；report 的 not_verified 可读显示 item/reason/evidence_id/claim_id；fallback 不再把 Markdown 标题和 references.json 当材料。
-   - R2 P0 回归已修：`strip_citations` 只移除引用形态的方括号（`[S1]`/`[S1, p. 2]`/`[1,2]`），不再吞掉 `[90%]` 等普通方括号数字；C7 自检回归验证。
-   - R2 低项：not_verified 在 claim 内与 citation 级重复项已去重（input gap 与 claim 级保留各自语义）、missing material 添加 locator、report 显示 missing_id/path、`draft_has_claims` 硬检查（0 claim 不再 pass）、fallback 标题同块剥离。
-   - R3 残余已修：`strip_citations` 只剥含字母的引用形态方括号，`[95, 96, 97]` 等多数字方括号不再被吞；支持 `[S1, pp. 2-3]` 页码/范围；`pw_check` 的数字 token 取正文重抽与 draft 的并集（清空/缩小 draft.number_tokens 不能藏数字）；citation 级 not_verified 不再与 claim 级重复。R3 独立复验确认 R2 的 `[90%]` 回归、no_plan rc=1、report input_gap、fallback 标题剥离和全部 P0 均保持修复。
-4. 包体预检（作者计数，最终）：**18 文件，总 99,111 B，最大单文件 17,040 B（tests/selftest.py）**；无二进制扩展名、无 `__pycache__`、无符号链接；≤50 文件 / ≤500 KB 单文件 / ≤2 MB 总量 / 纯文本全部通过。
-5. 示例端到端：`examples/demo` prep 2 materials/1 citation/1 missing；2 claims：C1 supported、C2 not_verified（missing_page）；`status=partial`。
+1. 官方输出对齐：
+   - `pw_draft.py` 保留章节层级（`level` → `##`/`###`/…）、图注/表注 `figures/tables`（保留给定 label+caption 编号）、`citation_format`；`manuscript.md` 可继续编辑。
+   - `pw_check.py` 生成 `fact_consistency`：每个数值/单位/样本量/统计量 token 拆 `value/unit/fact_type` 并映射到首个包含它的材料/引文片段与 `source_locator{path,page,quote,...}`；DOI 从输入 citation/material 元数据登记（标 `verification_level=input_metadata_only`）；新增 `official_fact_table_complete` 检查。
+   - `pw_assemble.py` 生成 `material_index`：每条材料显式 `supports`（claims/sections）、`redundancy`（显式+近似重复）、`conflict`（显式声明）、`missing`（available/reason）；`report.md` 增事实一致性表与材料索引，输出 `fact_consistency`/`material_index`/`figures`/`tables`/`citation_format`。
+   - `pw_prep.py` 保留材料 `doi/conflict/redundant_with` 与全局 `conflicts`。
+2. 新增 `EVIDENCE-GAIN.md` 与 `evidence-gain/`（`t3-gain.json` / `t3-base.json` / `t3-skill.json`）；新增 `scripts/gain_compare.py`（确定性无 Skill 基线，非平台分数）。
+3. 新增 `examples/minimal/`（`README.md`、`case.json`、`task.md`、`materials.json`、`plan.json`、`sample_output.md`，显式标注 **示例，非正式案例结果**）。
+4. 新增 `RUNBOOK.md`（完整调用/输入输出/关键方法/适用条件/限制/失败处理/自查/脚本资源表）。
+5. `SKILL.md` 新增 `## 适用条件`、`## 异常处理`，Validation 计数更新为 28/28；`SUBMISSION.md` 补齐官方输出/增益/交付材料与“评审无需登录即可打开”链接；`README.md` 补返修版说明。
+6. 自检：`tests/selftest.py` → **28/28 checks passed，rc=0**（新增官方事实表/材料索引/标题图注/引用格式断言）。
+7. 增益对照结果（净变化）：红色未支持召回 **+100.0 pp**、not_verified 召回 **+100.0 pp**、误绿 **−3**、官方能力完成度 **+100.0 pp**；事实表 **+6 行**、材料索引 **+2 行**；人工返工 **−12 条**、重跑轮次 **−1**；墙钟 **+0.4519 s**。详见 `EVIDENCE-GAIN.md` 与 `evidence-gain/t3-gain.json`。
+8. 包体预检（作者计数，最终）：**30 文件，总 166,645 B，最大单文件 19,578 B（scripts/pw_check.py）**；无二进制扩展名、无 `__pycache__`、无符号链接，均 ≤ 上限。
 
-## 待办 / 未完成
+## 已有盲验与三关
 
-- [x] R4 快速复验已完成：独立盲验最终结论 **通过**（`bohrium\status\BLIND-T3-paperwrite-2026-12-22.md` R4 节；27/27 rc=0、包体与当时 STATUS 一致；多数字方括号、页码范围、number_tokens 并集、biblio-only 去重均复验；R4 后仅 STATUS 文案变化，代码未变）。
-- [ ] Lead 复核 + 包体预检确认；GitHub 发布与链接生效由 lead 在 `repo-sync\` 处理（作者未触碰 `repo-sync\`）。
-- [ ] 提交：按用户指示 **一次都不要提交**；仅 lead 可通过 `tools\submit-locked.py` 操作。
+- 此前 R1/R2/R3/R4 盲验已通过：`bohrium\status\BLIND-T3-paperwrite-2026-12-22.md`（详见 R4 节）。
+- 本轮返修后独立子代理盲验已通过（`## 返修轮盲验（2026-12-22）`，最终结论：通过；28/28 rc=0、盲验时点包体 30/166,444/19,578 与当时 STATUS 一致；章节层级/图注/引用格式、事实表、材料索引经独立夹具与注入/变异复验）。公开链接可未登录打开但内容仍是旧版，需 lead 发布 `repo-sync\p3\t3-paperwrite` 同步。
+- 包体：≤50 文件 / 单文件 ≤500KB / 总 ≤2MB / 纯文本 / 无 `__pycache__` 全部通过。
 
 ## 已知边界
 
-- 支持度是保守词面 token 重叠 + 数字出现性检查；同义改写、跨段推理、领域语义需人工复核。
-- 不联网核验作者/年份/期刊/DOI 元数据，不补造缺失页/数据/全文；缺失项保留 `not_verified`。
-- 输出可编辑 Markdown 与结构化 JSON，不做 Word/PDF 排版或图表渲染。
+- 词面支持度（阈值 0.35）与数字出现性核验不等于语义正确性；同义改写/跨段推理/领域矛盾需人工复核；材料冲突/冗余只识别显式声明与近似重复文本。
+- 不联网核验文献元数据/DOI；缺失页/数据/全文保持 `not_verified`；不输出 Word/PDF 排版。
+- `gain_compare.py` 的 base 是本地确定性基线（非 LLM/平台分数）；Skill 墙钟明确慢于单函数基线。
+- 未触碰 `repo-sync\`、`bohrium\p2\`；未执行任何提交。

@@ -1,0 +1,29 @@
+{
+  "title": "Synthetic minimal Results draft (example, not a formal case)",
+  "citation_format": "inline bracket key + page [S1, p. 2]",
+  "figures": [{"label": "Figure 1", "caption": "Synthetic yield comparison (example).", "section": "Results"}],
+  "tables": [{"label": "Table 1", "caption": "Synthetic subgroup summary (example)."}],
+  "sections": [
+    {"heading": "Results", "level": 1, "paragraphs": [
+      {"paragraph_id": "P1",
+       "text": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01) [S1].",
+       "claims": [{"claim_id": "C1",
+                   "text": "Treatment increased yield by 25% compared with the control [S1, p. 2].",
+                   "evidence_ids": ["M1"],
+                   "citations": [{"key": "S1", "page": 2}],
+                   "numbers": ["25%", "n = 40", "p = 0.01"]}]},
+      {"paragraph_id": "P2",
+       "text": "The treatment doubled yield to 90% in all samples.",
+       "claims": [{"claim_id": "C2", "text": "The treatment doubled yield to 90% in all samples.",
+                   "evidence_ids": ["M1"]}]},
+      {"paragraph_id": "P3", "text": "Table 2 reports the subgroup breakdown.",
+       "claims": [{"claim_id": "C3", "text": "Table 2 reports the subgroup breakdown.",
+                   "evidence_ids": ["M2"]}]}
+    ]},
+    {"heading": "Limitations", "level": 2, "paragraphs": [
+      {"paragraph_id": "P4", "text": "The subgroup page is missing and must not be filled by guessing.",
+       "claims": [{"claim_id": "C4", "text": "The subgroup page is missing and must not be filled by guessing.",
+                   "evidence_ids": ["M2"]}]}
+    ]}
+  ]
+}

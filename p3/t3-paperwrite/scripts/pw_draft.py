@@ -53,6 +53,23 @@ def merge_citations(existing, inline):
     return out
 
 
+def normalize_caption_items(items, prefix):
+    out = []
+    for i, item in enumerate(items or []):
+        if isinstance(item, str):
+            item = {"caption": item}
+        if not isinstance(item, dict):
+            continue
+        label = item.get("label") or item.get("number") or item.get("id") or ("%s %d" % (prefix, i + 1))
+        caption = item.get("caption") or item.get("title") or item.get("text") or ""
+        out.append({
+            "label": str(label), "caption": str(caption),
+            "section": item.get("section") or item.get("after_section"),
+            "source": item.get("source"),
+        })
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default="/app/work")
@@ -80,12 +97,21 @@ def main():
     sections = []
     paragraphs = []
     claims = []
+    figures = normalize_caption_items(plan.get("figures") or plan.get("figure_captions"), "Figure")
+    tables = normalize_caption_items(plan.get("tables") or plan.get("table_captions"), "Table")
+    citation_format = (plan.get("citation_format") or plan.get("citation_style") or
+                       (materials_doc.get("case") or {}).get("citation_format") or
+                       "preserve_input_markers")
     p_idx = c_idx = 0
     title = plan.get("title") or "Untitled manuscript"
     for sec in plan.get("sections") or []:
         if isinstance(sec, str):
             sec = {"heading": sec, "paragraphs": []}
         heading = sec.get("heading") or sec.get("title") or "Section"
+        try:
+            level = max(1, min(4, int(sec.get("level", 1))))
+        except Exception:
+            level = 1
         paras_out = []
         for para in sec.get("paragraphs") or []:
             p_idx += 1
@@ -153,19 +179,36 @@ def main():
                                "claim_ids": [c["claim_id"] for c in para_claims]})
             paras_out.append({"paragraph_id": pid, "text": ptext,
                               "claim_ids": [c["claim_id"] for c in para_claims]})
-        sections.append({"heading": heading, "level": sec.get("level", 1), "paragraphs": paras_out})
+        sections.append({"heading": heading, "level": level, "paragraphs": paras_out,
+                         "markdown_heading": ("#" * min(level + 1, 6)) + " " + str(heading)})
+    # place figures/tables after their requested section (or at end when section is omitted)
+    def caption_lines(items, prefix):
+        return ["**%s.** %s" % (x["label"], x["caption"]) if x["caption"] else "**%s.**" % x["label"]
+                for x in items]
     md_lines = ["# " + str(title), ""]
     for sec in sections:
-        md_lines.append("## " + str(sec["heading"]))
+        md_lines.append(sec["markdown_heading"])
         md_lines.append("")
         for p in sec["paragraphs"]:
             if p.get("text"):
                 md_lines.append(p["text"])
                 md_lines.append("")
+        for kind, items in (("figures", figures), ("tables", tables)):
+            for line in caption_lines([x for x in items if x.get("section") == sec["heading"]], kind):
+                md_lines.append(line)
+                md_lines.append("")
+    tail = [x for x in figures + tables if not x.get("section") or
+            x.get("section") not in [s["heading"] for s in sections]]
+    if tail:
+        for x in tail:
+            md_lines.append("**%s.** %s" % (x["label"], x["caption"]) if x["caption"] else "**%s.**" % x["label"])
+            md_lines.append("")
     markdown = "\n".join(md_lines).rstrip() + "\n"
     draft = {
         "case_id": materials_doc.get("case_id"), "title": title,
         "sections": sections, "paragraphs": paragraphs, "claims": claims,
+        "figures": figures, "tables": tables,
+        "citation_format": citation_format,
         "manuscript_markdown": markdown,
         "warnings": warnings,
         "status": "partial" if warnings else "ok",

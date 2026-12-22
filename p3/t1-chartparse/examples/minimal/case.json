@@ -1,0 +1,5 @@
+{
+  "case_id": "minimal-chart-demo",
+  "task": "示例任务：从 minimal_chart.png 读取带误差线的折线点并输出结构化数据与三态标注。",
+  "output_contract": ["case_id", "status", "structured_data", "reading_states", "axes", "figures", "not_verified", "report", "output_files"]
+}

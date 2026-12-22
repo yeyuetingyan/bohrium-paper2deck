@@ -66,3 +66,10 @@ python tests/selftest.py
 - 输入材料是事实边界；材料没有的实验、数字、引用不能生成。材料内互相冲突的值需要人工确认并在 `uncertainty` 说明（当前不自动裁决冲突）。
 - 只核验输入中提供的文献条目与引文；不联网查 DOI/作者/卷期；若只有题录没有全文，最多以题录存在与所供 quote 为证据，否则标 not_verified。
 - `verified` 字段不应由使用者预填；若预填与检查结果冲突，`pw_check.py` 会硬失败。
+
+## 返修版新增（2026-12-22）
+
+- 官方输出对齐：可继续编辑的章节稿保留章节层级（`level`）、图注/表注编号（`figures/tables`）与引用格式；`fact_consistency` 登记每个数值/单位/样本量/DOI 的来源落点；`material_index` 每条材料显式列出 supports/redundancy/conflict/missing。
+- `RUNBOOK.md`：完整调用/输入输出/关键方法/适用条件/限制/失败处理/自查/脚本资源表。
+- `EVIDENCE-GAIN.md` + `evidence-gain/`：同输入 base vs Skill 可复跑对照与原始输出；`scripts/gain_compare.py`。
+- `examples/minimal/`：最小调用示例（**示例，非正式案例结果**）。

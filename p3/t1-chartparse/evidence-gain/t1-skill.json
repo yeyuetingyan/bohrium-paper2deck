@@ -1,0 +1,267 @@
+{
+  "status": "partial",
+  "axis_type": "linear",
+  "axes": {
+    "x": {
+      "label": "Time",
+      "unit": "s",
+      "unit_status": "reported",
+      "scale": "linear",
+      "ticks": [
+        {
+          "pixel": 60,
+          "value": 0
+        },
+        {
+          "pixel": 440,
+          "value": 10
+        }
+      ],
+      "calibration": {
+        "ok": true,
+        "scale": "linear",
+        "slope": 0.02631578947368421,
+        "intercept": -1.5789473684210522,
+        "max_tick_residual": 4.440892098500626e-16,
+        "n_ticks": 2,
+        "ticks_used": [
+          {
+            "pixel": 60.0,
+            "value": 0.0
+          },
+          {
+            "pixel": 440.0,
+            "value": 10.0
+          }
+        ],
+        "function": "value = slope*pixel+intercept"
+      },
+      "tick_start": 0.0,
+      "tick_end": 10.0,
+      "tick_interval": 10.0,
+      "interval_type": "additive",
+      "tick_count": 2,
+      "unit_magnitude": {
+        "printed": "s",
+        "prefix": null,
+        "exponent": 0,
+        "base_unit": "s",
+        "status": "parsed_base"
+      },
+      "resolution": 0.026316,
+      "precision": 0.026316,
+      "precision_source": "derived_from_ticks",
+      "decimal_places": 0
+    },
+    "y": {
+      "label": "Signal",
+      "unit": "mV",
+      "unit_status": "reported",
+      "scale": "linear",
+      "ticks": [
+        {
+          "pixel": 280,
+          "value": 0
+        },
+        {
+          "pixel": 40,
+          "value": 100
+        }
+      ],
+      "calibration": {
+        "ok": true,
+        "scale": "linear",
+        "slope": -0.4166666666666667,
+        "intercept": 116.66666666666667,
+        "max_tick_residual": 0.0,
+        "n_ticks": 2,
+        "ticks_used": [
+          {
+            "pixel": 280.0,
+            "value": 0.0
+          },
+          {
+            "pixel": 40.0,
+            "value": 100.0
+          }
+        ],
+        "function": "value = slope*pixel+intercept"
+      },
+      "tick_start": 0.0,
+      "tick_end": 100.0,
+      "tick_interval": 100.0,
+      "interval_type": "additive",
+      "tick_count": 2,
+      "unit_magnitude": {
+        "printed": "mV",
+        "prefix": "m",
+        "exponent": -3,
+        "base_unit": "V",
+        "status": "parsed_prefix"
+      },
+      "resolution": 0.416667,
+      "precision": 0.416667,
+      "precision_source": "derived_from_ticks",
+      "decimal_places": 0
+    }
+  },
+  "structured_data": [
+    {
+      "series": "signal",
+      "point_id": "signal.P1",
+      "x": 2.105263,
+      "x_unit": "s",
+      "y": 33.333333,
+      "y_unit": "mV",
+      "error_x": null,
+      "error_y": 3.0,
+      "x_error_range": null,
+      "y_error_range": [
+        30.333333,
+        36.333333
+      ],
+      "x_precision": 0.026316,
+      "y_precision": 0.416667,
+      "reading_state": "directly_readable",
+      "reading_state_label": "图中直接可读",
+      "reading_path": "minimal_chart.png#pixel(140,200) -> x[linear scale] ticks->value -> y[linear scale] ticks->value",
+      "pixel_x": 140,
+      "pixel_y": 200,
+      "verified": true,
+      "source_page": 3,
+      "caption": "Synthetic minimal chart (example, not a formal case)",
+      "locator": {
+        "type": "pixel",
+        "image": "minimal_chart.png",
+        "pixel": [
+          140,
+          200
+        ],
+        "method": "visual_reading+axis_calibration",
+        "y_axis": "y"
+      }
+    },
+    {
+      "series": "signal",
+      "point_id": "signal.P2",
+      "x": 6.315789,
+      "x_unit": "s",
+      "y": 66.666667,
+      "y_unit": "mV",
+      "error_x": null,
+      "error_y": 2.5,
+      "x_error_range": null,
+      "y_error_range": [
+        64.166667,
+        69.166667
+      ],
+      "x_precision": 0.026316,
+      "y_precision": 0.416667,
+      "reading_state": "directly_readable",
+      "reading_state_label": "图中直接可读",
+      "reading_path": "minimal_chart.png#pixel(300,120) -> x[linear scale] ticks->value -> y[linear scale] ticks->value",
+      "pixel_x": 300,
+      "pixel_y": 120,
+      "verified": true,
+      "source_page": 3,
+      "caption": "Synthetic minimal chart (example, not a formal case)",
+      "locator": {
+        "type": "pixel",
+        "image": "minimal_chart.png",
+        "pixel": [
+          300,
+          120
+        ],
+        "method": "visual_reading+axis_calibration",
+        "y_axis": "y"
+      }
+    }
+  ],
+  "reading_states": {
+    "directly_readable": 2,
+    "reasonable_inference": 0,
+    "cannot_determine": 0
+  },
+  "summary": {
+    "n_files": 6,
+    "n_images": 2,
+    "n_readable_images": 1,
+    "n_tables": 1,
+    "total_table_rows": 2,
+    "n_table_rows": 2,
+    "n_series": 1,
+    "n_points": 2,
+    "n_unreadable": 1,
+    "n_not_verified": 1,
+    "n_directly_readable": 2,
+    "n_reasonable_inference": 0,
+    "n_cannot_determine": 0,
+    "n_points_with_error_range": 2,
+    "n_points_with_unit": 2,
+    "n_points_with_precision": 2
+  },
+  "not_verified": [
+    "image:bad_chart.png:unreadable"
+  ],
+  "unreadable_images": [
+    "bad_chart.png"
+  ],
+  "checks": {
+    "checks": [
+      {
+        "check": "all_unreadable_images_named",
+        "status": "pass",
+        "detail": "unreadable_images=['bad_chart.png']"
+      },
+      {
+        "check": "all_images_accounted",
+        "status": "pass",
+        "detail": "images=2 accounted"
+      },
+      {
+        "check": "unreadable_has_no_fabricated_points",
+        "status": "pass",
+        "detail": "no points on unreadable image"
+      },
+      {
+        "check": "image_identity_matches_inventory",
+        "status": "pass",
+        "detail": "sha256 matched for minimal_chart.png"
+      },
+      {
+        "check": "axis_calibration_recomputable",
+        "status": "pass",
+        "detail": "calibration recomputed from ticks"
+      },
+      {
+        "check": "points_recomputable_without_contradiction",
+        "status": "pass",
+        "detail": "checked 2 points"
+      },
+      {
+        "check": "points_have_pixel_provenance",
+        "status": "pass",
+        "detail": "all points carry pixel locator + value_source"
+      },
+      {
+        "check": "unreadable_boundary_is_explicit",
+        "status": "pass",
+        "detail": "unreadable boundary explicit"
+      },
+      {
+        "check": "tables_keep_columns_and_rows",
+        "status": "pass",
+        "detail": "tables=1, rows=2"
+      }
+    ],
+    "hard_failures": [],
+    "status": "pass",
+    "summary": {
+      "n_checks": 9,
+      "n_failed": 0,
+      "n_points": 2,
+      "n_images": 2,
+      "n_tables": 1
+    }
+  }
+}

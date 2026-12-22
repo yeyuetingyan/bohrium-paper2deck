@@ -1,0 +1,71 @@
+{
+  "case": "T3 paperwrite",
+  "baseline_definition": "deterministic no-Skill baseline: renders plain text and marks every claim supported; no evidence/number audit, fact table, material index or caption/heading preservation; no LLM/leaderboard claim",
+  "fixture": "examples/minimal (C1 supported, C2 unsupported numeric 90%, C3/C4 missing page; Figure 1/Table 1 and citation format in plan)",
+  "quality": {
+    "red_unsupported_recall": {
+      "base": 0,
+      "skill": 1,
+      "total": 1
+    },
+    "not_verified_missing_page_recall": {
+      "base": 0,
+      "skill": 2,
+      "total": 2
+    },
+    "false_green_claims": {
+      "base": 3,
+      "skill": 0
+    },
+    "official_capability_completion": {
+      "base": 0,
+      "skill": 6,
+      "total": 6
+    },
+    "fact_consistency_rows": {
+      "base": 0,
+      "skill": 6
+    },
+    "material_index_rows": {
+      "base": 0,
+      "skill": 2
+    }
+  },
+  "efficiency": {
+    "wall_seconds": {
+      "base": 0.0,
+      "skill": 0.4519
+    },
+    "manual_rework_items": {
+      "base": 12,
+      "skill": 0
+    },
+    "needed_rerun_rounds": {
+      "base": 1,
+      "skill": 0
+    },
+    "pipeline_scripts_run": 4
+  },
+  "net_gain": {
+    "red_unsupported_recall_pp": 100.0,
+    "not_verified_recall_pp": 100.0,
+    "false_green_reduced": 3,
+    "official_capability_completion_pp": 100.0,
+    "fact_rows_added": 6,
+    "material_index_rows_added": 2,
+    "manual_rework_items_reduced": 12,
+    "needed_rerun_rounds_reduced": 1,
+    "wall_seconds_added": 0.4519
+  },
+  "raw_outputs": {
+    "baseline": "t3-base.json",
+    "skill": "t3-skill.json",
+    "pipeline_logs": {
+      "pw_prep.py": 0,
+      "pw_draft.py": 0,
+      "pw_check.py": 0,
+      "pw_assemble.py": 0
+    }
+  },
+  "reproduce_command": "python -B scripts/gain_compare.py --out-dir evidence-gain"
+}

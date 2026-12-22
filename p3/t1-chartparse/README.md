@@ -53,3 +53,10 @@ python scripts/chart_assemble.py --input /input --work /app/work --out /app/outp
 - 对数轴、反向轴（例如 y 轴向下数值增大）需在 ticks 中按真实值填写（反向轴由拟合斜率为负自然处理）；未在 ticks 体现的断轴/双轴不会自动识别，需在 `notes` 说明。
 - 表格只解析标准 CSV/TSV/JSON/Markdown 表；Excel `.xlsx` 未内置解析，遇到时会在 `warnings` 记录，请先转 CSV 或手工提供原表。
 - 多面板/多图时当前 `reading.json` 选一张主图，其余图保留事实并可被点名；不要只报告可读的那张。
+
+## 返修版新增（2026-12-22）
+
+- 官方字段对齐：`result.json`/`data.csv` 输出单位、精度、误差范围、像素读取路径、三态 `reading_state`（图中直接可读/合理推断/无法确定）、`axis_type`（linear/log/dual）、`tick_start/tick_interval`、`unit_magnitude`。
+- `RUNBOOK.md`：完整调用/输入输出/关键方法/适用条件/限制/失败处理/自查/脚本资源表。
+- `EVIDENCE-GAIN.md` + `evidence-gain/`：同输入 base vs Skill 可复跑对照与原始输出；`scripts/gain_compare.py`。
+- `examples/minimal/`：最小调用示例（**示例，非正式案例结果**）。

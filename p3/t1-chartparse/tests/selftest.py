@@ -180,6 +180,40 @@ def main():
         check("good_report_source_and_axis",
               "Figure 1" in open(os.path.join(gout, "report.md"), encoding="utf-8").read() and
               "Time" in open(os.path.join(gout, "report.md"), encoding="utf-8").read())
+        csv_path = os.path.join(gout, "data.csv")
+        csv_text = open(csv_path, encoding="utf-8").read() if os.path.exists(csv_path) else ""
+        ax_x = (chart.get("axes") or {}).get("x") or {}
+        ax_y = (chart.get("axes") or {}).get("y") or {}
+        sys.path.insert(0, SCRIPTS)
+        import chart_extract as X  # local import for unit-magnitude regression
+        um_min, um_ppm = X.unit_magnitude("min"), X.unit_magnitude("ppm")
+        um_ug, um_mv = X.unit_magnitude("µg/L"), X.unit_magnitude("mV")
+        check("unit_magnitude_base_units_and_prefixes",
+              um_min.get("prefix") is None and um_min.get("base_unit") == "min" and
+              um_min.get("exponent") == 0 and um_ppm.get("base_unit") == "ppm" and
+              um_ppm.get("exponent") == 0 and um_ug.get("prefix") == "µ" and
+              um_ug.get("exponent") == -6 and um_ug.get("base_unit") == "g/L" and
+              um_mv.get("prefix") == "m" and um_mv.get("exponent") == -3 and
+              um_mv.get("base_unit") == "V",
+              (um_min, um_ppm, um_ug, um_mv))
+        check("official_units_precision_error_three_state",
+              chart.get("axis_type") == "linear" and
+              ax_x.get("tick_start") == 0.0 and ax_x.get("tick_interval") == 10.0 and
+              ax_x.get("unit_magnitude", {}).get("printed") == "s" and
+              ax_y.get("unit_magnitude", {}).get("printed") == "mV" and
+              ax_y.get("unit_magnitude", {}).get("exponent") == -3 and
+              p1.get("x_unit") == "s" and p1.get("y_unit") == "mV" and
+              p1.get("reading_state") == "directly_readable" and
+              bool(p1.get("reading_path")) and
+              isinstance(p1.get("x_precision"), (int, float)) and
+              isinstance(p1.get("y_precision"), (int, float)) and
+              isinstance(p1.get("y_error_range"), list) and len(p1["y_error_range"]) == 2 and
+              len(result.get("structured_data") or []) == 6 and
+              result["summary"].get("n_directly_readable") == 6 and
+              "reading_state" in csv_text and "x_error_range" in csv_text and
+              "data.csv" in (result.get("output_files") or []),
+              {"axes": chart.get("axes"), "p1": p1, "summary": result.get("summary"),
+               "csv_exists": os.path.exists(csv_path)})
 
         bad = make_bad_input(os.path.join(td, "bad"))
         bwork, bout = os.path.join(td, "bwork"), os.path.join(td, "bout")

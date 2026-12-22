@@ -1,0 +1,397 @@
+{
+  "status": "ok",
+  "summary": {
+    "n_claims": 3,
+    "n_findings": 3,
+    "verdict_counts": {
+      "supported": 1,
+      "not_verified": 1,
+      "partially_supported": 1
+    },
+    "issue_counts": {
+      "none": 1,
+      "fabricated_citation": 1,
+      "page_mismatch": 1
+    },
+    "n_fabricated_citations": 1,
+    "n_page_mismatch": 1,
+    "n_not_verified": 1,
+    "category_counts": {
+      "fact_check": 1,
+      "citation_support": 2,
+      "method_design": 0,
+      "statistical_reporting": 0,
+      "argument_chain": 0,
+      "academic_norms": 2
+    },
+    "categories": {
+      "fact_check": "事实核验",
+      "citation_support": "引用支持",
+      "method_design": "方法设计",
+      "statistical_reporting": "统计报告",
+      "argument_chain": "论证链",
+      "academic_norms": "学术规范"
+    },
+    "citation_exists_vs_supports": {
+      "exists_true": 2,
+      "exists_false": 1,
+      "supports_true": 1,
+      "supports_false": 2
+    }
+  },
+  "findings": [
+    {
+      "finding_id": "F1",
+      "claim_id": "C1",
+      "claim": "Treatment increased yield by 25% compared with the control [S1].",
+      "claim_locator": {
+        "path": "manuscript.md",
+        "paragraph": 1,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "citation": "[S1]",
+      "source": "S1",
+      "source_id": "S1",
+      "source_title": "Synthetic yield trial",
+      "page": 1,
+      "quote": "Treatment increased yield by 25% compared with the control in the synthetic trial.",
+      "verdict": "supported",
+      "issue_type": "none",
+      "severity": "none",
+      "evidence": {
+        "rule": "lexical support >= threshold and numbers present",
+        "source_path": "sources.json",
+        "source_sha256": "61f4243ee0e5d8fdbd8bfb22066e2bb8f03051d39498dedcf16fa267192bf758",
+        "source_found": true,
+        "match_how": "source_id_match",
+        "full_text_available": true,
+        "matched_page": 1,
+        "matched_quote": "Treatment increased yield by 25% compared with the control in the synthetic trial.",
+        "support_score": 0.75,
+        "numbers_claimed": [
+          "25%"
+        ],
+        "numbers_missing": [],
+        "sentence_index": 0
+      },
+      "suggestion": "无需修改；建议补上页码/段落定位以方便复核。",
+      "source_found": true,
+      "citation_exists": true,
+      "citation_supports": true,
+      "support_level": "supported",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 1,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "original_text": "Treatment increased yield by 25% compared with the control [S1].",
+      "verbatim_quote": "Treatment increased yield by 25% compared with the control in the synthetic trial.",
+      "category": "fact_check",
+      "categories": [
+        "fact_check"
+      ]
+    },
+    {
+      "finding_id": "F2",
+      "claim_id": "C2",
+      "claim": "A lunar sample contained 7.5% helium [S404].",
+      "claim_locator": {
+        "path": "manuscript.md",
+        "paragraph": 2,
+        "char_start": 0,
+        "char_end": 44,
+        "line": null
+      },
+      "citation": "[S404]",
+      "source": "S404",
+      "source_id": null,
+      "source_title": null,
+      "page": null,
+      "quote": null,
+      "verdict": "not_verified",
+      "issue_type": "fabricated_citation",
+      "severity": "high",
+      "evidence": {
+        "rule": "cited source key not found in input library or manuscript reference list",
+        "source_found": false,
+        "citation_key": "S404",
+        "match_how": "no_source_match"
+      },
+      "suggestion": "删去该引用或替换为资料库中可核验的来源；不要把不存在的文献写成已发表证据。",
+      "source_found": false,
+      "citation_exists": false,
+      "citation_supports": false,
+      "support_level": "not_verified",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 2,
+        "char_start": 0,
+        "char_end": 44,
+        "line": null
+      },
+      "original_text": "A lunar sample contained 7.5% helium [S404].",
+      "verbatim_quote": null,
+      "category": "citation_support",
+      "categories": [
+        "citation_support",
+        "academic_norms"
+      ]
+    },
+    {
+      "finding_id": "F3",
+      "claim_id": "C3",
+      "claim": "The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].",
+      "claim_locator": {
+        "path": "manuscript.md",
+        "paragraph": 3,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "citation": "[S2, p. 1]",
+      "source": "S2",
+      "source_id": "S2",
+      "source_title": "Synthetic catalyst study",
+      "page": 1,
+      "quote": "The catalyst reduced the activation energy by 0.4 eV relative to the blank.",
+      "verdict": "partially_supported",
+      "issue_type": "page_mismatch",
+      "severity": "medium",
+      "evidence": {
+        "rule": "best supporting sentence is on a different page",
+        "source_path": "sources.json",
+        "source_sha256": "61f4243ee0e5d8fdbd8bfb22066e2bb8f03051d39498dedcf16fa267192bf758",
+        "source_found": true,
+        "match_how": "source_id_match",
+        "full_text_available": true,
+        "matched_page": 2,
+        "matched_quote": "The catalyst reduced the activation energy by 0.4 eV relative to the blank.",
+        "support_score": 0.7273,
+        "numbers_claimed": [
+          "0.4"
+        ],
+        "numbers_missing": [],
+        "sentence_index": 0,
+        "cited_page": 1,
+        "actual_page": 2
+      },
+      "suggestion": "核对并更正页码；当前最佳支撑句位于第 2 页。",
+      "source_found": true,
+      "citation_exists": true,
+      "citation_supports": false,
+      "support_level": "partially_supported",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 3,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "original_text": "The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].",
+      "verbatim_quote": "The catalyst reduced the activation energy by 0.4 eV relative to the blank.",
+      "category": "citation_support",
+      "categories": [
+        "citation_support",
+        "academic_norms"
+      ]
+    }
+  ],
+  "itemized_checklist": [
+    {
+      "finding_id": "F1",
+      "claim_id": "C1",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 1,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "original_text": "Treatment increased yield by 25% compared with the control [S1].",
+      "verdict": "supported",
+      "severity": "none",
+      "suggestion": "无需修改；建议补上页码/段落定位以方便复核。",
+      "category": "fact_check",
+      "categories": [
+        "fact_check"
+      ],
+      "issue_type": "none",
+      "citation_exists": true,
+      "citation_supports": true,
+      "source": "S1",
+      "source_title": "Synthetic yield trial",
+      "page": 1,
+      "verbatim_quote": "Treatment increased yield by 25% compared with the control in the synthetic trial.",
+      "evidence": {
+        "rule": "lexical support >= threshold and numbers present",
+        "source_path": "sources.json",
+        "source_sha256": "61f4243ee0e5d8fdbd8bfb22066e2bb8f03051d39498dedcf16fa267192bf758",
+        "source_found": true,
+        "match_how": "source_id_match",
+        "full_text_available": true,
+        "matched_page": 1,
+        "matched_quote": "Treatment increased yield by 25% compared with the control in the synthetic trial.",
+        "support_score": 0.75,
+        "numbers_claimed": [
+          "25%"
+        ],
+        "numbers_missing": [],
+        "sentence_index": 0
+      }
+    },
+    {
+      "finding_id": "F2",
+      "claim_id": "C2",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 2,
+        "char_start": 0,
+        "char_end": 44,
+        "line": null
+      },
+      "original_text": "A lunar sample contained 7.5% helium [S404].",
+      "verdict": "not_verified",
+      "severity": "high",
+      "suggestion": "删去该引用或替换为资料库中可核验的来源；不要把不存在的文献写成已发表证据。",
+      "category": "citation_support",
+      "categories": [
+        "citation_support",
+        "academic_norms"
+      ],
+      "issue_type": "fabricated_citation",
+      "citation_exists": false,
+      "citation_supports": false,
+      "source": "S404",
+      "source_title": null,
+      "page": null,
+      "verbatim_quote": null,
+      "evidence": {
+        "rule": "cited source key not found in input library or manuscript reference list",
+        "source_found": false,
+        "citation_key": "S404",
+        "match_how": "no_source_match"
+      }
+    },
+    {
+      "finding_id": "F3",
+      "claim_id": "C3",
+      "location": {
+        "path": "manuscript.md",
+        "paragraph": 3,
+        "char_start": 0,
+        "char_end": 64,
+        "line": null
+      },
+      "original_text": "The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].",
+      "verdict": "partially_supported",
+      "severity": "medium",
+      "suggestion": "核对并更正页码；当前最佳支撑句位于第 2 页。",
+      "category": "citation_support",
+      "categories": [
+        "citation_support",
+        "academic_norms"
+      ],
+      "issue_type": "page_mismatch",
+      "citation_exists": true,
+      "citation_supports": false,
+      "source": "S2",
+      "source_title": "Synthetic catalyst study",
+      "page": 1,
+      "verbatim_quote": "The catalyst reduced the activation energy by 0.4 eV relative to the blank.",
+      "evidence": {
+        "rule": "best supporting sentence is on a different page",
+        "source_path": "sources.json",
+        "source_sha256": "61f4243ee0e5d8fdbd8bfb22066e2bb8f03051d39498dedcf16fa267192bf758",
+        "source_found": true,
+        "match_how": "source_id_match",
+        "full_text_available": true,
+        "matched_page": 2,
+        "matched_quote": "The catalyst reduced the activation energy by 0.4 eV relative to the blank.",
+        "support_score": 0.7273,
+        "numbers_claimed": [
+          "0.4"
+        ],
+        "numbers_missing": [],
+        "sentence_index": 0,
+        "cited_page": 1,
+        "actual_page": 2
+      }
+    }
+  ],
+  "categories": {
+    "fact_check": "事实核验",
+    "citation_support": "引用支持",
+    "method_design": "方法设计",
+    "statistical_reporting": "统计报告",
+    "argument_chain": "论证链",
+    "academic_norms": "学术规范"
+  },
+  "category_counts": {
+    "fact_check": 1,
+    "citation_support": 2,
+    "method_design": 0,
+    "statistical_reporting": 0,
+    "argument_chain": 0,
+    "academic_norms": 2
+  },
+  "checks": {
+    "checks": [
+      {
+        "check": "all_claims_present",
+        "status": "pass",
+        "detail": "all 3 claims present"
+      },
+      {
+        "check": "finding_required_fields",
+        "status": "pass",
+        "detail": "all findings carry official checklist fields and all six category counts"
+      },
+      {
+        "check": "verdict_vocabulary",
+        "status": "pass",
+        "detail": "verdicts in ['not_supported', 'not_verified', 'partially_supported', 'supported']"
+      },
+      {
+        "check": "fabricated_citation_absent",
+        "status": "pass",
+        "detail": "fabricated citations point to no source in library"
+      },
+      {
+        "check": "supported_requires_real_evidence",
+        "status": "pass",
+        "detail": "no supported finding has a missing source/issue flag"
+      },
+      {
+        "check": "quote_and_page_recomputable",
+        "status": "pass",
+        "detail": "checked=2 quotes found at recorded pages"
+      },
+      {
+        "check": "claim_findings_complete",
+        "status": "pass",
+        "detail": "all 3 claims have complete finding ids"
+      },
+      {
+        "check": "claim_verdict_consistent",
+        "status": "pass",
+        "detail": "claim-level verdict/issue/severity agree with findings"
+      },
+      {
+        "check": "negative_examples_named",
+        "status": "pass",
+        "detail": "issues=['fabricated_citation', 'page_mismatch']"
+      }
+    ],
+    "hard_failures": [],
+    "status": "pass",
+    "summary": {
+      "n_checks": 9,
+      "n_failed": 0,
+      "n_findings": 3
+    }
+  }
+}

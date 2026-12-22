@@ -1,0 +1,76 @@
+{
+  "case": "T1 chartparse",
+  "baseline_definition": "deterministic no-Skill baseline: raw pixel/10 values; no axis calibration, provenance, units, error ranges, readability check; no LLM/leaderboard claim",
+  "fixture": "examples/minimal + generated minimal_chart.png + synthetic 40x40 bad_chart.png in a temporary directory",
+  "inputs_shared": [
+    "case.json",
+    "task.md",
+    "table1.csv",
+    "reading.json",
+    "minimal_chart.png",
+    "bad_chart.png"
+  ],
+  "quality": {
+    "required_official_fields_present": {
+      "base": 0,
+      "skill": 21,
+      "total": 21
+    },
+    "task_completion": {
+      "base": 0.0,
+      "skill": 1.0
+    },
+    "value_recall": {
+      "base": 0.0,
+      "skill": 1.0,
+      "correct_points": {
+        "base": 0,
+        "skill": 2,
+        "total": 2
+      }
+    },
+    "unreadable_recall": {
+      "base": 0,
+      "skill": 1,
+      "total_bad_images": 1
+    },
+    "false_readable_bad_images": {
+      "base": 1,
+      "skill": 0
+    }
+  },
+  "efficiency": {
+    "wall_seconds": {
+      "base": 0.0,
+      "skill": 0.8664
+    },
+    "manual_rework_items": {
+      "base": 25,
+      "skill": 0
+    },
+    "needed_rerun_rounds": {
+      "base": 1,
+      "skill": 0
+    },
+    "pipeline_scripts_run": 4
+  },
+  "net_gain": {
+    "task_completion_pp": 100.0,
+    "value_recall_pp": 100.0,
+    "unreadable_recall_pp": 100,
+    "manual_rework_items_reduced": 25,
+    "needed_rerun_rounds_reduced": 1,
+    "wall_seconds_added": 0.8664
+  },
+  "raw_outputs": {
+    "baseline": "t1-base.json",
+    "skill": "t1-skill.json",
+    "pipeline_logs": {
+      "chart_prep.py": 0,
+      "chart_extract.py": 0,
+      "chart_check.py": 0,
+      "chart_assemble.py": 0
+    }
+  },
+  "reproduce_command": "python -B scripts/gain_compare.py --out-dir evidence-gain"
+}

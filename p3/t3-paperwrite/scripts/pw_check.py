@@ -27,6 +27,41 @@ def clean_claim(text):
     return re.sub(r"\s+", " ", C.strip_citations(text)).strip()
 
 
+def parse_fact_token(token):
+    """Split a numeric token into value / unit / official fact category."""
+    s = str(token or "").strip()
+    m = re.search(r"[-+]?\d+(?:\.\d+)?", s)
+    if not m:
+        return {"token": s, "value": s, "unit": "", "fact_type": "value",
+                "prefix": ""}
+    num = m.group(0)
+    prefix = s[:m.start()].strip()
+    rest = s[m.end():].strip()
+    unit = rest if re.fullmatch(r"[A-Za-z%µμ°][A-Za-z0-9%µμ°./^\-]*", rest) else ""
+    pl = prefix.lower().replace(" ", "")
+    if pl.startswith("n="):
+        fact_type = "sample_size"
+    elif pl.startswith("p=") or pl.startswith("p<") or pl.startswith("p>") or unit in ("%", "‰"):
+        fact_type = "statistical"
+    elif unit == "eV" or unit in ("nm", "mm", "cm", "mg", "kg", "mL", "L", "min",
+                                 "h", "s", "K", "°C", "mV", "V", "mA", "A", "Hz"):
+        fact_type = "measurement"
+    elif unit:
+        fact_type = "measurement"
+    else:
+        fact_type = "value"
+    return {"token": s, "value": num, "unit": unit, "fact_type": fact_type,
+            "prefix": prefix}
+
+
+def best_quote_for_number(token, text):
+    for sentence in C.split_sentences(text or ""):
+        if C.number_present(token, sentence):
+            return str(sentence).strip()[:240]
+    t = re.sub(r"\s+", " ", text or "").strip()
+    return t[:240]
+
+
 def evaluate_claim(claim, mats, cits):
     reasons = []
     red = []
@@ -35,6 +70,7 @@ def evaluate_claim(claim, mats, cits):
     ev_missing = []
     locators = []
     available_texts = []
+    fact_sources = []
     citation_rows = []
     # evidence materials
     for e in claim.get("evidence") or []:
@@ -54,7 +90,14 @@ def evaluate_claim(claim, mats, cits):
             continue
         if m.get("text"):
             available_texts.append(m["text"])
-        locators.append(m.get("locator") or {"path": m.get("path"), "page": m.get("page")})
+        loc_m = m.get("locator") or {"path": m.get("path"), "page": m.get("page")}
+        locators.append(loc_m)
+        if m.get("text"):
+            fact_sources.append({
+                "kind": "material", "id": eid, "text": m["text"],
+                "locator": loc_m, "path": m.get("path"), "page": m.get("page"),
+                "sha256": m.get("sha256"), "doi": m.get("doi"),
+            })
     # citations: input citation entries are authoritative for page/quote.
     for c in claim.get("citations") or []:
         key = str(c.get("key"))
@@ -66,7 +109,9 @@ def evaluate_claim(claim, mats, cits):
         effective_page = src_page if src_page is not None else plan_page
         row = {"key": key, "found": cit is not None, "page": effective_page,
                "plan_page": plan_page, "source_page": src_page,
-               "quote": cit_quote or plan_quote, "reason": None}
+               "quote": cit_quote or plan_quote, "reason": None,
+               "doi": (cit or {}).get("doi"), "title": (cit or {}).get("title"),
+               "path": (cit or {}).get("path") or (cit or {}).get("source")}
         if cit is None:
             red.append({"code": "fabricated_citation", "detail": key})
             row["reason"] = "fabricated_citation"
@@ -98,8 +143,14 @@ def evaluate_claim(claim, mats, cits):
             else:
                 available_texts.append(str(cit_quote))
                 row["quote_used"] = True
-                locators.append({"path": cit.get("path") or cit.get("title"),
-                                 "page": src_page, "quote": str(cit_quote)[:160]})
+                loc_c = {"path": cit.get("path") or cit.get("title"),
+                         "page": src_page, "quote": str(cit_quote)[:160]}
+                locators.append(loc_c)
+                fact_sources.append({
+                    "kind": "citation", "id": key, "text": str(cit_quote),
+                    "locator": loc_c, "path": cit.get("path"), "page": src_page,
+                    "doi": cit.get("doi"), "sha256": None,
+                })
         elif plan_quote:
             # a plan-supplied quote with no input source quote cannot be trusted as evidence
             nv.append({"code": "citation_quote_unverified", "citation": key,
@@ -119,6 +170,72 @@ def evaluate_claim(claim, mats, cits):
             numbers.append(n)
     joined = "\n".join(available_texts)
     missing_nums = [n for n in numbers if not C.number_present(n, joined)]
+    facts = []
+    seen_facts = set()
+
+    def add_fact(fact):
+        sig = (fact.get("fact_type"), str(fact.get("token")), str(fact.get("source_id")))
+        if sig not in seen_facts:
+            seen_facts.add(sig)
+            facts.append(fact)
+
+    for token in numbers:
+        info = parse_fact_token(token)
+        match = None
+        for src in fact_sources:
+            if C.number_present(token, src.get("text") or ""):
+                match = src
+                break
+        frow = {
+            "claim_id": claim.get("claim_id"),
+            "fact_type": info["fact_type"], "token": token,
+            "value": info["value"], "unit": info["unit"],
+            "status": "verified" if match else ("not_supported" if fact_sources else "not_verified"),
+            "source_id": match.get("id") if match else None,
+            "source_kind": match.get("kind") if match else None,
+            "source_locator": None, "reason": None,
+        }
+        if match:
+            loc = dict(match.get("locator") or {})
+            loc["source_id"] = match.get("id")
+            loc["source_kind"] = match.get("kind")
+            loc["quote"] = best_quote_for_number(token, match.get("text") or "")
+            if match.get("sha256"):
+                loc["sha256"] = match.get("sha256")
+            frow["source_locator"] = loc
+        else:
+            frow["reason"] = "number_not_in_materials" if fact_sources else "no_available_evidence_text"
+        add_fact(frow)
+    # DOI facts: input citation metadata and material metadata (never externally resolved).
+    for row in citation_rows:
+        doi = str(row.get("doi") or "").strip()
+        if not doi:
+            continue
+        add_fact({
+            "claim_id": claim.get("claim_id"), "fact_type": "doi",
+            "token": doi, "value": doi, "unit": "",
+            "status": "verified" if row.get("found") else "not_verified",
+            "source_id": row.get("key"), "source_kind": "citation",
+            "source_locator": {
+                "path": row.get("path"), "page": row.get("source_page") or row.get("page"),
+                "citation": row.get("key"), "quote": (row.get("quote") or "")[:160],
+                "verification_level": "input_metadata_only",
+            },
+            "verification_level": "input_metadata_only",
+            "reason": None if row.get("found") else "citation_not_found",
+        })
+    for src in fact_sources:
+        doi = str(src.get("doi") or "").strip()
+        if doi:
+            add_fact({
+                "claim_id": claim.get("claim_id"), "fact_type": "doi",
+                "token": doi, "value": doi, "unit": "",
+                "status": "verified", "source_id": src.get("id"),
+                "source_kind": src.get("kind"),
+                "source_locator": dict(src.get("locator") or {},
+                                       verification_level="input_metadata_only"),
+                "verification_level": "input_metadata_only", "reason": None,
+            })
     if available_texts:
         if missing_nums:
             red.append({"code": "number_not_in_materials", "detail": ", ".join(missing_nums)})
@@ -169,6 +286,13 @@ def evaluate_claim(claim, mats, cits):
         "evidence_ids": claim.get("evidence_ids") or [],
         "citations": citation_rows,
         "locators": locators,
+        "facts": facts,
+        "fact_summary": {
+            "n_facts": len(facts),
+            "n_verified": sum(1 for x in facts if x.get("status") == "verified"),
+            "n_not_supported": sum(1 for x in facts if x.get("status") == "not_supported"),
+            "n_not_verified": sum(1 for x in facts if x.get("status") == "not_verified"),
+        },
         "suggestion": suggestion,
     }
 
@@ -221,6 +345,18 @@ def main():
     add("supported_claims_have_locators", not no_loc,
         "missing=%s" % no_loc if no_loc else "all %d supported claims carry locators" % len(supported))
 
+    # official fact-consistency table rows (value/unit/sample size/DOI + source locator)
+    facts_all = []
+    fact_bad = []
+    for r in rows:
+        for f in r.get("facts") or []:
+            facts_all.append(f)
+            for k in ("claim_id", "fact_type", "token", "value", "unit", "status", "source_locator"):
+                if k not in f:
+                    fact_bad.append("%s:%s:missing_%s" % (r.get("claim_id"), f.get("token"), k))
+    add("official_fact_table_complete", not fact_bad,
+        "bad=%s" % fact_bad[:10] if fact_bad else "%d fact rows with required fields" % len(facts_all))
+
     # aggregate global not_verified: input gaps + claim-level not_verified
     nv_all = []
     for mi in materials_doc.get("missing_inputs") or []:
@@ -256,10 +392,15 @@ def main():
         "unsupported_claims": unsupported,
         "not_verified_claims": not_verified_rows,
         "not_verified": nv_all,
+        "fact_consistency": facts_all,
         "summary": {
             "n_claims": len(rows), "n_supported": len(supported),
             "n_unsupported": len(unsupported), "n_not_verified_claims": len(not_verified_rows),
             "n_not_verified_items": len(nv_all),
+            "n_facts": len(facts_all),
+            "n_facts_verified": sum(1 for f in facts_all if f.get("status") == "verified"),
+            "n_facts_not_supported": sum(1 for f in facts_all if f.get("status") == "not_supported"),
+            "n_facts_not_verified": sum(1 for f in facts_all if f.get("status") == "not_verified"),
             "support_threshold": SUPPORT_THRESHOLD,
         },
     }

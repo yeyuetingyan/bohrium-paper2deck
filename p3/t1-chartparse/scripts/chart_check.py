@@ -84,7 +84,8 @@ def check_all(inventory, chart):
     cal_bad = []
     axes_obj = chart.get("axes")
     if isinstance(axes_obj, dict) and axes_obj:
-        for name in ("x", "y"):
+        for name in [n for n in ("x", "y", "y2") if n in axes_obj] + [
+                n for n in axes_obj if n not in ("x", "y", "y2")]:
             ax = axes_obj.get(name) or {}
             cal = ax.get("calibration") or {}
             ref = X.fit_axis({"scale": ax.get("scale"), "ticks": ax.get("ticks") or []})
@@ -94,7 +95,15 @@ def check_all(inventory, chart):
                 for key in ("slope", "intercept"):
                     if abs(float(cal.get(key, 0)) - float(ref.get(key, 0))) > 1e-6 * max(1.0, abs(ref.get(key, 0))):
                         cal_bad.append("%s:%s" % (name, key))
-        cal_detail = "x/y calibration recomputed from ticks"
+            for k in ("tick_start", "tick_interval", "unit_magnitude"):
+                if k not in ax:
+                    cal_bad.append("%s:missing_%s" % (name, k))
+                elif cal.get("ok") and ax.get(k) is None:
+                    cal_bad.append("%s:null_%s" % (name, k))
+        for k in ("axis_type", "axis_types"):
+            if not chart.get(k):
+                cal_bad.append("missing_%s" % k)
+        cal_detail = "calibration recomputed from ticks"
     elif not chart.get("readable") or not (chart.get("series") or []):
         cal_detail = "axes not declared; chart is partial/blocked with no points"
     else:
@@ -107,6 +116,8 @@ def check_all(inventory, chart):
     point_bad = []
     n_points = 0
     for s in chart.get("series") or []:
+        y_axis = "y2" if (s.get("axis") in ("y2", "right") and "y2" in (chart.get("axes") or {})) else "y"
+        y_ax = (chart.get("axes") or {}).get(y_axis) or {}
         for p in s.get("points") or []:
             n_points += 1
             pid = "%s/%s" % (s.get("name"), p.get("point_id"))
@@ -120,8 +131,32 @@ def check_all(inventory, chart):
             if p.get("verified") and (not isinstance(p.get("x"), (int, float)) or
                                       not isinstance(p.get("y"), (int, float))):
                 point_bad.append("%s:verified_without_numeric_xy" % pid)
+            state = p.get("reading_state")
+            if state not in ("directly_readable", "reasonable_inference", "cannot_determine"):
+                point_bad.append("%s:invalid_reading_state=%s" % (pid, state))
+            if p.get("verified") and state == "cannot_determine":
+                point_bad.append("%s:verified_but_cannot_determine" % pid)
+            if state == "directly_readable" and not p.get("verified"):
+                point_bad.append("%s:direct_state_but_not_verified" % pid)
+            for k in ("x_unit", "y_unit", "x_precision", "y_precision",
+                      "x_error_range", "y_error_range", "error_range", "reading_path"):
+                if k not in p:
+                    point_bad.append("%s:missing_%s" % (pid, k))
+            # when an axis declares a unit, the emitted point must carry that unit (not None)
+            x_ax_unit = ((chart.get("axes") or {}).get("x") or {}).get("unit")
+            y_ax_unit = y_ax.get("unit")
+            if x_ax_unit is not None and p.get("x_unit") != x_ax_unit:
+                point_bad.append("%s:x_unit_mismatch" % pid)
+            if y_ax_unit is not None and p.get("y_unit") != y_ax_unit:
+                point_bad.append("%s:y_unit_mismatch" % pid)
+            if p.get("x_precision") is None:
+                point_bad.append("%s:missing_x_precision_value" % pid)
+            if p.get("y_precision") is None:
+                point_bad.append("%s:missing_y_precision_value" % pid)
+            if not p.get("reading_path"):
+                point_bad.append("%s:empty_reading_path" % pid)
             for axis_name, pix_val in (("x", pix[0]), ("y", pix[1])):
-                ax = (chart.get("axes") or {}).get(axis_name) or {}
+                ax = (chart.get("axes") or {}).get("x" if axis_name == "x" else y_axis) or {}
                 cal = ax.get("calibration") or {}
                 if not cal.get("ok"):
                     continue
@@ -138,6 +173,19 @@ def check_all(inventory, chart):
                 if calc is not None and isinstance(claim, (int, float)):
                     if abs(calc - claim) > tolerance(ax, calc) + 1e-9:
                         point_bad.append("%s:%s_claim_out_of_tolerance" % (pid, axis_name))
+            # error range must match value +/- error
+            for axis_name in ("x", "y"):
+                val = p.get(axis_name)
+                err = p.get("error_%s" % axis_name)
+                rng = p.get("%s_error_range" % axis_name)
+                if isinstance(val, (int, float)) and isinstance(err, (int, float)):
+                    exp = [round(val - err, 6), round(val + err, 6)]
+                    if not (isinstance(rng, list) and len(rng) == 2 and
+                            all(abs(float(rng[i]) - exp[i]) <= 1e-5 * max(1.0, abs(exp[i]))
+                                for i in range(2))):
+                        point_bad.append("%s:%s_error_range_mismatch" % (pid, axis_name))
+                elif rng is not None:
+                    point_bad.append("%s:%s_error_range_without_error" % (pid, axis_name))
     add("points_recomputable_without_contradiction", not point_bad,
         "bad=%s" % point_bad[:12] if point_bad else "checked %d points" % n_points)
 

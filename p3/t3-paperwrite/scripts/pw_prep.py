@@ -67,6 +67,9 @@ def norm_item(item, idx, input_dir, warnings):
         "missing_reason": None if available else reason,
         "text": text, "locator": locator, "numbers": nums,
         "type": item.get("type") or "material", "title": item.get("title"),
+        "doi": item.get("doi"),
+        "conflict": item.get("conflict") or item.get("conflicts"),
+        "redundant_with": item.get("redundant_with") or item.get("redundancy"),
         "sha256": C.sha256_file(os.path.join(input_dir, path)) if path and os.path.isfile(os.path.join(input_dir, path)) else None,
     }
 
@@ -94,7 +97,7 @@ def load_materials_json(input_dir, warnings):
                 warnings.append("materials_file_invalid_json:%s" % name)
                 continue
             if isinstance(obj, list):
-                return {"materials": obj, "citations": [], "missing": []}, name
+                return {"materials": obj, "citations": [], "missing": [], "conflicts": []}, name
             if isinstance(obj, dict):
                 mats = obj.get("materials") or obj.get("items") or obj.get("evidence") or []
                 cits = obj.get("citations") or obj.get("references") or []
@@ -105,7 +108,8 @@ def load_materials_json(input_dir, warnings):
                     cits = []
                 if not isinstance(missing, list):
                     missing = []
-                return {"materials": mats, "citations": cits, "missing": missing}, name
+                return {"materials": mats, "citations": cits, "missing": missing,
+                        "conflicts": obj.get("conflicts") or [], "redundancy": obj.get("redundancy") or []}, name
     return None, None
 
 
@@ -182,11 +186,14 @@ def main():
                  for rel, p in files]
     warnings = []
     data, source_file = load_materials_json(input_dir, warnings)
+    conflicts, redundancy = [], []
     if data is None:
         mats_raw, cits_raw = fallback_materials(input_dir, files, task_path, warnings)
     else:
         mats_raw = data["materials"]
         cits_raw = data["citations"]
+        conflicts = data.get("conflicts") or []
+        redundancy = data.get("redundancy") or []
         # also collect missing entries
         extra_missing = data.get("missing") or []
         for m in extra_missing:
@@ -268,6 +275,8 @@ def main():
         "materials": materials,
         "citations": citations,
         "missing_inputs": missing_inputs,
+        "conflicts": conflicts,
+        "redundancy": redundancy,
         "warnings": warnings,
         "summary": {
             "n_files": len(file_rows), "n_materials": len(materials),

@@ -1,0 +1,536 @@
+{
+  "status": "partial",
+  "summary": {
+    "n_sections": 2,
+    "n_paragraphs": 4,
+    "n_claims": 4,
+    "n_supported": 1,
+    "n_unsupported": 1,
+    "n_not_verified_claims": 2,
+    "n_not_verified_items": 3,
+    "n_materials": 2,
+    "n_citations": 1,
+    "n_facts": 6,
+    "n_facts_verified": 4,
+    "n_facts_not_supported": 1,
+    "n_facts_not_verified": 1,
+    "n_figures": 1,
+    "n_tables": 1
+  },
+  "manuscript_markdown": "# Synthetic minimal Results draft (example, not a formal case)\n\n## Results\n\nTreatment increased yield by 25% compared with the control (n = 40; p = 0.01) [S1].\n\nThe treatment doubled yield to 90% in all samples.\n\nTable 2 reports the subgroup breakdown.\n\n**Figure 1.** Synthetic yield comparison (example).\n\n### Limitations\n\nThe subgroup page is missing and must not be filled by guessing.\n\n**Table 1.** Synthetic subgroup summary (example).\n",
+  "claims": [
+    {
+      "claim_id": "C1",
+      "paragraph_id": "P1",
+      "section": "Results",
+      "claim": "Treatment increased yield by 25% compared with the control [S1, p. 2].",
+      "status": "supported",
+      "severity": "none",
+      "reasons": [],
+      "missing_numbers": [],
+      "support_score": 1.0,
+      "evidence_ids": [
+        "M1"
+      ],
+      "citations": [
+        {
+          "key": "S1",
+          "found": true,
+          "page": 2,
+          "plan_page": 2,
+          "source_page": 2,
+          "quote": "Treatment increased yield by 25% compared with the control.",
+          "reason": null,
+          "doi": "10.0000/demo.s1",
+          "title": "Synthetic yield trial",
+          "path": null,
+          "quote_used": true
+        }
+      ],
+      "locators": [
+        {
+          "path": "minimal_notes.md",
+          "page": 2,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        },
+        {
+          "path": "Synthetic yield trial",
+          "page": 2,
+          "quote": "Treatment increased yield by 25% compared with the control."
+        }
+      ],
+      "facts": [
+        {
+          "claim_id": "C1",
+          "fact_type": "statistical",
+          "token": "25%",
+          "value": "25",
+          "unit": "%",
+          "status": "verified",
+          "source_id": "M1",
+          "source_kind": "material",
+          "source_locator": {
+            "path": "minimal_notes.md",
+            "page": 2,
+            "section": null,
+            "paragraph": null,
+            "line": null,
+            "source_id": "M1",
+            "source_kind": "material",
+            "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+          },
+          "reason": null
+        },
+        {
+          "claim_id": "C1",
+          "fact_type": "sample_size",
+          "token": "n = 40",
+          "value": "40",
+          "unit": "",
+          "status": "verified",
+          "source_id": "M1",
+          "source_kind": "material",
+          "source_locator": {
+            "path": "minimal_notes.md",
+            "page": 2,
+            "section": null,
+            "paragraph": null,
+            "line": null,
+            "source_id": "M1",
+            "source_kind": "material",
+            "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+          },
+          "reason": null
+        },
+        {
+          "claim_id": "C1",
+          "fact_type": "statistical",
+          "token": "p = 0.01",
+          "value": "0.01",
+          "unit": "",
+          "status": "verified",
+          "source_id": "M1",
+          "source_kind": "material",
+          "source_locator": {
+            "path": "minimal_notes.md",
+            "page": 2,
+            "section": null,
+            "paragraph": null,
+            "line": null,
+            "source_id": "M1",
+            "source_kind": "material",
+            "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+          },
+          "reason": null
+        },
+        {
+          "claim_id": "C1",
+          "fact_type": "doi",
+          "token": "10.0000/demo.s1",
+          "value": "10.0000/demo.s1",
+          "unit": "",
+          "status": "verified",
+          "source_id": "S1",
+          "source_kind": "citation",
+          "source_locator": {
+            "path": null,
+            "page": 2,
+            "citation": "S1",
+            "quote": "Treatment increased yield by 25% compared with the control.",
+            "verification_level": "input_metadata_only"
+          },
+          "verification_level": "input_metadata_only",
+          "reason": null
+        }
+      ],
+      "fact_summary": {
+        "n_facts": 4,
+        "n_verified": 4,
+        "n_not_supported": 0,
+        "n_not_verified": 0
+      },
+      "suggestion": "无需修改；保留 evidence locator 与引用页码。"
+    },
+    {
+      "claim_id": "C2",
+      "paragraph_id": "P2",
+      "section": "Results",
+      "claim": "The treatment doubled yield to 90% in all samples.",
+      "status": "unsupported",
+      "severity": "red",
+      "reasons": [
+        {
+          "code": "number_not_in_materials",
+          "detail": "90%"
+        },
+        {
+          "code": "weak_support",
+          "detail": "score=0.273 < 0.35"
+        }
+      ],
+      "missing_numbers": [
+        "90%"
+      ],
+      "support_score": 0.2727,
+      "evidence_ids": [
+        "M1"
+      ],
+      "citations": [],
+      "locators": [
+        {
+          "path": "minimal_notes.md",
+          "page": 2,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        }
+      ],
+      "facts": [
+        {
+          "claim_id": "C2",
+          "fact_type": "statistical",
+          "token": "90%",
+          "value": "90",
+          "unit": "%",
+          "status": "not_supported",
+          "source_id": null,
+          "source_kind": null,
+          "source_locator": null,
+          "reason": "number_not_in_materials"
+        }
+      ],
+      "fact_summary": {
+        "n_facts": 1,
+        "n_verified": 0,
+        "n_not_supported": 1,
+        "n_not_verified": 0
+      },
+      "suggestion": "删除/收窄无依据论断，或补入材料中真实存在的证据与数字；红色项不得作为结论。"
+    },
+    {
+      "claim_id": "C3",
+      "paragraph_id": "P3",
+      "section": "Results",
+      "claim": "Table 2 reports the subgroup breakdown.",
+      "status": "not_verified",
+      "severity": "amber",
+      "reasons": [
+        {
+          "code": "missing_evidence",
+          "evidence_id": "M2",
+          "reason": "missing_page",
+          "item": "Table 2 subgroup breakdown",
+          "page": null,
+          "path": "minimal_table2.csv"
+        }
+      ],
+      "missing_numbers": [
+        "2"
+      ],
+      "support_score": 0.0,
+      "evidence_ids": [
+        "M2"
+      ],
+      "citations": [],
+      "locators": [
+        {
+          "path": "minimal_table2.csv",
+          "page": null,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        }
+      ],
+      "facts": [
+        {
+          "claim_id": "C3",
+          "fact_type": "value",
+          "token": "2",
+          "value": "2",
+          "unit": "",
+          "status": "not_verified",
+          "source_id": null,
+          "source_kind": null,
+          "source_locator": null,
+          "reason": "no_available_evidence_text"
+        }
+      ],
+      "fact_summary": {
+        "n_facts": 1,
+        "n_verified": 0,
+        "n_not_supported": 0,
+        "n_not_verified": 1
+      },
+      "suggestion": "补入缺失页/数据或全文后再核验；当前只能标记 not_verified。"
+    },
+    {
+      "claim_id": "C4",
+      "paragraph_id": "P4",
+      "section": "Limitations",
+      "claim": "The subgroup page is missing and must not be filled by guessing.",
+      "status": "not_verified",
+      "severity": "amber",
+      "reasons": [
+        {
+          "code": "missing_evidence",
+          "evidence_id": "M2",
+          "reason": "missing_page",
+          "item": "Table 2 subgroup breakdown",
+          "page": null,
+          "path": "minimal_table2.csv"
+        }
+      ],
+      "missing_numbers": [],
+      "support_score": 0.0,
+      "evidence_ids": [
+        "M2"
+      ],
+      "citations": [],
+      "locators": [
+        {
+          "path": "minimal_table2.csv",
+          "page": null,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        }
+      ],
+      "facts": [],
+      "fact_summary": {
+        "n_facts": 0,
+        "n_verified": 0,
+        "n_not_supported": 0,
+        "n_not_verified": 0
+      },
+      "suggestion": "补入缺失页/数据或全文后再核验；当前只能标记 not_verified。"
+    }
+  ],
+  "fact_consistency": [
+    {
+      "claim_id": "C1",
+      "fact_type": "statistical",
+      "token": "25%",
+      "value": "25",
+      "unit": "%",
+      "status": "verified",
+      "source_id": "M1",
+      "source_kind": "material",
+      "source_locator": {
+        "path": "minimal_notes.md",
+        "page": 2,
+        "section": null,
+        "paragraph": null,
+        "line": null,
+        "source_id": "M1",
+        "source_kind": "material",
+        "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+      },
+      "reason": null
+    },
+    {
+      "claim_id": "C1",
+      "fact_type": "sample_size",
+      "token": "n = 40",
+      "value": "40",
+      "unit": "",
+      "status": "verified",
+      "source_id": "M1",
+      "source_kind": "material",
+      "source_locator": {
+        "path": "minimal_notes.md",
+        "page": 2,
+        "section": null,
+        "paragraph": null,
+        "line": null,
+        "source_id": "M1",
+        "source_kind": "material",
+        "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+      },
+      "reason": null
+    },
+    {
+      "claim_id": "C1",
+      "fact_type": "statistical",
+      "token": "p = 0.01",
+      "value": "0.01",
+      "unit": "",
+      "status": "verified",
+      "source_id": "M1",
+      "source_kind": "material",
+      "source_locator": {
+        "path": "minimal_notes.md",
+        "page": 2,
+        "section": null,
+        "paragraph": null,
+        "line": null,
+        "source_id": "M1",
+        "source_kind": "material",
+        "quote": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01)."
+      },
+      "reason": null
+    },
+    {
+      "claim_id": "C1",
+      "fact_type": "doi",
+      "token": "10.0000/demo.s1",
+      "value": "10.0000/demo.s1",
+      "unit": "",
+      "status": "verified",
+      "source_id": "S1",
+      "source_kind": "citation",
+      "source_locator": {
+        "path": null,
+        "page": 2,
+        "citation": "S1",
+        "quote": "Treatment increased yield by 25% compared with the control.",
+        "verification_level": "input_metadata_only"
+      },
+      "verification_level": "input_metadata_only",
+      "reason": null
+    },
+    {
+      "claim_id": "C2",
+      "fact_type": "statistical",
+      "token": "90%",
+      "value": "90",
+      "unit": "%",
+      "status": "not_supported",
+      "source_id": null,
+      "source_kind": null,
+      "source_locator": null,
+      "reason": "number_not_in_materials"
+    },
+    {
+      "claim_id": "C3",
+      "fact_type": "value",
+      "token": "2",
+      "value": "2",
+      "unit": "",
+      "status": "not_verified",
+      "source_id": null,
+      "source_kind": null,
+      "source_locator": null,
+      "reason": "no_available_evidence_text"
+    }
+  ],
+  "material_index": {
+    "materials": [
+      {
+        "id": "M1",
+        "title": "Yield notes",
+        "type": "material",
+        "path": "minimal_notes.md",
+        "page": 2,
+        "available": true,
+        "missing": false,
+        "missing_reason": null,
+        "doi": null,
+        "supports": [
+          {
+            "claim_id": "C1",
+            "section": "Results",
+            "paragraph_id": "P1",
+            "status": "supported"
+          },
+          {
+            "claim_id": "C2",
+            "section": "Results",
+            "paragraph_id": "P2",
+            "status": "unsupported"
+          }
+        ],
+        "supports_sections": [
+          "Results"
+        ],
+        "supports_claim_ids": [
+          "C1",
+          "C2"
+        ],
+        "redundancy": [],
+        "conflict": [],
+        "locator": {
+          "path": "minimal_notes.md",
+          "page": 2,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        },
+        "numbers": [
+          "25%",
+          "n = 40",
+          "p = 0.01"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Table 2 subgroup breakdown",
+        "type": "material",
+        "path": "minimal_table2.csv",
+        "page": null,
+        "available": false,
+        "missing": true,
+        "missing_reason": "missing_page",
+        "doi": null,
+        "supports": [
+          {
+            "claim_id": "C3",
+            "section": "Results",
+            "paragraph_id": "P3",
+            "status": "not_verified"
+          },
+          {
+            "claim_id": "C4",
+            "section": "Limitations",
+            "paragraph_id": "P4",
+            "status": "not_verified"
+          }
+        ],
+        "supports_sections": [
+          "Results",
+          "Limitations"
+        ],
+        "supports_claim_ids": [
+          "C3",
+          "C4"
+        ],
+        "redundancy": [],
+        "conflict": [],
+        "locator": {
+          "path": "minimal_table2.csv",
+          "page": null,
+          "section": null,
+          "paragraph": null,
+          "line": null
+        },
+        "numbers": []
+      }
+    ],
+    "conflicts": [],
+    "summary": {
+      "n_materials": 2,
+      "n_missing": 1,
+      "n_redundant": 0,
+      "n_conflicted": 0,
+      "n_supporting_at_least_one_claim": 2
+    }
+  },
+  "citation_format": "inline bracket key + page [S1, p. 2]",
+  "figures": [
+    {
+      "label": "Figure 1",
+      "caption": "Synthetic yield comparison (example).",
+      "section": "Results",
+      "source": null
+    }
+  ],
+  "tables": [
+    {
+      "label": "Table 1",
+      "caption": "Synthetic subgroup summary (example).",
+      "section": null,
+      "source": null
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import os
 import sys
 
@@ -15,6 +16,48 @@ def fmt(v):
     if isinstance(v, float):
         return ("%.6g" % v)
     return str(v)
+
+
+def structured_rows(chart):
+    rows = []
+    src = chart.get("source") or {}
+    for sr in chart.get("series") or []:
+        for p in sr.get("points") or []:
+            rows.append({
+                "series": sr.get("name"), "point_id": p.get("point_id"),
+                "x": p.get("x"), "x_unit": p.get("x_unit"),
+                "y": p.get("y"), "y_unit": p.get("y_unit"),
+                "error_x": p.get("error_x"), "error_y": p.get("error_y"),
+                "x_error_range": p.get("x_error_range"),
+                "y_error_range": p.get("y_error_range"),
+                "x_precision": p.get("x_precision"),
+                "y_precision": p.get("y_precision"),
+                "reading_state": p.get("reading_state"),
+                "reading_state_label": p.get("reading_state_label"),
+                "reading_path": p.get("reading_path"),
+                "pixel_x": (p.get("pixel") or [None, None])[0],
+                "pixel_y": (p.get("pixel") or [None, None])[1],
+                "verified": p.get("verified"),
+                "source_page": src.get("page"), "caption": src.get("caption"),
+                "locator": p.get("locator"),
+            })
+    return rows
+
+
+def write_data_csv(path, rows):
+    fields = ["series", "point_id", "x", "x_unit", "y", "y_unit",
+              "error_x", "error_y", "x_error_range", "y_error_range",
+              "x_precision", "y_precision", "reading_state",
+              "reading_state_label", "reading_path", "pixel_x", "pixel_y",
+              "verified", "source_page", "caption"]
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        for row in rows:
+            r = dict(row)
+            for k in ("x_error_range", "y_error_range"):
+                r[k] = ("[%s, %s]" % tuple(r[k])) if isinstance(r.get(k), list) and len(r[k]) == 2 else ""
+            w.writerow(r)
 
 
 def make_report(result, inventory, chart):
@@ -31,6 +74,9 @@ def make_report(result, inventory, chart):
     src = chart.get("source") or {}
     lines.append("- 图件来源：paper=%s，page=%s，figure=%s，caption=%s" % (
         src.get("paper"), src.get("page"), src.get("figure"), src.get("caption")))
+    at = chart.get("axis_types") or {}
+    lines.append("- 坐标轴类型：`%s`（x=%s，y=%s，y2=%s，dual_axis=%s）" % (
+        chart.get("axis_type"), at.get("x"), at.get("y"), at.get("y2"), at.get("dual_axis")))
     lines.append("")
     lines.append("## 1. 图件与可读性")
     lines.append("")
@@ -53,11 +99,13 @@ def make_report(result, inventory, chart):
     axes = chart.get("axes") or {}
     if not axes:
         lines.append("- 未读取坐标轴：见 not_verified。")
-    for name in ("x", "y"):
+    for name in [n for n in ("x", "y", "y2") if n in axes] + [n for n in axes if n not in ("x", "y", "y2")]:
         ax = axes.get(name) or {}
         cal = ax.get("calibration") or {}
-        lines.append("- **%s 轴**：label=%s，unit=%s（%s），scale=%s，ticks=%s，calibration=%s" % (
+        lines.append("- **%s 轴**：label=%s，unit=%s（%s），scale=%s，tick_start=%s，tick_interval=%s（%s），unit_magnitude=%s，precision=%s（%s），ticks=%s，calibration=%s" % (
             name, ax.get("label"), ax.get("unit"), ax.get("unit_status"), ax.get("scale"),
+            ax.get("tick_start"), ax.get("tick_interval"), ax.get("interval_type"),
+            ax.get("unit_magnitude"), ax.get("precision"), ax.get("precision_source"),
             ax.get("ticks") or [], "ok" if cal.get("ok") else str(cal.get("reason"))))
     lines.append("")
     lines.append("## 3. 系列与点位数据（可复算）")
@@ -66,14 +114,21 @@ def make_report(result, inventory, chart):
     if not series:
         lines.append("- 无可核验的 series/点位；见 not_verified 与 unreadable。")
     else:
-        lines.append("| series | point | x | y | y_error | pixel | calibrated | verified |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("| series | point | x (unit) | y (unit) | error_range_y | precision | state | pixel | verified |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         for sr in series:
             for p in sr.get("points") or []:
-                lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
-                    sr.get("name"), p.get("point_id"), fmt(p.get("x")), fmt(p.get("y")),
-                    fmt(p.get("error_y")) if p.get("error_y") is not None else "-",
-                    p.get("pixel"), p.get("calibrated"), p.get("verified")))
+                lines.append("| %s | %s | %s %s | %s %s | %s | x=%s, y=%s | %s | %s | %s |" % (
+                    sr.get("name"), p.get("point_id"),
+                    fmt(p.get("x")), p.get("x_unit") or "", fmt(p.get("y")), p.get("y_unit") or "",
+                    p.get("y_error_range") if p.get("y_error_range") is not None else "-",
+                    fmt(p.get("x_precision")), fmt(p.get("y_precision")),
+                    p.get("reading_state"), p.get("pixel"), p.get("verified")))
+        lines.append("")
+        lines.append("- 三态计数：图中直接可读=%s，合理推断=%s，无法确定=%s；逐点 `reading_path` 见 `data.csv`/`result.json`。" % (
+            (chart.get("reading_states") or {}).get("directly_readable", 0),
+            (chart.get("reading_states") or {}).get("reasonable_inference", 0),
+            (chart.get("reading_states") or {}).get("cannot_determine", 0)))
     lines.append("")
     lines.append("## 4. 原表清单")
     lines.append("")
@@ -175,6 +230,8 @@ def main():
     for w in warnings:
         if w not in limitations:
             limitations.append("warning:" + str(w))
+    structured = structured_rows(chart)
+    state_counts = chart.get("reading_states") or {}
     result = {
         "case_id": inventory.get("case_id") or case.get("case_id") or "unknown-case",
         "status": status,
@@ -186,13 +243,31 @@ def main():
             "n_points": sum(len(s.get("points") or []) for s in chart.get("series") or []),
             "n_unreadable": len(unreadable_paths),
             "n_not_verified": len(nv),
+            "n_directly_readable": state_counts.get("directly_readable", 0),
+            "n_reasonable_inference": state_counts.get("reasonable_inference", 0),
+            "n_cannot_determine": state_counts.get("cannot_determine", 0),
+            "n_points_with_error_range": sum(1 for r in structured if r.get("x_error_range") or r.get("y_error_range")),
+            "n_points_with_unit": sum(1 for r in structured if r.get("x_unit") and r.get("y_unit")),
+            "n_points_with_precision": sum(1 for r in structured if r.get("x_precision") is not None and r.get("y_precision") is not None),
         },
         "figures": figures,
         "charts": figures,
         "tables": inventory.get("tables") or [],
+        "axis_type": chart.get("axis_type"),
+        "axis_types": chart.get("axis_types"),
+        "axes": chart.get("axes"),
+        "calibration_record": chart.get("calibration_record"),
+        "reading_states": state_counts,
+        "three_state_labels": chart.get("three_state_labels") or {
+            "directly_readable": "图中直接可读",
+            "reasonable_inference": "合理推断",
+            "cannot_determine": "无法确定",
+        },
+        "structured_data": structured,
         "evidence": {
             "images": inventory.get("images") or [],
             "axes": chart.get("axes"),
+            "calibration_record": chart.get("calibration_record"),
             "series": chart.get("series") or [],
             "tables": [{"path": t.get("path"), "sha256": t.get("sha256"),
                         "locator": t.get("locator")} for t in inventory.get("tables") or []],
@@ -214,13 +289,14 @@ def main():
         ],
         "input_files": inventory.get("files") or [],
         "report": "report.md",
-        "output_files": ["result.json", "report.md"],
+        "output_files": ["result.json", "report.md", "data.csv"],
     }
     result = C.mirror_contract(case, result)
     report_text = make_report(result, inventory, chart)
     C.write_json(os.path.join(out_dir, "result.json"), result)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(report_text)
+    write_data_csv(os.path.join(out_dir, "data.csv"), structured)
     print("chart_assemble: status=%s figures=%d points=%d not_verified=%d -> %s" % (
         status, len(figures), result["summary"]["n_points"], len(nv), out_dir))
     return 0

@@ -183,7 +183,7 @@ def parse_explicit_claims(obj, rel_path):
                                    "page": int(pm.group(1)) if pm else None})
             elif isinstance(c, dict):
                 norm_cites.append(dict(c))
-        out.append({
+        item_out = {
             "claim_id": item.get("id") or item.get("claim_id") or ("C%d" % (i + 1)),
             "text": text,
             "quote": item.get("quote") or item.get("quoted_text") or item.get("cited_quote"),
@@ -191,7 +191,11 @@ def parse_explicit_claims(obj, rel_path):
             "locator": item.get("locator") or {"path": rel_path, "paragraph": None,
                                                 "char_start": None, "char_end": None,
                                                 "line": item.get("line")},
-        })
+        }
+        for k in ("category", "categories", "problem_category", "suggestion", "severity_hint"):
+            if item.get(k) is not None:
+                item_out[k] = item.get(k)
+        out.append(item_out)
     return out
 
 

@@ -65,14 +65,29 @@ def check_all(materials, checklist):
     add("all_claims_present", not missing_claims,
         "missing_claims=%s" % missing_claims if missing_claims else "all %d claims present" % len(claims))
 
-    # 2. every finding has the required public contract fields
+    # 2. every finding has the required public contract / official checklist fields
+    allowed_cats = {"fact_check", "citation_support", "method_design",
+                    "statistical_reporting", "argument_chain", "academic_norms"}
     missing_fields = []
     for f in findings:
-        for k in ("claim", "claim_id", "source", "page", "quote", "verdict", "evidence"):
+        for k in ("claim", "claim_id", "source", "page", "quote", "verdict", "evidence",
+                  "location", "original_text", "severity", "suggestion",
+                  "category", "categories", "citation_exists", "citation_supports",
+                  "verbatim_quote"):
             if k not in f:
                 missing_fields.append("%s:%s" % (f.get("finding_id"), k))
+        cats = f.get("categories")
+        if not isinstance(cats, list) or not cats or any(c not in allowed_cats for c in cats):
+            missing_fields.append("%s:bad_categories=%s" % (f.get("finding_id"), cats))
+        if f.get("category") not in allowed_cats:
+            missing_fields.append("%s:bad_category=%s" % (f.get("finding_id"), f.get("category")))
+    cat_counts = (checklist.get("summary") or {}).get("category_counts") or {}
+    missing_cat_keys = sorted(allowed_cats - set(cat_counts))
+    if missing_cat_keys:
+        missing_fields.append("summary_missing_categories=%s" % missing_cat_keys)
     add("finding_required_fields", not missing_fields,
-        "missing=%s" % missing_fields[:10] if missing_fields else "all findings carry claim/source/page/quote/verdict/evidence")
+        "missing=%s" % missing_fields[:10] if missing_fields else
+        "all findings carry official checklist fields and all six category counts")
 
     # 3. verdict vocabulary
     allowed = {"supported", "partially_supported", "not_supported", "not_verified"}

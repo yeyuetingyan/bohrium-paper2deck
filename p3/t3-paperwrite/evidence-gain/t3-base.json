@@ -1,0 +1,31 @@
+{
+  "case_id": "minimal-paper-demo",
+  "status": "ok",
+  "manuscript_markdown": "# Synthetic minimal Results draft (example, not a formal case)\n\n## Results\n\nTreatment increased yield by 25% compared with the control (n = 40; p = 0.01) [S1].\n\nThe treatment doubled yield to 90% in all samples.\n\nTable 2 reports the subgroup breakdown.\n\n## Limitations\n\nThe subgroup page is missing and must not be filled by guessing.\n\n**Figure 1.**\n**Table 1.**\n",
+  "claims": [
+    {
+      "claim_id": "C1",
+      "status": "supported",
+      "severity": "none"
+    },
+    {
+      "claim_id": "C2",
+      "status": "supported",
+      "severity": "none"
+    },
+    {
+      "claim_id": "C3",
+      "status": "supported",
+      "severity": "none"
+    },
+    {
+      "claim_id": "C4",
+      "status": "supported",
+      "severity": "none"
+    }
+  ],
+  "unsupported_claims": [],
+  "not_verified": [],
+  "fact_consistency": [],
+  "material_index": {}
+}

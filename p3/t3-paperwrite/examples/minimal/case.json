@@ -1,0 +1,5 @@
+{
+  "case_id": "minimal-paper-demo",
+  "task": "示例任务：依据 materials.json 写 Results 段，保留章节层级/图注编号/引用格式，输出事实一致性对照表与材料索引。",
+  "output_contract": ["case_id", "status", "manuscript_markdown", "fact_consistency", "material_index", "evidence_claims", "unsupported_claims", "not_verified", "report"]
+}

@@ -47,13 +47,30 @@ description: 依据给定科研材料、数据与文献完成可编辑的章节�
 
 ## Validation
 
-1. `python tests/selftest.py` 必须打印 `27/27 checks passed` 且 `rc=0`；夹具含 1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified missing_page）、1 条**缺数据**（C4，not_verified data_missing）、1 条**编造引用**（C5，红 fabricated_citation）、1 条弱支持（C6，红 weak_support）、1 条方括号数字不被误删的 C7（红 number_not_in_materials）。
-2. 断言结果 JSON 与报告点名红色项：`unsupported_claims` 至少包含 C2/C5/C6 且 `severity=red`；`report.md` 含 `RED C2`、`RED C5`；C3/C4 的 reasons 分别含 `missing_page`/`data_missing`，`not_verified` 同时含输入缺口与 claim 级记录；inline 引用页码 `[S1, p. 2]` 不得被当成正文数字，而 `[90%]` 等普通方括号数字必须保留并被数字核对抓到（C7）。
+1. `python tests/selftest.py` 必须打印 `28/28 checks passed` 且 `rc=0`；夹具含 1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified missing_page）、1 条**缺数据**（C4，not_verified data_missing）、1 条**编造引用**（C5，红 fabricated_citation）、1 条弱支持（C6，红 weak_support）、1 条方括号数字不被误删的 C7（红 number_not_in_materials）。
+2. 断言结果 JSON 与报告点名红色项：`unsupported_claims` 至少包含 C2/C5/C6 且 `severity=red`；`report.md` 含 `RED C2`、`RED C5`；C3/C4 的 reasons 分别含 `missing_page`/`data_missing`，`not_verified` 同时含输入缺口与 claim 级记录；inline 引用页码 `[S1, p. 2]` 不得被当成正文数字，而 `[90%]` 等普通方括号数字必须保留并被数字核对抓到（C7）；`fact_consistency` 含样本量 `n = 40`、统计量 `p = 0.01`、DOI 来源落点，`material_index` 每行含 supports/redundancy/conflict/missing，稿件保留 `###` 子标题、`**Figure 1.**`、`**Table 1.**` 与 `citation_format`。
 3. 断言 C1 被标 `supported` 且带 material/citation 定位；`manuscript.md` 为可编辑 Markdown，含 `## Results` 与数字；`result.json` 镜像 `case.json.output_contract` 字段（额外未映射字段列入 `contract.unresolved`）；伪造 plan quote 与错误 citation page 均被红色点名（`quote_mismatch`/`citation_page_mismatch`）。
 4. 负向注入：在临时副本把 C2 的 `verified` 改成 `true` 后运行 `pw_check.py`，必须非零退出、点名 `verified_flags_match_checks` 与 `C2`；自检另验证伪造 quote 与错误页码的 probe 夹具均被抓。
 5. 变异测试：把临时副本 `pw_check.py` 的 `SUPPORT_THRESHOLD = 0.35` 改为 `0.0`，C6（无数字、低词面重叠）必须从 `unsupported(red)` 翻成 `supported`，证明阈值断言有效；C2 因数字缺失仍保持红色。
 6. 自检检查包体：≤50 文件、单文件 ≤500 KB、总量 ≤2 MB、纯文本（无 png/pdf/pptx/docx/pyc）、无 `__pycache__`。
 7. 任意真实输入核查 `work/checks.json`：`status=pass`、无 `hard_failures`；逐条看 `unsupported_claims` 与 `not_verified` 是否都有定位/原因；无证据的句子不得进入结论段。
+
+## 适用条件
+
+- 输入有可用的材料文本/表格/JSON（`materials.json`/`evidence.json` 或原始文件），含可用/缺失、页码/段落/行定位、引用元数据与可选 DOI。
+- Agent 能按材料写 `work/plan.json`（章节、段落、claims、evidence_ids、citations、numbers；可选 figures/tables 与 citation_format）。
+- 需要输出可继续编辑的章节稿（保留章节层级、图注/表注编号、引用格式）+ 事实一致性表（数值/单位/样本量/DOI 来源）+ 材料索引（支撑/冗余/冲突/缺失）。
+- 不适用：联网核验文献元数据、Word/PDF 排版、领域语义审稿、无任何材料的开放式创作；缺页/缺数据必须保留 `not_verified`。
+
+## 异常处理
+
+- `pw_prep.py`：非法/缺失材料文件、空路径记 warnings 与 `missing_inputs`；不补造页码/全文。
+- `pw_draft.py`：无 plan 时写模板并 `partial`；plan 引用的 evidence/citation 找不到时保留 id 并在 `pw_check.py` 标红/缺失，不静默替换。
+- `pw_check.py`：硬失败（`verified=true` 与检查冲突、supported 无 locator、0 claim）非零退出并点名；按 `FAIL <check>` 修 plan/材料后重跑。
+- 数字/单位：`number_not_in_materials` 红；缺页/缺数据/缺全文：`not_verified`（amber）并写明 `missing_page`/`data_missing`/`citation_*` 原因。
+- 引用：plan 自带 quote 不能替代输入 quote；伪造 quote / 错误 page / 缺 key 分别标 `quote_mismatch` / `citation_page_mismatch` / `fabricated_citation`。
+- `pw_assemble.py`：缺 `checks.json` 返回 2；请先跑检查；输出目录不可写/参数错误则非零退出并在 `RUNBOOK.md` 失败处理表定位。
+- 任何无法核验的项写入 `uncertainty`/`not_verified`，不得为了 `status=ok` 删除缺口。
 
 ## Failure modes
 
