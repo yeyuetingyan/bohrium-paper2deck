@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Step 3: claim-level verification for the paperwrite Skill.
+
+For every claim: resolve evidence_ids and citations, require a traceable anchor,
+check numeric tokens against available evidence/citation text, compute a
+conservative lexical support score, flag unsupported claims as red with their
+claim_id, and record missing page/data inputs as not_verified. Hard failures
+(e.g. draft claims verified=true while this check finds unsupported) exit 1.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+import common as C  # noqa: E402
+
+SUPPORT_THRESHOLD = 0.35
+MARKER_RE = re.compile(r"\[[^\[\]]{1,64}\]|\([^()]{1,64}\d{4}[a-z]?\)|（[^（）]{1,40}，\s*\d{4}[a-z]?）")
+
+
+def clean_claim(text):
+    return re.sub(r"\s+", " ", C.strip_citations(text)).strip()
+
+
+def evaluate_claim(claim, mats, cits):
+    reasons = []
+    red = []
+    nv = []
+    ev_unknown = []
+    ev_missing = []
+    locators = []
+    available_texts = []
+    citation_rows = []
+    # evidence materials
+    for e in claim.get("evidence") or []:
+        eid = str(e.get("id"))
+        m = mats.get(eid)
+        if m is None:
+            ev_unknown.append(eid)
+            red.append({"code": "evidence_not_found", "detail": eid})
+            continue
+        if not m.get("available"):
+            ev_missing.append(eid)
+            reason = m.get("missing_reason") or "unavailable"
+            nv.append({"code": "missing_evidence", "evidence_id": eid,
+                       "reason": reason, "item": m.get("title") or m.get("id"),
+                       "page": m.get("page"), "path": m.get("path")})
+            locators.append(m.get("locator") or {"path": m.get("path"), "page": m.get("page")})
+            continue
+        if m.get("text"):
+            available_texts.append(m["text"])
+        locators.append(m.get("locator") or {"path": m.get("path"), "page": m.get("page")})
+    # citations: input citation entries are authoritative for page/quote.
+    for c in claim.get("citations") or []:
+        key = str(c.get("key"))
+        cit = cits.get(key)
+        plan_page = c.get("page")
+        src_page = cit.get("page") if cit else None
+        plan_quote = c.get("quote")
+        cit_quote = cit.get("quote") if cit else None
+        effective_page = src_page if src_page is not None else plan_page
+        row = {"key": key, "found": cit is not None, "page": effective_page,
+               "plan_page": plan_page, "source_page": src_page,
+               "quote": cit_quote or plan_quote, "reason": None}
+        if cit is None:
+            red.append({"code": "fabricated_citation", "detail": key})
+            row["reason"] = "fabricated_citation"
+            citation_rows.append(row)
+            continue
+        if src_page is not None and plan_page is not None and str(src_page) != str(plan_page):
+            red.append({"code": "citation_page_mismatch",
+                        "detail": "%s plan=%s source=%s" % (key, plan_page, src_page)})
+            row["reason"] = "citation_page_mismatch"
+        elif src_page is None:
+            if plan_page is None:
+                nv.append({"code": "citation_page_missing", "citation": key})
+                row["reason"] = "citation_page_missing"
+            else:
+                nv.append({"code": "citation_page_unverified", "citation": key,
+                           "plan_page": plan_page})
+                row["reason"] = "citation_page_unverified"
+        full = cit.get("full_text_available", True)
+        if full is False:
+            nv.append({"code": "citation_fulltext_missing", "citation": key,
+                       "reason": "full_text_unavailable"})
+            row["reason"] = row["reason"] or "citation_fulltext_missing"
+        elif cit_quote:
+            if plan_quote and C.norm_loose(plan_quote) not in C.norm_loose(cit_quote):
+                red.append({"code": "quote_mismatch",
+                            "detail": "%s: plan quote not found in input source quote" % key})
+                row["reason"] = row["reason"] or "quote_mismatch"
+                row["quote"] = plan_quote
+            else:
+                available_texts.append(str(cit_quote))
+                row["quote_used"] = True
+                locators.append({"path": cit.get("path") or cit.get("title"),
+                                 "page": src_page, "quote": str(cit_quote)[:160]})
+        elif plan_quote:
+            # a plan-supplied quote with no input source quote cannot be trusted as evidence
+            nv.append({"code": "citation_quote_unverified", "citation": key,
+                       "reason": "no input source quote to verify plan quote"})
+            row["reason"] = row["reason"] or "citation_quote_unverified"
+        else:
+            nv.append({"code": "citation_quote_missing", "citation": key})
+            row["reason"] = row["reason"] or "citation_quote_missing"
+        citation_rows.append(row)
+
+    text = clean_claim(claim.get("text"))
+    # Always re-extract numbers from claim text; union with draft tokens so clearing
+    # draft tokens cannot hide a bracket/body number from verification.
+    numbers = []
+    for n in C.numbers_with_units(text) + list(claim.get("number_tokens") or []):
+        if n and n not in numbers:
+            numbers.append(n)
+    joined = "\n".join(available_texts)
+    missing_nums = [n for n in numbers if not C.number_present(n, joined)]
+    if available_texts:
+        if missing_nums:
+            red.append({"code": "number_not_in_materials", "detail": ", ".join(missing_nums)})
+        score = max([C.similarity(text, t) for t in available_texts] or [0.0])
+        if score < SUPPORT_THRESHOLD:
+            red.append({"code": "weak_support", "detail": "score=%.3f < %.2f" % (score, SUPPORT_THRESHOLD)})
+    else:
+        score = 0.0
+        if not ev_missing and not red:
+            # citation metadata without quote is handled above; no evidence at all
+            pass
+    if not claim.get("evidence_ids") and not claim.get("citations"):
+        red.append({"code": "no_evidence_anchor", "detail": "claim has neither evidence_ids nor citations"})
+    if not available_texts and not ev_missing and not any(r["code"] == "fabricated_citation" for r in red) \
+            and not nv:
+        red.append({"code": "no_available_evidence_text", "detail": "no readable evidence or citation quote"})
+
+    # dedupe reasons preserving order
+    def uniq(rows):
+        out, seen = [], set()
+        for r in rows:
+            sig = tuple(sorted((k, str(v)) for k, v in r.items()))
+            if sig not in seen:
+                seen.add(sig)
+                out.append(r)
+        return out
+    red, nv = uniq(red), uniq(nv)
+    if red:
+        status, severity = "unsupported", "red"
+        reasons = red + nv
+    elif ev_missing or nv:
+        status, severity = "not_verified", "amber"
+        reasons = nv or [{"code": "not_verified", "detail": "missing evidence"}]
+    else:
+        status, severity = "supported", "none"
+        reasons = []
+    if status == "supported":
+        suggestion = "无需修改；保留 evidence locator 与引用页码。"
+    elif status == "unsupported":
+        suggestion = "删除/收窄无依据论断，或补入材料中真实存在的证据与数字；红色项不得作为结论。"
+    else:
+        suggestion = "补入缺失页/数据或全文后再核验；当前只能标记 not_verified。"
+    return {
+        "claim_id": claim.get("claim_id"), "paragraph_id": claim.get("paragraph_id"),
+        "section": claim.get("section"), "claim": claim.get("text"),
+        "status": status, "severity": severity, "reasons": reasons,
+        "missing_numbers": missing_nums, "support_score": round(score, 4),
+        "evidence_ids": claim.get("evidence_ids") or [],
+        "citations": citation_rows,
+        "locators": locators,
+        "suggestion": suggestion,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--work", default="/app/work")
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+    work = os.path.abspath(args.work)
+    materials_doc = C.read_json(os.path.join(work, "materials.json"))
+    draft = C.read_json(os.path.join(work, "draft.json"))
+    if not isinstance(materials_doc, dict) or not isinstance(draft, dict):
+        print("pw_check: missing materials.json/draft.json", file=sys.stderr)
+        return 2
+    mats = {str(m["id"]): m for m in materials_doc.get("materials") or []}
+    cits = {str(c["key"]): c for c in materials_doc.get("citations") or []}
+    checks, hard = [], []
+
+    def add(name, ok, detail, obj=None):
+        row = {"check": name, "status": "pass" if ok else "fail", "detail": detail}
+        if obj is not None:
+            row["object"] = obj
+        checks.append(row)
+        if not ok:
+            hard.append(row)
+
+    claims = draft.get("claims") or []
+    ids = [c.get("claim_id") for c in claims]
+    add("claim_ids_unique", len(ids) == len(set(ids)), "n=%d unique=%d" % (len(ids), len(set(ids))))
+    add("draft_has_sections", bool(draft.get("sections")),
+        "sections=%d" % len(draft.get("sections") or []))
+    add("draft_has_claims", bool(claims), "claims=%d" % len(claims))
+    rows = [evaluate_claim(c, mats, cits) for c in claims]
+    unsupported = [r for r in rows if r["status"] == "unsupported"]
+    not_verified_rows = [r for r in rows if r["status"] == "not_verified"]
+    supported = [r for r in rows if r["status"] == "supported"]
+
+    # hard failure: explicitly marked verified in draft but check says otherwise
+    contradiction = []
+    for c, r in zip(claims, rows):
+        if c.get("verified") is True and r["status"] != "supported":
+            contradiction.append({"claim_id": c.get("claim_id"), "status": r["status"],
+                                  "reasons": [x.get("code") for x in r["reasons"]]})
+    add("verified_flags_match_checks", not contradiction,
+        "contradictions=%s" % contradiction if contradiction else "no contradictory verified=true flags",
+        contradiction or None)
+    # hard failure: supported claims must name a locator/quote
+    no_loc = [r["claim_id"] for r in supported if not r.get("locators")]
+    add("supported_claims_have_locators", not no_loc,
+        "missing=%s" % no_loc if no_loc else "all %d supported claims carry locators" % len(supported))
+
+    # aggregate global not_verified: input gaps + claim-level not_verified
+    nv_all = []
+    for mi in materials_doc.get("missing_inputs") or []:
+        nv_all.append({"type": "input_gap", **mi})
+    for r in rows:
+        if r["status"] == "not_verified":
+            for rs in r["reasons"]:
+                nv_all.append({"type": "claim_not_verified", "claim_id": r["claim_id"], **rs})
+    # citation-level not_verified only when it was not already included in a not_verified claim's reasons
+    for r in rows:
+        if r["status"] == "not_verified":
+            continue
+        for c in r.get("citations") or []:
+            if c.get("reason") in ("citation_page_missing", "citation_page_unverified",
+                                   "citation_fulltext_missing", "citation_quote_missing",
+                                   "citation_quote_unverified"):
+                nv_all.append({"type": "citation_not_verified", "claim_id": r["claim_id"],
+                               "citation": c.get("key"), "reason": c.get("reason")})
+    # dedupe global not_verified items (same input gap may also appear as a claim reason)
+    seen_nv, nv_dedup = set(), []
+    for item in nv_all:
+        sig = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        if sig not in seen_nv:
+            seen_nv.add(sig)
+            nv_dedup.append(item)
+    nv_all = nv_dedup
+    report = {
+        "case_id": materials_doc.get("case_id"),
+        "status": "pass" if not hard else "fail",
+        "checks": checks, "hard_failures": hard,
+        "claims": rows,
+        "supported_claims": supported,
+        "unsupported_claims": unsupported,
+        "not_verified_claims": not_verified_rows,
+        "not_verified": nv_all,
+        "summary": {
+            "n_claims": len(rows), "n_supported": len(supported),
+            "n_unsupported": len(unsupported), "n_not_verified_claims": len(not_verified_rows),
+            "n_not_verified_items": len(nv_all),
+            "support_threshold": SUPPORT_THRESHOLD,
+        },
+    }
+    out = os.path.join(work, "checks.json") if not args.out else args.out
+    C.write_json(out, report)
+    print("pw_check: %d claims, supported=%d unsupported=%d not_verified=%d, %d checks, %d hard failures" % (
+        len(rows), len(supported), len(unsupported), len(not_verified_rows),
+        len(checks), len(hard)))
+    for r in unsupported:
+        print("RED", r["claim_id"], "::", r["claim"], "::", ",".join(x["code"] for x in r["reasons"]))
+    for h in hard:
+        print("FAIL", h["check"], "::", h["detail"])
+    return 0 if report["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

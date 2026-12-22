@@ -1,0 +1,24 @@
+{
+  "image": "demo_chart.png",
+  "chart_type": "scatter",
+  "source": {
+    "paper": "demo paper (synthetic)",
+    "page": 1,
+    "figure": "Figure D1",
+    "caption": "Synthetic demo chart (not a real result)"
+  },
+  "axes": {
+    "x": {"label": "Time", "unit": "s", "scale": "linear",
+          "ticks": [{"pixel": 40, "value": 0}, {"pixel": 280, "value": 10}]},
+    "y": {"label": "Signal", "unit": "mV", "scale": "linear",
+          "ticks": [{"pixel": 200, "value": 0}, {"pixel": 20, "value": 100}]}
+  },
+  "series": [
+    {"name": "red", "color": "#dc322f", "marker": "o",
+     "points": [{"pixel": [160, 110], "label": "A"}]},
+    {"name": "blue", "color": "#285ac8", "marker": "s",
+     "points": [{"pixel": [240, 70], "label": "B"}]}
+  ],
+  "unreadable": false,
+  "notes": "Synthetic interface example only."
+}

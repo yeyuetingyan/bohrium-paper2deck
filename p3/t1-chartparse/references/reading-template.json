@@ -1,0 +1,49 @@
+{
+  "image": "figure.png",
+  "chart_type": "line|scatter|bar|errorbar|boxplot|spectrum|unknown",
+  "source": {
+    "paper": "paper.pdf or paper.md",
+    "page": 1,
+    "figure": "Figure 1",
+    "caption": "captions are copied from the paper when present; otherwise null"
+  },
+  "axes": {
+    "x": {
+      "label": "x axis title as printed (or null)",
+      "unit": "unit as printed (or null)",
+      "scale": "linear|log",
+      "ticks": [
+        {"pixel": 0, "value": 0},
+        {"pixel": 0, "value": 1}
+      ]
+    },
+    "y": {
+      "label": "y axis title as printed (or null)",
+      "unit": "unit as printed (or null)",
+      "scale": "linear|log",
+      "ticks": [
+        {"pixel": 0, "value": 0},
+        {"pixel": 0, "value": 1}
+      ]
+    }
+  },
+  "series": [
+    {
+      "name": "series name from legend (or visible_series_1 when no legend)",
+      "color": "#rrggbb",
+      "marker": "o|s|^|...|null",
+      "points": [
+        {
+          "pixel": [0, 0],
+          "x": null,
+          "y": null,
+          "error_y": null,
+          "error_x": null,
+          "label": null
+        }
+      ]
+    }
+  ],
+  "unreadable": false,
+  "notes": "visible symbols / significance markers / ambiguity; do not guess"
+}

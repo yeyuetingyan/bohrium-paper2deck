@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Step 4: assemble result.json, evidence/report and run the final contract mirror."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common as C  # noqa: E402
+
+
+def fmt(v):
+    if isinstance(v, float):
+        return ("%.6g" % v)
+    return str(v)
+
+
+def make_report(result, inventory, chart):
+    lines = []
+    lines.append("# 科研图表解析报告")
+    lines.append("")
+    lines.append("- case_id：`%s`" % result.get("case_id"))
+    lines.append("- 状态：`%s`" % result.get("status"))
+    s = result.get("summary") or {}
+    lines.append("- 输入：%d 张图（可读 %d），%d 张原表（%d 行），%d 个 series / %d 个点" % (
+        s.get("n_images", 0), s.get("n_readable_images", 0), s.get("n_tables", 0),
+        s.get("n_table_rows", s.get("total_table_rows", 0)),
+        s.get("n_series", 0), s.get("n_points", 0)))
+    src = chart.get("source") or {}
+    lines.append("- 图件来源：paper=%s，page=%s，figure=%s，caption=%s" % (
+        src.get("paper"), src.get("page"), src.get("figure"), src.get("caption")))
+    lines.append("")
+    lines.append("## 1. 图件与可读性")
+    lines.append("")
+    for img in inventory.get("images") or []:
+        w = img.get("width")
+        h = img.get("height")
+        lines.append("- `%s`：%sx%s，sha256=`%s`，readable=%s%s" % (
+            img.get("path"), w if w is not None else "?", h if h is not None else "?",
+            (img.get("sha256") or "")[:16], img.get("readable"),
+            ("；issues=" + ", ".join(img.get("issues") or [])) if img.get("issues") else ""))
+    unreadable = chart.get("unreadable") or {}
+    if unreadable.get("image") and unreadable.get("image") not in [i.get("path") for i in inventory.get("images") or []]:
+        lines.append("- `%s`：readable=False；issues=%s（reading 指向的图不在输入库存中/不可读）" % (
+            unreadable.get("image"), ", ".join(unreadable.get("reasons") or [])))
+    if not (inventory.get("images") or []):
+        lines.append("- 未发现图像文件（已记入 not_verified/warnings，未凭空生成图）。")
+    lines.append("")
+    lines.append("## 2. 坐标轴与单位")
+    lines.append("")
+    axes = chart.get("axes") or {}
+    if not axes:
+        lines.append("- 未读取坐标轴：见 not_verified。")
+    for name in ("x", "y"):
+        ax = axes.get(name) or {}
+        cal = ax.get("calibration") or {}
+        lines.append("- **%s 轴**：label=%s，unit=%s（%s），scale=%s，ticks=%s，calibration=%s" % (
+            name, ax.get("label"), ax.get("unit"), ax.get("unit_status"), ax.get("scale"),
+            ax.get("ticks") or [], "ok" if cal.get("ok") else str(cal.get("reason"))))
+    lines.append("")
+    lines.append("## 3. 系列与点位数据（可复算）")
+    lines.append("")
+    series = chart.get("series") or []
+    if not series:
+        lines.append("- 无可核验的 series/点位；见 not_verified 与 unreadable。")
+    else:
+        lines.append("| series | point | x | y | y_error | pixel | calibrated | verified |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for sr in series:
+            for p in sr.get("points") or []:
+                lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                    sr.get("name"), p.get("point_id"), fmt(p.get("x")), fmt(p.get("y")),
+                    fmt(p.get("error_y")) if p.get("error_y") is not None else "-",
+                    p.get("pixel"), p.get("calibrated"), p.get("verified")))
+    lines.append("")
+    lines.append("## 4. 原表清单")
+    lines.append("")
+    for t in inventory.get("tables") or []:
+        lines.append("- `%s`（%s）：%d 行 × %d 列，columns=%s，sha256=`%s`%s" % (
+            t.get("path"), t.get("format"), t.get("n_rows", 0), t.get("n_cols", 0),
+            t.get("columns"), (t.get("sha256") or "")[:16],
+            "；error=" + t.get("error") if t.get("error") else ""))
+    if not (inventory.get("tables") or []):
+        lines.append("- 未发现原表文件。")
+    lines.append("")
+    lines.append("## 5. 未验证项与边界")
+    lines.append("")
+    nv = result.get("not_verified") or []
+    if nv:
+        for x in nv:
+            lines.append("- `%s`" % x)
+    else:
+        lines.append("- 无 not_verified 项；仍需人工抽查图像与单位。")
+    for x in (result.get("uncertainty") or {}).get("limitations") or []:
+        lines.append("- " + x)
+    lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input", default="/input")
+    ap.add_argument("--work", default="/app/work")
+    ap.add_argument("--out", default="/app/output")
+    args = ap.parse_args()
+    input_dir, work, out_dir = (os.path.abspath(args.input), os.path.abspath(args.work),
+                                os.path.abspath(args.out))
+    os.makedirs(out_dir, exist_ok=True)
+    inventory = C.read_json(os.path.join(work, "inventory.json"), default={})
+    chart = C.read_json(os.path.join(work, "chart.json"), default={})
+    checks = C.read_json(os.path.join(work, "checks.json"), default={})
+    case = C.read_json(os.path.join(input_dir, "case.json"), default={})
+    if not isinstance(case, dict):
+        case = {}
+    if not isinstance(inventory, dict) or not isinstance(chart, dict):
+        print("chart_assemble: missing inventory/chart; run prep/extract/check first", file=sys.stderr)
+        return 2
+    warnings = list(inventory.get("warnings") or []) + list(chart.get("warnings") or [])
+    if not chart.get("image"):
+        warnings.append("chart_missing_run_chart_extract")
+    nv = list(chart.get("not_verified") or [])
+    # unreadable main/other images (including a reading.image that is absent from inventory)
+    unreadable_paths = [i.get("path") for i in inventory.get("images") or [] if not i.get("readable")]
+    if isinstance(chart.get("unreadable"), dict) and chart["unreadable"].get("image"):
+        unreadable_paths.append(chart["unreadable"]["image"])
+    for i in chart.get("other_images") or []:
+        if not i.get("readable"):
+            nv.append("image:%s:unreadable" % i.get("path"))
+            unreadable_paths.append(i.get("path"))
+    unreadable_paths = sorted(set(p for p in unreadable_paths if p))
+    for t in inventory.get("tables") or []:
+        if t.get("error"):
+            nv.append("table:%s:unreadable" % t.get("path"))
+    if not (inventory.get("images") or []):
+        nv.append("no_image_found")
+    if not (inventory.get("tables") or []):
+        nv.append("no_original_table_found")
+    src = chart.get("source") or {}
+    if not src.get("page"):
+        nv.append("source_page_not_reported")
+    if not src.get("caption"):
+        nv.append("figure_caption_not_reported")
+    if not nv and not warnings:
+        status = "ok"
+    elif not chart.get("readable") or not inventory.get("summary", {}).get("n_readable_images"):
+        status = "blocked" if not inventory.get("images") or not chart.get("readable") else "partial"
+    else:
+        status = "partial"
+    checks_ok = bool(checks.get("checks")) and checks.get("status") == "pass" and not checks.get("hard_failures")
+    if not checks_ok:
+        if checks.get("hard_failures"):
+            warnings.append("chart_check_hard_failures_present")
+        elif not checks.get("checks"):
+            warnings.append("checks_missing_run_chart_check")
+        if status == "ok":
+            status = "partial"
+    figures = [{
+        "image": chart.get("image"),
+        "chart_type": chart.get("chart_type"),
+        "source": src,
+        "readable": chart.get("readable"),
+        "unreadable": chart.get("unreadable"),
+        "axes": chart.get("axes"),
+        "series": chart.get("series") or [],
+        "status": chart.get("status"),
+    }]
+    limitations = [
+        "像素到数值的换算依赖 reading.json 中的轴刻度标定；刻度读错时数值会同步偏移，需对照原图人工复核。",
+        "曲线重叠、遮挡、误差线端帽和显著性标记可能无法仅靠点位还原；未在 reading.json 中声明的元素不凭空补齐。",
+        "图像分辨率低、无坐标轴或模糊时会标记 unreadable，而不是猜数据。",
+        "表内数值按原表原样保留，未做单位换算或统计学解释。",
+    ]
+    for w in warnings:
+        if w not in limitations:
+            limitations.append("warning:" + str(w))
+    result = {
+        "case_id": inventory.get("case_id") or case.get("case_id") or "unknown-case",
+        "status": status,
+        "task": inventory.get("task") or {},
+        "summary": {
+            **(inventory.get("summary") or {}),
+            "n_table_rows": sum(t.get("n_rows", 0) for t in inventory.get("tables") or []),
+            "n_series": len(chart.get("series") or []),
+            "n_points": sum(len(s.get("points") or []) for s in chart.get("series") or []),
+            "n_unreadable": len(unreadable_paths),
+            "n_not_verified": len(nv),
+        },
+        "figures": figures,
+        "charts": figures,
+        "tables": inventory.get("tables") or [],
+        "evidence": {
+            "images": inventory.get("images") or [],
+            "axes": chart.get("axes"),
+            "series": chart.get("series") or [],
+            "tables": [{"path": t.get("path"), "sha256": t.get("sha256"),
+                        "locator": t.get("locator")} for t in inventory.get("tables") or []],
+        },
+        "not_verified": nv,
+        "uncertainty": {"limitations": limitations,
+                        "unreadable_images": unreadable_paths},
+        "warnings": warnings,
+        "checks": checks,
+        "sources": [{"path": f.get("path"), "sha256": f.get("sha256"),
+                     "bytes": f.get("bytes")} for f in inventory.get("files") or []],
+        "change_records": [
+            {"step": "chart_prep", "changed": "inventoried %d files, decoded %d images, parsed %d tables" % (
+                len(inventory.get("files") or []), len(inventory.get("images") or []),
+                len(inventory.get("tables") or []))},
+            {"step": "chart_extract", "changed": "calibrated %d points across %d series" % (
+                result_points(chart), len(chart.get("series") or []))},
+            {"step": "chart_check", "changed": "ran %d checks" % len(checks.get("checks") or [])},
+        ],
+        "input_files": inventory.get("files") or [],
+        "report": "report.md",
+        "output_files": ["result.json", "report.md"],
+    }
+    result = C.mirror_contract(case, result)
+    report_text = make_report(result, inventory, chart)
+    C.write_json(os.path.join(out_dir, "result.json"), result)
+    with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(report_text)
+    print("chart_assemble: status=%s figures=%d points=%d not_verified=%d -> %s" % (
+        status, len(figures), result["summary"]["n_points"], len(nv), out_dir))
+    return 0
+
+
+def result_points(chart):
+    return sum(len(s.get("points") or []) for s in chart.get("series") or [])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

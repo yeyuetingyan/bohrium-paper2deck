@@ -1,0 +1,7 @@
+{
+  "case_id": "demo-paperwrite-001",
+  "title": "Synthetic demo draft (example fixture only)",
+  "task": "依据示例材料写 Results 段；保留证据锚点，未支持项红标，缺页/缺数据标 not_verified。",
+  "sections": ["Results"],
+  "output_contract": ["case_id", "status", "manuscript_markdown", "sections", "claims", "evidence_claims", "unsupported_claims", "not_verified", "checks", "report"]
+}

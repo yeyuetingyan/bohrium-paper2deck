@@ -1,0 +1,35 @@
+{
+  "title": "Synthetic Results draft (example fixture only)",
+  "sections": [
+    {
+      "heading": "Results",
+      "level": 1,
+      "paragraphs": [
+        {
+          "paragraph_id": "P1",
+          "text": "Treatment increased yield by 25% compared with the control (n = 40; p = 0.01) [S1].",
+          "claims": [
+            {
+              "claim_id": "C1",
+              "text": "Treatment increased yield by 25% compared with the control.",
+              "evidence_ids": ["M1"],
+              "citations": [{"key": "S1", "page": 2}],
+              "numbers": ["25%", "n = 40", "p = 0.01"]
+            }
+          ]
+        },
+        {
+          "paragraph_id": "P2",
+          "text": "Table 2 reports the subgroup breakdown.",
+          "claims": [
+            {
+              "claim_id": "C2",
+              "text": "Table 2 reports the subgroup breakdown.",
+              "evidence_ids": ["M2"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

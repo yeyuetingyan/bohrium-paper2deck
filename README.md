@@ -189,3 +189,9 @@ python demos/fail_demo.py
 
 想看更狠的手工版：把 `examples/` 里某个数字改掉、或删掉一段必须保留的内容，
 按上面的流程再跑一次交付脚本，就会看到 `blocked` + 退出码 2。
+
+## 12 月赛作品（p3/）
+
+- `p3/t1-chartparse` — https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p3/t1-chartparse
+- `p3/t2-citecheck` — https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p3/t2-citecheck
+- `p3/t3-paperwrite` — https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p3/t3-paperwrite

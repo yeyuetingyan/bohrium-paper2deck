@@ -1,0 +1,5 @@
+{
+  "case_id": "demo-chartparse-001",
+  "task": "读取 demo_chart.png 的坐标轴、系列点位与原表，输出可复算数据。",
+  "output_contract": ["case_id", "status", "figures", "tables", "evidence", "not_verified", "checks", "report"]
+}
