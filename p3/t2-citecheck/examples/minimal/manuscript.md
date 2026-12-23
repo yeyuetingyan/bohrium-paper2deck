@@ -1,7 +1,9 @@
-# Draft
+# 示例稿件（示意用，非真实论文）
 
-Treatment increased yield by 25% compared with the control [S1].
+## 结果
 
-A lunar sample contained 7.5% helium [S404].
+本方法使产率提升 30%[1]。这与文献 [2] 的结论一致。
 
-The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].
+## 参考文献
+
+[1] 示例作者. 示例研究. 示例期刊, 2024. 摘要：本研究报告产率提升 15%。

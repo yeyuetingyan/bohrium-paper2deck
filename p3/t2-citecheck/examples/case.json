@@ -1,0 +1,5 @@
+﻿{
+  "case_id": "example-audit-01",
+  "task": "对给定稿件做引用与事实核验，逐条给出位置、类别、严重度、依据与可执行建议",
+  "output_contract": { "findings": null, "citation_audit": null, "unresolved": null }
+}

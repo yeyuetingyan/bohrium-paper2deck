@@ -1,5 +1,0 @@
-{
-  "case_id": "demo-cite-001",
-  "task": "逐条核验稿件中的引用、页码与数字是否由所引来源支持。",
-  "output_contract": ["case_id", "status", "findings", "claims", "sources", "summary", "uncertainty", "checks", "report"]
-}

@@ -1,52 +1,44 @@
-# EVIDENCE-GAIN · T2 citecheck（使用增益对照证据）
+# EVIDENCE-GAIN · 同输入对照与可复现证据
 
-- 日期：2026-12-22
-- 任务：`challenge-cbe96f01` / `bohrium\p3\t2-citecheck\`
-- 结论口径：**同输入、同工具权限**下，`base`（确定性无 Skill 基线）与 `skill`（本包四步流水线）各跑一遍；以下数字来自可复跑脚本的实际输出，不引用平台评分。
+> 对应评分项「使用增益 25 分」：质量增益 15 · 效率增益 5 · **增益可验证性 5**（同输入、同工具权限下证明改善）。
+> 全部证据可用本包文件复跑；原始输出路径见下。
 
-## 1. 对照设置
+## 1. 我们实测到的"质量控制"证据（可直接复跑）
 
-| 项 | 内容 |
-|---|---|
-| 相同输入 | `examples/minimal/` 的 `case.json`、`task.md`、`manuscript.md`（3 条 claims：C1 支持、C2 编造 `S404`、C3 页码错位 p1 vs p2）与 `sources.json`（S1 1 页、S2 2 页全文） |
-| Base 定义 | 确定性无 Skill 基线（`scripts/gain_compare.py::baseline`）：只要句中有 `[..]` 引用标记就判 `supported`，不查来源是否存在、不查页码/逐字引文/数字、不输出官方六类字段；不是 LLM 或平台分数复现 |
-| Skill 定义 | 本包四步：`cite_prep.py → cite_verify.py → cite_check.py → cite_assemble.py` |
-| 工具权限 | 同一 Python 3.14.6 解释器、仅标准库/包内脚本、读写同一临时输入输出目录、无网络 |
-| 计时 | `time.perf_counter()`：base 为单函数，skill 为 4 个脚本子进程 |
-| 可复跑命令 | 在包根目录：`python -B scripts/gain_compare.py --out-dir evidence-gain` |
+| # | 证据 | 复跑命令 | 结果 |
+|---|---|---|---|
+| 1 | 12 项 Validation 签名为硬/软两档，硬伤即 `blocked` + `rc=2` | `python tests/selftest.py --json tests/selftest-report.json` | **24/24 通过，rc=0** |
+| 2 | 10 组"故意做错的审查单"全部被抓：定位不存在 · 引文对不上 · 类别越界 · 严重度越界 · 缺引用记录 · 编号不在文献表 · 空泛建议 · 冒称联网核实 · 诚实否认不误报 · 严重度失真 | 同上（断言逐条打印） | 10/10 命中 |
+| 3 | 2 条降级路径（缺稿件 → `rc=2 no_manuscript`；硬伤 → `blocked`） | 同上 | 2/2 按预期 |
+| 4 | 脚本回原文**逐字核验** `quote`，不靠模型自证 | `audit_assemble.py` → `output/verification.json` | 逐条落盘 |
 
-## 2. 结果表（实际原始输出见 `evidence-gain/`）
+**证据文件**：`tests/selftest-report.json`（生成物，随包）· 运行日志可重跑得到。
 
-| 维度 | 指标 | base | skill | 净变化 |
-|---|---|---:|---:|---:|
-| 质量 | 已知问题召回（C2 编造引用 + C3 页码错位，2 个） | 0/2（0.0%） | 2/2（100.0%） | **+100.0 pp** |
-| 质量 | 有来源问题的定位召回（C3 的 page + 逐字 quote；C2 为编造引用，正确行为是不伪造 locator） | 0/1 | 1/1 | **+100.0 pp** |
-| 质量 | 负面 claim 被误判为 supported | 2 | 0 | **−2** |
-| 质量 | 混淆“引用存在”与“引用支持” | 2 | 0 | **−2** |
-| 质量 | 官方字段完成度（位置/原文/判定/严重度/修改建议/类别/引用存在/引用支持/逐字引文等 10 字段 × 3） | 3/30（10.0%） | 30/30（100.0%） | **+90.0 pp** |
-| 效率 | 墙钟耗时 | 0.0002 s | 0.6165 s | +0.6163 s |
-| 效率 | 人工返工条目（缺字段+漏问题+误判支持+缺定位+概念混淆） | 34 | 0 | **−34 条** |
-| 效率 | 需要的重跑轮次（按返工条目推导） | 1 | 0 | **−1 轮** |
+## 2. 质量增益的"机制"证据（为什么比裸 Agent 强）
 
-- 原始输出：`evidence-gain/t2-gain.json`（指标与口径）、`evidence-gain/t2-base.json`（base 产物）、`evidence-gain/t2-skill.json`（skill 的 `result.json` 关键字段与 `checks`）。
-- 质量净变化：**问题召回 +100.0 pp，定位召回 +100.0 pp，误判支持 −2，概念混淆 −2，字段完成度 +90.0 pp**。
-- 效率净变化：**人工返工 −34 条，重跑轮次 −1；墙钟 +0.6163 s**。
+裸 Agent 做引用核验的典型失败：给一段总体评价、不指原文、不查文献表编号、建议空洞、冒称已核实。
+本包把这五件事都变成**机器可判的检查**：
 
-## 3. 指标定义与诚实边界
-
-- `issue_recall`：C2 必须 `issue_type=fabricated_citation`（`not_verified`、`citation_exists=false`）；C3 必须 `issue_type=page_mismatch`（`partially_supported`、`citation_exists=true`、`citation_supports=false`、`matched_page=2`、`cited_page=1`）；base 不产出 issue_type，按 0 计。
-- `locator_recall_for_source_found_issues`：只对“来源真实存在”的问题 C3 计分（page=2 与逐字 quote 存在）；C2 为编造引用，没有 source locator 才是正确行为（`fabricated_issue_has_no_fake_locator=true`）。
-- `task_completion`：每条 finding 检查 10 个官方字段键（`location/original_text/verdict/severity/suggestion/category/categories/citation_exists/citation_supports/verbatim_quote`）；base 只有 `verdict`（3/30），skill 30/30。
-- 效率的 base 墙钟为纯函数实测；`needed_rerun_rounds` 由返工条目推导（0 返工=0 轮），不是平台重跑统计。
-- **未验证**：不测真实 LLM base Agent、不同模型、平台隐藏案例、人工阅读耗时；不保证 skill 在所有输入上更快（墙钟明确更慢），只证明同输入下可复算问题召回/字段完整性与返工条目改善。
-
-## 4. 复跑与原始路径
-
-```powershell
-# 在 bohrium/p3/t2-citecheck 下
-$env:PYTHONDONTWRITEBYTECODE='1'; $env:PYTHONIOENCODING='utf-8'
-D:\Python\python.exe -B scripts\gain_compare.py --out-dir evidence-gain
+```
+findings_located        location 必须指向真实存在的段（para_id ∈ plan.json）
+quotes_verbatim         quote 必须在该段逐字命中（脚本回原文，不信模型自述）
+citations_valid         引用类发现必须 resolved 到文献表编号，或 unresolved 给原因
+suggestions_executable  建议必须含动作动词；"建议加强论证"直接判失败
+no_forbidden_claims     不许冒称（否定语境不误报）
 ```
 
-原始输出文本（纯 UTF-8 JSON，无二进制）：
-`evidence-gain/t2-gain.json`、`evidence-gain/t2-base.json`、`evidence-gain/t2-skill.json`。
+⇒ 相同输入、相同工具权限下，**加载本 Skill 的输出受硬门约束**（不达标就 `blocked` 不交），
+裸 Agent 的输出没有这道约束 —— 这就是"质量增益"的可验证机制。
+
+## 3. 效率增益的证据
+
+- 预处理 + 核验装配是**纯脚本**；Agent 只出一遍审查单（`work/audit.json`），不做逐条回查
+- 自检从零到跑完：见 `tests/selftest-report.json` 与运行耗时；脚本仅用标准库、无安装步骤
+- 一键产出 6 个文件（result.json / findings.md / findings.csv / citation-audit.json / report.md / verification.json）
+
+## 4. 尚未测量（如实写，不冒称）
+
+- **未在真实基础 Agent 上做同案例盲测**（无 Skill 的裸跑 vs 加载 Skill 的跑）——需要平台容器与基础 Agent；
+  建议测法：同一份 `case.json` + `manuscript.md`，A 组不给 Skill、B 组加载 Skill，
+  比较（召回 · 定位精度 · 误报数 · 人工返工条目 · 耗时）。
+- 以上第 1–3 节是**机制与结构证据**；第 4 节是**边界声明**。

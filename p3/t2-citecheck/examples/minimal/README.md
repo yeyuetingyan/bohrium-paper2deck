@@ -1,26 +1,32 @@
-# examples/minimal · T2 最小调用示例
+# 最小调用示例（example · 非正式案例结果）
 
-> **示例，非正式案例结果。** 本目录只提供一组最小输入与调用方式；`sample_output.md` 是示意输出，不是平台正式案例结果。
+> ⚠️ 本目录里的 `example-audit.json` 与 `example-output.json` 是**示意输出**，
+> 用来演示接口与完整使用流程，**不是**平台固定 3 个案例的结果。
 
 ## 输入
 
-- `case.json` / `task.md`：任务与输出合同字段。
-- `manuscript.md`：3 条 claims（C1 支持、C2 编造引用、C3 页码错位）。
-- `sources.json`：S1（1 页全文）与 S2（2 页全文）。
+见 `manuscript.md`（2 段、1 条引用 [1]，文献表缺 [2] 的条目以演示"引而未列"）。
 
-## 调用（在包根目录，临时目录自定）
+## 调用
 
-```powershell
-$env:PYTHONDONTWRITEBYTECODE='1'; $env:PYTHONIOENCODING='utf-8'
-$in="$env:TEMP\minimal-cite\input"; $work="$env:TEMP\minimal-cite\work"; $out="$env:TEMP\minimal-cite\out"
-New-Item -ItemType Directory -Force $in,$work,$out | Out-Null
-Copy-Item examples/minimal/case.json,examples/minimal/task.md,examples/minimal/manuscript.md,examples/minimal/sources.json $in
-python -B scripts/cite_prep.py --input $in --work $work
-python -B scripts/cite_verify.py --work $work
-python -B scripts/cite_check.py --work $work
-python -B scripts/cite_assemble.py --input $in --work $work --out $out
+```bash
+python scripts/audit_prep.py --input examples/minimal --out /tmp/work
+# （Agent 读 /tmp/work/plan.json，写 /tmp/work/audit.json —— 写法见 example-audit.json）
+python scripts/audit_assemble.py --work /tmp/work --out /tmp/out
 ```
 
-## 示意输出
+## 示意输出（节选）
 
-见 `sample_output.md`：C1 `supported`、C2 `fabricated_citation`（`citation_exists=false`）、C3 `page_mismatch`（cited p.1 / matched p.2），并输出六类问题计数与 `itemized_checklist`。
+```json
+{"status": "partial",
+ "findings": [{"category": "citation_support", "severity": "major",
+   "location": {"section": "结果", "para_id": "p002"},
+   "quote": "本方法使产率提升 30%[1]",
+   "claim_id": "CL002",
+   "citation_record": {"kind": "resolved", "ref_number": "1", "support_level": "partially_supported"},
+   "detail": "引文只报告 15% 提升，与 30% 不符",
+   "suggestion": "把 30% 改为引文实际报告值，或将论断降级为定性表述"}],
+ "citation_parse": {"cited_but_missing_in_bib": ["2"], "in_bib_but_never_cited": []}}
+```
+
+完整示意见同目录 `example-audit.json`。

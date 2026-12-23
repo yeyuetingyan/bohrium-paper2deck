@@ -1,0 +1,128 @@
+{
+  "checks": [
+    {
+      "check": "A1 prep exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "A2 切成 5 节（含参考文献）",
+      "status": "pass",
+      "detail": "['摘要', '方法', '结果', '讨论', '参考文献']"
+    },
+    {
+      "check": "A3 抽出 12 个带引用句子",
+      "status": "pass",
+      "detail": "12"
+    },
+    {
+      "check": "A4 文献表解析 5 条",
+      "status": "pass",
+      "detail": "{'path': '(in-manuscript)', 'entries': 5, 'with_doi': 0}"
+    },
+    {
+      "check": "A5 发现引而未列 [6]",
+      "status": "pass",
+      "detail": "{'cited_ids': ['1', '2', '3', '4', '5', '6'], 'bibliography_ids': ['1', '2', '3', '4', '5'], 'cited_but_missing_in_bib': ['6'], 'in_bib_but_never_cited': []}"
+    },
+    {
+      "check": "A6 合同字段读入",
+      "status": "pass",
+      "detail": "{'findings': None, 'citation_audit': None, 'unresolved': None}"
+    },
+    {
+      "check": "B1 正常路径 exit 0",
+      "status": "pass",
+      "detail": "rc=0"
+    },
+    {
+      "check": "B2 status=ok",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "check": "B3 十一项核验全过",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "B4 产物齐全",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "B5 待复核保留",
+      "status": "pass",
+      "detail": "[{'claim_id': 'CL010', 'reason': '文献表缺 [6]'}]"
+    },
+    {
+      "check": "B6 findings.csv 表头 + 1 行",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "C1 定位到不存在的段 → findings_located 失败且 rc2",
+      "status": "pass",
+      "detail": "rc=2 hard=['findings_located']"
+    },
+    {
+      "check": "C2 引文对不上 → quotes_verbatim 失败",
+      "status": "pass",
+      "detail": "['quotes_verbatim']"
+    },
+    {
+      "check": "C3 类别越界 → categories_valid 失败",
+      "status": "pass",
+      "detail": "['categories_valid']"
+    },
+    {
+      "check": "C4 严重度越界 → severities_valid 失败",
+      "status": "pass",
+      "detail": "['severities_valid']"
+    },
+    {
+      "check": "C5 引用类发现缺引用记录 → citations_valid 失败",
+      "status": "pass",
+      "detail": "['citations_valid']"
+    },
+    {
+      "check": "C6 引用编号不在文献表 → citations_valid 失败",
+      "status": "pass",
+      "detail": "['citations_valid']"
+    },
+    {
+      "check": "C7 空泛建议 → suggestions_executable 失败",
+      "status": "pass",
+      "detail": "['suggestions_executable']"
+    },
+    {
+      "check": "C8 冒称已联网核实 → no_forbidden_claims 失败",
+      "status": "pass",
+      "detail": "['no_forbidden_claims']"
+    },
+    {
+      "check": "C9 诚实否认不误报（否定语境跳过）",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "C10 规范类问题判 major → 软伤 partial",
+      "status": "pass",
+      "detail": "status=partial soft=['severity_category_coherent']"
+    },
+    {
+      "check": "D1 没有稿件 → rc2 且 reason=no_manuscript",
+      "status": "pass",
+      "detail": "rc=2 reason=no_manuscript"
+    },
+    {
+      "check": "D2 没有预处理产物 → rc2 且 reason=no_plan",
+      "status": "pass",
+      "detail": "rc=2"
+    }
+  ],
+  "total": 24,
+  "passed": 24,
+  "failed": 0,
+  "ok": true
+}

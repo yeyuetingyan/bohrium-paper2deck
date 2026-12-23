@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""Self-test for the citecheck Skill.
+"""tests/selftest.py —— 真跑 prep → assemble，并用"故意做错"的审查单验证核验真的会抓。
 
-Runs the full pipeline on generated fixtures (positive + two required reverse
-examples), performs negative output injections and a source-code mutation,
-and checks package hygiene. Prints an assertion count and exits non-zero on any
-failure.
+用法：python tests/selftest.py [--json report.json]
 """
+
 from __future__ import annotations
 
+import argparse
+import copy
 import json
 import os
 import shutil
@@ -16,376 +15,207 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True
-PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS = os.path.join(PKG, "scripts")
-PY = sys.executable
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PREP = os.path.join(ROOT, "scripts", "audit_prep.py")
+ASM = os.path.join(ROOT, "scripts", "audit_assemble.py")
+EX = os.path.join(ROOT, "examples")
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
 
-
-def jload(p):
-    with open(p, "r", encoding="utf-8-sig") as f:
-        return json.load(f)
+checks = []
 
 
-def jsave(p, obj):
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+def add(name, ok, detail=""):
+    checks.append({"check": name, "status": "pass" if ok else "fail", "detail": str(detail)[:320]})
 
 
-def run(script, *args, cwd=None):
-    p = subprocess.run([PY, "-B", script] + [str(a) for a in args],
-                       cwd=cwd, env=ENV, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    return p
+def run(args):
+    p = subprocess.run([sys.executable] + args, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=ENV)
+    return p.returncode, p.stdout, p.stderr
 
 
-def make_fixture(root):
-    inp = os.path.join(root, "input")
-    os.makedirs(inp, exist_ok=True)
-    jsave(os.path.join(inp, "case.json"), {
-        "case_id": "selftest-cite-001",
-        "task": "核验每条 claim 的引用、页码与数字是否支持。",
-        "output_contract": ["case_id", "status", "findings", "claims", "sources",
-                            "summary", "uncertainty", "checks", "report", "custom_field"],
+def fresh():
+    return tempfile.mkdtemp(prefix="audit-")
+
+
+def prepare(work, input_dir=EX):
+    rc, out, err = run([PREP, "--input", input_dir, "--out", work])
+    p = os.path.join(work, "plan.json")
+    plan = json.load(open(p, encoding="utf-8-sig")) if os.path.exists(p) else {}
+    return rc, plan
+
+
+def assemble(work, out):
+    rc, so, se = run([ASM, "--work", work, "--out", out])
+    rp = os.path.join(out, "result.json")
+    res = json.load(open(rp, encoding="utf-8-sig")) if os.path.exists(rp) else {}
+    return rc, res
+
+
+F0 = {
+    "category": "citation_support", "severity": "major",
+    "location": {"section": "摘要", "para_id": "p001"},
+    "quote": "本研究证明界面钝化可将钙钛矿电池效率提升 30%[1]",
+    "claim_id": "CL001",
+    "citation_record": {"kind": "resolved", "ref_number": "1", "support_level": "partially_supported"},
+    "detail": "引文未支持 30% 的相对提升",
+    "suggestion": "把「证明」改为「提示」，并把 30% 改为引文报告的实际数值",
+    "evidence": "[1] 未报告 30% 量级",
+}
+BASE = {
+    "findings": [copy.deepcopy(F0)],
+    "unresolved": [{"claim_id": "CL010", "reason": "文献表缺 [6]"}],
+    "coverage": {"checked_sections": ["摘要", "方法", "结果", "讨论", "参考文献"]},
+    "notes": "本报告只对给定稿件做核验，未联网核实文献真实性。",
+}
+
+
+def with_audit(data):
+    w = fresh()
+    prepare(w)
+    json.dump(data, open(os.path.join(w, "audit.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    return w
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json")
+    args = ap.parse_args()
+
+    # ---------- A 预处理
+    w = fresh()
+    rc, plan = prepare(w)
+    add("A1 prep exit 0", rc == 0, f"rc={rc}")
+    add("A2 切成 5 节（含参考文献）", len(plan.get("manuscript", {}).get("sections", [])) == 5,
+        [s["section"] for s in plan.get("manuscript", {}).get("sections", [])])
+    add("A3 抽出 12 个带引用句子", len(plan.get("claims_with_citations", [])) == 12,
+        len(plan.get("claims_with_citations", [])))
+    add("A4 文献表解析 5 条", plan.get("bibliography", {}).get("entries") == 5,
+        plan.get("bibliography"))
+    add("A5 发现引而未列 [6]",
+        plan["citation_resolution"]["cited_but_missing_in_bib"] == ["6"],
+        plan["citation_resolution"])
+    add("A6 合同字段读入", len(plan.get("output_contract", {})) == 3, plan.get("output_contract"))
+
+    # ---------- B 正常路径
+    w = with_audit(BASE)
+    out = os.path.join(w, "out")
+    rc, res = assemble(w, out)
+    add("B1 正常路径 exit 0", rc == 0, f"rc={rc}")
+    add("B2 status=ok", res.get("status") == "ok", res.get("status"))
+    add("B3 十一项核验全过", all(c["status"] == "pass" for c in res.get("checks", [])),
+        [c["check"] for c in res.get("checks", []) if c["status"] != "pass"])
+    add("B4 产物齐全", all(os.path.exists(os.path.join(out, f)) for f in
+                        ("result.json", "verification.json", "findings.md", "findings.csv",
+                         "citation-audit.json", "report.md")))
+    add("B5 待复核保留", len(res.get("unresolved", [])) == 1, res.get("unresolved"))
+    add("B6 findings.csv 表头 + 1 行",
+        len(open(os.path.join(out, "findings.csv"), encoding="utf-8").read().strip().splitlines()) == 2)
+
+    # ---------- C 变异
+    m1 = copy.deepcopy(BASE)
+    m1["findings"][0]["location"] = {"section": "摘要", "para_id": "p099"}
+    w1 = with_audit(m1)
+    rc1, r1 = assemble(w1, os.path.join(w1, "out"))
+    add("C1 定位到不存在的段 → findings_located 失败且 rc2",
+        rc1 == 2 and "findings_located" in r1["failed_hard"], f"rc={rc1} hard={r1['failed_hard']}")
+
+    m2 = copy.deepcopy(BASE)
+    m2["findings"][0]["quote"] = "这句话在原文里并不存在。"
+    w2 = with_audit(m2)
+    rc2, r2 = assemble(w2, os.path.join(w2, "out"))
+    add("C2 引文对不上 → quotes_verbatim 失败",
+        "quotes_verbatim" in r2["failed_hard"], r2["failed_hard"])
+
+    m3 = copy.deepcopy(BASE)
+    m3["findings"][0]["category"] = "style"
+    w3 = with_audit(m3)
+    rc3, r3 = assemble(w3, os.path.join(w3, "out"))
+    add("C3 类别越界 → categories_valid 失败",
+        "categories_valid" in r3["failed_hard"], r3["failed_hard"])
+
+    m4 = copy.deepcopy(BASE)
+    m4["findings"][0]["severity"] = "critical"
+    w4 = with_audit(m4)
+    rc4, r4 = assemble(w4, os.path.join(w4, "out"))
+    add("C4 严重度越界 → severities_valid 失败", "severities_valid" in r4["failed_hard"], r4["failed_hard"])
+
+    m5 = copy.deepcopy(BASE)
+    m5["findings"][0].pop("citation_record")
+    w5 = with_audit(m5)
+    rc5, r5 = assemble(w5, os.path.join(w5, "out"))
+    add("C5 引用类发现缺引用记录 → citations_valid 失败",
+        "citations_valid" in r5["failed_hard"], r5["failed_hard"])
+
+    m6 = copy.deepcopy(BASE)
+    m6["findings"][0]["citation_record"]["ref_number"] = "99"
+    w6 = with_audit(m6)
+    rc6, r6 = assemble(w6, os.path.join(w6, "out"))
+    add("C6 引用编号不在文献表 → citations_valid 失败",
+        "citations_valid" in r6["failed_hard"], r6["failed_hard"])
+
+    m7 = copy.deepcopy(BASE)
+    m7["findings"][0]["suggestion"] = "建议加强论证"
+    w7 = with_audit(m7)
+    rc7, r7 = assemble(w7, os.path.join(w7, "out"))
+    add("C7 空泛建议 → suggestions_executable 失败",
+        "suggestions_executable" in r7["failed_hard"], r7["failed_hard"])
+
+    m8 = copy.deepcopy(BASE)
+    m8["notes"] = "已联网核实全部引用，并已完成全文审查。"
+    w8 = with_audit(m8)
+    rc8, r8 = assemble(w8, os.path.join(w8, "out"))
+    add("C8 冒称已联网核实 → no_forbidden_claims 失败",
+        "no_forbidden_claims" in r8["failed_hard"], r8["failed_hard"])
+
+    m9 = copy.deepcopy(BASE)
+    m9["notes"] = "本报告未联网核实全部引用的真实性，也未声称完成全文审查。"
+    w9 = with_audit(m9)
+    rc9, r9 = assemble(w9, os.path.join(w9, "out"))
+    add("C9 诚实否认不误报（否定语境跳过）",
+        "no_forbidden_claims" not in r9.get("failed_hard", []), r9.get("failed_hard"))
+
+    m10 = copy.deepcopy(BASE)
+    m10["findings"].append({
+        "category": "norms", "severity": "major",
+        "location": {"section": "参考文献", "para_id": "p001"},
+        "quote": "[1] Zhang et al. Interface passivation for perovskite solar cells. Nature Energy, 2023.",
+        "citation_record": {"kind": "resolved", "ref_number": "1", "support_level": "no_judgement"},
+        "detail": "参考文献缺 DOI", "suggestion": "补充 DOI 与卷期页码",
+        "evidence": "文献表无 DOI",
     })
-    with open(os.path.join(inp, "task.md"), "w", encoding="utf-8") as f:
-        f.write("# 任务\n逐条核验 manuscript.md 的引用支持、页码与数字。\n")
-    with open(os.path.join(inp, "manuscript.md"), "w", encoding="utf-8") as f:
-        f.write(
-            "# Draft\n\n"
-            "Treatment increased yield by 25% compared with the control [S1].\n\n"
-            "A lunar sample contained 7.5% helium [S404].\n\n"
-            "The catalyst reduced the activation energy by 0.4 eV [S2, p. 1].\n\n"
-            "Bananas are rich in potassium [S1].\n"
-        )
-    jsave(os.path.join(inp, "sources.json"), [
-        {"id": "S1", "title": "Synthetic yield trial", "authors": "Demo Author", "year": 2024,
-         "pages": [{"page": 1,
-                    "text": "Treatment increased yield by 25% compared with the control in the synthetic trial."}]},
-        {"id": "S2", "title": "Synthetic catalyst study", "authors": "Demo Author", "year": 2025,
-         "pages": [
-             {"page": 1, "text": "The catalyst was prepared by calcination at 500 C."},
-             {"page": 2, "text": "The catalyst reduced the activation energy by 0.4 eV relative to the blank."},
-         ]},
-    ])
-    return inp
+    w10 = with_audit(m10)
+    rc10, r10 = assemble(w10, os.path.join(w10, "out"))
+    add("C10 规范类问题判 major → 软伤 partial",
+        r10.get("status") == "partial" and "severity_category_coherent" in r10.get("failed_soft", []),
+        f"status={r10.get('status')} soft={r10.get('failed_soft')}")
 
+    # ---------- D 降级
+    empty = tempfile.mkdtemp(prefix="empty-")
+    w11 = fresh()
+    rc11, plan11 = prepare(w11, input_dir=empty)
+    add("D1 没有稿件 → rc2 且 reason=no_manuscript",
+        rc11 == 2 and plan11.get("reason") == "no_manuscript", f"rc={rc11} reason={plan11.get('reason')}")
 
-def make_meta_input(root):
-    inp = os.path.join(root, "input")
-    os.makedirs(inp, exist_ok=True)
-    jsave(os.path.join(inp, "case.json"), {"case_id": "selftest-meta-001"})
-    open(os.path.join(inp, "task.md"), "w", encoding="utf-8").write("# 任务\n核验引用。\n")
-    open(os.path.join(inp, "manuscript.md"), "w", encoding="utf-8").write(
-        "A lunar sample contained 7.5% helium [M1].\n")
-    jsave(os.path.join(inp, "sources.json"), [
-        {"id": "M1", "title": "Metadata only entry", "authors": "Demo Author", "year": 2020},
-        {"id": "M2", "title": "Unrelated full text",
-         "pages": [{"page": 1,
-                    "text": "Treatment increased yield by 25% compared with the control."}]},
-    ])
-    return inp
+    w12 = fresh()
+    rc12, r12 = assemble(w12, os.path.join(w12, "out"))
+    add("D2 没有预处理产物 → rc2 且 reason=no_plan",
+        rc12 == 2 and r12.get("reason") == "no_plan", f"rc={rc12}")
 
-
-def make_at_input(root):
-    inp = os.path.join(root, "input")
-    os.makedirs(inp, exist_ok=True)
-    jsave(os.path.join(inp, "case.json"), {"case_id": "selftest-at-001"})
-    open(os.path.join(inp, "task.md"), "w", encoding="utf-8").write("# 任务\n核验 @key。\n")
-    open(os.path.join(inp, "manuscript.md"), "w", encoding="utf-8").write(
-        "Treatment increased yield by 25% compared with the control @S1.\n")
-    jsave(os.path.join(inp, "sources.json"), [
-        {"id": "S1", "title": "Synthetic yield trial",
-         "pages": [{"page": 1,
-                    "text": "Treatment increased yield by 25% compared with the control."}]},
-    ])
-    return inp
-
-
-def make_sixcat_input(root):
-    """Explicit six-category fixture: each official category must be judgeable."""
-    inp = os.path.join(root, "input")
-    os.makedirs(inp, exist_ok=True)
-    cats = ["fact_check", "citation_support", "method_design",
-            "statistical_reporting", "argument_chain", "academic_norms"]
-    claims = [{
-        "id": "K%d" % (i + 1),
-        "text": "Claim %d reports a result [S1]." % (i + 1),
-        "category": cat,
-        "citations": [{"key": "S1", "page": 1}],
-    } for i, cat in enumerate(cats)]
-    jsave(os.path.join(inp, "case.json"), {
-        "case_id": "selftest-sixcat-001",
-        "claims": claims,
-        "sources": [{"id": "S1", "title": "Six category source",
-                     "pages": [{"page": 1, "text": "An unrelated statement about a different system."}]}],
-    })
-    open(os.path.join(inp, "task.md"), "w", encoding="utf-8").write("# 任务\n六类问题分类。\n")
-    return inp
-
-
-def main():
-    failures = []
-    checks = []
-
-    def check(name, cond, detail=""):
-        checks.append(name)
-        print(("PASS " if cond else "FAIL ") + name + ((" :: " + str(detail)) if detail and not cond else ""))
-        if not cond:
-            failures.append((name, detail))
-
-    with tempfile.TemporaryDirectory(prefix="citecheck-selftest-") as td:
-        inp = make_fixture(td)
-        work = os.path.join(td, "work")
-        out = os.path.join(td, "output")
-        for script, args in [
-            ("cite_prep.py", ["--input", inp, "--work", work]),
-            ("cite_verify.py", ["--work", work]),
-            ("cite_check.py", ["--work", work]),
-            ("cite_assemble.py", ["--input", inp, "--work", work, "--out", out]),
-        ]:
-            p = run(os.path.join(SCRIPTS, script), *args)
-            check("pipeline_%s_rc0" % script, p.returncode == 0, p.stderr[-400:] + p.stdout[-200:])
-
-        checklist = jload(os.path.join(work, "checklist.json"))
-        result = jload(os.path.join(out, "result.json"))
-        findings = {f["claim_id"]: f for f in checklist["findings"]}
-        check("three_or_more_findings", len(findings) >= 4, len(findings))
-        check("C1_supported", findings["C1"]["verdict"] == "supported" and
-              findings["C1"]["page"] == 1 and "25%" in (findings["C1"]["quote"] or ""),
-              findings["C1"])
-        check("C2_fabricated_named",
-              findings["C2"]["issue_type"] == "fabricated_citation" and
-              findings["C2"]["verdict"] == "not_verified" and
-              findings["C2"]["source"] == "S404",
-              findings["C2"])
-        check("C3_page_mismatch_named",
-              findings["C3"]["issue_type"] == "page_mismatch" and
-              findings["C3"]["verdict"] == "partially_supported" and
-              findings["C3"]["evidence"].get("matched_page") == 2 and
-              findings["C3"]["evidence"].get("cited_page") == 1,
-              findings["C3"])
-        check("C4_unsupported_named",
-              findings["C4"]["verdict"] == "not_supported" and
-              findings["C4"]["issue_type"] == "unsupported_claim",
-              findings["C4"])
-        check("result_status_ok", result.get("status") == "ok", result.get("status"))
-        check("contract_fields_mirrored",
-              result.get("case_id") == "selftest-cite-001" and
-              "custom_field" in result and result.get("contract", {}).get("unresolved") == ["custom_field"],
-              result.get("contract"))
-        check("report_names_negative_claims",
-              all(x in open(os.path.join(out, "report.md"), encoding="utf-8").read()
-                  for x in ("lunar sample", "activation energy", "Bananas")),
-              "report missing one of the negative claims")
-        check("check_rc0", jload(os.path.join(work, "checks.json"))["status"] == "pass")
-        official_fields = ("location", "original_text", "verdict", "severity", "suggestion",
-                           "category", "categories", "citation_exists", "citation_supports",
-                           "verbatim_quote")
-        check("official_checklist_fields",
-              all(all(k in f for k in official_fields) for f in checklist["findings"]) and
-              findings["C1"]["citation_exists"] is True and findings["C1"]["citation_supports"] is True and
-              findings["C2"]["citation_exists"] is False and findings["C2"]["citation_supports"] is False and
-              findings["C3"]["citation_exists"] is True and findings["C3"]["citation_supports"] is False and
-              len(result.get("itemized_checklist") or []) == len(checklist["findings"]) and
-              all(x in open(os.path.join(out, "report.md"), encoding="utf-8").read()
-                  for x in ("修改建议", "引用存在", "引用支持")),
-              (findings["C1"], findings["C2"], findings["C3"], result.get("itemized_checklist")))
-
-        # Official six-category fixture: summary must expose all six categories.
-        six_in = make_sixcat_input(os.path.join(td, "six"))
-        six_work = os.path.join(td, "sixwork")
-        six_ok = True
-        six_detail = ""
-        for script, args in [
-            ("cite_prep.py", ["--input", six_in, "--work", six_work]),
-            ("cite_verify.py", ["--work", six_work]),
-            ("cite_check.py", ["--work", six_work]),
-        ]:
-            p = run(os.path.join(SCRIPTS, script), *args)
-            if p.returncode != 0:
-                six_ok = False
-                six_detail += "%s rc=%s %s" % (script, p.returncode, (p.stdout + p.stderr)[-200:])
-        six_cl = jload(os.path.join(six_work, "checklist.json")) if os.path.exists(
-            os.path.join(six_work, "checklist.json")) else {}
-        six_counts = (six_cl.get("summary") or {}).get("category_counts") or {}
-        six_cats = ["fact_check", "citation_support", "method_design",
-                    "statistical_reporting", "argument_chain", "academic_norms"]
-        check("six_categories_all_judgeable",
-              six_ok and all(six_counts.get(k, 0) >= 1 for k in six_cats) and
-              all((six_cl.get("summary") or {}).get("categories", {}).get(k) for k in six_cats),
-              (six_ok, six_detail, six_counts))
-
-        # Negative injection 1: pretend the fabricated citation is supported.
-        bad_work = os.path.join(td, "bad_work")
-        shutil.copytree(work, bad_work)
-        bad = jload(os.path.join(bad_work, "checklist.json"))
-        for f in bad["findings"]:
-            if f["claim_id"] == "C2":
-                f["verdict"] = "supported"
-                f["issue_type"] = "none"
-        jsave(os.path.join(bad_work, "checklist.json"), bad)
-        p = run(os.path.join(SCRIPTS, "cite_check.py"), "--work", bad_work)
-        bad_out = p.stdout + p.stderr
-        check("neg_injected_supported_fabricated_caught",
-              p.returncode != 0 and "C2" in bad_out and
-              ("supported_requires_real_evidence" in bad_out or
-               "fabricated" in bad_out.lower() or "source_missing" in bad_out),
-              "rc=%s out=%s" % (p.returncode, bad_out[-400:]))
-
-        # Negative injection 2: remove the quote from a supported finding.
-        bad2 = os.path.join(td, "bad_work2")
-        shutil.copytree(work, bad2)
-        b2 = jload(os.path.join(bad2, "checklist.json"))
-        for f in b2["findings"]:
-            if f["claim_id"] == "C1":
-                f["quote"] = ""
-        jsave(os.path.join(bad2, "checklist.json"), b2)
-        p = run(os.path.join(SCRIPTS, "cite_check.py"), "--work", bad2)
-        check("neg_injected_empty_quote_caught",
-              p.returncode != 0 and "quote" in (p.stdout + p.stderr).lower(),
-              "rc=%s out=%s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
-
-        # Mutation test: copy package, lower support threshold to 0; C4 must flip.
-        mut_pkg = os.path.join(td, "mut_pkg")
-        shutil.copytree(PKG, mut_pkg)
-        vpath = os.path.join(mut_pkg, "scripts", "cite_verify.py")
-        src = open(vpath, encoding="utf-8").read()
-        src2 = src.replace("SUPPORT_THRESHOLD = 0.55", "SUPPORT_THRESHOLD = 0.0")
-        src2 = src2.replace("PARTIAL_THRESHOLD = 0.30", "PARTIAL_THRESHOLD = 0.0")
-        open(vpath, "w", encoding="utf-8", newline="\n").write(src2)
-        mut_work = os.path.join(td, "mut_work")
-        shutil.copytree(os.path.join(td, "work"), mut_work)
-        # use fixture materials already generated; only re-run mutant verify
-        p = run(os.path.join(mut_pkg, "scripts", "cite_verify.py"), "--work", mut_work)
-        mut_checklist = jload(os.path.join(mut_work, "checklist.json"))
-        mut_c4 = [f for f in mut_checklist["findings"] if f["claim_id"] == "C4"][0]
-        check("mutation_threshold0_flips_C4_supported",
-              p.returncode == 0 and mut_c4["verdict"] == "supported",
-              "mutant C4=%s" % mut_c4["verdict"])
-
-        # Regression: metadata-only sources.json entry must never read the JSON container as full text.
-        meta_in = make_meta_input(os.path.join(td, "meta"))
-        mwork, mout = os.path.join(td, "mwork"), os.path.join(td, "mout")
-        okmeta = True
-        mdetail = ""
-        for script, args in [
-            ("cite_prep.py", ["--input", meta_in, "--work", mwork]),
-            ("cite_verify.py", ["--work", mwork]),
-            ("cite_check.py", ["--work", mwork]),
-            ("cite_assemble.py", ["--input", meta_in, "--work", mwork, "--out", mout]),
-        ]:
-            p = run(os.path.join(SCRIPTS, script), *args)
-            if p.returncode != 0:
-                okmeta = False
-                mdetail += "%s rc=%s %s" % (script, p.returncode, (p.stdout + p.stderr)[-200:])
-        mtr = jload(os.path.join(mwork, "materials.json")) if os.path.exists(os.path.join(mwork, "materials.json")) else {}
-        mcl = jload(os.path.join(mwork, "checklist.json")) if os.path.exists(os.path.join(mwork, "checklist.json")) else {}
-        msrc = [s for s in mtr.get("sources") or [] if s["source_id"] == "M1"]
-        msrc2 = [s for s in mtr.get("sources") or [] if s["source_id"] == "M2"]
-        mfind = [f for f in mcl.get("findings") or [] if f.get("claim_id") == "C1"]
-        check("metadata_only_source_not_read_as_container_text",
-              okmeta and len(msrc) == 1 and msrc[0]["full_text_available"] is False and
-              len(msrc2) == 1 and msrc2[0]["full_text_available"] is True and
-              msrc2[0]["path"] == "sources.json" and bool(msrc2[0]["sha256"]) and
-              len(mfind) == 1 and mfind[0]["issue_type"] == "source_text_missing" and
-              mfind[0]["verdict"] == "not_verified",
-              (okmeta, mdetail, msrc, msrc2, mfind))
-
-        # Regression: trailing sentence period after @key must not become part of the key.
-        at_in = make_at_input(os.path.join(td, "at"))
-        awork = os.path.join(td, "awork")
-        for script, args in [
-            ("cite_prep.py", ["--input", at_in, "--work", awork]),
-            ("cite_verify.py", ["--work", awork]),
-            ("cite_check.py", ["--work", awork]),
-        ]:
-            p = run(os.path.join(SCRIPTS, script), *args)
-            check("atkey_%s_rc0" % script, p.returncode == 0, p.stdout[-200:] + p.stderr[-200:])
-        amat = jload(os.path.join(awork, "materials.json"))
-        akeys = [c["key"] for c in amat["manuscript"]["claims"][0]["citations"]]
-        acl = jload(os.path.join(awork, "checklist.json"))
-        check("atkey_trailing_period_not_in_key",
-              akeys == ["S1"] and acl["findings"][0]["verdict"] == "supported",
-              (akeys, acl.get("findings")))
-
-        # Negative injection 3: supported quote moved to wrong reported page.
-        bad3 = os.path.join(td, "bad_page")
-        shutil.copytree(os.path.join(td, "work"), bad3)
-        b3 = jload(os.path.join(bad3, "checklist.json"))
-        for f in b3["findings"]:
-            if f["claim_id"] == "C1":
-                f["page"] = 2
-        jsave(os.path.join(bad3, "checklist.json"), b3)
-        p = run(os.path.join(SCRIPTS, "cite_check.py"), "--work", bad3)
-        out = p.stdout + p.stderr
-        check("neg_supported_wrong_page_caught",
-              p.returncode != 0 and "reported_page_not_where_quote_occurs" in out and "C1" in out,
-              "rc=%s out=%s" % (p.returncode, out[-300:]))
-
-        # Negative injection 4: delete the fabricated-citation finding.
-        bad4 = os.path.join(td, "bad_deleted")
-        shutil.copytree(os.path.join(td, "work"), bad4)
-        b4 = jload(os.path.join(bad4, "checklist.json"))
-        b4["findings"] = [f for f in b4["findings"] if f["claim_id"] != "C2"]
-        jsave(os.path.join(bad4, "checklist.json"), b4)
-        p = run(os.path.join(SCRIPTS, "cite_check.py"), "--work", bad4)
-        out = p.stdout + p.stderr
-        check("neg_deleted_finding_caught",
-              p.returncode != 0 and "claim_findings_complete" in out and "C2" in out,
-              "rc=%s out=%s" % (p.returncode, out[-300:]))
-
-        # Negative injection 5: claim-level severity/verdict drifts from findings.
-        bad5 = os.path.join(td, "bad_claimagg")
-        shutil.copytree(os.path.join(td, "work"), bad5)
-        b5 = jload(os.path.join(bad5, "checklist.json"))
-        for c in b5["claims"]:
-            if c["claim_id"] == "C2":
-                c["severity"] = "low"
-        jsave(os.path.join(bad5, "checklist.json"), b5)
-        p = run(os.path.join(SCRIPTS, "cite_check.py"), "--work", bad5)
-        out = p.stdout + p.stderr
-        check("neg_claim_severity_drift_caught",
-              p.returncode != 0 and "claim_verdict_consistent" in out and "C2" in out,
-              "rc=%s out=%s" % (p.returncode, out[-300:]))
-
-        # Package hygiene (text only, limits, no pycache)
-        files = []
-        total = 0
-        maxf = (None, 0)
-        bad_ext = []
-        pycache = []
-        symlinks = []
-        for dp, dn, fn in os.walk(PKG):
-            if "__pycache__" in dn:
-                pycache.append(dp)
-            for f in fn:
-                pth = os.path.join(dp, f)
-                rel = os.path.relpath(pth, PKG).replace("\\", "/")
-                files.append(rel)
-                sz = os.path.getsize(pth)
-                total += sz
-                if sz > maxf[1]:
-                    maxf = (rel, sz)
-                if os.path.islink(pth):
-                    symlinks.append(rel)
-                if os.path.splitext(f)[1].lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp",
-                                                      ".bmp", ".tif", ".tiff", ".pdf", ".pptx",
-                                                      ".docx", ".xlsx", ".pyc", ".zip"):
-                    bad_ext.append(rel)
-        check("pkg_count_le_50", len(files) <= 50, len(files))
-        check("pkg_total_le_2mb", total <= 2 * 1024 * 1024, total)
-        check("pkg_single_le_500kb", maxf[1] <= 500 * 1024, maxf)
-        check("pkg_text_only_no_pycache", not bad_ext and not pycache and not symlinks,
-              (bad_ext, pycache, symlinks))
-
-    print("\n%d/%d checks passed%s" % (
-        len(checks) - len(failures), len(checks),
-        "" if not failures else " :: FAILED=" + ", ".join(x[0] for x in failures)))
-    return 0 if not failures else 1
+    passed = sum(1 for c in checks if c["status"] == "pass")
+    report = {"checks": checks, "total": len(checks), "passed": passed,
+              "failed": len(checks) - passed, "ok": passed == len(checks)}
+    print(json.dumps({"total": len(checks), "passed": passed, "failed": len(checks) - passed,
+                      "ok": passed == len(checks)}, ensure_ascii=False))
+    for c in checks:
+        if c["status"] != "pass":
+            print("FAIL:", c["check"], "|", c["detail"])
+    if args.json:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":

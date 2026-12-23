@@ -1,80 +1,134 @@
 ---
-name: citation-fact-check
-description: 对稿件中的每条论断与引用逐条核验：引用是否真的支持论断、页码与逐字引用是否对得上、关键数字是否出现在被引来源中；输出 claim/source/page/quote/verdict/evidence 清单，查不到或全文缺失一律写 not_verified，绝不编造来源或页码。
+name: citation-fact-audit
+description: 对论文或科研材料做引用与事实核验——逐条给出原文位置（章节+段号+逐字片段）、问题类别（引用支持/事实来源/方法设计/统计/论证链/学术规范）、严重度、依据与可执行建议；引用类结论必须能解析到参考文献表，判断不了的标 no_judgement 进待复核，并输出引用解析体检（引而未列、列而未引）。当任务要求"引用核验""事实核验""论文审查""证据定位""审查单"时使用。
 ---
 
-# citation-fact-check
+# citation-fact-audit
 
-## 这个包解决什么
+## 四条硬规矩（先读）
 
-科研写作里最常见的引用问题是：**引用确实存在，但并不支持这句话**；或者页码错位、逐字引文被改写、正文数字在来源里找不到。本包把“引用与事实核验”做成可复算的四步流水线：
+1. **每条发现必须指到原文**：`location{section, para_id}` + 逐字 `quote`，脚本回该段逐字核验。
+2. **引用类结论必须能解析**：`citation_record` 要么 `resolved` 到文献表里的编号 + 支持级别（`fully_supported / partially_supported / not_supported`），要么 `unresolved` + 原因。
+3. **建议必须可执行**：含动作动词（补充 / 改写 / 降级 / 删除 / 标注 / 核对…）；写「建议加强论证」直接判失败。
+4. **不许冒称**：不写"已联网核实全部引用""已完成全文审查"；判断不了就 `no_judgement` + 理由，进待复核。
 
-1. `cite_prep.py`：读取 `/input` 的 `case.json`、`task.md`、稿件与来源资料，切出每条 claim 及其引用标记，按页/段落保存来源全文与哈希；没有全文的来源如实标 `full_text_available=false`。
-2. `cite_verify.py`：逐条寻找引用键对应的来源，核验逐字引文/页码/关键数字/语义支持度，输出四态 verdict 与具体 issue_type。
-3. `cite_check.py`：独立复核清单的内部一致性（引用是否真在资料库里、quote 是否真出现在所写页码、supported 是否有真实证据、claim 级判定是否与 finding 一致），把伪造支持、空引文、错误页码指名抓出来。
-4. `cite_assemble.py`：汇总 `result.json`（镜像 `case.json.output_contract` 字段）、`claims_checklist.json` 与人类可读 `report.md`。
+## 何时触发
 
-## Workflow
-
-1. **只读输入**：先读 `/input/case.json` 与 `/input/task.md`，列出输入文件；不要根据文件名或领域标签假设内容。素材不一定是英文论文，支持 Markdown/TXT/JSON/PDF（PDF 需要环境有 PyMuPDF；无文本层时明确记为不可读）。
-2. **准备清单**：
-   ```bash
-   python scripts/cite_prep.py --input /input --work /app/work
-   ```
-   产出 `work/materials.json`：输入文件 SHA-256、稿件 claims/引用标记、来源页文本、`full_text_available`、警告。
-3. **逐条核验**：
-   ```bash
-   python scripts/cite_verify.py --work /app/work
-   ```
-   产出 `work/checklist.json`：每条 finding 含 `claim`、`source`、`page`、`quote`、`verdict`、`issue_type`、`evidence`；每页来源都必须能在输入材料中找到落点。`SUPPORT_THRESHOLD=0.55`，`PARTIAL_THRESHOLD=0.30`；支持度只作保守筛查，最终 verdict 需按 `references/verdict-rules.md` 解释。
-4. **独立复核**：
-   ```bash
-   python scripts/cite_check.py --work /app/work
-   ```
-   任何 hard failure 都会以非零退出并点名 claim/finding；零失败后进入组装。
-5. **组装交付**：
-   ```bash
-   python scripts/cite_assemble.py --input /input --work /app/work --out /app/output
-   ```
-   写出 `/app/output/result.json`、`claims_checklist.json`、`report.md`。若输入缺稿件、缺来源或来源仅元数据，`status` 会如实为 `partial`/`blocked`，未验证项写入 `uncertainty`。
-6. **人工复核**：按 `report.md` 与 `result.json.findings` 逐条检查高严重度项（编造引用、页码错位、逐字不符、数字缺失）；对 `not_verified` 不补造结论。
-
-## Validation
-
-1. 运行 `python tests/selftest.py`，必须打印 `30/30 checks passed` 且 `rc=0`；自检会生成含“编造引用”“页码错位”“不支持论断”的夹具与 sources.json 仅题录/@key 句末标点回归夹具，并在 JSON 输出中断言点名命名的 claim；仅题录来源必须 `full_text_available=false` + `source_text_missing`，不能被读成容器 JSON 全文；另断言官方清单字段、`citation_exists`/`citation_supports` 区分、六类问题计数与 claim severity 漂移。
-2. `cite_check.py` 必须 `rc=0`，且 `checks.json` 无 `hard_failures`；负向注入（把编造引用改成 supported、清空 supported finding 的 quote、把 supported quote 移到错误页码、删除编造 finding、claim severity 漂移）会让 `cite_check.py` 非零并点名 C2/C1；`claim_findings_complete`、`reported_page_not_where_quote_occurs`、`claim_verdict_consistent` 必须触发。
-3. 自检会检查 `result.json` 含 `case_id`、`status`、`findings`、`claims`、`sources`、`summary`、`uncertainty`、`checks`、`report`；`case.json` 额外声明的字段已镜像到根层，未映射字段列入 `contract.unresolved`。
-4. 自检变异测试把 `SUPPORT_THRESHOLD` 临时降为 0 后，原本 `not_supported` 的 C4 必须翻成 `supported`，证明阈值不是装饰。
-5. 自检检查包体：≤50 文件、单文件 ≤500 KB、总量 ≤2 MB、纯文本、无 `__pycache__`/`.pyc`。
-6. 运行任意真实输入时检查 `work/checks.json` 与 `report.md`：每条 finding 的 `evidence.page`/`matched_quote`/`source_sha256` 必须有值或明确写出缺失原因。
+- 投稿前自查引用是否支持结论、事实来源是否可靠
+- 审稿时要把"问题出在哪句"写清楚给作者
+- 需要一份别人能抽样复核的审查单
 
 ## 适用条件
 
-- 输入含一份可切分为 claim 的稿件（Markdown/TXT/JSON/LaTeX；PDF 需可用文本层）与可定位来源（`sources.json`/独立文本/PDF/`case.json.sources`）。
-- 引用标记可与来源 `id`/`key` 或参考文献 key 对应；需要逐条给出位置、原文、判定、严重度、修改建议与六类问题归类。
-- 需要明确区分“引用存在”（`citation_exists`）与“引用支持”（`citation_supports`），且证据落到页码 + 逐字原文。
-- 不适用：联网核 DOI/撤稿/期刊元数据、需 OCR 的扫描 PDF、需要语义蕴含推理而非文本证据的论断、极度自由格式且无来源键的引用。
+- 输入是一篇**有参考文献表**（内嵌在稿件末尾，或独立的 `references.md`）的稿件或材料，格式为 Markdown/纯文本
+- 任务是"逐条核验引用与事实、给出可复核的审查单"，而不是润色、查重或重算数据
+- 需要联网核实文献真实性的场景**不适用**（本 Skill 不联网，见"预算与边界"）
 
-## 异常处理
+## 输入
 
-- `cite_prep.py` 返回 2（无稿件/无 claims）：状态必须 `blocked`，在 `uncertainty` 写明缺什么；不要凭领域标签生成空壳。
-- 来源为仅题录/无全文：`full_text_available=false` → `source_text_missing` + `not_verified`；不把 JSON 容器当全文、不伪造页码/哈希。
-- 引用键找不到：`fabricated_citation`、`citation_exists=false`；保留原始 key 供复核，不补造来源。
-- 逐字引文找不到或页码不符：分别记 `quote_mismatch`/`page_mismatch`，按 `evidence.matched_page` 修正或换正确原文。
-- 数字/单位未出现：`numeric_missing`（红/高）；若英文词 percent 等价可接受但必须保留原 token 说明。
-- `cite_check.py` 非零：按 `FAIL <check> :: <detail>` 修 finding/claim 后重跑；不得改小检查或删负面 finding。
-- 输出路径不可写/缺参数：脚本非零退出（2），修复路径或按 `RUNBOOK.md` 重跑；异常状态在 `failure_modes`/`warnings` 保留。
+- `/input/case.json`（含 `output_contract`）与 `task.md`
+- `materials/manuscript.md`（稿件；参考文献表可内嵌在末尾）
+- `materials/references.md`（可选，独立文献表）
+- 附加材料（可选）：原始数据、伦理批件、补充材料
+
+## 流程（三步，第一与第三步确定性）
+
+### 第 1 步：`scripts/audit_prep.py`
+
+```bash
+python scripts/audit_prep.py --input /input --out /app/work
+```
+
+产出 `work/plan.json`：稿件结构（节 / 段 / 句数）、**带引用的候选主张** `CL001…`、引用-文献表解析结果（含 `cited_but_missing_in_bib` / `in_bib_but_never_cited`）、类别提示、受控词表；`work/manuscript.json` 供逐字核验。
+
+### 第 2 步：Agent 写 `work/audit.json`
+
+```json
+{
+  "findings": [{
+    "category": "citation_support", "severity": "major",
+    "location": {"section": "摘要", "para_id": "p001"},
+    "quote": "本研究证明界面钝化可将效率提升 30%[1]",
+    "claim_id": "CL001",
+    "citation_record": {"kind": "resolved", "ref_number": "1", "support_level": "partially_supported"},
+    "detail": "引文未支持 30% 的相对提升，且不构成因果证明",
+    "suggestion": "把「证明」改为「提示」，并将 30% 改为引文报告的实际数值",
+    "evidence": "[1] 摘要只给出钝化与效率的关联"
+  }],
+  "unresolved": [{"claim_id": "CL010", "reason": "文献表缺 [6]，无法判断其是否支持该结论"}],
+  "coverage": {"checked_sections": ["摘要", "方法", "结果", "讨论", "参考文献"]},
+  "notes": "本报告只对给定稿件核验，未联网核实文献真实性。"
+}
+```
+
+受控词表：
+
+| 字段 | 取值 |
+|---|---|
+| `category` | `citation_support` / `fact_source` / `method_design` / `statistics` / `argument_chain` / `norms` / `other` |
+| `severity` | `major` / `minor` / `info` |
+| `support_level` | `fully_supported` / `partially_supported` / `not_supported` / `no_judgement` |
+
+### 第 3 步：`scripts/audit_assemble.py`
+
+```bash
+python scripts/audit_assemble.py --work /app/work --out /app/output
+```
+
+产出 `result.json`（合同字段在根上）、`findings.md`、`findings.csv`、`citation-audit.json`、`report.md`、`verification.json`。
+
+## Validation（十二项，脚本执行并逐条落盘）
+
+| 检查 | 判据 | 硬/软 |
+|---|---|---|
+| `audit_present` | 有发现 | 硬 |
+| `findings_located` | `location` 指向真实存在的段 | 硬 |
+| `quotes_verbatim` | `quote` 在该段逐字命中 | 硬 |
+| `categories_valid` / `severities_valid` | 取值在受控词表内 | 硬 |
+| `citations_valid` | 引用类发现必须有记录；`resolved` 编号须在文献表内；`unresolved` 须给原因 | 硬 |
+| `suggestions_executable` | 建议含动作动词、非空泛套话 | 硬 |
+| `no_forbidden_claims` | 不冒称（**否定语境跳过**） | 硬 |
+| `contract_fields_present` | 合同字段齐全 | 硬 |
+| `severity_category_coherent` | 规范类问题不该判 `major` | 软 |
+| `sections_covered` | 声明的已查章节覆盖稿件章节 | 软 |
+
+## 两个状态怎么读
+
+- `status = ok`：十二项全过
+- `status = partial`：无硬伤但有软伤（严重度失真 / 章节未覆盖）
+- `status = blocked` + 退出码 2：出现硬伤 → 不要交
 
 ## Failure modes
 
 | 症状 | 动作 |
 |---|---|
-| `cite_prep: missing materials` / 无 claims / 输入缺稿件 | 检查 `/input` 是否有稿件或 `case.json.claims`；不要凭标签写空壳；`cite_prep.py` 返回 2 时状态必须为 `blocked`，在 `uncertainty` 说明。 |
-| `fabricated_citation` | 引用键在资料库与稿件参考文献表都不存在；高严重度，删去或换成可检索来源，不能写进证据。 |
-| `page_mismatch` | 引文或最佳支撑句在另一页；把 `page` 改为 `evidence.matched_page` 并在报告中说明原页码。 |
-| `quote_mismatch` | 逐字引文在来源里找不到；逐字核对原文，不要用“改写意思一样”当作逐字引用。 |
-| `numeric_missing` | claim 中的数字/单位未出现在来源；重新核对数字、样本量、百分比与单位，不能保留未支撑数字。 |
-| `source_text_missing` / `not_verified` | 来源只有题录/摘要、PDF 无文本层或资料缺失；保持 `not_verified`，在 `limitations` 写明缺什么，不猜页码、不补原文。 |
-| `weak_support` / `unsupported_claim` | 引用存在但只弱支持或不支持；收窄论断、补充直接证据或删除过度推断。 |
-| `pdf_error:*` / `pymupdf_unavailable` | 记录读取失败；环境无 PyMuPDF 时先转换文本或人工提供文本，不要把空页当“没有证据”。 |
-| `cite_check` 非零 | 按 `FAIL <check>` 点名定位；不得改小校验脚本绕过，修数据或判定后重跑。 |
+| `reason=no_manuscript`（rc2） | 缺 `materials/manuscript.md` |
+| `findings_located` 失败 | `para_id` 必须来自 `plan.json` 里真实存在的段 |
+| `quotes_verbatim` 失败 | 引文从稿件该段复制；跨段引用拆成两条发现 |
+| `citations_valid` 失败 | 引用类发现要么写 `resolved` + 文献表编号，要么写 `unresolved` + 原因 |
+| `suggestions_executable` 失败 | 改成"改哪一句 / 补什么证据 / 把哪个结论降级" |
+| `severity_category_coherent` 软伤 | 参考文献缺 DOI 这类是 `info`/`minor`，不是重大科学缺陷 |
+
+## 异常处理
+
+- **材料缺失 / 空稿件**：`audit_prep.py` 直接 `rc=2` + `reason=no_manuscript`，不产出审查单
+- **文献表缺号 / 引而未列**：写 `unresolved` + 原因（或写进 `citation_parse` 体检的 `cited_but_missing_in_bib`），**不猜**
+- **看不清 / 判不了**：`support_level = no_judgement`，进 `unresolved` 待复核
+- **Agent 产出的 `audit.json` 有硬伤**：`audit_assemble.py` 返回 `status=blocked`、退出码 2 → 不要交，按 `verification.json` 点名的那条去改
+- **脚本执行环境**：只用 Python 标准库（无第三方依赖）；在任意 cwd 下用 `--input/--work/--out` 显式传路径，不依赖作者个人目录
+
+## 自检
+
+```bash
+python tests/selftest.py --json tests/selftest-report.json
+python demos/fail_demo.py
+```
+
+24 项断言真跑「拆稿 → 出审查单 → 核验」，含 10 组"故意做错"的审查单（定位不存在 / 引文对不上 / 类别越界 / 严重度越界 / 缺引用记录 / 编号不在文献表 / 空泛建议 / 冒称联网核实 / 诚实否认不误报 / 严重度失真）与 2 条降级路径。
+
+## 预算与边界
+
+- 预处理与核验是纯脚本，Agent 只出一遍审查单；3 个案例不需要 64 次请求。
+- **不联网**：文献真实性、出版状态与撤稿信息需要人工或外部工具核验（写进 `uncertainties`）。
+- 支持级别是逐条阅读判断，脚本只核验其**结构**（编号存在、级别合法），不判断判断本身对错。
+- 不做文字润色、查重、原始数据重分析。
