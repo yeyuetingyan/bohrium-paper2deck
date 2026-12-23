@@ -34,7 +34,7 @@
   "efficiency": {
     "wall_seconds": {
       "base": 0.0,
-      "skill": 0.4519
+      "skill": 0.7191
     },
     "manual_rework_items": {
       "base": 12,
@@ -55,7 +55,7 @@
     "material_index_rows_added": 2,
     "manual_rework_items_reduced": 12,
     "needed_rerun_rounds_reduced": 1,
-    "wall_seconds_added": 0.4519
+    "wall_seconds_added": 0.7191
   },
   "raw_outputs": {
     "baseline": "t3-base.json",

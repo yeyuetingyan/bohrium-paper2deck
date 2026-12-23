@@ -263,6 +263,24 @@ def main():
               result["status"] == "partial" and result["case_id"] == "selftest-paper-001" and
               "custom_lens" in result and result["contract"]["unresolved"] == ["custom_lens"],
               (result["status"], result.get("contract")))
+        sc_fields = ((result.get("scoring_contract") or {}).get("fields") or {})
+        required_terms = ["任务完成度", "结果正确性", "结果完整性", "结果可核验性",
+                          "质量增益", "效率增益", "增益可验证性",
+                          "新增能力", "方法改进", "创新证据",
+                          "调用与易用性", "运行稳定性", "异常处理",
+                          "文档完整性", "资源可复用性", "分享推广价值", "公开作品链接"]
+        check("scoring_contract_exact_chinese_fields",
+              all(t in sc_fields for t in required_terms) and
+              all((sc_fields.get(t) or {}).get("value") is not None and
+                  (sc_fields.get(t) or {}).get("evidence_locator") and
+                  (sc_fields.get(t) or {}).get("assertion") for t in required_terms),
+              sorted(sc_fields.keys()))
+        tr = result.get("trace") or {}
+        check("trace_steps_map_to_artifacts",
+              [s.get("step") for s in tr.get("steps") or []] == ["prep", "draft", "check", "assemble"] and
+              all(s.get("outputs") and s.get("evidence_locator") for s in tr.get("steps") or []) and
+              "trace.jsonl" in (result.get("output_files") or []),
+              tr.get("steps"))
         check("manuscript_editable_markdown",
               "## Results" in open(os.path.join(out, "manuscript.md"), encoding="utf-8").read() and
               "25%" in result["manuscript_markdown"] and
@@ -286,6 +304,34 @@ def main():
         check("neg_verified_flag_contradiction_caught",
               p.returncode != 0 and "verified_flags_match_checks" in out_txt and "C2" in out_txt,
               "rc=%s out=%s" % (p.returncode, out_txt[-400:]))
+        # Real failure -> recovery: restore C2 verified flag, rerun check + assemble.
+        for c in d["claims"]:
+            if c["claim_id"] == "C2":
+                c["verified"] = None
+        jsave(os.path.join(bad_work, "draft.json"), d)
+        p_fix = run(os.path.join(SCRIPTS, "pw_check.py"), "--work", bad_work)
+        out_bad = os.path.join(td, "out_badfix")
+        p_asm = run(os.path.join(SCRIPTS, "pw_assemble.py"), "--input", inp, "--work", bad_work, "--out", out_bad)
+        fix_res = jload(os.path.join(out_bad, "result.json")) if p_asm.returncode == 0 else {}
+        recs = (fix_res.get("trace") or {}).get("recoveries") or []
+        check("failure_then_recovery_recorded",
+              p.returncode != 0 and p_fix.returncode == 0 and p_asm.returncode == 0 and
+              any(r.get("step") == "check" and "verified_flags_match_checks" in str(r.get("raw_error")) and
+                  r.get("fix") and r.get("rerun_reading") for r in recs),
+              {"fail_rc": p.returncode, "fix_rc": p_fix.returncode, "asm_rc": p_asm.returncode,
+               "recoveries": recs})
+
+        # Negative injection: remove one rubric field from the contract; check must name it.
+        b_rub = os.path.join(td, "bad_rubric")
+        shutil.copytree(work, b_rub)
+        rc_rub = jload(os.path.join(b_rub, "rubric_contract.json"))
+        rc_rub["fields"].pop("结果可核验性", None)
+        jsave(os.path.join(b_rub, "rubric_contract.json"), rc_rub)
+        p_rub = run(os.path.join(SCRIPTS, "pw_check.py"), "--work", b_rub)
+        out_rub = p_rub.stdout + p_rub.stderr
+        check("neg_missing_scoring_field_named",
+              p_rub.returncode != 0 and "scoring_contract_fields" in out_rub and "结果可核验性" in out_rub,
+              "rc=%s out=%s" % (p_rub.returncode, out_rub[-400:]))
 
         # Mutation: lower SUPPORT_THRESHOLD to 0; C6 (no numbers, low lexical overlap) flips to supported.
         mut_pkg = os.path.join(td, "mut_pkg")

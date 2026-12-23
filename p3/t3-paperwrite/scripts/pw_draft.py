@@ -17,6 +17,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import rubric_contract as R  # noqa: E402
+import trace_log as T  # noqa: E402
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 INLINE_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_.:-]*)(?:\s*,\s*(?:pp?\.?|page)\s*(\d+)(?:\s*[-–]\s*\d+)?)?\]")
 
@@ -81,7 +85,9 @@ def main():
         return 2
     plan_path = os.path.join(work, "plan.json")
     warnings = []
+    plan_missing = False
     if not os.path.exists(plan_path):
+        plan_missing = True
         tpl = os.path.join(work, "plan_template.json")
         if os.path.exists(tpl):
             shutil.copyfile(tpl, plan_path)
@@ -216,6 +222,23 @@ def main():
     C.write_json(os.path.join(work, "draft.json"), draft)
     with open(os.path.join(work, "manuscript.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(markdown)
+    contract = R.build_contract(materials_doc, draft, BASE_DIR)
+    C.write_json(os.path.join(work, "rubric_contract.json"), contract)
+    if plan_missing:
+        T.append(work, "draft", "fail", "pw_draft.py",
+                 outputs=["draft.json", "manuscript.md", "plan_template.json", "rubric_contract.json"],
+                 evidence_locator="work:draft.json#warnings",
+                 raw_error="plan_missing_used_empty_template",
+                 fix="按 references/plan-schema.md 填写 work/plan.json 的章节/段落/claims/evidence_ids/citations/numbers 后重跑 pw_draft.py",
+                 command="python scripts/pw_draft.py --work %s" % work)
+    else:
+        T.append(work, "draft", "ok", "pw_draft.py",
+                 outputs=["draft.json", "manuscript.md", "rubric_contract.json"],
+                 evidence_locator="work:draft.json#claims",
+                 command="python scripts/pw_draft.py --work %s" % work,
+                 rerun_reading="sections=%d paragraphs=%d claims=%d" % (
+                     len(sections), len(paragraphs), len(claims)),
+                 extra={"n_claims": len(claims)})
     print("pw_draft: %d sections, %d paragraphs, %d claims, warnings=%d" % (
         len(sections), len(paragraphs), len(claims), len(warnings)))
     for w in warnings:

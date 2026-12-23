@@ -1,0 +1,35 @@
+{
+  "records": [
+    {
+      "record_id": "E1",
+      "title": "Example preprint to published",
+      "doi": "10.1000/examplepub",
+      "authors": ["Example Author"],
+      "journal": "Example Journal",
+      "published_date": "2026-12-03T00:00:00Z",
+      "status": "active",
+      "source_type": "publisher"
+    },
+    {
+      "record_id": "E2",
+      "title": "Example new paper",
+      "doi": "10.1000/examplenew",
+      "authors": ["Second Author"],
+      "journal": "Example Journal",
+      "published_date": "2026-12-02T00:00:00Z",
+      "status": "active",
+      "source_type": "crossref"
+    },
+    {
+      "record_id": "E3",
+      "title": "Example out of window paper",
+      "doi": "10.1000/exampleout",
+      "authors": ["Third Author"],
+      "journal": "Example Journal",
+      "published_date": "2026-11-15T00:00:00Z",
+      "imported_at": "2026-11-15T00:00:00Z",
+      "status": "active",
+      "source_type": "publisher"
+    }
+  ]
+}

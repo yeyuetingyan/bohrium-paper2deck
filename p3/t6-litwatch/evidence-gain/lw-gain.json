@@ -1,0 +1,26 @@
+{
+  "benchmark": "local synthetic minimal fixture (examples/minimal/input); not official case data",
+  "platform_score_claimed": false,
+  "base": "naive DOI dedupe + window filter; no snapshot/version chain/suppression/replay",
+  "skill": "lw_prep -> lw_scan -> lw_check -> lw_assemble -> lw_replay",
+  "comparison": {
+    "base_wall_ms": 2.28,
+    "skill_wall_ms": 1050.26,
+    "base_new": 2,
+    "skill_new_items": 1,
+    "skill_updates": 1,
+    "skill_newly_indexed": 0,
+    "skill_version_chain": true,
+    "skill_snapshot_compare": true,
+    "skill_alert_suppression": true,
+    "skill_replay": true,
+    "skill_replay_verified": "pass",
+    "skill_checks": 14,
+    "skill_failed": 0
+  },
+  "limitations": [
+    "single synthetic fixture; wall time is local measurement only",
+    "does not claim live remote retrieval coverage, global novelty or citation counts"
+  ],
+  "generated_by": "scripts/gain_compare.py"
+}

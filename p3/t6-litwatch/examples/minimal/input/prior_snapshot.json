@@ -1,0 +1,22 @@
+{
+  "window": {"start": "2026-11-20T00:00:00Z", "end": "2026-12-01T00:00:00Z", "timezone": "UTC"},
+  "works": {
+    "arxiv:2612.00001": {
+      "work_id": "arxiv:2612.00001",
+      "doi": null,
+      "arxiv_id": "2612.00001",
+      "title_norm": "example preprint to published",
+      "version_hashes": ["priorhash_example_0001"],
+      "latest_version_hash": "priorhash_example_0001",
+      "status": "active",
+      "versions": [
+        {"version_hash": "priorhash_example_0001",
+         "title": "Example preprint to published", "doi": null, "arxiv_id": "2612.00001",
+         "journal": null, "authors": ["Example Author"], "published_date": "2026-11-25T00:00:00Z",
+         "updated_date": null, "imported_at": null, "event_date": "2026-11-25T00:00:00Z",
+         "status": "active", "source_type": "arxiv"}
+      ]
+    }
+  },
+  "delivered_alert_keys": []
+}

@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import trace_log as T  # noqa: E402
 
 
 def fmt(v):
@@ -151,6 +153,25 @@ def make_report(result, inventory, chart):
     for x in (result.get("uncertainty") or {}).get("limitations") or []:
         lines.append("- " + x)
     lines.append("")
+    lines.append("## 6. 评分表字段对齐（逐字字段名 + 断言）")
+    lines.append("")
+    sc = result.get("scoring_contract") or {}
+    for name, row in (sc.get("fields") or {}).items():
+        lines.append("- **%s**（%s / %s 分）：value=%s；locator=`%s`；assertion=%s" % (
+            name, row.get("dimension"), row.get("points"), fmt(row.get("value")),
+            row.get("evidence_locator"), row.get("assertion")))
+    lines.append("")
+    lines.append("## 7. 执行轨迹与失败恢复")
+    lines.append("")
+    tr = result.get("trace") or {}
+    for ev in tr.get("steps") or []:
+        lines.append("- step=%s status=%s script=%s outputs=%s locator=`%s`" % (
+            ev.get("step"), ev.get("status"), ev.get("script"),
+            ",".join(ev.get("outputs") or []), ev.get("evidence_locator")))
+    for ev in tr.get("recoveries") or []:
+        lines.append("- recovered step=%s raw_error=`%s` fix=`%s` rerun=`%s`" % (
+            ev.get("step"), ev.get("raw_error"), ev.get("fix"), ev.get("rerun_reading")))
+    lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -232,6 +253,14 @@ def main():
             limitations.append("warning:" + str(w))
     structured = structured_rows(chart)
     state_counts = chart.get("reading_states") or {}
+    T.append(work, "assemble", "ok", "chart_assemble.py",
+             outputs=["trace.jsonl"],
+             evidence_locator="out:result.json#trace",
+             command="python scripts/chart_assemble.py --input %s --work %s --out %s" % (input_dir, work, out_dir),
+             rerun_reading="assembled status=%s" % status, extra={"n_points": len(structured),
+                                                                  "out_artifacts": ["result.json", "report.md", "data.csv"]})
+    trace_summary = T.summarize(work)
+    rubric_contract = C.read_json(os.path.join(work, "rubric_contract.json"), default={})
     result = {
         "case_id": inventory.get("case_id") or case.get("case_id") or "unknown-case",
         "status": status,
@@ -288,8 +317,11 @@ def main():
             {"step": "chart_check", "changed": "ran %d checks" % len(checks.get("checks") or [])},
         ],
         "input_files": inventory.get("files") or [],
+        "scoring_contract": rubric_contract,
+        "trace": {"steps": trace_summary["steps"], "recoveries": trace_summary["recoveries"],
+                  "n_steps": trace_summary["n_steps"], "n_recoveries": trace_summary["n_recoveries"]},
         "report": "report.md",
-        "output_files": ["result.json", "report.md", "data.csv"],
+        "output_files": ["result.json", "report.md", "data.csv", "trace.jsonl"],
     }
     result = C.mirror_contract(case, result)
     report_text = make_report(result, inventory, chart)
@@ -297,6 +329,9 @@ def main():
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(report_text)
     write_data_csv(os.path.join(out_dir, "data.csv"), structured)
+    with open(os.path.join(out_dir, "trace.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+        for ev in trace_summary["events"]:
+            fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
     print("chart_assemble: status=%s figures=%d points=%d not_verified=%d -> %s" % (
         status, len(figures), result["summary"]["n_points"], len(nv), out_dir))
     return 0

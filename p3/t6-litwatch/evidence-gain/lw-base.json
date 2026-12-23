@@ -1,0 +1,20 @@
+{
+  "n_records": 3,
+  "n_new": 2,
+  "n_excluded": 1,
+  "snapshot_compare": false,
+  "version_chain": false,
+  "alert_suppression": false,
+  "replay": false,
+  "new_items": [
+    {
+      "title": "Example preprint to published",
+      "doi": "10.1000/examplepub"
+    },
+    {
+      "title": "Example new paper",
+      "doi": "10.1000/examplenew"
+    }
+  ],
+  "wall_ms": 2.28
+}

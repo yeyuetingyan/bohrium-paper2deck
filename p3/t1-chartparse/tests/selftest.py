@@ -196,8 +196,7 @@ def main():
               um_mv.get("prefix") == "m" and um_mv.get("exponent") == -3 and
               um_mv.get("base_unit") == "V",
               (um_min, um_ppm, um_ug, um_mv))
-        check("official_units_precision_error_three_state",
-              chart.get("axis_type") == "linear" and
+        check("official_units_precision_error_three_state",              chart.get("axis_type") == "linear" and
               ax_x.get("tick_start") == 0.0 and ax_x.get("tick_interval") == 10.0 and
               ax_x.get("unit_magnitude", {}).get("printed") == "s" and
               ax_y.get("unit_magnitude", {}).get("printed") == "mV" and
@@ -214,6 +213,26 @@ def main():
               "data.csv" in (result.get("output_files") or []),
               {"axes": chart.get("axes"), "p1": p1, "summary": result.get("summary"),
                "csv_exists": os.path.exists(csv_path)})
+        sc = result.get("scoring_contract") or {}
+        sc_fields = sc.get("fields") or {}
+        required_terms = ["任务完成度", "结果正确性", "结果完整性", "结果可核验性",
+                          "质量增益", "效率增益", "增益可验证性",
+                          "新增能力", "方法改进", "创新证据",
+                          "调用与易用性", "运行稳定性", "异常处理",
+                          "文档完整性", "资源可复用性", "分享推广价值",
+                          "公开作品链接"]
+        check("scoring_contract_exact_chinese_fields",
+              all(t in sc_fields for t in required_terms) and
+              all((sc_fields.get(t) or {}).get("value") is not None and
+                  (sc_fields.get(t) or {}).get("evidence_locator") and
+                  (sc_fields.get(t) or {}).get("assertion") for t in required_terms),
+              sorted(sc_fields.keys()))
+        tr = result.get("trace") or {}
+        check("trace_steps_map_to_artifacts",
+              [s.get("step") for s in tr.get("steps") or []] == ["prep", "extract", "check", "assemble"] and
+              all(s.get("outputs") and s.get("evidence_locator") for s in tr.get("steps") or []) and
+              "trace.jsonl" in (result.get("output_files") or []),
+              tr.get("steps"))
 
         bad = make_bad_input(os.path.join(td, "bad"))
         bwork, bout = os.path.join(td, "bwork"), os.path.join(td, "bout")
@@ -287,6 +306,33 @@ def main():
         check("neg_corrupted_calibration_caught",
               p.returncode != 0 and "x_claim_out_of_tolerance" in out and "red" in out,
               "rc=%s out=%s" % (p.returncode, out[-400:]))
+        # Real failure -> recovery: restore the two fields and rerun the same check.
+        c1["series"][0]["points"][0]["x_claimed"] = 2.105263
+        c1["series"][0]["points"][0]["x"] = 2.105263
+        jsave(os.path.join(b1, "chart.json"), c1)
+        p_fix = run(os.path.join(SCRIPTS, "chart_check.py"), "--work", b1)
+        p_asm = run(os.path.join(SCRIPTS, "chart_assemble.py"), "--input", good,
+                    "--work", b1, "--out", os.path.join(td, "bout_fix"))
+        fix_res = jload(os.path.join(td, "bout_fix", "result.json")) if p_asm.returncode == 0 else {}
+        recs = (fix_res.get("trace") or {}).get("recoveries") or []
+        check("failure_then_recovery_recorded",
+              p.returncode != 0 and p_fix.returncode == 0 and p_asm.returncode == 0 and
+              any(r.get("step") == "check" and "x_claim_out_of_tolerance" in str(r.get("raw_error")) and
+                  r.get("fix") and r.get("rerun_reading") for r in recs),
+              {"fail_rc": p.returncode, "fix_rc": p_fix.returncode, "asm_rc": p_asm.returncode,
+               "recoveries": recs})
+
+        # Negative injection: remove one rubric field from the contract; check must name it.
+        b_rub = os.path.join(td, "bad_rubric")
+        shutil.copytree(gwork, b_rub)
+        rc_rub = jload(os.path.join(b_rub, "rubric_contract.json"))
+        rc_rub["fields"].pop("结果可核验性", None)
+        jsave(os.path.join(b_rub, "rubric_contract.json"), rc_rub)
+        p_rub = run(os.path.join(SCRIPTS, "chart_check.py"), "--work", b_rub)
+        out_rub = p_rub.stdout + p_rub.stderr
+        check("neg_missing_scoring_field_named",
+              p_rub.returncode != 0 and "scoring_contract_fields" in out_rub and "结果可核验性" in out_rub,
+              "rc=%s out=%s" % (p_rub.returncode, out_rub[-400:]))
 
         # Negative injection 2: add a fabricated point on the unreadable image
         b2 = os.path.join(td, "bad_fake")

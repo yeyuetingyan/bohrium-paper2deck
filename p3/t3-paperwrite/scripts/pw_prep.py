@@ -17,6 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import trace_log as T  # noqa: E402
 
 
 def norm_item(item, idx, input_dir, warnings):
@@ -286,6 +287,11 @@ def main():
     }
     C.write_json(os.path.join(work, "materials.json"), out)
     C.write_json(os.path.join(work, "plan_template.json"), plan_template)
+    T.append(work, "prep", "ok", "pw_prep.py",
+             outputs=["materials.json", "plan_template.json"],
+             evidence_locator="work:materials.json#materials",
+             command="python scripts/pw_prep.py --input %s --work %s" % (input_dir, work),
+             extra={"n_materials": len(materials), "n_citations": len(citations)})
     print("pw_prep: materials=%d (available %d), citations=%d, missing=%d, warnings=%d" % (
         len(materials), out["summary"]["n_available_materials"], len(citations),
         len(missing_inputs), len(warnings)))

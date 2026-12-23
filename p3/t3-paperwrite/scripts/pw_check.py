@@ -18,6 +18,10 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 import common as C  # noqa: E402
+import rubric_contract as R  # noqa: E402
+import trace_log as T  # noqa: E402
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SUPPORT_THRESHOLD = 0.35
 MARKER_RE = re.compile(r"\[[^\[\]]{1,64}\]|\([^()]{1,64}\d{4}[a-z]?\)|（[^（）]{1,40}，\s*\d{4}[a-z]?）")
@@ -357,6 +361,37 @@ def main():
     add("official_fact_table_complete", not fact_bad,
         "bad=%s" % fact_bad[:10] if fact_bad else "%d fact rows with required fields" % len(facts_all))
 
+    # Scoring-table contract: exact Chinese rubric field names, values re-derived, locators present.
+    contract = C.read_json(os.path.join(work, "rubric_contract.json"), default=None)
+    expected_contract = R.build_contract(materials_doc, draft, BASE_DIR)
+    contract_problems, contract_names = R.validate_contract(contract, expected_contract, BASE_DIR)
+    add("scoring_contract_fields", not contract_problems,
+        "bad=%s" % contract_problems[:12] if contract_problems else
+        "%d rubric fields present and values re-derived" % len(contract_names),
+        contract_problems or None)
+
+    # Trace: steps must map to artifacts; prep/draft artifacts must exist.
+    trace_events = T.read_events(work)
+    trace_bad = []
+    trace_steps = {}
+    for ev in trace_events:
+        if ev.get("status") in ("ok", "partial", "fail"):
+            trace_steps.setdefault(ev.get("step"), []).append(ev)
+            if not ev.get("outputs"):
+                trace_bad.append("%s:no_outputs" % ev.get("step"))
+            if not ev.get("evidence_locator"):
+                trace_bad.append("%s:no_evidence_locator" % ev.get("step"))
+            if ev.get("step") in ("prep", "draft"):
+                for out in ev.get("outputs") or []:
+                    if not os.path.exists(os.path.join(work, out)):
+                        trace_bad.append("%s:missing_artifact:%s" % (ev.get("step"), out))
+    for required in ("prep", "draft"):
+        if required not in trace_steps:
+            trace_bad.append("missing_step:" + required)
+    add("trace_chain_complete", not trace_bad,
+        "bad=%s" % trace_bad[:10] if trace_bad else "steps=%s" % ",".join(sorted(trace_steps.keys())),
+        trace_bad or None)
+
     # aggregate global not_verified: input gaps + claim-level not_verified
     nv_all = []
     for mi in materials_doc.get("missing_inputs") or []:
@@ -413,6 +448,20 @@ def main():
         print("RED", r["claim_id"], "::", r["claim"], "::", ",".join(x["code"] for x in r["reasons"]))
     for h in hard:
         print("FAIL", h["check"], "::", h["detail"])
+    raw = "\n".join("FAIL %s :: %s" % (h["check"], h["detail"]) for h in hard)
+    if report["status"] == "pass":
+        T.append(work, "check", "ok", "pw_check.py", outputs=["checks.json"],
+                 evidence_locator="work:checks.json#checks",
+                 command="python scripts/pw_check.py --work %s" % work,
+                 rerun_reading="rc=0 checks=%d hard=0" % len(checks),
+                 extra={"n_checks": len(checks)})
+    else:
+        T.append(work, "check", "fail", "pw_check.py", outputs=["checks.json"],
+                 evidence_locator="work:checks.json#hard_failures",
+                 raw_error=raw or "hard_failures",
+                 fix="按 FAIL 行修复 plan/materials/draft/rubric_contract 后重跑 pw_check.py",
+                 command="python scripts/pw_check.py --work %s" % work,
+                 extra={"n_checks": len(checks), "n_failed": len(hard)})
     return 0 if report["status"] == "pass" else 1
 
 

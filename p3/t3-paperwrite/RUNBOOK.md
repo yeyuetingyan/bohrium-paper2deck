@@ -2,7 +2,7 @@
 
 - 适用任务：`challenge-308a6fdc` 学术论文写作
 - 包目录：`bohrium\p3\t3-paperwrite\`
-- 版本：2026-12-22 返修版（自检 28/28；包体检查通过）
+- 版本：2026-12-23 W4 版（自检 32/32；包体检查通过；新增评分契约、执行轨迹与失败恢复）
 - 目标：从材料/结果出发产出**可继续修改的章节稿**（保留章节层级、图注/表注编号、引用格式）+ **事实一致性对照表**（每个数值/单位/样本量/DOI 的来源落点）+ **材料索引**（支撑关系、冗余、冲突、缺失显式标注）。
 
 ## 1. 适用条件
@@ -83,7 +83,7 @@ python -B scripts\pw_assemble.py --input /input --work /app/work --out /app/outp
 ## 7. 自查方法
 
 ```powershell
-D:\Python\python.exe -B tests\selftest.py          # 必须 28/28 checks passed, rc=0
+D:\Python\python.exe -B tests\selftest.py          # 必须 32/32 checks passed, rc=0
 D:\Python\python.exe -B scripts\gain_compare.py --out-dir evidence-gain   # 复跑增益对照
 ```
 

@@ -36,7 +36,7 @@ python scripts/chart_assemble.py --input /input --work /app/work --out /app/outp
 
 - `result.json`：`case_id`、`status`、`summary`、`figures`（图件事实、轴与单位、series 点位）、`tables`（原表列/行/哈希）、`evidence`、`not_verified`、`uncertainty`、`checks`、`sources`、`change_records`、`contract`。
 - `report.md`：可读性盘点、轴/刻度/单位、series 点位表（x/y/误差/像素/verified）、原表清单、未验证项与限制。
-- `work/checks.json`：9 项独立检查（不可读图点名、假点检测、图像哈希、标定重算、点位容差、像素 locator、原表行列等）。
+- `work/checks.json`：11 项独立检查（不可读图点名、假点检测、图像哈希、标定重算、点位容差、像素 locator、原表行列、评分契约、轨迹链等）。
 - 每个点：`pixel`、`x`、`y`、`x_calibrated`/`y_calibrated`、`calibration_consistent`、`pixel_color_match`、`verified`、`value_source`、`locator`。
 
 ## 阈值与判定

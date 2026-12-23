@@ -1,0 +1,25 @@
+{
+  "wall_ms": 1050.26,
+  "rcs": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "status": "ok",
+  "n_records": 3,
+  "n_works": 3,
+  "n_new": 1,
+  "n_updates": 1,
+  "n_newly_indexed": 0,
+  "n_alerts": 2,
+  "n_suppressed": 0,
+  "snapshot_compare": true,
+  "version_chain": true,
+  "alert_suppression": true,
+  "replay": true,
+  "n_checks": 14,
+  "n_failed": 0,
+  "replay_verified": "pass"
+}

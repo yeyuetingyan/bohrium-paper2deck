@@ -42,7 +42,7 @@
   "efficiency": {
     "wall_seconds": {
       "base": 0.0,
-      "skill": 0.8664
+      "skill": 1.0093
     },
     "manual_rework_items": {
       "base": 25,
@@ -60,7 +60,7 @@
     "unreadable_recall_pp": 100,
     "manual_rework_items_reduced": 25,
     "needed_rerun_rounds_reduced": 1,
-    "wall_seconds_added": 0.8664
+    "wall_seconds_added": 1.0093
   },
   "raw_outputs": {
     "baseline": "t1-base.json",

@@ -4,6 +4,14 @@
 - 状态：**返修任务书七项已实施；本轮独立子代理盲验通过（返修轮最终结论：通过）；未提交（任何情况下不得由本包作者提交）**。
 - 任务：`bohrium\status\TASK-P3-REVISION-2026-12-22.md`。
 
+## W4 增量（2026-12-23）
+
+1. 新增 `scripts/trace_log.py`：每步写 `work/trace.jsonl`，自动记录 fail→ok 对应的 `recovered` 记录（含 raw_error/fix/rerun_reading）。
+2. 新增 `scripts/rubric_contract.py`：17 个逐字中文评分字段，值由材料/草稿运行时复算并带 evidence_locator/assertion。
+3. `pw_draft.py` 生成 `work/rubric_contract.json` 并记录 draft 轨迹；`pw_prep.py`/`pw_check.py`/`pw_assemble.py` 接入轨迹；`pw_assemble.py` 输出 `trace.jsonl`、`scoring_contract`、`trace`，报告新增评分字段与轨迹/恢复章节。
+4. `pw_check.py` 检查数由 6 增至 8：新增 `scoring_contract_fields`（缺字段/值篡改指名中文名词）与 `trace_chain_complete`（步骤→产物/locator）。
+5. 自检更新为 **32/32，rc=0**：新增评分契约/轨迹断言、真实失败→恢复（verified 冲突→修复→重跑）、缺失评分字段注入。
+
 ## 本轮新增 / 修改
 
 1. 官方输出对齐：
@@ -16,8 +24,8 @@
 4. 新增 `RUNBOOK.md`（完整调用/输入输出/关键方法/适用条件/限制/失败处理/自查/脚本资源表）。
 5. `SKILL.md` 新增 `## 适用条件`、`## 异常处理`，Validation 计数更新为 28/28；`SUBMISSION.md` 补齐官方输出/增益/交付材料与“评审无需登录即可打开”链接；`README.md` 补返修版说明。
 6. 自检：`tests/selftest.py` → **28/28 checks passed，rc=0**（新增官方事实表/材料索引/标题图注/引用格式断言）。
-7. 增益对照结果（净变化）：红色未支持召回 **+100.0 pp**、not_verified 召回 **+100.0 pp**、误绿 **−3**、官方能力完成度 **+100.0 pp**；事实表 **+6 行**、材料索引 **+2 行**；人工返工 **−12 条**、重跑轮次 **−1**；墙钟 **+0.4519 s**。详见 `EVIDENCE-GAIN.md` 与 `evidence-gain/t3-gain.json`。
-8. 包体预检（作者计数，最终）：**30 文件，总 166,645 B，最大单文件 19,578 B（scripts/pw_check.py）**；无二进制扩展名、无 `__pycache__`、无符号链接，均 ≤ 上限。
+7. 增益对照结果（净变化）：红色未支持召回 **+100.0 pp**、not_verified 召回 **+100.0 pp**、误绿 **−3**、官方能力完成度 **+100.0 pp**；事实表 **+6 行**、材料索引 **+2 行**；人工返工 **−12 条**、重跑轮次 **−1**；墙钟 **+0.7191 s**。详见 `EVIDENCE-GAIN.md` 与 `evidence-gain/t3-gain.json`。
+8. 包体预检（作者计数，最终 W4）：**32 文件，总 190,444 B，最大单文件 22,661 B（tests/selftest.py）**；无二进制扩展名、无 `__pycache__`、无符号链接，均 ≤ 上限。
 
 ## 已有盲验与三关
 

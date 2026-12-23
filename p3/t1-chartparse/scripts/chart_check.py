@@ -15,6 +15,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import chart_extract as X  # noqa: E402
+import rubric_contract as R  # noqa: E402
+import trace_log as T  # noqa: E402
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def tolerance(axis, cal_value=None):
@@ -28,7 +32,7 @@ def tolerance(axis, cal_value=None):
     return max(0.02 * span, 0.02 * abs(cal_value or 0.0), 1e-6)
 
 
-def check_all(inventory, chart):
+def check_all(inventory, chart, rubric_contract=None, trace_events=None, work=None):
     checks, hard = [], []
 
     def add(name, ok, detail, obj=None):
@@ -225,6 +229,36 @@ def check_all(inventory, chart):
         "bad=%s" % table_bad if table_bad else "tables=%d, rows=%d" % (
             len(inventory.get("tables") or []),
             sum(t.get("n_rows", 0) for t in inventory.get("tables") or [])))
+
+    # Scoring-table contract: exact Chinese rubric field names, values re-derived, locators present.
+    expected_contract = R.build_contract(inventory, chart, BASE_DIR)
+    contract_problems, names = R.validate_contract(rubric_contract, expected_contract, BASE_DIR)
+    add("scoring_contract_fields", not contract_problems,
+        "bad=%s" % contract_problems[:12] if contract_problems else
+        "%d rubric fields present and values re-derived" % len(names),
+        contract_problems or None)
+
+    # Trace: each pipeline step must point at an existing artifact and a concrete locator.
+    trace_events = trace_events or []
+    trace_bad = []
+    steps = {}
+    for ev in trace_events:
+        if ev.get("status") in ("ok", "partial", "fail"):
+            steps.setdefault(ev.get("step"), []).append(ev)
+            if not ev.get("outputs"):
+                trace_bad.append("%s:no_outputs" % ev.get("step"))
+            if not ev.get("evidence_locator"):
+                trace_bad.append("%s:no_evidence_locator" % ev.get("step"))
+            for out in ev.get("outputs") or []:
+                if work and not os.path.exists(os.path.join(work, out)):
+                    trace_bad.append("%s:missing_artifact:%s" % (ev.get("step"), out))
+    for required in ("prep", "extract"):
+        if required not in steps:
+            trace_bad.append("missing_step:" + required)
+    add("trace_chain_complete", not trace_bad,
+        "bad=%s" % trace_bad[:10] if trace_bad else
+        "steps=%s" % ",".join(sorted(steps.keys())), trace_bad or None)
+
     return {"checks": checks, "hard_failures": hard,
             "status": "pass" if not hard else "fail",
             "summary": {"n_checks": len(checks), "n_failed": len(hard),
@@ -243,12 +277,29 @@ def main():
     if not isinstance(inventory, dict) or not isinstance(chart, dict):
         print("chart_check: missing inventory.json/chart.json", file=sys.stderr)
         return 2
-    report = check_all(inventory, chart)
+    contract = C.read_json(os.path.join(work, "rubric_contract.json"), default=None)
+    trace_events = T.read_events(work)
+    report = check_all(inventory, chart, rubric_contract=contract,
+                       trace_events=trace_events, work=work)
     out = os.path.join(work, "checks.json") if not args.out else args.out
     C.write_json(out, report)
     print("chart_check: %d checks, %d failed" % (len(report["checks"]), len(report["hard_failures"])))
     for c in report["hard_failures"]:
         print("FAIL", c["check"], "::", c["detail"])
+    raw = "\n".join("FAIL %s :: %s" % (c["check"], c["detail"]) for c in report["hard_failures"])
+    if report["status"] == "pass":
+        T.append(work, "check", "ok", "chart_check.py", outputs=["checks.json"],
+                 evidence_locator="work:checks.json#checks",
+                 command="python scripts/chart_check.py --work %s" % work,
+                 rerun_reading="rc=0 checks=%d failed=0" % len(report["checks"]),
+                 extra={"n_checks": len(report["checks"])})
+    else:
+        T.append(work, "check", "fail", "chart_check.py", outputs=["checks.json"],
+                 evidence_locator="work:checks.json#hard_failures",
+                 raw_error=raw,
+                 fix="按 FAIL 行修复 chart.json/reading.json 对应字段后重跑 chart_check.py",
+                 command="python scripts/chart_check.py --work %s" % work,
+                 extra={"n_checks": len(report["checks"]), "n_failed": len(report["hard_failures"])})
     return 0 if report["status"] == "pass" else 1
 
 

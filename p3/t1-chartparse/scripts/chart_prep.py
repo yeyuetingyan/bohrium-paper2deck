@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import trace_log as T  # noqa: E402
 
 # minimum readable image dimensions (mutation tests lower these constants)
 MIN_WIDTH = 160
@@ -94,6 +95,10 @@ def main():
         },
     }
     C.write_json(os.path.join(work, "inventory.json"), inventory)
+    T.append(work, "prep", "ok", "chart_prep.py",
+             outputs=["inventory.json"], evidence_locator="work:inventory.json#summary",
+             command="python scripts/chart_prep.py --input %s --work %s" % (input_dir, work),
+             extra={"n_files": len(file_rows), "n_images": len(images), "n_tables": len(tables)})
     print("chart_prep: %d files, %d images (readable %d), %d tables, warnings=%d" % (
         len(file_rows), len(images), inventory["summary"]["n_readable_images"],
         len(tables), len(warnings)))

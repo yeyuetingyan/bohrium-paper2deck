@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import trace_log as T  # noqa: E402
 
 
 def esc(s):
@@ -196,6 +198,25 @@ def make_report(result, checks_doc, materials_doc):
         lines.append("- " + x)
     lines.append("- 稿件中每个数字、引用和事实性论断可用 `result.json.evidence_claims[].locators` 回溯到材料位置；红色项修复前不应当作结论。")
     lines.append("")
+    lines.append("## 8. 评分表字段对齐（逐字字段名 + 断言）")
+    lines.append("")
+    sc = result.get("scoring_contract") or {}
+    for name, row in (sc.get("fields") or {}).items():
+        lines.append("- **%s**（%s / %s 分）：value=%s；locator=`%s`；assertion=%s" % (
+            name, row.get("dimension"), row.get("points"), esc(row.get("value")),
+            row.get("evidence_locator"), esc(row.get("assertion"))))
+    lines.append("")
+    lines.append("## 9. 执行轨迹与失败恢复")
+    lines.append("")
+    tr = result.get("trace") or {}
+    for ev in tr.get("steps") or []:
+        lines.append("- step=%s status=%s script=%s outputs=%s locator=`%s`" % (
+            ev.get("step"), ev.get("status"), ev.get("script"),
+            ",".join(ev.get("outputs") or []), ev.get("evidence_locator")))
+    for ev in tr.get("recoveries") or []:
+        lines.append("- recovered step=%s raw_error=`%s` fix=`%s` rerun=`%s`" % (
+            ev.get("step"), esc(ev.get("raw_error")), esc(ev.get("fix")), esc(ev.get("rerun_reading"))))
+    lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -241,6 +262,13 @@ def main():
     md = draft.get("manuscript_markdown") or ""
     fact_consistency = checks_doc.get("fact_consistency") or []
     material_index = build_material_index(materials_doc, checks_doc)
+    T.append(work, "assemble", "ok", "pw_assemble.py", outputs=["trace.jsonl"],
+             evidence_locator="out:result.json#trace",
+             command="python scripts/pw_assemble.py --input %s --work %s --out %s" % (input_dir, work, out_dir),
+             rerun_reading="assembled status=%s" % status,
+             extra={"out_artifacts": ["result.json", "manuscript.md", "report.md"]})
+    trace_summary = T.summarize(work)
+    rubric_contract = C.read_json(os.path.join(work, "rubric_contract.json"), default={})
     result = {
         "case_id": materials_doc.get("case_id") or case.get("case_id") or "unknown-case",
         "status": status,
@@ -308,8 +336,11 @@ def main():
                 len(checks_doc.get("not_verified") or []))},
         ],
         "input_files": materials_doc.get("files") or [],
+        "scoring_contract": rubric_contract,
+        "trace": {"steps": trace_summary["steps"], "recoveries": trace_summary["recoveries"],
+                  "n_steps": trace_summary["n_steps"], "n_recoveries": trace_summary["n_recoveries"]},
         "report": "report.md",
-        "output_files": ["result.json", "manuscript.md", "report.md"],
+        "output_files": ["result.json", "manuscript.md", "report.md", "trace.jsonl"],
     }
     result = C.mirror_contract(case, result)
     report_text = make_report(result, checks_doc, materials_doc)
@@ -318,6 +349,9 @@ def main():
         fh.write(md)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(report_text)
+    with open(os.path.join(out_dir, "trace.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+        for ev in trace_summary["events"]:
+            fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
     print("pw_assemble: status=%s claims=%d unsupported=%d not_verified=%d -> %s" % (
         status, len(checks_doc.get("claims") or []), len(checks_doc.get("unsupported_claims") or []),
         len(checks_doc.get("not_verified") or []), out_dir))

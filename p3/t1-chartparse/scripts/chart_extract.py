@@ -20,6 +20,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import rubric_contract as R  # noqa: E402
+import trace_log as T  # noqa: E402
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def parse_color(value):
@@ -262,8 +266,16 @@ def main():
             "status": "partial",
         }
         C.write_json(os.path.join(work, "chart.json"), chart)
-        print("chart_extract: reading unusable (%s); wrote reading_template.json and partial chart.json" % (
-            reading_error or "missing"))
+        contract = R.build_contract(inventory, chart, BASE_DIR)
+        C.write_json(os.path.join(work, "rubric_contract.json"), contract)
+        msg = "chart_extract: reading unusable (%s); wrote reading_template.json and partial chart.json" % (
+            reading_error or "missing")
+        T.append(work, "extract", "fail", "chart_extract.py",
+                 outputs=["chart.json", "reading_template.json", "rubric_contract.json"],
+                 evidence_locator="work:chart.json#not_verified",
+                 raw_error=msg, fix="按 reading_template.json 填写 work/reading.json 的真实轴/点位后重跑 chart_extract.py",
+                 command="python scripts/chart_extract.py --work %s" % work)
+        print(msg)
         return 0
 
     img_rel = reading.get("image") or (images[0]["path"] if images else None)
@@ -497,6 +509,15 @@ def main():
         "status": status,
     }
     C.write_json(os.path.join(work, "chart.json"), chart)
+    contract = R.build_contract(inventory, chart, BASE_DIR)
+    C.write_json(os.path.join(work, "rubric_contract.json"), contract)
+    T.append(work, "extract", "ok", "chart_extract.py",
+             outputs=["chart.json", "rubric_contract.json"],
+             evidence_locator="work:chart.json#series",
+             command="python scripts/chart_extract.py --work %s" % work,
+             rerun_reading="status=%s series=%d points=%d" % (
+                 status, len(series_out), sum(len(s["points"]) for s in series_out)),
+             extra={"n_points": sum(len(s["points"]) for s in series_out)})
     print("chart_extract: status=%s readable=%s series=%d points=%d warnings=%d" % (
         status, readable, len(series_out), sum(len(s["points"]) for s in series_out), len(warnings)))
     return 0

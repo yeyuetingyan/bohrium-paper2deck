@@ -2,7 +2,7 @@
 
 - 适用任务：`challenge-f35e4ca5` 科研图表解析
 - 包目录：`bohrium\p3\t1-chartparse\`
-- 版本：2026-12-22 返修版（自检 29/29；包体检查通过）
+- 版本：2026-12-23 W4 版（自检 33/33；包体检查通过；新增评分契约、执行轨迹与失败恢复）
 - 目标：把图中读数变成**带单位、精度、误差范围的结构化数据**，并保留**可复核读取路径**与**三态标注**（图中直接可读 / 合理推断 / 无法确定）。
 
 ## 1. 适用条件
@@ -87,7 +87,7 @@ python -B scripts\chart_assemble.py --input /input --work /app/work --out /app/o
 ## 7. 自查方法
 
 ```powershell
-D:\Python\python.exe -B tests\selftest.py          # 必须 29/29 checks passed, rc=0
+D:\Python\python.exe -B tests\selftest.py          # 必须 33/33 checks passed, rc=0
 D:\Python\python.exe -B scripts\gain_compare.py --out-dir evidence-gain   # 复跑增益对照
 ```
 

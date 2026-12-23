@@ -252,12 +252,22 @@
         "check": "tables_keep_columns_and_rows",
         "status": "pass",
         "detail": "tables=1, rows=2"
+      },
+      {
+        "check": "scoring_contract_fields",
+        "status": "pass",
+        "detail": "17 rubric fields present and values re-derived"
+      },
+      {
+        "check": "trace_chain_complete",
+        "status": "pass",
+        "detail": "steps=extract,prep"
       }
     ],
     "hard_failures": [],
     "status": "pass",
     "summary": {
-      "n_checks": 9,
+      "n_checks": 11,
       "n_failed": 0,
       "n_points": 2,
       "n_images": 2,

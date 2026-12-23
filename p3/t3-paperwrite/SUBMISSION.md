@@ -17,8 +17,8 @@
 
 ## 好效果
 
-- 自检 `tests/selftest.py`：28/28 通过、rc=0。夹具同时包含：1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified `missing_page`）、1 条**缺数据**（C4，not_verified `data_missing`）、1 条**编造引用**（C5，红 `fabricated_citation`）、1 条弱支持（C6，红 `weak_support`）、1 条方括号内数字 `[90%]` 不得逃过核验的 C7（红 `number_not_in_materials`）；并含伪造 plan quote、错误 citation page、inline 引用页码不算正文数字三个回归 probe；另断言 `fact_consistency`（样本量/统计量/DOI 来源落点）、`material_index`（supports/redundancy/conflict/missing）与 `###` 子标题/Figure 1/Table 1/引用格式保留。
-- 使用增益对照（`EVIDENCE-GAIN.md`，可复跑 `scripts/gain_compare.py`，原始输出 `evidence-gain/t3-*.json`）：同输入下红色召回 +100.0 pp、not_verified 召回 +100.0 pp、误绿 −3、官方能力完成度 +100.0 pp；事实表 +6 行、材料索引 +2 行；人工返工 −12 条、重跑轮次 −1，墙钟 +0.4519 s（base 为确定性无 Skill 基线，非平台分数）。
+- 自检 `tests/selftest.py`：32/32 通过、rc=0。夹具同时包含：1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified `missing_page`）、1 条**缺数据**（C4，not_verified `data_missing`）、1 条**编造引用**（C5，红 `fabricated_citation`）、1 条弱支持（C6，红 `weak_support`）、1 条方括号内数字 `[90%]` 不得逃过核验的 C7（红 `number_not_in_materials`）；并含伪造 plan quote、错误 citation page、inline 引用页码不算正文数字三个回归 probe；另断言 `fact_consistency`（样本量/统计量/DOI 来源落点）、`material_index`（supports/redundancy/conflict/missing）与 `###` 子标题/Figure 1/Table 1/引用格式保留。
+- 使用增益对照（`EVIDENCE-GAIN.md`，可复跑 `scripts/gain_compare.py`，原始输出 `evidence-gain/t3-*.json`）：同输入下红色召回 +100.0 pp、not_verified 召回 +100.0 pp、误绿 −3、官方能力完成度 +100.0 pp；事实表 +6 行、材料索引 +2 行；人工返工 −12 条、重跑轮次 −1，墙钟 +0.7191 s（base 为确定性无 Skill 基线，非平台分数）。
 - 结果断言：`unsupported_claims` 点名 C2/C5/C6 且 `severity=red`；`report.md` 含 `RED C2`、`RED C5`；`not_verified` 同时含输入缺口与 claim 级原因；C1 带材料/引文定位；伪造 quote 与错误页码的 probe 均为红色 `quote_mismatch`/`citation_page_mismatch`。
 - 负向注入：把 C2 的 `verified` 改成 `true`，`pw_check.py` 非零并点名 `verified_flags_match_checks` + `C2`；变异测试把支持阈值 0.35 改为 0 后，C6 从红色翻成 supported，而 C2 因数字仍缺失保持红色，证明断言不是永绿。
 - 对使用者：可编辑 Markdown 可直接继续改；每个数字/引用/论断都能按 `result.json.evidence_claims[].locators` 回到材料页/段或文献页码；红项和 not_verified 留在流程里，降低“看似完整但无法回查”的返工。

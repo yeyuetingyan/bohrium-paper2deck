@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Self-test for t6-litwatch: two-window fixture, negative injections, mutation and hygiene."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(PKG, "scripts")
+PY = sys.executable
+
+
+def jdump(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+def jload(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def run(script, *args):
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return subprocess.run([PY, "-B", script] + list(args), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env)
+
+
+def rec(rid, title, doi=None, arxiv=None, authors=None, journal=None, published=None,
+        updated=None, imported=None, status="active", source_type=None, version=None, related_doi=None):
+    d = {"record_id": rid, "title": title, "doi": doi, "arxiv_id": arxiv,
+         "authors": authors if authors is not None else ["Alice Zhang"], "journal": journal,
+         "published_date": published, "updated_date": updated, "imported_at": imported,
+         "status": status, "source_type": source_type or ("publisher" if journal else "arxiv"),
+         "version": version, "related_doi": related_doi, "url": "https://example.invalid/" + rid}
+    return {k: v for k, v in d.items() if v is not None}
+
+
+def make_sub(sid, start, end, topic="Selftest incremental literature watch"):
+    return {
+        "subscription_id": sid, "topic": topic,
+        "query": "selftest incremental literature watch", "sources": ["crossref", "europepmc", "publisher"],
+        "window": {"start": start, "end": end, "timezone": "UTC"},
+        "watermark": start,
+        "dedupe": {"key_priority": ["doi", "arxiv_id", "title_year_first_author"],
+                   "title_normalization": "casefold_strip_punctuation", "preprint_published_merge": True},
+        "alerts": {"types": ["new_paper", "preprint_to_published", "version_update", "retraction", "correction"],
+                   "suppress_delayed_index": True, "max_per_window": 20,
+                   "dedupe_key": "subscription_id+window.end+work_id+version"},
+        "notes": "selftest fixture; not official case data",
+    }
+
+
+def make_window1(root):
+    inp = os.path.join(root, "input1")
+    os.makedirs(inp, exist_ok=True)
+    jdump(os.path.join(inp, "case.json"), {"case_id": "selftest-litwatch-001",
+                                           "title": "selftest two-window watch"})
+    with open(os.path.join(inp, "task.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# Selftest task\nTrack papers in 2026-11-20..2026-12-01 and later window.\n")
+    jdump(os.path.join(inp, "subscription.json"), make_sub("sub-selftest", "2026-11-20T00:00:00Z",
+                                                          "2026-12-01T00:00:00Z"))
+    jdump(os.path.join(inp, "source1.json"), {"records": [
+        rec("R1", "Preprint to published paper", arxiv="2612.00001", authors=["Alice Zhang"],
+            published="2026-11-25", source_type="arxiv"),
+        rec("R2", "Known stable paper", doi="https://doi.org/10.1000/known", authors=["Bob Li"],
+            journal="Journal of Tests", published="2026-11-28", source_type="crossref"),
+        rec("R3", "Paper to retract", doi="10.1000/retract", authors=["Carol Wu"],
+            journal="Journal of Tests", published="2026-11-26", source_type="crossref"),
+        rec("R4", "Paper with correction", doi="10.1000/correct", authors=["Dan Zhao"],
+            journal="Journal of Tests", published="2026-11-27", source_type="crossref"),
+        rec("R5", "Known version update paper", doi="10.1000/kupdate", authors=["Eve Sun"],
+            journal="Journal of Tests", published="2026-11-29", source_type="crossref"),
+    ]})
+    return inp
+
+
+def make_window2(root, prior_path):
+    inp = os.path.join(root, "input2")
+    os.makedirs(inp, exist_ok=True)
+    jdump(os.path.join(inp, "case.json"), {"case_id": "selftest-litwatch-001"})
+    with open(os.path.join(inp, "task.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# Selftest task window 2\nNew window 2026-12-01..2026-12-08 with prior snapshot.\n")
+    jdump(os.path.join(inp, "subscription.json"), make_sub("sub-selftest", "2026-12-01T00:00:00Z",
+                                                          "2026-12-08T00:00:00Z"))
+    shutil.copyfile(prior_path, os.path.join(inp, "prior_snapshot.json"))
+    jdump(os.path.join(inp, "source1.json"), {"records": [
+        rec("W1", "Preprint to published paper", doi="10.1000/pub1", authors=["Alice Zhang"],
+            journal="Journal of Tests", published="2026-12-05", source_type="publisher"),
+        rec("W2", "Known stable paper", doi="10.1000/known", authors=["Bob Li"],
+            journal="Journal of Tests", published="2026-11-28", source_type="crossref"),
+        rec("W3", "Paper to retract", doi="10.1000/retract", authors=["Carol Wu"],
+            journal="Journal of Tests", published="2026-11-26", status="retracted", source_type="crossref"),
+        rec("W4", "Paper with correction", doi="10.1000/correct", authors=["Dan Zhao"],
+            journal="Journal of Tests", published="2026-11-27", status="correction", source_type="crossref"),
+        rec("W5", "Known version update paper", doi="10.1000/kupdate", authors=["Eve Sun"],
+            journal="Journal of Tests", published="2026-12-06", updated="2026-12-06", source_type="crossref"),
+        rec("W6", "Brand new window paper", doi="10.1000/new2", authors=["Frank Gao"],
+            journal="Journal of Tests", published="2026-12-03", source_type="publisher"),
+        rec("W7", "Delayed indexing paper", doi="10.1000/delayed", authors=["Grace Hu"],
+            journal="Journal of Tests", published="2026-10-15", imported="2026-12-03", source_type="publisher"),
+        rec("W8", "Out of window paper", doi="10.1000/out", authors=["Henry Ma"],
+            journal="Journal of Tests", published="2026-11-01", imported="2026-11-01", source_type="publisher"),
+        rec("W9", "Paper missing authors", doi="10.1000/missingmeta", authors=[],
+            journal="Journal of Tests", published="2026-12-04", source_type="publisher"),
+        rec("W10", "Boundary start paper", doi="10.1000/boundary", authors=["Ivy Lin"],
+            journal="Journal of Tests", published="2026-12-01T00:00:00Z", source_type="publisher"),
+    ]})
+    jdump(os.path.join(inp, "source2.json"), {"records": [
+        rec("S1", "Brand new window paper", doi="10.1000/new2", authors=["Frank Gao"],
+            journal="Journal of Tests", published="2026-12-03", source_type="crossref"),
+    ]})
+    return inp
+
+
+def main():
+    failures, checks = [], []
+
+    def check(name, cond, detail=""):
+        checks.append(name)
+        print(("PASS " if cond else "FAIL ") + name + ((" :: " + str(detail)) if detail and not cond else ""))
+        if not cond:
+            failures.append((name, detail))
+
+    with tempfile.TemporaryDirectory(prefix="litwatch-selftest-") as td:
+        inp1 = make_window1(td)
+        w1, o1 = os.path.join(td, "w1"), os.path.join(td, "o1")
+        p = run(os.path.join(SCRIPTS, "lw_prep.py"), "--input", inp1, "--work", w1)
+        check("prep1_rc0", p.returncode == 0, p.stdout + p.stderr)
+        p = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", w1)
+        check("scan1_rc0", p.returncode == 0, p.stdout + p.stderr)
+        p = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", w1)
+        check("check1_rc0", p.returncode == 0, p.stdout + p.stderr)
+        p = run(os.path.join(SCRIPTS, "lw_assemble.py"), "--input", inp1, "--work", w1, "--out", o1)
+        check("assemble1_rc0", p.returncode == 0, p.stdout + p.stderr)
+        d1 = jload(os.path.join(w1, "delta.json"))
+        check("window1_all_in_window_new",
+              len(d1["new_items"]) == 5 and len(d1["alerts"]) == 5 and
+              d1["window"]["continuity_status"] == "first_window",
+              {"new": len(d1["new_items"]), "alerts": len(d1["alerts"])})
+
+        inp2 = make_window2(td, os.path.join(o1, "snapshot_next.json"))
+        w2, o2 = os.path.join(td, "w2"), os.path.join(td, "o2")
+        for script, args in [
+            ("lw_prep.py", ["--input", inp2, "--work", w2]),
+            ("lw_scan.py", ["--work", w2]),
+            ("lw_check.py", ["--work", w2]),
+            ("lw_assemble.py", ["--input", inp2, "--work", w2, "--out", o2]),
+            ("lw_replay.py", ["--input", inp2, "--work", w2, "--out", o2]),
+        ]:
+            p = run(os.path.join(SCRIPTS, script), *args)
+            check("pipeline2_%s_rc0" % script, p.returncode == 0, p.stdout[-500:] + p.stderr[-500:])
+
+        d2 = jload(os.path.join(w2, "delta.json"))
+        res = jload(os.path.join(o2, "result.json"))
+        checks_doc = jload(os.path.join(w2, "checks.json"))
+        new_ids = {x["work_id"] for x in res["new_items"]}
+        update_map = {x["work_id"]: x for x in res["updates"]}
+        ret_ids = {x["work_id"] for x in res["retractions"]}
+        corr_ids = {x["work_id"] for x in res["corrections"]}
+        check("window2_new_in_window_only",
+              "doi:10.1000/new2" in new_ids and "doi:10.1000/boundary" in new_ids and
+              "doi:10.1000/missingmeta" in new_ids and
+              "doi:10.1000/delayed" not in new_ids and "doi:10.1000/out" not in new_ids and
+              len(res["new_items"]) == 3,
+              {"new_ids": sorted(new_ids)})
+        check("delayed_index_separated",
+              any(x["work_id"] == "doi:10.1000/delayed" for x in res["newly_indexed"]) and
+              any(x["work_id"] == "doi:10.1000/out" for x in res["excluded"] if x["reason"] == "out_of_window"),
+              {"newly_indexed": [x["work_id"] for x in res["newly_indexed"]],
+               "excluded": res["excluded"]})
+        check("preprint_published_merged",
+              "doi:10.1000/pub1" in update_map and update_map["doi:10.1000/pub1"]["merge_relation"] == "preprint_to_published" and
+              update_map["doi:10.1000/pub1"]["n_versions"] == 2,
+              update_map.get("doi:10.1000/pub1"))
+        check("version_update_retraction_correction",
+              "doi:10.1000/kupdate" in update_map and "doi:10.1000/retract" in ret_ids and
+              "doi:10.1000/correct" in corr_ids,
+              {"updates": sorted(update_map), "retractions": sorted(ret_ids), "corrections": sorted(corr_ids)})
+        check("duplicate_records_merged",
+              any(x["work_id"] == "doi:10.1000/new2" and x["n_records"] == 2 for x in res["duplicate_records"]) and
+              sum(1 for w in res["works"] if w["work_id"] == "doi:10.1000/new2") == 1,
+              res["duplicate_records"])
+        check("missing_metadata_flagged_not_fabricated",
+              any(x["work_id"] == "doi:10.1000/missingmeta" and "authors" in x["missing"]
+                  for x in res["missing_metadata"]) and
+              any(w["work_id"] == "doi:10.1000/missingmeta" and w["authors"] == [] for w in res["works"]),
+              res["missing_metadata"])
+        check("alerts_rules_and_suppression",
+              all(a["alert_key"] not in {(d2.get("suppressed") or [{}])[0].get("alert_key")} for a in res["alerts"]) and
+              any(s["reason"] == "delayed_index_suppressed" for s in res["suppressed"]) and
+              len({a["alert_key"] for a in res["alerts"]}) == len(res["alerts"]) and
+              len(res["delivery_record"]) == len(res["alerts"]),
+              {"alerts": len(res["alerts"]), "suppressed": res["suppressed"]})
+        check("window_continuous",
+              res["window"]["continuity_status"] == "continuous" and
+              res["window"]["previous_end"] == "2026-12-01T00:00:00Z",
+              res["window"])
+        check("snapshot_next_contract",
+              set(res["snapshot_next"]["works"]) == {w["work_id"] for w in res["works"]} and
+              {a["alert_key"] for a in res["alerts"]}.issubset(set(res["snapshot_next"]["delivered_alert_keys"])),
+              res["snapshot_next"]["window"])
+        sc_fields = (res.get("scoring_contract") or {}).get("fields") or {}
+        required_terms = ["任务完成度", "结果正确性", "结果完整性", "结果可核验性",
+                          "质量增益", "效率增益", "增益可验证性",
+                          "新增能力", "方法改进", "创新证据",
+                          "调用与易用性", "运行稳定性", "异常处理",
+                          "文档完整性", "资源可复用性", "分享推广价值", "公开作品链接"]
+        check("scoring_contract_exact_chinese_fields",
+              all(t in sc_fields for t in required_terms) and
+              all((sc_fields.get(t) or {}).get("value") is not None and
+                  (sc_fields.get(t) or {}).get("evidence_locator") and
+                  (sc_fields.get(t) or {}).get("assertion") for t in required_terms),
+              sorted(sc_fields.keys()))
+        tr = res.get("trace") or {}
+        check("trace_steps_map_to_artifacts",
+              [s.get("step") for s in tr.get("steps") or []] == ["prep", "scan", "check", "assemble"] and
+              all(s.get("outputs") and s.get("evidence_locator") for s in tr.get("steps") or []) and
+              "replay.md" in (res.get("output_files") or []),
+              tr.get("steps"))
+        check("closed_loop_exact_labels",
+              [x["step"] for x in res["closed_loop"]] ==
+              ["subscription_config", "windowed_search", "snapshot_compare", "new_items_list",
+               "rule_alerts", "delivery_record"] and
+              [x["label"] for x in res["closed_loop"]] ==
+              ["订阅配置", "按时间窗检索", "与上一次快照比对", "产出新增清单", "按规则提醒", "提醒投递记录"],
+              res["closed_loop"])
+        check("check_all_green", checks_doc["status"] == "pass" and not checks_doc["hard_failures"] and
+              len(checks_doc["checks"]) == 14, checks_doc.get("summary"))
+
+        # Negative injection 1: tamper excluded event into window; check must name delta_window_valid.
+        bad = os.path.join(td, "bad_delta")
+        shutil.copytree(w2, bad)
+        d = jload(os.path.join(bad, "delta.json"))
+        for ex in d["excluded"]:
+            if ex["work_id"] == "doi:10.1000/out":
+                ex["event_date"] = "2026-12-03T00:00:00Z"
+        jdump(os.path.join(bad, "delta.json"), d)
+        p = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", bad)
+        out = p.stdout + p.stderr
+        check("neg_excluded_in_window_caught",
+              p.returncode != 0 and "delta_window_valid" in out and "excluded_but_in_window" in out,
+              "rc=%s out=%s" % (p.returncode, out[-400:]))
+
+        # Negative injection 2: remove one scoring field; check must name the Chinese field.
+        bad_rub = os.path.join(td, "bad_rubric")
+        shutil.copytree(w2, bad_rub)
+        d = jload(os.path.join(bad_rub, "delta.json"))
+        d["scoring_contract"]["fields"].pop("结果可核验性", None)
+        jdump(os.path.join(bad_rub, "delta.json"), d)
+        p = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", bad_rub)
+        out = p.stdout + p.stderr
+        check("neg_missing_scoring_field_named",
+              p.returncode != 0 and "scoring_contract_fields" in out and "结果可核验性" in out,
+              "rc=%s out=%s" % (p.returncode, out[-400:]))
+
+        # Mutation: make check ignore excluded out_of_window logic; tampered delta then passes.
+        mut_pkg = os.path.join(td, "mut_pkg")
+        shutil.copytree(PKG, mut_pkg)
+        cpath = os.path.join(mut_pkg, "scripts", "lw_check.py")
+        src = open(cpath, encoding="utf-8").read()
+        src2 = src.replace('if ex.get("reason") == "out_of_window":', 'if False:')
+        open(cpath, "w", encoding="utf-8", newline="\n").write(src2)
+        p = run(os.path.join(mut_pkg, "scripts", "lw_check.py"), "--work", bad)
+        check("mutation_skip_excluded_check_loses_detection",
+              p.returncode == 0, "mutant rc=%s out=%s" % (p.returncode, (p.stdout + p.stderr)[-400:]))
+
+        # Real failure -> recovery: break subscription window, scan fails; fix and rerun.
+        rec_work = os.path.join(td, "recover")
+        shutil.copytree(w2, rec_work)
+        sp = os.path.join(rec_work, "subscription.json")
+        sub_bad = jload(sp)
+        sub_good = json.loads(json.dumps(sub_bad))
+        sub_bad["window"]["end"] = None
+        jdump(sp, sub_bad)
+        p_fail = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", rec_work)
+        p_chk_fail = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", rec_work)
+        jdump(sp, sub_good)
+        p_fix = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", rec_work)
+        p_chk_fix = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", rec_work)
+        out_rec = os.path.join(td, "out_rec")
+        p_asm = run(os.path.join(SCRIPTS, "lw_assemble.py"), "--input", inp2, "--work", rec_work, "--out", out_rec)
+        rec_res = jload(os.path.join(out_rec, "result.json")) if p_asm.returncode == 0 else {}
+        recs = (rec_res.get("trace") or {}).get("recoveries") or []
+        check("failure_then_recovery_recorded",
+              p_fail.returncode == 0 and p_chk_fail.returncode != 0 and
+              p_fix.returncode == 0 and p_chk_fix.returncode == 0 and p_asm.returncode == 0 and
+              any(r.get("step") == "scan" and "subscription_window_invalid_or_missing" in str(r.get("raw_error")) and
+                  r.get("fix") and r.get("rerun_reading") for r in recs),
+              {"fail_rc": p_fail.returncode, "chk_fail": p_chk_fail.returncode,
+               "fix_rc": p_fix.returncode, "chk_fix": p_chk_fix.returncode,
+               "asm_rc": p_asm.returncode, "recoveries": recs})
+
+        # Idempotency: put new item's alert key into prior delivered keys; rerun scan suppresses it.
+        idem_work = os.path.join(td, "idem")
+        shutil.copytree(w2, idem_work)
+        d = jload(os.path.join(idem_work, "delta.json"))
+        key_new = next(a["alert_key"] for a in d["alerts"] if a["work_id"] == "doi:10.1000/new2")
+        prior = jload(os.path.join(idem_work, "snapshot_prev.json"))
+        prior["delivered_alert_keys"] = sorted(set(prior.get("delivered_alert_keys") or []) | {key_new})
+        jdump(os.path.join(idem_work, "snapshot_prev.json"), prior)
+        p = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", idem_work)
+        p_chk = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", idem_work)
+        d_idem = jload(os.path.join(idem_work, "delta.json"))
+        check("already_delivered_alert_suppressed_idempotent",
+              p.returncode == 0 and p_chk.returncode == 0 and
+              key_new not in {a["alert_key"] for a in d_idem["alerts"]} and
+              any(s.get("alert_key") == key_new and s.get("reason") == "already_delivered_idempotent"
+                  for s in d_idem["suppressed"]),
+              {"alerts": len(d_idem["alerts"]), "suppressed": d_idem["suppressed"]})
+
+        # Package hygiene
+        files, total, maxf, bad_ext, pycache, symlinks = [], 0, (None, 0), [], [], []
+        for dp, dn, fn in os.walk(PKG):
+            if "__pycache__" in dn:
+                pycache.append(dp)
+            for f in fn:
+                pth = os.path.join(dp, f)
+                rel = os.path.relpath(pth, PKG).replace("\\", "/")
+                files.append(rel)
+                sz = os.path.getsize(pth)
+                total += sz
+                if sz > maxf[1]:
+                    maxf = (rel, sz)
+                if os.path.islink(pth):
+                    symlinks.append(rel)
+                if os.path.splitext(f)[1].lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp",
+                                                      ".bmp", ".tif", ".tiff", ".pdf", ".pptx",
+                                                      ".docx", ".xlsx", ".pyc", ".zip"):
+                    bad_ext.append(rel)
+        check("pkg_count_le_50", len(files) <= 50, len(files))
+        check("pkg_total_le_2mb", total <= 2 * 1024 * 1024, total)
+        check("pkg_single_le_500kb", maxf[1] <= 500 * 1024, maxf)
+        check("pkg_text_only_no_pycache", not bad_ext and not pycache and not symlinks,
+              {"bad_ext": bad_ext, "pycache": pycache, "symlinks": symlinks})
+
+    print("\n%d/%d checks passed" % (len(checks) - len(failures), len(checks)))
+    if failures:
+        print("FAILED=" + ",".join(n for n, _ in failures))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

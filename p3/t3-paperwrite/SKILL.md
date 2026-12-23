@@ -47,7 +47,7 @@ description: 依据给定科研材料、数据与文献完成可编辑的章节�
 
 ## Validation
 
-1. `python tests/selftest.py` 必须打印 `28/28 checks passed` 且 `rc=0`；夹具含 1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified missing_page）、1 条**缺数据**（C4，not_verified data_missing）、1 条**编造引用**（C5，红 fabricated_citation）、1 条弱支持（C6，红 weak_support）、1 条方括号数字不被误删的 C7（红 number_not_in_materials）。
+1. `python tests/selftest.py` 必须打印 `32/32 checks passed` 且 `rc=0`；夹具含 1 条 supported（C1）、1 条**数字缺失的未支持 claim**（C2，红）、1 条**缺页**（C3，not_verified missing_page）、1 条**缺数据**（C4，not_verified data_missing）、1 条**编造引用**（C5，红 fabricated_citation）、1 条弱支持（C6，红 weak_support）、1 条方括号数字不被误删的 C7（红 number_not_in_materials）。
 2. 断言结果 JSON 与报告点名红色项：`unsupported_claims` 至少包含 C2/C5/C6 且 `severity=red`；`report.md` 含 `RED C2`、`RED C5`；C3/C4 的 reasons 分别含 `missing_page`/`data_missing`，`not_verified` 同时含输入缺口与 claim 级记录；inline 引用页码 `[S1, p. 2]` 不得被当成正文数字，而 `[90%]` 等普通方括号数字必须保留并被数字核对抓到（C7）；`fact_consistency` 含样本量 `n = 40`、统计量 `p = 0.01`、DOI 来源落点，`material_index` 每行含 supports/redundancy/conflict/missing，稿件保留 `###` 子标题、`**Figure 1.**`、`**Table 1.**` 与 `citation_format`。
 3. 断言 C1 被标 `supported` 且带 material/citation 定位；`manuscript.md` 为可编辑 Markdown，含 `## Results` 与数字；`result.json` 镜像 `case.json.output_contract` 字段（额外未映射字段列入 `contract.unresolved`）；伪造 plan quote 与错误 citation page 均被红色点名（`quote_mismatch`/`citation_page_mismatch`）。
 4. 负向注入：在临时副本把 C2 的 `verified` 改成 `true` 后运行 `pw_check.py`，必须非零退出、点名 `verified_flags_match_checks` 与 `C2`；自检另验证伪造 quote 与错误页码的 probe 夹具均被抓。
