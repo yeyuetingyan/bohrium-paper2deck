@@ -59,7 +59,12 @@ def main() -> int:
             bib_text = manuscript[m.end():]
     bib = K.parse_bibliography(bib_text) if bib_text else {"entries": {}, "order": [], "dois": {}}
 
-    claims = K.claims_with_citations(sections)
+    # 参考文献表这一节不是正文：不从中抽"带引用的主张"（否则条目自己开头的 [1][2] 会被当成引用，
+    # 导致 in_bib_but_never_cited 永远为空、把"列而未引"掩盖掉）。见 BLIND-T2-merge-2026-12-23 §口径/行为问题 2。
+    _BIB_HEADS = ("参考文献", "references", "bibliography", "参考书目", "文献列表", "refs")
+    body_sections = [s for s in sections
+                     if not any(h in (s.get("section") or "").strip().lower() for h in _BIB_HEADS)]
+    claims = K.claims_with_citations(body_sections)
     cited_ids = sorted({i for c in claims for cite in c["citations"] for i in (cite.get("ids") or [])},
                        key=lambda x: int(x) if str(x).isdigit() else 9999)
     bib_ids = set(bib["entries"].keys())
@@ -67,7 +72,7 @@ def main() -> int:
     uncited_refs = [i for i in sorted(bib_ids - set(cited_ids), key=lambda x: int(x) if str(x).isdigit() else 9999)]
 
     categories_found = {}
-    for sec in sections:
+    for sec in body_sections:
         hits = K.category_hints(sec["body"])
         for h in hits:
             categories_found[h] = categories_found.get(h, 0) + 1

@@ -12,8 +12,8 @@
     },
     {
       "check": "A3 抽出 12 个带引用句子",
-      "status": "pass",
-      "detail": "12"
+      "status": "fail",
+      "detail": "7"
     },
     {
       "check": "A4 文献表解析 5 条",
@@ -122,7 +122,7 @@
     }
   ],
   "total": 24,
-  "passed": 24,
-  "failed": 0,
-  "ok": true
+  "passed": 23,
+  "failed": 1,
+  "ok": false
 }

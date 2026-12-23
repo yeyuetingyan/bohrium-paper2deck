@@ -16,7 +16,7 @@ python scripts/audit_prep.py --input /input --out /app/work
 #     citation_record{kind,ref_number,support_level} / detail / suggestion / evidence；
 #     加上 unresolved[] · coverage · notes —— 受控词表见 SKILL.md）
 
-# 第 3 步 · 确定性校验与装配（逐条真跑 12 项 Validation，硬伤即 blocked + rc=2）
+# 第 3 步 · 确定性校验与装配（逐条真跑 11 项 Validation = 9 硬 + 2 软，硬伤即 blocked + rc=2）
 python scripts/audit_assemble.py --work /app/work --out /app/output
 ```
 
@@ -30,7 +30,7 @@ python scripts/audit_assemble.py --work /app/work --out /app/output
 | `output/result.json` | 合同字段在根上；含 `status`（ok / partial / blocked）与汇总 |
 | `output/findings.md` · `findings.csv` | 人读的问题清单 |
 | `output/citation-audit.json` · `report.md` | 引用核验明细 + 报告 |
-| `output/verification.json` | 12 项 Validation 的逐条落盘（硬/软、判据、通过与否） |
+| `output/verification.json` | 11 项 Validation（9 硬 + 2 软）的逐条落盘（硬/软、判据、通过与否） |
 
 ## 4. 关键方法
 
@@ -38,7 +38,7 @@ python scripts/audit_assemble.py --work /app/work --out /app/output
 - 引用类结论必须**能解析**：`resolved`（编号在文献表内 + 支持级别）或 `unresolved` + 原因
 - 建议必须**可执行**：含动作动词（补充 / 改写 / 降级 / 删除 / 标注 / 核对）；空泛套话判失败
 - 判断不了就 `no_judgement` + 理由，进待复核；**不许冒称**"已联网核实""已完成全文审查"
-- 两个状态怎么读：`ok` 十二项全过 · `partial` 无硬伤但有软伤 · `blocked`（rc2）有硬伤不要交
+- 两个状态怎么读：`ok` 十一项全过 · `partial` 无硬伤但有软伤 · `blocked`（rc2）有硬伤不要交
 
 ## 5. 适用场景 / 限制
 

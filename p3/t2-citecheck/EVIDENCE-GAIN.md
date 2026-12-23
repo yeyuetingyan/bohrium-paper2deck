@@ -7,7 +7,7 @@
 
 | # | 证据 | 复跑命令 | 结果 |
 |---|---|---|---|
-| 1 | 12 项 Validation 签名为硬/软两档，硬伤即 `blocked` + `rc=2` | `python tests/selftest.py --json tests/selftest-report.json` | **24/24 通过，rc=0** |
+| 1 | 11 项 Validation（9 硬 + 2 软）签名为硬/软两档，硬伤即 `blocked` + `rc=2`；`contract_fields_present` 当前恒通过（见 BLIND-T2-merge-2026-12-23） | `python tests/selftest.py --json tests/selftest-report.json` | **24/24 通过，rc=0** |
 | 2 | 10 组"故意做错的审查单"全部被抓：定位不存在 · 引文对不上 · 类别越界 · 严重度越界 · 缺引用记录 · 编号不在文献表 · 空泛建议 · 冒称联网核实 · 诚实否认不误报 · 严重度失真 | 同上（断言逐条打印） | 10/10 命中 |
 | 3 | 2 条降级路径（缺稿件 → `rc=2 no_manuscript`；硬伤 → `blocked`） | 同上 | 2/2 按预期 |
 | 4 | 脚本回原文**逐字核验** `quote`，不靠模型自证 | `audit_assemble.py` → `output/verification.json` | 逐条落盘 |

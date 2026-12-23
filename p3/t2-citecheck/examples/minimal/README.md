@@ -1,6 +1,6 @@
 # 最小调用示例（example · 非正式案例结果）
 
-> ⚠️ 本目录里的 `example-audit.json` 与 `example-output.json` 是**示意输出**，
+> ⚠️ 本目录里的 `example-audit.json` 是**示意输出**（`work/audit.json` 的写法示例），
 > 用来演示接口与完整使用流程，**不是**平台固定 3 个案例的结果。
 
 ## 输入
@@ -18,7 +18,7 @@ python scripts/audit_assemble.py --work /tmp/work --out /tmp/out
 ## 示意输出（节选）
 
 ```json
-{"status": "partial",
+{"status": "ok",
  "findings": [{"category": "citation_support", "severity": "major",
    "location": {"section": "结果", "para_id": "p002"},
    "quote": "本方法使产率提升 30%[1]",
@@ -29,4 +29,4 @@ python scripts/audit_assemble.py --work /tmp/work --out /tmp/out
  "citation_parse": {"cited_but_missing_in_bib": ["2"], "in_bib_but_never_cited": []}}
 ```
 
-完整示意见同目录 `example-audit.json`。
+完整示意见同目录 `example-audit.json`（按它实跑：`prep rc=0` → `assemble rc=0` → `status=ok`、11/11 checks 通过）。

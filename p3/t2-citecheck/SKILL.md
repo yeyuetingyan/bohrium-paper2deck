@@ -77,7 +77,9 @@ python scripts/audit_assemble.py --work /app/work --out /app/output
 
 产出 `result.json`（合同字段在根上）、`findings.md`、`findings.csv`、`citation-audit.json`、`report.md`、`verification.json`。
 
-## Validation（十二项，脚本执行并逐条落盘）
+## Validation（十一项 = 9 硬 + 2 软，脚本执行并逐条落盘）
+
+> 注：`contract_fields_present` 当前实现对给定 `output_contract` 恒为通过（覆盖缺口，见 `bohrium\status\BLIND-T2-merge-2026-12-23.md`）。
 
 | 检查 | 判据 | 硬/软 |
 |---|---|---|
@@ -88,13 +90,13 @@ python scripts/audit_assemble.py --work /app/work --out /app/output
 | `citations_valid` | 引用类发现必须有记录；`resolved` 编号须在文献表内；`unresolved` 须给原因 | 硬 |
 | `suggestions_executable` | 建议含动作动词、非空泛套话 | 硬 |
 | `no_forbidden_claims` | 不冒称（**否定语境跳过**） | 硬 |
-| `contract_fields_present` | 合同字段齐全 | 硬 |
+| `contract_fields_present` | 合同字段齐全（当前实现恒通过 —— 见上注） | 硬 |
 | `severity_category_coherent` | 规范类问题不该判 `major` | 软 |
 | `sections_covered` | 声明的已查章节覆盖稿件章节 | 软 |
 
 ## 两个状态怎么读
 
-- `status = ok`：十二项全过
+- `status = ok`：十一项全过
 - `status = partial`：无硬伤但有软伤（严重度失真 / 章节未覆盖）
 - `status = blocked` + 退出码 2：出现硬伤 → 不要交
 
