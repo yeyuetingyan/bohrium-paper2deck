@@ -1,0 +1,78 @@
+{
+  "records": [
+    {
+      "record_id": "R1",
+      "title": "Interface defect passivation for perovskite films",
+      "year": 2020,
+      "year_basis": "online",
+      "topics": ["passivation", "fabrication"],
+      "venue": "Demo Materials",
+      "citations": 15,
+      "inclusion": "included",
+      "reason": "基础工艺与界面钝化代表工作",
+      "source": {
+        "doc_id": "D001",
+        "locator": "p001",
+        "quote": "2020 年，早期工作 [R1] 关注钙钛矿薄膜的界面缺陷钝化，报告效率 18%。"
+      }
+    },
+    {
+      "record_id": "R2",
+      "title": "Long-term stability and encapsulation",
+      "year": 2021,
+      "year_basis": "online",
+      "topics": ["stability", "encapsulation"],
+      "venue": "Demo Energy",
+      "citations": 42,
+      "inclusion": "included",
+      "reason": "稳定性转折点",
+      "source": {
+        "doc_id": "D001",
+        "locator": "p002",
+        "quote": "2021 年，多项研究转向长期稳定性与封装，[R2] 在 85°C 老化 500 小时后保持 82% 初始效率。"
+      }
+    },
+    {
+      "record_id": "R3",
+      "title": "Scaling perovskite modules to 100 cm2",
+      "year": 2022,
+      "year_basis": "online",
+      "topics": ["scaleup", "stability"],
+      "venue": "Demo Energy",
+      "citations": 20,
+      "inclusion": "included",
+      "reason": "大面积放大代表工作",
+      "source": {
+        "doc_id": "D001",
+        "locator": "p003",
+        "quote": "2022 年，[R3] 将组件面积放大到 100 cm²，并报告效率 15%；同时指出大面积均匀性仍是瓶颈。"
+      }
+    },
+    {
+      "record_id": "R4",
+      "title": "Benchmarking passivation routes",
+      "year": 2023,
+      "year_basis": "online",
+      "topics": ["benchmark", "protocol"],
+      "venue": "Demo Reviews",
+      "citations": 8,
+      "inclusion": "included",
+      "reason": "评测与空白提出",
+      "source": {
+        "doc_id": "D001",
+        "locator": "p004",
+        "quote": "2023 年，[R4] 比较了不同钝化路线，指出缺少统一老化协议与长期户外数据。"
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "record_id": "R5",
+      "title": "Unrelated dye-sensitized solar cell note",
+      "year": 2019,
+      "topics": ["dye"],
+      "inclusion": "excluded",
+      "reason": "主题不相关（染料敏化电池）"
+    }
+  ]
+}

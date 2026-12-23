@@ -1,0 +1,581 @@
+{
+  "status": "ok",
+  "result": {
+    "files": 2,
+    "readable_files": 2,
+    "annotations": 6,
+    "entries": 2,
+    "links": 1,
+    "conflicts": 0,
+    "duplicates": 2,
+    "missing": 0,
+    "annotation_types": {
+      "highlight": 3,
+      "underline": 1,
+      "margin": 1,
+      "handwriting": 1,
+      "other": 0
+    },
+    "files_generated": [
+      "result.json",
+      "knowledge_entries.json",
+      "knowledge_entries.csv",
+      "annotations.csv",
+      "search_index.json",
+      "report.md"
+    ]
+  },
+  "checks": [
+    {
+      "check": "inventory_integrity",
+      "status": "pass",
+      "detail": "files=2 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "library_has_docs",
+      "status": "pass",
+      "detail": "readable_docs=2 docs=2",
+      "hard": true
+    },
+    {
+      "check": "annotation_types_preserved",
+      "status": "pass",
+      "detail": "annotations=6 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "annotation_anchors_verbatim",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "entries_structured",
+      "status": "pass",
+      "detail": "entries=2 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "entry_states_valid",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "entry_evidence_verbatim",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "links_explainable",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "conflicts_flagged",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "duplicates_flagged",
+      "status": "pass",
+      "detail": "duplicates=2 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "missing_flagged",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "search_index_present",
+      "status": "pass",
+      "detail": "index_entries=2 entries=2 postings=375",
+      "hard": true
+    },
+    {
+      "check": "contract_declared",
+      "status": "pass",
+      "detail": "output_contract=['annotations', 'entries', 'links', 'conflicts', 'duplicates', 'search_index']",
+      "hard": false
+    }
+  ],
+  "annotations": [
+    {
+      "annotation_id": "A1",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 1,
+      "locator": "p001",
+      "quote": "Perovskite solar cells have reached 25% efficiency in small-area devices.",
+      "type": "highlight",
+      "color": "yellow",
+      "note": "背景：小面积效率基线",
+      "tags": [
+        "intro",
+        "efficiency"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    },
+    {
+      "annotation_id": "A2",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 2,
+      "locator": "p002",
+      "quote": "We aged 40 encapsulated devices at 85°C and 85% relative humidity for 1000 hours.",
+      "type": "underline",
+      "color": "blue",
+      "note": "方法条件：85°C/85% RH/1000 h",
+      "tags": [
+        "method",
+        "aging"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    },
+    {
+      "annotation_id": "A3",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 2,
+      "locator": "p003",
+      "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%.",
+      "type": "highlight",
+      "color": "green",
+      "note": "核心结果：封装 vs 未封装",
+      "tags": [
+        "result",
+        "stability"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    },
+    {
+      "annotation_id": "A4",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 3,
+      "locator": "p004",
+      "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing.",
+      "type": "margin",
+      "color": "gray",
+      "note": "作者推断 + 户外验证空白",
+      "tags": [
+        "discussion",
+        "gap"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    },
+    {
+      "annotation_id": "A5",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 3,
+      "locator": "p004",
+      "quote": "A unified aging protocol is needed for comparison.",
+      "type": "handwriting",
+      "color": "red",
+      "note": "手写批注：协议不统一，比较困难",
+      "tags": [
+        "protocol",
+        "gap"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    },
+    {
+      "annotation_id": "A6",
+      "doc_ref": "materials/article.md",
+      "doc_id": "D001",
+      "doc_path": "materials/article.md",
+      "page": 2,
+      "locator": "p003",
+      "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%.",
+      "type": "highlight",
+      "color": "yellow",
+      "note": "重复批注副本（应与 A3 标注重复，不静默合并）",
+      "tags": [
+        "result",
+        "stability"
+      ],
+      "version": null,
+      "status": null,
+      "source": "annotations.json",
+      "anchor_ok": true,
+      "anchor_reason": "ok"
+    }
+  ],
+  "entries": [
+    {
+      "entry_id": "K1",
+      "title": "小面积钙钛矿效率与封装稳定性",
+      "summary": "小面积器件效率可达 25%，但湿热环境下稳定性受限；封装器件在 1000 小时老化后保持 82%，未封装对照仅 35%。",
+      "question": "",
+      "topics": [
+        "perovskite",
+        "stability"
+      ],
+      "tags": [
+        "efficiency",
+        "aging",
+        "encapsulation"
+      ],
+      "entities": [
+        "perovskite",
+        "encapsulation"
+      ],
+      "status": "supported",
+      "claims": [
+        {
+          "claim_id": "C1",
+          "text": "小面积钙钛矿器件效率达到 25%，但长期稳定性受湿热限制。",
+          "status": "supported",
+          "annotation_ids": [
+            "A1"
+          ],
+          "evidence": [
+            {
+              "annotation_id": "A1",
+              "doc_id": "D001",
+              "doc_path": "materials/article.md",
+              "page": 1,
+              "locator": "p001",
+              "quote": "Perovskite solar cells have reached 25% efficiency in small-area devices.",
+              "quote_verified": true,
+              "why": "ok"
+            }
+          ],
+          "evidence_ok": true
+        },
+        {
+          "claim_id": "C2",
+          "text": "40 个封装器件在 85°C/85% 相对湿度老化 1000 小时后保持 82% 初始效率，未封装对照为 35%。",
+          "status": "supported",
+          "annotation_ids": [
+            "A2",
+            "A3"
+          ],
+          "evidence": [
+            {
+              "annotation_id": "A2",
+              "doc_id": "D001",
+              "doc_path": "materials/article.md",
+              "page": 2,
+              "locator": "p002",
+              "quote": "We aged 40 encapsulated devices at 85°C and 85% relative humidity for 1000 hours.",
+              "quote_verified": true,
+              "why": "ok"
+            },
+            {
+              "annotation_id": "A3",
+              "doc_id": "D001",
+              "doc_path": "materials/article.md",
+              "page": 2,
+              "locator": "p003",
+              "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%.",
+              "quote_verified": true,
+              "why": "ok"
+            }
+          ],
+          "evidence_ok": true
+        }
+      ]
+    },
+    {
+      "entry_id": "K2",
+      "title": "测试协议与户外验证空白",
+      "summary": "材料指出封装可能减缓水汽进入，但户外验证仍缺失，且需要统一老化协议以进行比较。",
+      "question": "",
+      "topics": [
+        "stability",
+        "protocol"
+      ],
+      "tags": [
+        "gap",
+        "outdoor",
+        "protocol"
+      ],
+      "entities": [
+        "aging protocol"
+      ],
+      "status": "inference",
+      "claims": [
+        {
+          "claim_id": "C3",
+          "text": "现有材料提示封装减缓水汽进入，但户外验证缺失且缺少统一老化协议。",
+          "status": "inference",
+          "annotation_ids": [
+            "A4",
+            "A5"
+          ],
+          "evidence": [
+            {
+              "annotation_id": "A4",
+              "doc_id": "D001",
+              "doc_path": "materials/article.md",
+              "page": 3,
+              "locator": "p004",
+              "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing.",
+              "quote_verified": true,
+              "why": "ok"
+            },
+            {
+              "annotation_id": "A5",
+              "doc_id": "D001",
+              "doc_path": "materials/article.md",
+              "page": 3,
+              "locator": "p004",
+              "quote": "A unified aging protocol is needed for comparison.",
+              "quote_verified": true,
+              "why": "ok"
+            }
+          ],
+          "evidence_ok": true
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "link_id": "L1",
+      "from": "K1",
+      "to": "K2",
+      "basis": "shared_annotation",
+      "evidence": [
+        {
+          "annotation_id": "A4",
+          "doc_id": "D001",
+          "page": 3,
+          "locator": "p004",
+          "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing.",
+          "quote_verified": true,
+          "why": "ok"
+        }
+      ],
+      "from_exists": true,
+      "to_exists": true
+    }
+  ],
+  "conflicts": [],
+  "duplicates": [
+    {
+      "duplicate_id": "DUP1",
+      "annotation_ids": [
+        "A3",
+        "A6"
+      ],
+      "reason": "同一页逐字相同的高亮批注",
+      "action": "保留 A3 为主批注，A6 标为重复副本",
+      "kind": "annotation_duplicate",
+      "source": "notes"
+    },
+    {
+      "duplicate_id": "AUTO_F1",
+      "kind": "file_duplicate",
+      "paths": [
+        "materials/article.md",
+        "materials/article_copy.md"
+      ],
+      "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+      "reason": "identical sha256",
+      "source": "auto",
+      "action": "保留一份主文件，副本标注重复与哈希"
+    }
+  ],
+  "missing": [],
+  "search_index": {
+    "entry_count": 2,
+    "facets": {
+      "topics": {
+        "perovskite": [
+          "K1"
+        ],
+        "stability": [
+          "K1",
+          "K2"
+        ],
+        "protocol": [
+          "K2"
+        ]
+      },
+      "tags": {
+        "efficiency": [
+          "K1"
+        ],
+        "aging": [
+          "K1"
+        ],
+        "encapsulation": [
+          "K1"
+        ],
+        "gap": [
+          "K2"
+        ],
+        "outdoor": [
+          "K2"
+        ],
+        "protocol": [
+          "K2"
+        ]
+      },
+      "entities": {
+        "perovskite": [
+          "K1"
+        ],
+        "encapsulation": [
+          "K1"
+        ],
+        "aging protocol": [
+          "K2"
+        ]
+      }
+    },
+    "postings_count": 375,
+    "entries": [
+      {
+        "entry_id": "K1",
+        "title": "小面积钙钛矿效率与封装稳定性",
+        "topics": [
+          "perovskite",
+          "stability"
+        ],
+        "tags": [
+          "efficiency",
+          "aging",
+          "encapsulation"
+        ],
+        "entities": [
+          "perovskite",
+          "encapsulation"
+        ]
+      },
+      {
+        "entry_id": "K2",
+        "title": "测试协议与户外验证空白",
+        "topics": [
+          "stability",
+          "protocol"
+        ],
+        "tags": [
+          "gap",
+          "outdoor",
+          "protocol"
+        ],
+        "entities": [
+          "aging protocol"
+        ]
+      }
+    ]
+  },
+  "search_output": {
+    "query": "encapsulation 82%",
+    "tag": "",
+    "topic": "",
+    "hits": [
+      {
+        "entry_id": "K1",
+        "title": "小面积钙钛矿效率与封装稳定性",
+        "score": 2,
+        "matched_terms": [
+          "82",
+          "encapsulation"
+        ],
+        "topics": [
+          "perovskite",
+          "stability"
+        ],
+        "tags": [
+          "efficiency",
+          "aging",
+          "encapsulation"
+        ],
+        "evidence": [
+          {
+            "claim_id": "C1",
+            "doc_path": "materials/article.md",
+            "page": 1,
+            "locator": "p001",
+            "quote": "Perovskite solar cells have reached 25% efficiency in small-area devices."
+          },
+          {
+            "claim_id": "C2",
+            "doc_path": "materials/article.md",
+            "page": 2,
+            "locator": "p002",
+            "quote": "We aged 40 encapsulated devices at 85°C and 85% relative humidity for 1000 hours."
+          },
+          {
+            "claim_id": "C2",
+            "doc_path": "materials/article.md",
+            "page": 2,
+            "locator": "p003",
+            "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%."
+          }
+        ]
+      },
+      {
+        "entry_id": "K2",
+        "title": "测试协议与户外验证空白",
+        "score": 1,
+        "matched_terms": [
+          "encapsulation"
+        ],
+        "topics": [
+          "stability",
+          "protocol"
+        ],
+        "tags": [
+          "gap",
+          "outdoor",
+          "protocol"
+        ],
+        "evidence": [
+          {
+            "claim_id": "C3",
+            "doc_path": "materials/article.md",
+            "page": 3,
+            "locator": "p004",
+            "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing."
+          },
+          {
+            "claim_id": "C3",
+            "doc_path": "materials/article.md",
+            "page": 3,
+            "locator": "p004",
+            "quote": "A unified aging protocol is needed for comparison."
+          }
+        ]
+      }
+    ],
+    "hit_count": 2,
+    "note": "无命中时表示当前索引未召回，不代表知识库不存在相关主题；请放宽词/标签或检查缺失输入。"
+  }
+}

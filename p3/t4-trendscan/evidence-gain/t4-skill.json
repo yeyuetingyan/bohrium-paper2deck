@@ -1,0 +1,629 @@
+{
+  "status": "ok",
+  "result": {
+    "products": {
+      "trends": 2,
+      "topic_evolution": 2,
+      "representative_works": 3,
+      "gaps": 1
+    },
+    "evidence_rows": 16,
+    "records_total": 5,
+    "records_included": 4,
+    "records_excluded": 1,
+    "year_range": [
+      2020,
+      2023
+    ],
+    "files": [
+      "result.json",
+      "evidence_matrix.csv",
+      "evidence_matrix.json",
+      "trends.json",
+      "topic_evolution.json",
+      "representative_works.json",
+      "gaps.json",
+      "report.md"
+    ]
+  },
+  "checks": [
+    {
+      "check": "corpus_has_docs",
+      "status": "pass",
+      "detail": "available_docs=1 docs=1",
+      "hard": true
+    },
+    {
+      "check": "records_present_and_valid",
+      "status": "pass",
+      "detail": "included=4 bad=[] invalid_inclusion=[]",
+      "hard": true
+    },
+    {
+      "check": "record_sources_verbatim",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "required_products_present",
+      "status": "pass",
+      "detail": "missing=[]",
+      "hard": true
+    },
+    {
+      "check": "three_state_labels_valid",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "evidence_locators_verbatim",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "gap_exclusion_evidence",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "representative_works_valid",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": false
+    },
+    {
+      "check": "stats_reproducible",
+      "status": "pass",
+      "detail": "diffs=[]",
+      "hard": true
+    },
+    {
+      "check": "missing_inputs_flagged",
+      "status": "pass",
+      "detail": "unmentioned=[]",
+      "hard": false
+    },
+    {
+      "check": "conflicts_schema",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": false
+    },
+    {
+      "check": "contract_declared",
+      "status": "pass",
+      "detail": "output_contract=['trends', 'topic_evolution', 'representative_works', 'gaps', 'evidence_matrix', 'uncertainty']",
+      "hard": false
+    }
+  ],
+  "products": {
+    "trends": [
+      {
+        "id": "T1",
+        "state": "directly_supported",
+        "statement": "2020–2023 年纳入记录每年 1 条，年度产出平稳，未见材料支持的爆发式增长。"
+      },
+      {
+        "id": "T2",
+        "state": "reasonable_inference",
+        "statement": "研究重心从 2020 年界面钝化/基础工艺转向 2021 年长期稳定性与封装，2022–2023 进一步出现放大与评测议题。"
+      }
+    ],
+    "topic_evolution": [
+      {
+        "id": "E1",
+        "state": "directly_supported",
+        "statement": "稳定性与封装自 2021 年成为持续主题，并延续到 2022 年放大工作与 2023 年评测。"
+      },
+      {
+        "id": "E2",
+        "state": "reasonable_inference",
+        "statement": "2023 年出现统一老化协议与评测基准的新议题。"
+      }
+    ],
+    "representative_works": [
+      {
+        "id": "RP1",
+        "state": "directly_supported",
+        "statement": null
+      },
+      {
+        "id": "RP2",
+        "state": "directly_supported",
+        "statement": null
+      },
+      {
+        "id": "RP3",
+        "state": "directly_supported",
+        "statement": null
+      }
+    ],
+    "gaps": [
+      {
+        "id": "G1",
+        "state": "directly_supported",
+        "statement": "缺少统一老化协议与长期户外数据，且尚未给出标准测试条件。"
+      }
+    ]
+  },
+  "evidence_matrix": [
+    {
+      "claim_id": "T1",
+      "product": "trends",
+      "statement": "2020–2023 年纳入记录每年 1 条，年度产出平稳，未见材料支持的爆发式增长。",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2020 基础研究",
+      "para_id": "p001",
+      "quote": "2020 年，早期工作 [R1] 关注钙钛矿薄膜的界面缺陷钝化，报告效率 18%。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"all\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "T2",
+      "product": "trends",
+      "statement": "研究重心从 2020 年界面钝化/基础工艺转向 2021 年长期稳定性与封装，2022–2023 进一步出现放大与评测议题。",
+      "state": "reasonable_inference",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2020 基础研究",
+      "para_id": "p001",
+      "quote": "评述指出该阶段以材料合成为主，代表性工作覆盖基础工艺。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"stability\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "T2",
+      "product": "trends",
+      "statement": "研究重心从 2020 年界面钝化/基础工艺转向 2021 年长期稳定性与封装，2022–2023 进一步出现放大与评测议题。",
+      "state": "reasonable_inference",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2021 稳定性",
+      "para_id": "p002",
+      "quote": "2021 年，多项研究转向长期稳定性与封装，[R2] 在 85°C 老化 500 小时后保持 82% 初始效率。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"stability\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "T2",
+      "product": "trends",
+      "statement": "研究重心从 2020 年界面钝化/基础工艺转向 2021 年长期稳定性与封装，2022–2023 进一步出现放大与评测议题。",
+      "state": "reasonable_inference",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2023 评测与空白",
+      "para_id": "p004",
+      "quote": "2023 年，[R4] 比较了不同钝化路线，指出缺少统一老化协议与长期户外数据。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"stability\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "E1",
+      "product": "topic_evolution",
+      "statement": "稳定性与封装自 2021 年成为持续主题，并延续到 2022 年放大工作与 2023 年评测。",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2021 稳定性",
+      "para_id": "p002",
+      "quote": "综述指出稳定性成为热点，但公开数据仍少。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"stability\", \"stage\": \"growth\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "E1",
+      "product": "topic_evolution",
+      "statement": "稳定性与封装自 2021 年成为持续主题，并延续到 2022 年放大工作与 2023 年评测。",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2022 规模化",
+      "para_id": "p003",
+      "quote": "2022 年，[R3] 将组件面积放大到 100 cm²，并报告效率 15%；同时指出大面积均匀性仍是瓶颈。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"stability\", \"stage\": \"growth\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "E2",
+      "product": "topic_evolution",
+      "statement": "2023 年出现统一老化协议与评测基准的新议题。",
+      "state": "reasonable_inference",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2023 评测与空白",
+      "para_id": "p004",
+      "quote": "综述呼吁建立公开基准，但尚未给出标准测试条件。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"topic\": \"benchmark\", \"stage\": \"emergence\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "RP1",
+      "product": "representative_works",
+      "statement": "",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2020 基础研究",
+      "para_id": "p001",
+      "quote": "评述指出该阶段以材料合成为主，代表性工作覆盖基础工艺。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"stage\": \"early\", \"selection_basis\": \"first passivation report + stage_cover\"}",
+      "record_id": "R1",
+      "title": "Interface defect passivation for perovskite films",
+      "year": 2020,
+      "year_basis": "online",
+      "venue": "Demo Materials",
+      "citations": 15,
+      "inclusion": "included",
+      "reason": "基础工艺与界面钝化代表工作",
+      "topics": "passivation|fabrication"
+    },
+    {
+      "claim_id": "RP2",
+      "product": "representative_works",
+      "statement": "",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2021 稳定性",
+      "para_id": "p002",
+      "quote": "2021 年，多项研究转向长期稳定性与封装，[R2] 在 85°C 老化 500 小时后保持 82% 初始效率。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"stage\": \"middle\", \"selection_basis\": \"stability milestone + stage_cover\"}",
+      "record_id": "R2",
+      "title": "Long-term stability and encapsulation",
+      "year": 2021,
+      "year_basis": "online",
+      "venue": "Demo Energy",
+      "citations": 42,
+      "inclusion": "included",
+      "reason": "稳定性转折点",
+      "topics": "stability|encapsulation"
+    },
+    {
+      "claim_id": "RP3",
+      "product": "representative_works",
+      "statement": "",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2022 规模化",
+      "para_id": "p003",
+      "quote": "2022 年，[R3] 将组件面积放大到 100 cm²，并报告效率 15%；同时指出大面积均匀性仍是瓶颈。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"stage\": \"late\", \"selection_basis\": \"scaleup first report + stage_cover\"}",
+      "record_id": "R3",
+      "title": "Scaling perovskite modules to 100 cm2",
+      "year": 2022,
+      "year_basis": "online",
+      "venue": "Demo Energy",
+      "citations": 20,
+      "inclusion": "included",
+      "reason": "大面积放大代表工作",
+      "topics": "scaleup|stability"
+    },
+    {
+      "claim_id": "G1",
+      "product": "gaps",
+      "statement": "缺少统一老化协议与长期户外数据，且尚未给出标准测试条件。",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2023 评测与空白",
+      "para_id": "p004",
+      "quote": "2023 年，[R4] 比较了不同钝化路线，指出缺少统一老化协议与长期户外数据。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"search_scope\": \"2020–2023 年给定材料中关于 protocol、outdoor、benchmark 的段落\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "G1",
+      "product": "gap_exclusion",
+      "statement": "exclusion evidence for G1",
+      "state": "directly_supported",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2023 评测与空白",
+      "para_id": "p004",
+      "quote": "综述呼吁建立公开基准，但尚未给出标准测试条件。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"search_scope\": \"2020–2023 年给定材料中关于 protocol、outdoor、benchmark 的段落\"}",
+      "record_id": "",
+      "title": "",
+      "year": "",
+      "year_basis": "",
+      "venue": "",
+      "citations": "",
+      "inclusion": "",
+      "reason": "",
+      "topics": ""
+    },
+    {
+      "claim_id": "R1",
+      "product": "record_screening",
+      "statement": "Interface defect passivation for perovskite films",
+      "state": "",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2020 基础研究",
+      "para_id": "p001",
+      "quote": "2020 年，早期工作 [R1] 关注钙钛矿薄膜的界面缺陷钝化，报告效率 18%。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"venue\": \"Demo Materials\", \"citations\": 15}",
+      "record_id": "R1",
+      "title": "Interface defect passivation for perovskite films",
+      "year": 2020,
+      "year_basis": "online",
+      "venue": "Demo Materials",
+      "citations": 15,
+      "inclusion": "included",
+      "reason": "基础工艺与界面钝化代表工作",
+      "topics": "passivation|fabrication"
+    },
+    {
+      "claim_id": "R2",
+      "product": "record_screening",
+      "statement": "Long-term stability and encapsulation",
+      "state": "",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2021 稳定性",
+      "para_id": "p002",
+      "quote": "2021 年，多项研究转向长期稳定性与封装，[R2] 在 85°C 老化 500 小时后保持 82% 初始效率。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"venue\": \"Demo Energy\", \"citations\": 42}",
+      "record_id": "R2",
+      "title": "Long-term stability and encapsulation",
+      "year": 2021,
+      "year_basis": "online",
+      "venue": "Demo Energy",
+      "citations": 42,
+      "inclusion": "included",
+      "reason": "稳定性转折点",
+      "topics": "stability|encapsulation"
+    },
+    {
+      "claim_id": "R3",
+      "product": "record_screening",
+      "statement": "Scaling perovskite modules to 100 cm2",
+      "state": "",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2022 规模化",
+      "para_id": "p003",
+      "quote": "2022 年，[R3] 将组件面积放大到 100 cm²，并报告效率 15%；同时指出大面积均匀性仍是瓶颈。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"venue\": \"Demo Energy\", \"citations\": 20}",
+      "record_id": "R3",
+      "title": "Scaling perovskite modules to 100 cm2",
+      "year": 2022,
+      "year_basis": "online",
+      "venue": "Demo Energy",
+      "citations": 20,
+      "inclusion": "included",
+      "reason": "大面积放大代表工作",
+      "topics": "scaleup|stability"
+    },
+    {
+      "claim_id": "R4",
+      "product": "record_screening",
+      "statement": "Benchmarking passivation routes",
+      "state": "",
+      "doc_id": "D001",
+      "doc_path": "materials/notes.md",
+      "section": "2023 评测与空白",
+      "para_id": "p004",
+      "quote": "2023 年，[R4] 比较了不同钝化路线，指出缺少统一老化协议与长期户外数据。",
+      "quote_verified": true,
+      "why": "ok",
+      "comparison_fields": "{\"venue\": \"Demo Reviews\", \"citations\": 8}",
+      "record_id": "R4",
+      "title": "Benchmarking passivation routes",
+      "year": 2023,
+      "year_basis": "online",
+      "venue": "Demo Reviews",
+      "citations": 8,
+      "inclusion": "included",
+      "reason": "评测与空白提出",
+      "topics": "benchmark|protocol"
+    }
+  ],
+  "stats": {
+    "n_records": 5,
+    "n_included": 4,
+    "n_excluded": 1,
+    "year_range": [
+      2020,
+      2023
+    ],
+    "years": [
+      2020,
+      2021,
+      2022,
+      2023
+    ],
+    "yearly_counts": {
+      "2020": 1,
+      "2021": 1,
+      "2022": 1,
+      "2023": 1
+    },
+    "topic_counts": {
+      "benchmark": 1,
+      "encapsulation": 1,
+      "fabrication": 1,
+      "passivation": 1,
+      "protocol": 1,
+      "scaleup": 1,
+      "stability": 2
+    },
+    "topic_year": {
+      "benchmark": {
+        "2020": 0,
+        "2021": 0,
+        "2022": 0,
+        "2023": 1
+      },
+      "encapsulation": {
+        "2020": 0,
+        "2021": 1,
+        "2022": 0,
+        "2023": 0
+      },
+      "fabrication": {
+        "2020": 1,
+        "2021": 0,
+        "2022": 0,
+        "2023": 0
+      },
+      "passivation": {
+        "2020": 1,
+        "2021": 0,
+        "2022": 0,
+        "2023": 0
+      },
+      "protocol": {
+        "2020": 0,
+        "2021": 0,
+        "2022": 0,
+        "2023": 1
+      },
+      "scaleup": {
+        "2020": 0,
+        "2021": 0,
+        "2022": 1,
+        "2023": 0
+      },
+      "stability": {
+        "2020": 0,
+        "2021": 1,
+        "2022": 1,
+        "2023": 0
+      }
+    },
+    "growth": {
+      "from_year": 2020,
+      "to_year": 2023,
+      "from_count": 1,
+      "to_count": 1,
+      "delta": 0,
+      "ratio": 1.0
+    },
+    "stages": [
+      {
+        "stage": "early",
+        "from_year": 2020,
+        "to_year": 2020
+      },
+      {
+        "stage": "middle",
+        "from_year": 2021,
+        "to_year": 2021
+      },
+      {
+        "stage": "late",
+        "from_year": 2022,
+        "to_year": 2023
+      }
+    ],
+    "missing_year_ids": [],
+    "duplicate_record_ids": [],
+    "source_missing_ids": []
+  },
+  "uncertainty": [
+    "材料只有 4 条记录，不能外推领域总体产出量；未提供统一检索数据库与完整关键词列表。",
+    "2022 组件效率 15% 与 2020 薄膜效率 18% 的器件面积口径不同，不做直接数值比较。"
+  ]
+}

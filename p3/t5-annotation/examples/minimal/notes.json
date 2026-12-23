@@ -1,0 +1,65 @@
+{
+  "entries": [
+    {
+      "entry_id": "K1",
+      "title": "小面积钙钛矿效率与封装稳定性",
+      "summary": "小面积器件效率可达 25%，但湿热环境下稳定性受限；封装器件在 1000 小时老化后保持 82%，未封装对照仅 35%。",
+      "topics": ["perovskite", "stability"],
+      "tags": ["efficiency", "aging", "encapsulation"],
+      "entities": ["perovskite", "encapsulation"],
+      "status": "supported",
+      "claims": [
+        {
+          "claim_id": "C1",
+          "text": "小面积钙钛矿器件效率达到 25%，但长期稳定性受湿热限制。",
+          "annotation_ids": ["A1"],
+          "status": "supported"
+        },
+        {
+          "claim_id": "C2",
+          "text": "40 个封装器件在 85°C/85% 相对湿度老化 1000 小时后保持 82% 初始效率，未封装对照为 35%。",
+          "annotation_ids": ["A2", "A3"],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "entry_id": "K2",
+      "title": "测试协议与户外验证空白",
+      "summary": "材料指出封装可能减缓水汽进入，但户外验证仍缺失，且需要统一老化协议以进行比较。",
+      "topics": ["stability", "protocol"],
+      "tags": ["gap", "outdoor", "protocol"],
+      "entities": ["aging protocol"],
+      "status": "inference",
+      "claims": [
+        {
+          "claim_id": "C3",
+          "text": "现有材料提示封装减缓水汽进入，但户外验证缺失且缺少统一老化协议。",
+          "annotation_ids": ["A4", "A5"],
+          "status": "inference"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "link_id": "L1",
+      "from": "K1",
+      "to": "K2",
+      "basis": "shared_annotation",
+      "evidence": [
+        {"annotation_id": "A4"}
+      ]
+    }
+  ],
+  "conflicts": [],
+  "duplicates": [
+    {
+      "duplicate_id": "DUP1",
+      "annotation_ids": ["A3", "A6"],
+      "reason": "同一页逐字相同的高亮批注",
+      "action": "保留 A3 为主批注，A6 标为重复副本"
+    }
+  ],
+  "missing": []
+}

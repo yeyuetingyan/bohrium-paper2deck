@@ -1,0 +1,12 @@
+{
+  "case_id": "minimal-annotation-demo",
+  "task": "把阅读批注与笔记整理成可检索、可复用的知识条目，保留来源落点、冲突与缺失",
+  "output_contract": {
+    "annotations": null,
+    "entries": null,
+    "links": null,
+    "conflicts": null,
+    "duplicates": null,
+    "search_index": null
+  }
+}

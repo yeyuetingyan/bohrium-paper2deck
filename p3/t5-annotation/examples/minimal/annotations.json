@@ -1,0 +1,62 @@
+[
+  {
+    "annotation_id": "A1",
+    "doc": "materials/article.md",
+    "page": 1,
+    "quote": "Perovskite solar cells have reached 25% efficiency in small-area devices.",
+    "type": "highlight",
+    "color": "yellow",
+    "note": "背景：小面积效率基线",
+    "tags": ["intro", "efficiency"]
+  },
+  {
+    "annotation_id": "A2",
+    "doc": "materials/article.md",
+    "page": 2,
+    "quote": "We aged 40 encapsulated devices at 85°C and 85% relative humidity for 1000 hours.",
+    "type": "underline",
+    "color": "blue",
+    "note": "方法条件：85°C/85% RH/1000 h",
+    "tags": ["method", "aging"]
+  },
+  {
+    "annotation_id": "A3",
+    "doc": "materials/article.md",
+    "page": 2,
+    "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%.",
+    "type": "highlight",
+    "color": "green",
+    "note": "核心结果：封装 vs 未封装",
+    "tags": ["result", "stability"]
+  },
+  {
+    "annotation_id": "A4",
+    "doc": "materials/article.md",
+    "page": 3,
+    "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing.",
+    "type": "margin",
+    "color": "gray",
+    "note": "作者推断 + 户外验证空白",
+    "tags": ["discussion", "gap"]
+  },
+  {
+    "annotation_id": "A5",
+    "doc": "materials/article.md",
+    "page": 3,
+    "quote": "A unified aging protocol is needed for comparison.",
+    "type": "handwriting",
+    "color": "red",
+    "note": "手写批注：协议不统一，比较困难",
+    "tags": ["protocol", "gap"]
+  },
+  {
+    "annotation_id": "A6",
+    "doc": "materials/article.md",
+    "page": 2,
+    "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%.",
+    "type": "highlight",
+    "color": "yellow",
+    "note": "重复批注副本（应与 A3 标注重复，不静默合并）",
+    "tags": ["result", "stability"]
+  }
+]

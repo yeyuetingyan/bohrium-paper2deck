@@ -1,0 +1,12 @@
+{
+  "case_id": "minimal-trend-demo",
+  "task": "对给定材料做研究前沿与趋势分析，输出四类可检查产物与证据矩阵",
+  "output_contract": {
+    "trends": null,
+    "topic_evolution": null,
+    "representative_works": null,
+    "gaps": null,
+    "evidence_matrix": null,
+    "uncertainty": null
+  }
+}

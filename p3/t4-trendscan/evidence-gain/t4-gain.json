@@ -1,0 +1,67 @@
+{
+  "case": "T4 trendscan",
+  "baseline_definition": "deterministic no-Skill control: top_items list only; no products/evidence locators/three-state labels/gap exclusion/checks; not an LLM or leaderboard score",
+  "fixture": "examples/minimal (4 records 2020-2023 + 1 excluded; trends T1/T2, evolution E1/E2, representative RP1-RP3, gap G1)",
+  "quality": {
+    "official_capability_completion": {
+      "base": 0,
+      "skill": 6,
+      "total": 6
+    },
+    "evidence_locator_targets": {
+      "base": 0,
+      "skill": 5,
+      "total": 5
+    },
+    "three_state_labels": {
+      "base": 0,
+      "skill": 8,
+      "total": 8
+    },
+    "gap_exclusion_evidence": {
+      "base": 0,
+      "skill": 1,
+      "total": 1
+    },
+    "checks_passed": {
+      "base": 0,
+      "skill": 12,
+      "total": 12
+    }
+  },
+  "efficiency": {
+    "wall_seconds": {
+      "base": 0.0,
+      "skill": 0.6406
+    },
+    "manual_rework_items": {
+      "base": 20,
+      "skill": 0
+    },
+    "needed_rerun_rounds": {
+      "base": 1,
+      "skill": 0
+    },
+    "pipeline_scripts_run": 4
+  },
+  "net_gain": {
+    "official_capability_completion_pp": 100.0,
+    "evidence_locator_recall_pp": 100.0,
+    "three_state_label_completion_pp": 100.0,
+    "gap_exclusion_evidence_pp": 100,
+    "manual_rework_items_reduced": 20,
+    "needed_rerun_rounds_reduced": 1,
+    "wall_seconds_added": 0.6406
+  },
+  "raw_outputs": {
+    "baseline": "t4-base.json",
+    "skill": "t4-skill.json",
+    "pipeline_logs": {
+      "ts_prep.py": 0,
+      "ts_compute.py": 0,
+      "ts_check.py": 0,
+      "ts_assemble.py": 0
+    }
+  },
+  "reproduce_command": "python -B scripts/gain_compare.py --out-dir evidence-gain"
+}

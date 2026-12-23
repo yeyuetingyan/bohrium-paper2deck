@@ -1,0 +1,25 @@
+{
+  "case_id": "minimal-annotation-demo",
+  "status": "ok",
+  "summary": "Plain quote snippets only; no source locators/structured entries/index.",
+  "snippets": [
+    {
+      "quote": "Perovskite solar cells have reached 25% efficiency in small-area devices."
+    },
+    {
+      "quote": "We aged 40 encapsulated devices at 85°C and 85% relative humidity for 1000 hours."
+    },
+    {
+      "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%."
+    },
+    {
+      "quote": "The results suggest that encapsulation slows moisture ingress, but outdoor validation is still missing."
+    },
+    {
+      "quote": "A unified aging protocol is needed for comparison."
+    },
+    {
+      "quote": "Encapsulated devices retained 82% of initial efficiency after 1000 hours, while unencapsulated controls retained 35%."
+    }
+  ]
+}

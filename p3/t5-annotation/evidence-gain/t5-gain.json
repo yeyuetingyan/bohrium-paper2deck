@@ -1,0 +1,75 @@
+{
+  "case": "T5 annotation",
+  "baseline_definition": "deterministic no-Skill control: plain quote snippets only; no structured annotations/entries/evidence links/duplicate flags/search index; not an LLM or leaderboard score",
+  "fixture": "examples/minimal (6 annotations incl. duplicate A6, duplicate file article_copy.md, 2 entries, 3 claims, 1 link, search query encapsulation 82%)",
+  "quality": {
+    "official_capability_completion": {
+      "base": 0,
+      "skill": 6,
+      "total": 6
+    },
+    "annotation_type_recall": {
+      "base": 0,
+      "skill": 4,
+      "total": 4
+    },
+    "entry_evidence_recall": {
+      "base": 0,
+      "skill": 3,
+      "total": 3
+    },
+    "duplicate_group_flags": {
+      "base": 0,
+      "skill": 2,
+      "total": 2
+    },
+    "search_top_hit": {
+      "base": 0,
+      "skill": 1,
+      "total": 1
+    },
+    "checks_passed": {
+      "base": 0,
+      "skill": 13,
+      "total": 13
+    }
+  },
+  "efficiency": {
+    "wall_seconds": {
+      "base": 0.0,
+      "skill": 0.7978
+    },
+    "manual_rework_items": {
+      "base": 16,
+      "skill": 0
+    },
+    "needed_rerun_rounds": {
+      "base": 1,
+      "skill": 0
+    },
+    "pipeline_scripts_run": 5
+  },
+  "net_gain": {
+    "official_capability_completion_pp": 100.0,
+    "annotation_type_recall_pp": 100.0,
+    "entry_evidence_recall_pp": 100.0,
+    "duplicate_group_flags_pp": 100.0,
+    "search_top_hit_pp": 100,
+    "manual_rework_items_reduced": 16,
+    "needed_rerun_rounds_reduced": 1,
+    "wall_seconds_added": 0.7978
+  },
+  "raw_outputs": {
+    "baseline": "t5-base.json",
+    "skill": "t5-skill.json",
+    "search_query": "encapsulation 82%",
+    "pipeline_logs": {
+      "an_prep.py": 0,
+      "an_build.py": 0,
+      "an_check.py": 0,
+      "an_assemble.py": 0,
+      "an_search.py": 0
+    }
+  },
+  "reproduce_command": "python -B scripts/gain_compare.py --out-dir evidence-gain"
+}

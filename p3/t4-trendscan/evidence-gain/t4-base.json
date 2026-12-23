@@ -1,0 +1,23 @@
+{
+  "case_id": "minimal-trend-demo",
+  "status": "ok",
+  "summary": "Top retrieved records sorted by year/title; no evidence matrix or three-state labels.",
+  "top_items": [
+    {
+      "title": "Interface defect passivation for perovskite films",
+      "year": 2020
+    },
+    {
+      "title": "Long-term stability and encapsulation",
+      "year": 2021
+    },
+    {
+      "title": "Scaling perovskite modules to 100 cm2",
+      "year": 2022
+    },
+    {
+      "title": "Benchmarking passivation routes",
+      "year": 2023
+    }
+  ]
+}
