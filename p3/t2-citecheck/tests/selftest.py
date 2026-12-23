@@ -89,9 +89,9 @@ def main() -> int:
     add("A1 prep exit 0", rc == 0, f"rc={rc}")
     add("A2 切成 5 节（含参考文献）", len(plan.get("manuscript", {}).get("sections", [])) == 5,
         [s["section"] for s in plan.get("manuscript", {}).get("sections", [])])
-add("A3 抽出 7 个带引用句子（参考文献表不算正文；修自 BLIND-T2-merge-2026-12-23 口径/行为问题 2）",
-    len(plan.get("claims_with_citations", [])) == 7,
-    len(plan.get("claims_with_citations", [])))
+    add("A3 抽出 7 个带引用句子（参考文献表不算正文；修自 BLIND-T2-merge-2026-12-23 口径/行为问题 2）",
+        len(plan.get("claims_with_citations", [])) == 7,
+        len(plan.get("claims_with_citations", [])))
     add("A4 文献表解析 5 条", plan.get("bibliography", {}).get("entries") == 5,
         plan.get("bibliography"))
     add("A5 发现引而未列 [6]",

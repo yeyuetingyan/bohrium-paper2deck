@@ -11,8 +11,8 @@
       "detail": "['摘要', '方法', '结果', '讨论', '参考文献']"
     },
     {
-      "check": "A3 抽出 12 个带引用句子",
-      "status": "fail",
+      "check": "A3 抽出 7 个带引用句子（参考文献表不算正文；修自 BLIND-T2-merge-2026-12-23 口径/行为问题 2）",
+      "status": "pass",
       "detail": "7"
     },
     {
@@ -122,7 +122,7 @@
     }
   ],
   "total": 24,
-  "passed": 23,
-  "failed": 1,
-  "ok": false
+  "passed": 24,
+  "failed": 0,
+  "ok": true
 }
