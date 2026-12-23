@@ -12,6 +12,13 @@
       "statement": "2020–2023 年纳入记录每年 1 条，年度产出平稳，未见材料支持的爆发式增长。",
       "state": "directly_supported",
       "topic": "all",
+      "trend_basis": "yearly_counts",
+      "stat_basis": [
+        {"metric": "yearly_counts", "selector": "2020", "reported": 1,
+         "slice": "纳入记录 R1–R4 按年份统计（2020–2023）"},
+        {"metric": "growth", "selector": "delta", "reported": 0,
+         "slice": "首末年 2020→2023 年度计数差值"}
+      ],
       "evidence": [
         {"doc_id": "D001", "locator": "p001", "quote": "2020 年，早期工作 [R1] 关注钙钛矿薄膜的界面缺陷钝化，报告效率 18%。"}
       ]
@@ -21,6 +28,11 @@
       "statement": "研究重心从 2020 年界面钝化/基础工艺转向 2021 年长期稳定性与封装，2022–2023 进一步出现放大与评测议题。",
       "state": "reasonable_inference",
       "topic": "stability",
+      "trend_basis": "topic_counts",
+      "stat_basis": [
+        {"metric": "topic_counts", "selector": "stability", "reported": 2,
+         "slice": "纳入记录主题计数：stability 2 条（R2/R3）"}
+      ],
       "evidence": [
         {"doc_id": "D001", "locator": "p001", "quote": "评述指出该阶段以材料合成为主，代表性工作覆盖基础工艺。"},
         {"doc_id": "D001", "locator": "p002", "quote": "2021 年，多项研究转向长期稳定性与封装，[R2] 在 85°C 老化 500 小时后保持 82% 初始效率。"},
@@ -32,7 +44,10 @@
     {
       "evolution_id": "E1",
       "topic": "stability",
+      "canonical_topic": "stability",
+      "merge_basis": "topic_terms_from_records：仅按记录 R1–R4 的 topics 字段归并，不扩大主题定义",
       "stage": "growth",
+      "stage_basis": "topic_year",
       "statement": "稳定性与封装自 2021 年成为持续主题，并延续到 2022 年放大工作与 2023 年评测。",
       "state": "directly_supported",
       "evidence": [
@@ -43,7 +58,10 @@
     {
       "evolution_id": "E2",
       "topic": "benchmark",
+      "canonical_topic": "benchmark",
+      "merge_basis": "topic_terms_from_records：benchmark 为记录 R4 的原有 topics 字段",
       "stage": "emergence",
+      "stage_basis": "topic_year",
       "statement": "2023 年出现统一老化协议与评测基准的新议题。",
       "state": "reasonable_inference",
       "evidence": [
@@ -88,7 +106,14 @@
       "gap_id": "G1",
       "statement": "缺少统一老化协议与长期户外数据，且尚未给出标准测试条件。",
       "state": "directly_supported",
+      "gap_basis": "explicit_limitation",
       "search_scope": "2020–2023 年给定材料中关于 protocol、outdoor、benchmark 的段落",
+      "stat_basis": [
+        {"metric": "topic_counts", "selector": "protocol", "reported": 1,
+         "slice": "纳入记录主题计数：protocol 仅 1 条（R4）"},
+        {"metric": "n_included", "selector": "all", "reported": 4,
+         "slice": "纳入记录总数 R1–R4"}
+      ],
       "evidence": [
         {"doc_id": "D001", "locator": "p004", "quote": "2023 年，[R4] 比较了不同钝化路线，指出缺少统一老化协议与长期户外数据。"}
       ],

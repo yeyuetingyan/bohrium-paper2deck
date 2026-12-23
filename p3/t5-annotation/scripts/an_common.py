@@ -6,7 +6,9 @@ import hashlib
 import json
 import os
 import re
+import sys
 import unicodedata
+from datetime import datetime, timezone
 
 VERSION = "annotate/1.0"
 ANNOTATION_TYPES = ["highlight", "underline", "margin", "handwriting", "other"]
@@ -28,6 +30,73 @@ def write_json(path, obj):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
         f.write("\n")
+
+
+def utc_now():
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def init_operation_log(work, case_id):
+    path = os.path.join(work, "operation_log.json")
+    log = read_json(path, None)
+    if not isinstance(log, dict):
+        log = {"schema": VERSION, "case_id": case_id, "created_at": utc_now(),
+               "stages": [], "replay": {}}
+    log.setdefault("stages", [])
+    log.setdefault("replay", {})
+    write_json(path, log)
+    return log
+
+
+def update_operation_log(work, case_id=None, **sections):
+    """Replace sections (e.g. replay/closed_loop/skipped) without touching stages."""
+    path = os.path.join(work, "operation_log.json")
+    log = read_json(path, None)
+    if not isinstance(log, dict):
+        log = {"schema": VERSION, "case_id": case_id or "", "created_at": utc_now(),
+               "stages": [], "replay": {}}
+    if case_id and not log.get("case_id"):
+        log["case_id"] = case_id
+    log.setdefault("stages", [])
+    log.setdefault("replay", {})
+    for k, v in sections.items():
+        log[k] = v
+    write_json(path, log)
+    return log
+
+
+def append_stage(work, entry):
+    """Append/replace a stage record keyed by entry['stage']."""
+    path = os.path.join(work, "operation_log.json")
+    log = read_json(path, None)
+    if not isinstance(log, dict):
+        log = {"schema": VERSION, "case_id": "", "created_at": utc_now(),
+               "stages": [], "replay": {}}
+    stages = [s for s in (log.get("stages") or [])
+              if not (isinstance(s, dict) and s.get("stage") == entry.get("stage"))]
+    stages.append(entry)
+    log["stages"] = stages
+    write_json(path, log)
+    return log
+
+
+def file_hashes(base_dir, names):
+    out = {}
+    for name in names:
+        p = os.path.join(base_dir, name)
+        if os.path.isfile(p):
+            out[name] = sha256_file(p)
+    return out
+
+
+def script_hashes(scripts_dir):
+    out = {}
+    for name in sorted(os.listdir(scripts_dir)):
+        if name.startswith("an_") and name.endswith(".py"):
+            p = os.path.join(scripts_dir, name)
+            if os.path.isfile(p):
+                out[name] = sha256_file(p)
+    return out
 
 
 def read_text(path):

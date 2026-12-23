@@ -3,12 +3,21 @@
   "result": {
     "files": 2,
     "readable_files": 2,
+    "directories": 2,
+    "all_input_files": 8,
+    "skipped_files": 6,
+    "duplicate_file_groups": 1,
+    "version_groups": 1,
+    "version_diffs": 1,
     "annotations": 6,
     "entries": 2,
+    "claims": 3,
     "links": 1,
+    "links_basis_ok": 1,
     "conflicts": 0,
     "duplicates": 2,
     "missing": 0,
+    "closed_loop_steps": 4,
     "annotation_types": {
       "highlight": 3,
       "underline": 1,
@@ -22,7 +31,9 @@
       "knowledge_entries.csv",
       "annotations.csv",
       "search_index.json",
-      "report.md"
+      "library_manifest.json",
+      "report.md",
+      "operation_log.json"
     ]
   },
   "checks": [
@@ -30,6 +41,30 @@
       "check": "inventory_integrity",
       "status": "pass",
       "detail": "files=2 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "directory_tree_complete",
+      "status": "pass",
+      "detail": "dirs=2 files=8 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "metadata_permission_coverage",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "version_diffs_recorded",
+      "status": "pass",
+      "detail": "version_groups=1 bad=[]",
+      "hard": true
+    },
+    {
+      "check": "operation_log_recorded",
+      "status": "pass",
+      "detail": "stages=['extract', 'structure'] bad=[]",
       "hard": true
     },
     {
@@ -99,6 +134,12 @@
       "hard": true
     },
     {
+      "check": "closed_loop_complete",
+      "status": "pass",
+      "detail": "annotations=6 claims=3 linked_claims=3 entries=2 links=1 index=375 bad=[]",
+      "hard": true
+    },
+    {
       "check": "contract_declared",
       "status": "pass",
       "detail": "output_contract=['annotations', 'entries', 'links', 'conflicts', 'duplicates', 'search_index']",
@@ -124,6 +165,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 1,
       "anchor_ok": true,
       "anchor_reason": "ok"
     },
@@ -145,6 +189,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 2,
       "anchor_ok": true,
       "anchor_reason": "ok"
     },
@@ -166,6 +213,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 2,
       "anchor_ok": true,
       "anchor_reason": "ok"
     },
@@ -187,6 +237,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 3,
       "anchor_ok": true,
       "anchor_reason": "ok"
     },
@@ -208,6 +261,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 3,
       "anchor_ok": true,
       "anchor_reason": "ok"
     },
@@ -229,6 +285,9 @@
       "version": null,
       "status": null,
       "source": "annotations.json",
+      "source_file": "annotations.json",
+      "source_sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "page_reported": 2,
       "anchor_ok": true,
       "anchor_reason": "ok"
     }
@@ -368,7 +427,7 @@
       "link_id": "L1",
       "from": "K1",
       "to": "K2",
-      "basis": "shared_annotation",
+      "basis": "shared_topic",
       "evidence": [
         {
           "annotation_id": "A4",
@@ -381,7 +440,9 @@
         }
       ],
       "from_exists": true,
-      "to_exists": true
+      "to_exists": true,
+      "basis_ok": true,
+      "basis_reason": "shared=stability"
     }
   ],
   "conflicts": [],
@@ -411,6 +472,1238 @@
     }
   ],
   "missing": [],
+  "closed_loop": [
+    {
+      "step": "annotation_extraction",
+      "label": "批注抽取",
+      "artifact": "annotations.json",
+      "status": "done",
+      "count": 6,
+      "anchor_ok": 6,
+      "unresolved": 0
+    },
+    {
+      "step": "note_structuring",
+      "label": "笔记结构化",
+      "artifact": "entries.json",
+      "status": "done",
+      "count": 2,
+      "claims": 3,
+      "linked_claims": 3
+    },
+    {
+      "step": "knowledge_linking",
+      "label": "知识关联",
+      "artifact": "entries.json#links",
+      "status": "done",
+      "count": 1,
+      "basis_ok": 1
+    },
+    {
+      "step": "indexing",
+      "label": "检索入库",
+      "artifact": "index.json",
+      "status": "done",
+      "count": 2,
+      "postings": 375
+    }
+  ],
+  "library_manifest": {
+    "schema": "annotate/1.0",
+    "case_id": "minimal-annotation-demo",
+    "summary": {
+      "files": 2,
+      "readable_files": 2,
+      "directories": 2,
+      "all_input_files": 8,
+      "skipped_files": 6,
+      "file_types": {
+        "md": 2
+      },
+      "duplicate_file_groups": 1,
+      "duplicate_annotation_groups": 1,
+      "version_groups": 1,
+      "version_diffs": 1,
+      "annotations": 6,
+      "annotation_source": {
+        "path": "annotations.json",
+        "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+        "format": "json",
+        "raw_count": 6,
+        "fallback_used": false
+      }
+    },
+    "directories": [
+      {
+        "path": ".",
+        "name": "input",
+        "depth": 0,
+        "direct_file_count": 6,
+        "file_count": 8,
+        "subdir_count": 1,
+        "subdirs": [
+          "materials"
+        ],
+        "files": [
+          "README.md",
+          "annotations.json",
+          "case.json",
+          "notes.json",
+          "sample_output.md",
+          "task.md"
+        ]
+      },
+      {
+        "path": "materials",
+        "name": "materials",
+        "depth": 1,
+        "direct_file_count": 2,
+        "file_count": 2,
+        "subdir_count": 0,
+        "subdirs": [],
+        "files": [
+          "materials/article.md",
+          "materials/article_copy.md"
+        ]
+      }
+    ],
+    "directory_tree": {
+      "path": ".",
+      "name": "input",
+      "type": "directory",
+      "depth": 0,
+      "children": [
+        {
+          "path": "materials",
+          "name": "materials",
+          "type": "directory",
+          "depth": 1,
+          "children": [
+            {
+              "path": "materials/article.md",
+              "name": "article.md",
+              "type": "file",
+              "depth": 2,
+              "role": "material",
+              "included_in_inventory": true,
+              "size": 719,
+              "file_type": "md",
+              "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+            },
+            {
+              "path": "materials/article_copy.md",
+              "name": "article_copy.md",
+              "type": "file",
+              "depth": 2,
+              "role": "material",
+              "included_in_inventory": true,
+              "size": 719,
+              "file_type": "md",
+              "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+            }
+          ],
+          "direct_file_count": 2,
+          "file_count": 2,
+          "subdir_count": 0
+        },
+        {
+          "path": "README.md",
+          "name": "README.md",
+          "type": "file",
+          "depth": 1,
+          "role": "example",
+          "included_in_inventory": false,
+          "size": 3041,
+          "file_type": "md",
+          "sha256": "bac93b3e34b738b55ac821f030b0ee9cc2e20e447aa942c8fc5177cd62ebbbef"
+        },
+        {
+          "path": "annotations.json",
+          "name": "annotations.json",
+          "type": "file",
+          "depth": 1,
+          "role": "control",
+          "included_in_inventory": false,
+          "size": 1984,
+          "file_type": "json",
+          "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a"
+        },
+        {
+          "path": "case.json",
+          "name": "case.json",
+          "type": "file",
+          "depth": 1,
+          "role": "control",
+          "included_in_inventory": false,
+          "size": 330,
+          "file_type": "json",
+          "sha256": "015d61768a46e47e8b568dcef5c5df38f5efed2abaaeca4c1f26cec7f252cbb6"
+        },
+        {
+          "path": "notes.json",
+          "name": "notes.json",
+          "type": "file",
+          "depth": 1,
+          "role": "control",
+          "included_in_inventory": false,
+          "size": 2061,
+          "file_type": "json",
+          "sha256": "816cc81dcda71303b0bc74c8d03c0de8daac0ae5bc9d6a228d90e786d9522153"
+        },
+        {
+          "path": "sample_output.md",
+          "name": "sample_output.md",
+          "type": "file",
+          "depth": 1,
+          "role": "example",
+          "included_in_inventory": false,
+          "size": 2625,
+          "file_type": "md",
+          "sha256": "3a9e610e851410047c53f14c7c2f2fbd12b31f6b2257db71b0f6af573bd0821d"
+        },
+        {
+          "path": "task.md",
+          "name": "task.md",
+          "type": "file",
+          "depth": 1,
+          "role": "control",
+          "included_in_inventory": false,
+          "size": 223,
+          "file_type": "md",
+          "sha256": "1dbb2a974702858030f9e67b8c8169a5e476e12d459e27e5e51f678257dbe642"
+        }
+      ],
+      "direct_file_count": 6,
+      "file_count": 8,
+      "subdir_count": 1
+    },
+    "files": [
+      {
+        "path": "materials/article.md",
+        "name": "article.md",
+        "type": "md",
+        "extension": "md",
+        "size": 719,
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article.md",
+          "relative_path": "materials/article.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": "materials",
+        "depth": 2,
+        "role": "material",
+        "skip_reason": "",
+        "included_in_inventory": true,
+        "doc_id": "D001",
+        "readable": true,
+        "reason": "",
+        "version_stem": "article"
+      },
+      {
+        "path": "materials/article_copy.md",
+        "name": "article_copy.md",
+        "type": "md",
+        "extension": "md",
+        "size": 719,
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article_copy.md",
+          "relative_path": "materials/article_copy.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": "materials",
+        "depth": 2,
+        "role": "material",
+        "skip_reason": "",
+        "included_in_inventory": true,
+        "doc_id": "D002",
+        "readable": true,
+        "reason": "",
+        "version_stem": "article"
+      }
+    ],
+    "documents": [
+      {
+        "doc_id": "D001",
+        "path": "materials/article.md",
+        "title": "article",
+        "type": "md",
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "directory": "materials",
+        "depth": 2,
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article.md",
+          "relative_path": "materials/article.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "readable": true,
+        "reason": "",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "paragraphs": 4
+      },
+      {
+        "doc_id": "D002",
+        "path": "materials/article_copy.md",
+        "title": "article_copy",
+        "type": "md",
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "directory": "materials",
+        "depth": 2,
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article_copy.md",
+          "relative_path": "materials/article_copy.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "readable": true,
+        "reason": "",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "paragraphs": 4
+      }
+    ],
+    "all_input_files": [
+      {
+        "path": "README.md",
+        "name": "README.md",
+        "type": "md",
+        "extension": "md",
+        "size": 3041,
+        "sha256": "bac93b3e34b738b55ac821f030b0ee9cc2e20e447aa942c8fc5177cd62ebbbef",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "README.md",
+          "relative_path": "README.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 3041,
+          "modified_utc": "2026-12-23T08:48:10Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "bac93b3e34b738b55ac821f030b0ee9cc2e20e447aa942c8fc5177cd62ebbbef"
+        },
+        "mtime_utc": "2026-12-23T08:48:10Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "example",
+        "skip_reason": "root_example_doc",
+        "included_in_inventory": false
+      },
+      {
+        "path": "annotations.json",
+        "name": "annotations.json",
+        "type": "json",
+        "extension": "json",
+        "size": 1984,
+        "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "annotations.json",
+          "relative_path": "annotations.json",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "json",
+          "size_bytes": 1984,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "control",
+        "skip_reason": "control_file",
+        "included_in_inventory": false
+      },
+      {
+        "path": "case.json",
+        "name": "case.json",
+        "type": "json",
+        "extension": "json",
+        "size": 330,
+        "sha256": "015d61768a46e47e8b568dcef5c5df38f5efed2abaaeca4c1f26cec7f252cbb6",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "case.json",
+          "relative_path": "case.json",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "json",
+          "size_bytes": 330,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "015d61768a46e47e8b568dcef5c5df38f5efed2abaaeca4c1f26cec7f252cbb6"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "control",
+        "skip_reason": "control_file",
+        "included_in_inventory": false
+      },
+      {
+        "path": "materials/article.md",
+        "name": "article.md",
+        "type": "md",
+        "extension": "md",
+        "size": 719,
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article.md",
+          "relative_path": "materials/article.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": "materials",
+        "depth": 2,
+        "role": "material",
+        "skip_reason": "",
+        "included_in_inventory": true
+      },
+      {
+        "path": "materials/article_copy.md",
+        "name": "article_copy.md",
+        "type": "md",
+        "extension": "md",
+        "size": 719,
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "materials/article_copy.md",
+          "relative_path": "materials/article_copy.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 719,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": "materials",
+        "depth": 2,
+        "role": "material",
+        "skip_reason": "",
+        "included_in_inventory": true
+      },
+      {
+        "path": "notes.json",
+        "name": "notes.json",
+        "type": "json",
+        "extension": "json",
+        "size": 2061,
+        "sha256": "816cc81dcda71303b0bc74c8d03c0de8daac0ae5bc9d6a228d90e786d9522153",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "notes.json",
+          "relative_path": "notes.json",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "json",
+          "size_bytes": 2061,
+          "modified_utc": "2026-12-23T08:43:21Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "816cc81dcda71303b0bc74c8d03c0de8daac0ae5bc9d6a228d90e786d9522153"
+        },
+        "mtime_utc": "2026-12-23T08:43:21Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "control",
+        "skip_reason": "control_file",
+        "included_in_inventory": false
+      },
+      {
+        "path": "sample_output.md",
+        "name": "sample_output.md",
+        "type": "md",
+        "extension": "md",
+        "size": 2625,
+        "sha256": "3a9e610e851410047c53f14c7c2f2fbd12b31f6b2257db71b0f6af573bd0821d",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "sample_output.md",
+          "relative_path": "sample_output.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 2625,
+          "modified_utc": "2026-12-23T08:48:10Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "3a9e610e851410047c53f14c7c2f2fbd12b31f6b2257db71b0f6af573bd0821d"
+        },
+        "mtime_utc": "2026-12-23T08:48:10Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "example",
+        "skip_reason": "root_example_doc",
+        "included_in_inventory": false
+      },
+      {
+        "path": "task.md",
+        "name": "task.md",
+        "type": "md",
+        "extension": "md",
+        "size": 223,
+        "sha256": "1dbb2a974702858030f9e67b8c8169a5e476e12d459e27e5e51f678257dbe642",
+        "mode": "0o666",
+        "permission": {
+          "mode": "0o666",
+          "readable": true,
+          "writable": true,
+          "is_symlink": false
+        },
+        "source": {
+          "kind": "filesystem",
+          "input_rel": "task.md",
+          "relative_path": "task.md",
+          "symlink": false,
+          "symlink_target": null
+        },
+        "metadata": {
+          "extension": "md",
+          "size_bytes": 223,
+          "modified_utc": "2026-12-23T04:04:28Z",
+          "permission_mode": "0o666",
+          "is_symlink": false,
+          "readable": true,
+          "sha256": "1dbb2a974702858030f9e67b8c8169a5e476e12d459e27e5e51f678257dbe642"
+        },
+        "mtime_utc": "2026-12-23T04:04:28Z",
+        "directory": ".",
+        "depth": 1,
+        "role": "control",
+        "skip_reason": "control_file",
+        "included_in_inventory": false
+      }
+    ],
+    "skipped_files": [
+      {
+        "path": "README.md",
+        "role": "example",
+        "reason": "root_example_doc"
+      },
+      {
+        "path": "annotations.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "case.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "notes.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "sample_output.md",
+        "role": "example",
+        "reason": "root_example_doc"
+      },
+      {
+        "path": "task.md",
+        "role": "control",
+        "reason": "control_file"
+      }
+    ],
+    "annotation_source": {
+      "path": "annotations.json",
+      "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+      "format": "json",
+      "raw_count": 6,
+      "fallback_used": false
+    },
+    "duplicate_files": [
+      {
+        "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+        "paths": [
+          "materials/article.md",
+          "materials/article_copy.md"
+        ],
+        "doc_ids": [
+          "D001",
+          "D002"
+        ],
+        "type": "md",
+        "size": 719,
+        "action": "保留一份主文件，副本标重复与哈希，不静默删除"
+      }
+    ],
+    "duplicate_annotations": [
+      {
+        "doc_id": "D001",
+        "quote_norm": "encapsulateddevicesretained82%ofinitialefficiencyafter1000hourswhileunencapsulatedcontrolsretained35%",
+        "annotation_ids": [
+          "A3",
+          "A6"
+        ],
+        "action": "保留主批注，重复副本单独标注"
+      }
+    ],
+    "version_groups": [
+      {
+        "version_stem": "article",
+        "paths": [
+          "materials/article.md",
+          "materials/article_copy.md"
+        ],
+        "base_path": "materials/article.md",
+        "versions": [
+          {
+            "path": "materials/article.md",
+            "doc_id": "D001",
+            "type": "md",
+            "size": 719,
+            "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+            "mtime_utc": "2026-12-23T04:04:28Z",
+            "mode": "0o666",
+            "readable": true,
+            "paragraph_count": 4,
+            "line_count": 23,
+            "char_count": 690
+          },
+          {
+            "path": "materials/article_copy.md",
+            "doc_id": "D002",
+            "type": "md",
+            "size": 719,
+            "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+            "mtime_utc": "2026-12-23T04:04:28Z",
+            "mode": "0o666",
+            "readable": true,
+            "paragraph_count": 4,
+            "line_count": 23,
+            "char_count": 690
+          }
+        ],
+        "diffs": [
+          {
+            "from": "materials/article.md",
+            "to": "materials/article_copy.md",
+            "same_sha256": true,
+            "relationship": "identical_copy",
+            "lines_added": 0,
+            "lines_removed": 0,
+            "chars_delta": 0,
+            "line_count_delta": 0,
+            "paragraph_count_delta": 0,
+            "diff_preview": [],
+            "diff_truncated": false
+          }
+        ]
+      }
+    ],
+    "unresolved_annotations": [],
+    "missing_inputs": [],
+    "coverage": {
+      "file_count": 2,
+      "readable_files": 2,
+      "file_types": {
+        "md": 2
+      },
+      "directories": 2,
+      "max_depth": 2,
+      "duplicate_file_groups": 1,
+      "duplicate_annotation_groups": 1,
+      "version_groups": 1,
+      "version_diffs": 1,
+      "skipped_files": 6,
+      "permission_recorded": 2,
+      "source_recorded": 2,
+      "metadata_recorded": 2
+    }
+  },
+  "operation_log": {
+    "schema": "annotate/1.0",
+    "case_id": "minimal-annotation-demo",
+    "created_at": "2026-12-23T09:15:16Z",
+    "stages": [
+      {
+        "stage": "extract",
+        "label": "批注抽取、资料盘点、目录/权限/版本清点",
+        "script": "an_prep.py",
+        "script_sha256": "15bacb47b404d0b3019c10fb60c375deead084fc72f4c42da4ada7356eccbd91",
+        "started_at": "2026-12-23T09:15:16Z",
+        "finished_at": "2026-12-23T09:15:16Z",
+        "status": "done",
+        "artifact_dir": "work",
+        "counts": {
+          "files": 2,
+          "readable_files": 2,
+          "annotations": 6,
+          "unresolved_annotations": 0,
+          "skipped_files": 6,
+          "duplicate_files": 1,
+          "duplicate_annotations": 1,
+          "version_groups": 1,
+          "version_diffs": 1,
+          "directories": 2
+        },
+        "artifacts": {
+          "library.json": "7a8018a1d0cc9bfb5bc6865540d84eab8bf3ff0552ca9b7536ff2977f49d9c9d",
+          "annotations.json": "b2ce9d745bf1b8eb01508beef449893cb612ee7c27578c47760dd03ac86b1d42",
+          "annotations_source.json": "c530a0182856d7883a61dd2fa9c37cb90908482701e234074d612ac6154758db",
+          "plan.json": "570a339eeed43440b79c9553bdddd5752d2cb775ae86bdf5b9f7a6a626691fc3"
+        },
+        "skipped": [
+          {
+            "path": "README.md",
+            "role": "example",
+            "reason": "root_example_doc"
+          },
+          {
+            "path": "annotations.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "case.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "notes.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "sample_output.md",
+            "role": "example",
+            "reason": "root_example_doc"
+          },
+          {
+            "path": "task.md",
+            "role": "control",
+            "reason": "control_file"
+          }
+        ],
+        "failures": [],
+        "recoveries": []
+      },
+      {
+        "stage": "structure",
+        "label": "笔记结构化、知识关联与检索入库",
+        "script": "an_build.py",
+        "script_sha256": "bd77f2bd229edc03ebabfa48b38b6e2a7d9d90926b07d16de13c2eb96e83d05f",
+        "started_at": "2026-12-23T09:15:16Z",
+        "finished_at": "2026-12-23T09:15:16Z",
+        "status": "done",
+        "artifact_dir": "work",
+        "counts": {
+          "entries": 2,
+          "claims": 3,
+          "links": 1,
+          "links_basis_ok": 1,
+          "conflicts": 0,
+          "duplicates": 2,
+          "missing": 0,
+          "build_errors": 0,
+          "index_terms": 375,
+          "index_entries": 2
+        },
+        "artifacts": {
+          "entries.json": "1a3eb41cf4db4d04ab972ae0130a6e9a3761963f11078ba712ca5f069d660072",
+          "index.json": "8aaac4b10774e6908b23a2b2910ae96c4cb389c8a6351467c376f34a7e68c68e"
+        },
+        "skipped": [],
+        "failures": [],
+        "recoveries": [
+          {
+            "recovery_id": "RC_AUTO_F1",
+            "trigger": "file_duplicate",
+            "target": "AUTO_F1",
+            "action": "保留一份主文件，副本标注重复与哈希",
+            "status": "flagged_duplicate"
+          }
+        ]
+      },
+      {
+        "stage": "check",
+        "label": "独立核验（锚点/证据/关联/覆盖/闭环/操作记录）",
+        "script": "an_check.py",
+        "script_sha256": "20926a323a2f85986e13b0dbf6e9f7a298e96810f5bd939229d7fccfa6d9f2f1",
+        "started_at": "2026-12-23T09:15:16Z",
+        "finished_at": "2026-12-23T09:15:16Z",
+        "status": "done",
+        "artifact_dir": "work",
+        "counts": {
+          "checks_total": 18,
+          "checks_passed": 18,
+          "hard_failed": 0,
+          "soft_failed": 0
+        },
+        "artifacts": {
+          "checks.json": "ce5edd2b60e054bc1832c99f9f60d9fa711e89f2b4596c7b2a96ba2aefec0034"
+        },
+        "skipped": [],
+        "failures": [],
+        "recoveries": []
+      },
+      {
+        "stage": "assemble",
+        "label": "组装交付、写入清单与操作记录",
+        "script": "an_assemble.py",
+        "script_sha256": "e2e538d59e41e03f66d73b7e97aaa7749815d9cbad2857a6afeea7e31e28b4aa",
+        "started_at": "2026-12-23T09:15:16Z",
+        "finished_at": "2026-12-23T09:15:16Z",
+        "status": "done",
+        "artifact_dir": "out",
+        "counts": {
+          "outputs": 8,
+          "outputs_hashed": 7,
+          "closed_loop_steps": 4,
+          "skipped": 6,
+          "failures": 0,
+          "conflicts": 0,
+          "recoveries": 4
+        },
+        "artifacts": {
+          "result.json": "2e544102e0920634f4e75392f51f4f2aafa41310aacb4da8ed224fcade720e86",
+          "knowledge_entries.json": "30d4cd767bd9094c802515afce56c894b59a93a6036618abdaa14c31267d1e9e",
+          "knowledge_entries.csv": "126e2109698532d4cd174bdac0076a3bd13c69b64f8888d747b791a4de8d70ed",
+          "annotations.csv": "6f38b9ae7041bcd127444823b175e114bd75346280b574d315d64d6fc0b4a50a",
+          "search_index.json": "8aaac4b10774e6908b23a2b2910ae96c4cb389c8a6351467c376f34a7e68c68e",
+          "library_manifest.json": "2006d3fd3787d65e23c950e2e4a00b7dc746631d234c9ea7c0d6daa35f2c696f",
+          "report.md": "caf00d84b24468c5905474f4735a79e09638e94d26efc7b897fe38170504eb14"
+        },
+        "skipped": [
+          {
+            "path": "README.md",
+            "role": "example",
+            "reason": "root_example_doc"
+          },
+          {
+            "path": "annotations.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "case.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "notes.json",
+            "role": "control",
+            "reason": "control_file"
+          },
+          {
+            "path": "sample_output.md",
+            "role": "example",
+            "reason": "root_example_doc"
+          },
+          {
+            "path": "task.md",
+            "role": "control",
+            "reason": "control_file"
+          }
+        ],
+        "failures": [],
+        "conflicts": [],
+        "recoveries": [
+          {
+            "recovery_id": "RC_AUTO_F1",
+            "trigger": "file_duplicate",
+            "target": "AUTO_F1",
+            "action": "保留一份主文件，副本标注重复与哈希",
+            "status": "flagged_duplicate"
+          },
+          {
+            "recovery_id": "RC_DUP_DUP1",
+            "trigger": "annotation_duplicate",
+            "target": "DUP1",
+            "action": "保留 A3 为主批注，A6 标为重复副本",
+            "status": "flagged_duplicate"
+          },
+          {
+            "recovery_id": "RC_DUP_AUTO_F1",
+            "trigger": "file_duplicate",
+            "target": "AUTO_F1",
+            "action": "保留一份主文件，副本标注重复与哈希",
+            "status": "flagged_duplicate"
+          },
+          {
+            "recovery_id": "RC_VERSION_article",
+            "trigger": "version_group",
+            "target": [
+              "materials/article.md",
+              "materials/article_copy.md"
+            ],
+            "action": "计算版本哈希与文本 diff，输出版本差异，不跨版本静默合并批注",
+            "status": "recorded_diff",
+            "diffs": 1
+          }
+        ]
+      }
+    ],
+    "replay": {
+      "commands": [
+        "python -B scripts/an_prep.py --input <input> --work <work>",
+        "python -B scripts/an_build.py --work <work>",
+        "python -B scripts/an_check.py --work <work>",
+        "python -B scripts/an_assemble.py --work <work> --out <out>"
+      ],
+      "verify_command": "python -B scripts/an_replay.py --input <input> --work <work> --out <out>",
+      "input_hashes": [
+        {
+          "path": "README.md",
+          "sha256": "bac93b3e34b738b55ac821f030b0ee9cc2e20e447aa942c8fc5177cd62ebbbef",
+          "size": 3041
+        },
+        {
+          "path": "annotations.json",
+          "sha256": "0e05ca8db8e9a0dca0c52a13db120e97c26844fe8981825c487a6925d1d2ed5a",
+          "size": 1984
+        },
+        {
+          "path": "case.json",
+          "sha256": "015d61768a46e47e8b568dcef5c5df38f5efed2abaaeca4c1f26cec7f252cbb6",
+          "size": 330
+        },
+        {
+          "path": "materials/article.md",
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+          "size": 719
+        },
+        {
+          "path": "materials/article_copy.md",
+          "sha256": "50889d33a6df77ab9f8be663873f38b76351a0e6e9d3d1d20c5336db77ab6ae0",
+          "size": 719
+        },
+        {
+          "path": "notes.json",
+          "sha256": "816cc81dcda71303b0bc74c8d03c0de8daac0ae5bc9d6a228d90e786d9522153",
+          "size": 2061
+        },
+        {
+          "path": "sample_output.md",
+          "sha256": "3a9e610e851410047c53f14c7c2f2fbd12b31f6b2257db71b0f6af573bd0821d",
+          "size": 2625
+        },
+        {
+          "path": "task.md",
+          "sha256": "1dbb2a974702858030f9e67b8c8169a5e476e12d459e27e5e51f678257dbe642",
+          "size": 223
+        }
+      ],
+      "script_hashes": {
+        "an_assemble.py": "e2e538d59e41e03f66d73b7e97aaa7749815d9cbad2857a6afeea7e31e28b4aa",
+        "an_build.py": "bd77f2bd229edc03ebabfa48b38b6e2a7d9d90926b07d16de13c2eb96e83d05f",
+        "an_check.py": "20926a323a2f85986e13b0dbf6e9f7a298e96810f5bd939229d7fccfa6d9f2f1",
+        "an_common.py": "96fce91f5d0921f6dc0cdb860f56cae186b1cf11082af47fa36330c944c6c86f",
+        "an_prep.py": "15bacb47b404d0b3019c10fb60c375deead084fc72f4c42da4ada7356eccbd91",
+        "an_replay.py": "5eab9344413bd6d67454eab68121b587f53b65912ffd5e3e4b68594351c9d531",
+        "an_search.py": "5a6622f16add3dcce10dd034f9ccbc1dab1c7e536815c059160f0cc024124aaa"
+      },
+      "deterministic_outputs": [
+        "result.json",
+        "knowledge_entries.json",
+        "knowledge_entries.csv",
+        "annotations.csv",
+        "search_index.json",
+        "library_manifest.json",
+        "report.md"
+      ],
+      "environment": {
+        "python": "3.14.6",
+        "platform": "win32",
+        "schema": "annotate/1.0"
+      },
+      "outputs": {
+        "result.json": "2e544102e0920634f4e75392f51f4f2aafa41310aacb4da8ed224fcade720e86",
+        "knowledge_entries.json": "30d4cd767bd9094c802515afce56c894b59a93a6036618abdaa14c31267d1e9e",
+        "knowledge_entries.csv": "126e2109698532d4cd174bdac0076a3bd13c69b64f8888d747b791a4de8d70ed",
+        "annotations.csv": "6f38b9ae7041bcd127444823b175e114bd75346280b574d315d64d6fc0b4a50a",
+        "search_index.json": "8aaac4b10774e6908b23a2b2910ae96c4cb389c8a6351467c376f34a7e68c68e",
+        "library_manifest.json": "2006d3fd3787d65e23c950e2e4a00b7dc746631d234c9ea7c0d6daa35f2c696f",
+        "report.md": "caf00d84b24468c5905474f4735a79e09638e94d26efc7b897fe38170504eb14"
+      },
+      "output_order": [
+        "result.json",
+        "knowledge_entries.json",
+        "knowledge_entries.csv",
+        "annotations.csv",
+        "search_index.json",
+        "library_manifest.json",
+        "report.md"
+      ],
+      "record_self": "operation_log.json",
+      "note": "operation_log.json itself is excluded from outputs hashes; an_replay.py verifies the 7 deterministic outputs and reruns the four scripts"
+    },
+    "closed_loop": [
+      {
+        "step": "annotation_extraction",
+        "label": "批注抽取",
+        "artifact": "annotations.json",
+        "status": "done",
+        "count": 6,
+        "anchor_ok": 6,
+        "unresolved": 0
+      },
+      {
+        "step": "note_structuring",
+        "label": "笔记结构化",
+        "artifact": "entries.json",
+        "status": "done",
+        "count": 2,
+        "claims": 3,
+        "linked_claims": 3
+      },
+      {
+        "step": "knowledge_linking",
+        "label": "知识关联",
+        "artifact": "entries.json#links",
+        "status": "done",
+        "count": 1,
+        "basis_ok": 1
+      },
+      {
+        "step": "indexing",
+        "label": "检索入库",
+        "artifact": "index.json",
+        "status": "done",
+        "count": 2,
+        "postings": 375
+      }
+    ],
+    "skipped": [
+      {
+        "path": "README.md",
+        "role": "example",
+        "reason": "root_example_doc"
+      },
+      {
+        "path": "annotations.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "case.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "notes.json",
+        "role": "control",
+        "reason": "control_file"
+      },
+      {
+        "path": "sample_output.md",
+        "role": "example",
+        "reason": "root_example_doc"
+      },
+      {
+        "path": "task.md",
+        "role": "control",
+        "reason": "control_file"
+      }
+    ],
+    "failures": [],
+    "conflicts": [],
+    "recoveries": [
+      {
+        "recovery_id": "RC_AUTO_F1",
+        "trigger": "file_duplicate",
+        "target": "AUTO_F1",
+        "action": "保留一份主文件，副本标注重复与哈希",
+        "status": "flagged_duplicate"
+      },
+      {
+        "recovery_id": "RC_DUP_DUP1",
+        "trigger": "annotation_duplicate",
+        "target": "DUP1",
+        "action": "保留 A3 为主批注，A6 标为重复副本",
+        "status": "flagged_duplicate"
+      },
+      {
+        "recovery_id": "RC_DUP_AUTO_F1",
+        "trigger": "file_duplicate",
+        "target": "AUTO_F1",
+        "action": "保留一份主文件，副本标注重复与哈希",
+        "status": "flagged_duplicate"
+      },
+      {
+        "recovery_id": "RC_VERSION_article",
+        "trigger": "version_group",
+        "target": [
+          "materials/article.md",
+          "materials/article_copy.md"
+        ],
+        "action": "计算版本哈希与文本 diff，输出版本差异，不跨版本静默合并批注",
+        "status": "recorded_diff",
+        "diffs": 1
+      }
+    ]
+  },
   "search_index": {
     "entry_count": 2,
     "facets": {

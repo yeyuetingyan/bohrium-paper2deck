@@ -52,7 +52,25 @@
       "hard": true
     },
     {
+      "check": "protocol_and_scope_present",
+      "status": "pass",
+      "detail": "search_protocol=True time_range=[2020, 2023] inclusion=True exclusion=True",
+      "hard": true
+    },
+    {
       "check": "three_state_labels_valid",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "statistical_support",
+      "status": "pass",
+      "detail": "bad=[]",
+      "hard": true
+    },
+    {
+      "check": "anti_pattern_guards",
       "status": "pass",
       "detail": "bad=[]",
       "hard": true
@@ -74,6 +92,12 @@
       "status": "pass",
       "detail": "bad=[]",
       "hard": false
+    },
+    {
+      "check": "representative_stage_coverage",
+      "status": "pass",
+      "detail": "stages=['early', 'late', 'middle'] representative_stages=['early', 'late', 'middle'] uncovered=[]",
+      "hard": true
     },
     {
       "check": "stats_reproducible",

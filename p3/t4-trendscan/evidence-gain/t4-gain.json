@@ -25,14 +25,14 @@
     },
     "checks_passed": {
       "base": 0,
-      "skill": 12,
-      "total": 12
+      "skill": 16,
+      "total": 16
     }
   },
   "efficiency": {
     "wall_seconds": {
       "base": 0.0,
-      "skill": 0.6406
+      "skill": 0.6382
     },
     "manual_rework_items": {
       "base": 20,
@@ -51,7 +51,7 @@
     "gap_exclusion_evidence_pp": 100,
     "manual_rework_items_reduced": 20,
     "needed_rerun_rounds_reduced": 1,
-    "wall_seconds_added": 0.6406
+    "wall_seconds_added": 0.6382
   },
   "raw_outputs": {
     "baseline": "t4-base.json",

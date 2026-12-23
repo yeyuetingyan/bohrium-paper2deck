@@ -67,6 +67,11 @@ The authors conclude that alpha inhibitor should replace standard care. Long-ter
 """
 
 
+ARTICLE_V2 = ARTICLE.replace("45%", "47%").replace(
+    "Long-term safety data are still missing.",
+    "Long-term safety data are still missing.\n\nThis revision adds a 24-month follow-up note.\n")
+
+
 def build_fixture(root, boundary=False, bad_annotation_quote=False, bad_evidence_quote=False):
     inp = os.path.join(root, "input")
     w(os.path.join(inp, "case.json"), json.dumps({
@@ -77,7 +82,9 @@ def build_fixture(root, boundary=False, bad_annotation_quote=False, bad_evidence
     w(os.path.join(inp, "materials", "article.md"), ARTICLE)
     if boundary:
         w(os.path.join(inp, "materials", "article_copy.md"), ARTICLE)
+        w(os.path.join(inp, "materials", "article_v2.md"), ARTICLE_V2)
         w(os.path.join(inp, "materials", "z_extra.txt"), "")
+        os.makedirs(os.path.join(inp, "materials", "empty_dir"), exist_ok=True)
     anns = [
         {"annotation_id": "A1", "doc": "materials/article.md", "page": 1,
          "quote": "Alpha inhibitor reduced tumor growth by 45% in mice." if not bad_annotation_quote else "Alpha inhibitor reduced tumor growth by 46% in mice.",
@@ -114,7 +121,7 @@ def build_fixture(root, boundary=False, bad_annotation_quote=False, bad_evidence
                  {"claim_id": "C3", "text": "作者结论超出长期安全数据范围，安全性仍待验证。",
                   "annotation_ids": ["A3", "A4"],
                   "evidence": ev_bad, "status": "inference"}]}],
-        "links": [{"link_id": "L1", "from": "K1", "to": "K2", "basis": "shared_topic",
+        "links": [{"link_id": "L1", "from": "K1", "to": "K2", "basis": "shared_document",
                    "evidence": [{"annotation_id": "A4"}]}],
         "conflicts": [],
         "duplicates": [],
@@ -162,16 +169,17 @@ def main():
         rcs = pipeline(inp, work, out)
         res = jread(os.path.join(out, "result.json"))
         add("A1 prep/build/check/assemble rc0", rcs == [0, 0, 0, 0], rcs)
-        add("A2 status ok and 13/13 checks pass", res.get("status") == "ok" and
-            all(c["status"] == "pass" for c in res.get("checks", [])), (res.get("status"), res.get("failed_hard")))
+        add("A2 status ok and 18/18 checks pass", res.get("status") == "ok" and
+            all(c["status"] == "pass" for c in res.get("checks", [])) and len(res.get("checks", [])) == 18,
+            (res.get("status"), res.get("failed_hard"), len(res.get("checks", []))))
         add("A3 annotation types/colors preserved", res["result"]["annotation_types"] ==
             {"highlight": 1, "underline": 1, "margin": 1, "handwriting": 1, "other": 0},
             res["result"].get("annotation_types"))
         add("A4 entries/links/missing/conflicts counts", res["result"]["entries"] == 2 and res["result"]["links"] == 1 and
             res["result"]["missing"] == 0 and res["result"]["conflicts"] == 0, res["result"])
-        add("A5 6 output files present", all(os.path.exists(os.path.join(out, f)) for f in
-            ("result.json", "knowledge_entries.json", "knowledge_entries.csv", "annotations.csv", "search_index.json", "report.md")),
-            sorted(os.listdir(out)))
+        add("A5 8 output files present", all(os.path.exists(os.path.join(out, f)) for f in
+            ("result.json", "knowledge_entries.json", "knowledge_entries.csv", "annotations.csv", "search_index.json",
+             "library_manifest.json", "operation_log.json", "report.md")), sorted(os.listdir(out)))
         add("A6 contract root fields mirror", all(k in res for k in ("annotations", "entries", "links", "conflicts", "duplicates", "search_index")),
             [k for k in ("annotations", "entries", "links", "conflicts", "duplicates", "search_index") if k not in res])
         rc_s, so_s, _ = run([os.path.join(SCRIPTS, "an_search.py"), "--work", work, "--query", "efficacy"])
@@ -182,6 +190,27 @@ def main():
             rc_s == 0 and any(h.get("entry_id") == "K1" for h in search.get("hits", [])) and
             rc_zh == 0 and any(h.get("entry_id") == "K1" for h in search_zh.get("hits", [])),
             (search.get("hits", [])[:1], search_zh.get("hits", [])[:1]))
+        manifest_a = jread(os.path.join(out, "library_manifest.json"))
+        log_a = jread(os.path.join(out, "operation_log.json"))
+        good_file = manifest_a["files"][0] if manifest_a.get("files") else {}
+        good_dirs = {d.get("path"): d for d in manifest_a.get("directories", [])}
+        good_tree_ok = ("materials" in good_dirs and good_dirs["materials"].get("depth") == 1 and
+                        good_file.get("directory") == "materials" and good_file.get("depth") == 2)
+        good_meta_ok = all(isinstance(f.get(k), dict) for f in manifest_a.get("files", [])
+                           for k in ("permission", "source", "metadata"))
+        good_log_stages = [s.get("stage") for s in log_a.get("stages", [])]
+        add("A8 directory tree + permission/source metadata + closed-loop/op-log",
+            good_tree_ok and good_meta_ok and
+            good_log_stages == ["extract", "structure", "check", "assemble"] and
+            len(log_a.get("closed_loop", [])) == 4 and
+            len(log_a.get("replay", {}).get("outputs", {})) == 7,
+            (good_tree_ok, good_meta_ok, good_log_stages, len(log_a.get("closed_loop", []))))
+        rc_rp, so_rp, _ = run([os.path.join(SCRIPTS, "an_replay.py"), "--input", inp, "--work", work, "--out", out])
+        rp_a = json.loads(so_rp) if so_rp.strip().startswith("{") else {}
+        add("A9 replay record verifies hashes and deterministic rerun",
+            rc_rp == 0 and rp_a.get("status") == "ok" and rp_a.get("replayed") is True and
+            all(v.get("same") for v in (rp_a.get("comparisons") or {}).values() if isinstance(v, dict)),
+            (rc_rp, rp_a.get("status"), rp_a.get("mismatches")))
 
         # B boundary: missing file + conflict + duplicate annotation/file
         b = os.path.join(td, "boundary"); inp_b = build_fixture(b, boundary=True)
@@ -197,9 +226,48 @@ def main():
         add("B4 duplicate annotation and file groups flagged", any("A3" in (d.get("annotation_ids") or []) and "A5" in (d.get("annotation_ids") or []) for d in dup) and
             any(d.get("kind") == "file_duplicate" for d in dup), dup)
         add("B5 boundary checks all pass and checks/result status agree (partial)",
-            all(c["status"] == "pass" for c in res_b.get("checks", [])) and
+            all(c["status"] == "pass" for c in res_b.get("checks", [])) and len(res_b.get("checks", [])) == 18 and
             jread(os.path.join(wb, "checks.json")).get("status") == "partial" and res_b.get("status") == "partial",
             ([c for c in res_b.get("checks", []) if c["status"] != "pass"], jread(os.path.join(wb, "checks.json")).get("status")))
+        manifest_b = jread(os.path.join(ob, "library_manifest.json"))
+        log_b = jread(os.path.join(ob, "operation_log.json"))
+        vgroups = [g for g in manifest_b.get("version_groups", []) if g.get("version_stem") == "article"]
+        vg_ok = False
+        if vgroups:
+            g = vgroups[0]
+            rels = {d.get("relationship") for d in g.get("diffs", [])}
+            vg_ok = (len(g.get("paths", [])) == 3 and len(g.get("versions", [])) == 3 and
+                     "identical_copy" in rels and "content_changed" in rels and
+                     any((d.get("lines_added") or 0) + (d.get("lines_removed") or 0) > 0
+                         for d in g.get("diffs", []) if d.get("relationship") == "content_changed"))
+        dirs_b = {d.get("path"): d for d in manifest_b.get("directories", [])}
+        empty_dir_ok = ("materials/empty_dir" in dirs_b and
+                        dirs_b["materials/empty_dir"].get("depth") == 2 and
+                        dirs_b["materials/empty_dir"].get("file_count") == 0)
+        add("B6 version groups carry versions + identical/content diffs; empty dir in tree",
+            vg_ok and manifest_b.get("summary", {}).get("version_diffs", 0) >= 2 and empty_dir_ok,
+            (vg_ok, empty_dir_ok, vgroups[0].get("diffs") if vgroups else None))
+        stages_b = [s.get("stage") for s in log_b.get("stages", [])]
+        cats_ok = (bool(log_b.get("skipped")) and
+                   any("z_extra.txt" in str(x) for x in log_b.get("failures", [])) and
+                   any(x.get("conflict_id") == "CF1" for x in log_b.get("conflicts", [])) and
+                   bool(log_b.get("recoveries")))
+        add("B7 op log records stages + skipped/failures/conflicts/recoveries",
+            stages_b == ["extract", "structure", "check", "assemble"] and cats_ok and
+            len(log_b.get("replay", {}).get("outputs", {})) == 7,
+            (stages_b, {k: len(log_b.get(k) or []) for k in ("skipped", "failures", "conflicts", "recoveries")}))
+        rc_rb, so_rb, _ = run([os.path.join(SCRIPTS, "an_replay.py"), "--input", inp_b, "--work", wb, "--out", ob])
+        rp_b = json.loads(so_rb) if so_rb.strip().startswith("{") else {}
+        tamper = os.path.join(b, "out_tamper")
+        shutil.copytree(ob, tamper)
+        with open(os.path.join(tamper, "knowledge_entries.json"), "a", encoding="utf-8", newline="\n") as f:
+            f.write("\n")
+        rc_rt, so_rt, _ = run([os.path.join(SCRIPTS, "an_replay.py"), "--input", inp_b, "--work", wb, "--out", tamper])
+        rp_t = json.loads(so_rt) if so_rt.strip().startswith("{") else {}
+        tamper_ok = (rc_rt == 1 and any("output_hash_mismatch:knowledge_entries.json" == m for m in rp_t.get("mismatches", [])))
+        add("B8 replay boundary passes; tampered output fails naming file",
+            rc_rb == 0 and rp_b.get("replayed") is True and rp_b.get("status") == "ok" and tamper_ok,
+            (rc_rb, rp_b.get("status"), rp_t.get("mismatches")))
 
         # C negative injection: bad annotation quote -> anchor check names A1
         c = os.path.join(td, "badann"); inp_c = build_fixture(c, bad_annotation_quote=True)
@@ -228,7 +296,8 @@ def main():
         open(p, "w", encoding="utf-8", newline="\n").write(txt.replace("REQUIRE_EVIDENCE_QUOTE = True", "REQUIRE_EVIDENCE_QUOTE = False", 1))
         mwork = os.path.join(d, "mut_work")
         os.makedirs(mwork, exist_ok=True)
-        for f in ("library.json", "entries.json", "index.json", "notes.json", "annotations.json", "annotations_source.json"):
+        for f in ("library.json", "entries.json", "index.json", "notes.json", "annotations.json",
+                  "annotations_source.json", "operation_log.json", "plan.json"):
             shutil.copyfile(os.path.join(wd, f), os.path.join(mwork, f))
         rc_m, _, _ = run([os.path.join(mut, "scripts", "an_check.py"), "--work", mwork])
         chk_m = jread(os.path.join(mwork, "checks.json"))

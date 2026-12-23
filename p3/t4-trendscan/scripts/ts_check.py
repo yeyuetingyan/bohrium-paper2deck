@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,21 @@ CITATION_ONLY = {"highestcitations", "citationcount", "totalcitations", "总被�
 
 def item_id(it, prefix):
     return str(it.get(prefix) or it.get("id") or it.get("title") or "?")
+
+
+def unnegated_phrase(text, phrases):
+    """True when a forbidden phrase occurs without a nearby negation (非/不/无/未/not...)."""
+    for p in phrases:
+        start = 0
+        while True:
+            idx = text.find(p, start)
+            if idx < 0:
+                break
+            prefix = text[max(0, idx - 8):idx]
+            if not any(neg in prefix for neg in ("非", "不", "无", "未", "别", "否", "not", "non")):
+                return True
+            start = idx + len(p)
+    return False
 
 
 def main():
@@ -72,12 +88,107 @@ def main():
         missing_products.append("question")
     add("required_products_present", not missing_products, "missing=%s" % missing_products)
 
+    # ---- search protocol / time slice / screening rules must be explicit and recomputable ----
+    scope = analysis.get("scope") if isinstance(analysis.get("scope"), dict) else {}
+    tr = scope.get("time_range")
+    tr_ok = (isinstance(tr, list) and len(tr) >= 2 and
+             all(isinstance(x, int) and not isinstance(x, bool) for x in tr[:2]) and tr[0] <= tr[1])
+    scope_ok = (bool(str(analysis.get("search_protocol") or "").strip()) and tr_ok and
+                isinstance(scope.get("inclusion_rules"), list) and bool(scope.get("inclusion_rules")) and
+                isinstance(scope.get("exclusion_rules"), list) and bool(scope.get("exclusion_rules")))
+    add("protocol_and_scope_present", scope_ok,
+        "search_protocol=%s time_range=%s inclusion=%s exclusion=%s" %
+        (bool(str(analysis.get("search_protocol") or "").strip()), tr,
+         isinstance(scope.get("inclusion_rules"), list), isinstance(scope.get("exclusion_rules"), list)))
+
     bad_state = []
     for key in REQUIRE_PRODUCTS:
         for it in (analysis.get(key) or []):
             if not isinstance(it, dict) or str(it.get("state")) not in C.STATES:
                 bad_state.append({"product": key, "id": item_id(it, "id"), "state": (it or {}).get("state")})
     add("three_state_labels_valid", not bad_state, "bad=%s" % (bad_state[:5],))
+
+    # ---- trends/gaps must be backed by recomputable stats ----
+    bad_stat = []
+    for key in ("trends", "gaps"):
+        for it in (analysis.get(key) or []):
+            if not isinstance(it, dict):
+                continue
+            iid = item_id(it, {"trends": "trend_id", "gaps": "gap_id"}[key])
+            bases = it.get("stat_basis") if isinstance(it.get("stat_basis"), list) else []
+            if not bases:
+                bad_stat.append({"product": key, "id": iid, "why": "stat_basis_missing"})
+                continue
+            for b in bases:
+                ok, actual, why = C.evaluate_stat_basis(b, stats)
+                if not ok:
+                    bad_stat.append({"product": key, "id": iid,
+                                     "metric": (b or {}).get("metric") if isinstance(b, dict) else None,
+                                     "selector": (b or {}).get("selector") if isinstance(b, dict) else None,
+                                     "why": why, "actual": actual})
+    add("statistical_support", not bad_stat, "bad=%s" % (bad_stat[:6],))
+
+    # ---- five official anti-patterns must fail red ----
+    bad_pat = []
+    included_topics = {str(t) for r in inc for t in (r.get("topics") or [])}
+    norm_trend_ok = {C.norm(x) for x in C.TREND_BASES}
+    norm_gap_ok = {C.norm(x) for x in C.GAP_BASES}
+    norm_stage_ok = {C.norm(x) for x in C.STAGE_BASES}
+    for it in (analysis.get("trends") or []):
+        if not isinstance(it, dict):
+            continue
+        iid = item_id(it, "trend_id")
+        tb = C.norm(it.get("trend_basis") or it.get("basis_type") or "")
+        if "firstn" in tb or "topn" in tb or "前n" in tb or re.search(
+                r"(first|top)\d+|前[一二三四五六七八九十百千万两几\d]+[条篇]?|前若干|检索前|搜索结果前|排序前", tb):
+            bad_pat.append({"id": iid, "pattern": "first_n_frontier", "trend_basis": it.get("trend_basis")})
+        elif any(x in tb for x in ("keyword", "hotness", "keywordheat", "热度", "关键词热")):
+            bad_pat.append({"id": iid, "pattern": "keyword_hotness_trend", "trend_basis": it.get("trend_basis")})
+        elif tb not in norm_trend_ok:
+            bad_pat.append({"id": iid, "pattern": "missing_or_unknown_trend_basis", "trend_basis": it.get("trend_basis")})
+    for it in (analysis.get("topic_evolution") or []):
+        if not isinstance(it, dict):
+            continue
+        iid = item_id(it, "evolution_id")
+        canon = str(it.get("canonical_topic") or "").strip()
+        merge = C.norm(it.get("merge_basis") or "")
+        stage_basis = C.norm(it.get("stage_basis") or "")
+        forbidden_merge = {C.norm(x) for x in C.FORBIDDEN_MERGE_BASES}
+        if not canon or canon not in included_topics:
+            bad_pat.append({"id": iid, "pattern": "term_rename_topic", "why": "canonical_topic_missing_or_not_in_records"})
+        elif (not merge or merge in forbidden_merge or
+              unnegated_phrase(merge, ("alias", "synonym", "术语替换", "换术语", "换成新词",
+                                       "换个说法", "更换术语", "术语更名", "改名", "renamed"))):
+            bad_pat.append({"id": iid, "pattern": "term_rename_topic", "merge_basis": it.get("merge_basis")})
+        elif stage_basis not in norm_stage_ok:
+            bad_pat.append({"id": iid, "pattern": "missing_or_unknown_stage_basis",
+                            "stage_basis": it.get("stage_basis")})
+    rep_ids = {r.get("record_id") for r in inc}
+    for it in (analysis.get("representative_works") or []):
+        if not isinstance(it, dict):
+            continue
+        iid = item_id(it, "rep_id")
+        sel = C.norm(it.get("selection_basis") or "")
+        if not sel:
+            bad_pat.append({"id": iid, "pattern": "highest_citations_rep", "why": "selection_basis_missing"})
+        elif (unnegated_phrase(sel, [C.norm(x) for x in C.SELECTION_FORBIDDEN_SUBSTR]) or
+              re.search(r"(first|top)\d+|前\d+|检索前|排序前", sel) or
+              ("citation" in sel and "only" in sel)):
+            bad_pat.append({"id": iid, "pattern": "highest_citations_rep",
+                            "selection_basis": it.get("selection_basis")})
+        elif it.get("record_id") not in rep_ids:
+            bad_pat.append({"id": iid, "pattern": "representative_record_not_included",
+                            "record_id": it.get("record_id")})
+    for it in (analysis.get("gaps") or []):
+        if not isinstance(it, dict):
+            continue
+        iid = item_id(it, "gap_id")
+        gb = C.norm(it.get("gap_basis") or "")
+        scope = C.norm(it.get("search_scope") or "")
+        if gb not in norm_gap_ok or unnegated_phrase(scope, [C.norm(x) for x in C.GAP_SCOPE_FORBIDDEN]):
+            bad_pat.append({"id": iid, "pattern": "no_results_gap", "gap_basis": it.get("gap_basis"),
+                            "search_scope": it.get("search_scope")})
+    add("anti_pattern_guards", not bad_pat, "bad=%s" % (bad_pat[:8],))
 
     # ---- evidence across all products + conflicts ----
     bad_ev = []
@@ -143,6 +254,14 @@ def main():
         if not basis or C.norm(basis) in CITATION_ONLY:
             bad_rep.append({"id": rid, "why": "selection_basis_missing_or_citation_only"})
     add("representative_works_valid", not bad_rep, "bad=%s" % (bad_rep[:5],), hard=False)
+    stage_labels = {str(s.get("stage")) for s in (stats.get("stages") or [])
+                    if isinstance(s, dict) and s.get("stage")}
+    rep_stages = {str(r.get("stage")) for r in (analysis.get("representative_works") or [])
+                  if isinstance(r, dict) and r.get("stage")}
+    uncovered = sorted(stage_labels - rep_stages)
+    add("representative_stage_coverage", not uncovered,
+        "stages=%s representative_stages=%s uncovered=%s" %
+        (sorted(stage_labels), sorted(rep_stages), uncovered))
 
     # ---- stats must match a fresh deterministic recompute from raw records ----
     raw_records = C.read_json(os.path.join(work, "records.json"), {"records": []}) or {"records": []}
@@ -181,9 +300,12 @@ def main():
 
     hard_failed = [c["check"] for c in checks if c["hard"] and c["status"] == "fail"]
     soft_failed = [c["check"] for c in checks if not c["hard"] and c["status"] == "fail"]
+    input_hash_names = ("corpus.json", "records.json", "records_normalized.json", "stats.json", "analysis.json")
+    input_hashes = {name: C.sha256_file(os.path.join(work, name))
+                    for name in input_hash_names if os.path.isfile(os.path.join(work, name))}
     C.write_json(os.path.join(work, "checks.json"), {
         "schema": C.VERSION, "checks": checks, "hard_failed": hard_failed,
-        "soft_failed": soft_failed,
+        "soft_failed": soft_failed, "input_hashes": input_hashes,
         "status": "blocked" if hard_failed else ("partial" if soft_failed else "ok"),
     })
     print(json.dumps({"status": "blocked" if hard_failed else ("partial" if soft_failed else "ok"),

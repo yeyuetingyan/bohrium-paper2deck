@@ -1,6 +1,6 @@
 # annotation-knowledge-pipeline（T5）
 
-面向 `challenge-c050aaed`「阅读批注与知识沉淀」的 Skill：把阅读批注/笔记整理成**有来源落点、可检索、可复用**的知识条目，保留批注类型/颜色/页/段、重复/版本关系、冲突与缺失，并提供可复跑检索。
+面向 `challenge-c050aaed`「阅读批注与知识沉淀」的 Skill：把阅读批注/笔记整理成**有来源落点、可检索、可复用**的知识条目，保留批注类型/颜色/页/段、目录层级、元数据/权限/来源、重复与版本差异、冲突与缺失，并留下可复跑闭环操作记录。
 
 ## 目录
 
@@ -11,9 +11,9 @@
 | `EVIDENCE-GAIN.md` | 同输入 base vs Skill 对照与原始输出路径 |
 | `probe.md` | 官方题面评分维度与交付标准抄录 |
 | `SUBMISSION.md` | 好任务/好作品/好效果与公开链接 |
-| `scripts/an_*.py` | prep / build / check / assemble / search 与公共原语 |
+| `scripts/an_*.py` | prep / build / check / assemble / search / replay 与公共原语 |
 | `scripts/gain_compare.py` | 可复跑增益对照 |
-| `tests/selftest.py` | 18 项自检（4 个夹具实例/3 类场景 + 注入 + 变异 + 包体卫生） |
+| `tests/selftest.py` | 23 项自检（4 个夹具实例/3 类场景 + 注入 + 变异 + 复跑篡改 + 包体卫生） |
 | `examples/minimal/` | 最小调用示例（**example，非正式案例结果**） |
 | `evidence-gain/` | 对照原始 JSON |
 | `GITHUB_URL.txt` | GitHub 链接（第一行） |

@@ -33,6 +33,19 @@ def main():
     if not isinstance(checks_wrap, dict):
         print(json.dumps({"status": "blocked", "reason": "checks_missing"}, ensure_ascii=False))
         return 2
+    recorded_hashes = checks_wrap.get("input_hashes")
+    stale = []
+    if not isinstance(recorded_hashes, dict) or not recorded_hashes:
+        stale.append("input_hashes_missing")
+    else:
+        for name, h in recorded_hashes.items():
+            p = os.path.join(work, name)
+            if not os.path.isfile(p) or C.sha256_file(p) != h:
+                stale.append(name)
+    if stale:
+        print(json.dumps({"status": "blocked", "reason": "stale_checks",
+                          "changed_after_check": stale}, ensure_ascii=False))
+        return 2
     hard = checks_wrap.get("hard_failed") or []
     soft = checks_wrap.get("soft_failed") or []
     if hard:

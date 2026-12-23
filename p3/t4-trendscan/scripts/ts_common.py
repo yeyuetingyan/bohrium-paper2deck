@@ -16,6 +16,34 @@ STATE_LABELS = {
     "cannot_determine": "无法确定",
 }
 REQUIRED_PRODUCTS = ["trends", "topic_evolution", "representative_works", "gaps"]
+TREND_BASES = ["yearly_counts", "topic_counts", "topic_year", "growth", "stages"]
+GAP_BASES = ["explicit_limitation", "unresolved_conflict", "method_failure", "evidence_gap"]
+STAGE_BASES = ["yearly_counts", "topic_counts", "topic_year", "evidence_review"]
+FORBIDDEN_TREND_BASES = {
+    "first_n_hits", "top_n_hits", "first_n_results", "top_n_results", "first_n_frontier",
+    "keyword_frequency", "keyword_hotness", "keyword_heat", "term_rename", "hot_keyword",
+}
+FORBIDDEN_GAP_BASES = {
+    "no_results", "no_hits", "not_found", "search_miss", "no_retrieval", "empty_search",
+}
+FORBIDDEN_MERGE_BASES = {
+    "alias_only", "synonym_only", "term_rename", "renamed_term", "name_change_only",
+    "术语替换", "换术语", "别名替换", "同义替换", "改名",
+    "sole_alias", "term_rename_only", "alias_as_new_topic",
+}
+SELECTION_FORBIDDEN_SUBSTR = (
+    "highestcitations", "highest_citations", "citationcount", "citation_count",
+    "totalcitations", "total_citations", "mostcited", "most_cited", "总被引", "被引最多",
+    "被引次数", "被引量", "引用数最高", "引用次数", "引用最高", "引用次数最高",
+    "按被引", "高被引排序", "高被引", "hindex", "hindex最高", "h指数", "h因子",
+    "引用量", "引用次数最高", "被引量最高",
+    "first_n", "first n", "top_n", "top n", "前n", "前 n", "检索前", "搜索结果前",
+)
+GAP_SCOPE_FORBIDDEN = (
+    "没检索到", "未检索到", "未检索", "没有检索到", "检索不到", "查不到", "检索无结果",
+    "无结果", "无相关结果", "没有结果", "没查到", "没有找到", "未找到", "未发现", "找不到",
+    "noresult", "noresults", "nothingfound", "notfound", "nomatching", "no result found",
+)
 
 
 def read_json(path, default=None):
@@ -55,7 +83,7 @@ def sha256_file(path):
 def norm(s):
     t = unicodedata.normalize("NFKC", str(s or "")).lower()
     t = re.sub(r"[\s\u3000]+", "", t)
-    t = re.sub(r"[，。；：、！？,.;:!?'\"“”‘’（）()\[\]{}—\-…·/\\]+", "", t)
+    t = re.sub(r"[，。；：、！？,.;:!?'\"“”‘’（）()\[\]{}—\-…·/\\_]+", "", t)
     return t
 
 
@@ -219,6 +247,73 @@ def _resolve_record_source(nr, docs):
         nr["source_resolved"] = False
         nr["source_why"] = "source_missing"
     return nr
+
+
+def _num_equal(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) < 1e-9
+    return a == b
+
+
+def evaluate_stat_basis(basis, stats):
+    """Validate one stat_basis{metric,selector,reported,slice} against stats.json."""
+    if not isinstance(basis, dict):
+        return False, None, "basis_not_object"
+    if not str(basis.get("slice") or "").strip():
+        return False, None, "slice_missing"
+    metric = str(basis.get("metric") or "")
+    sel = basis.get("selector")
+    if metric == "yearly_counts":
+        actual = (stats.get("yearly_counts") or {}).get(str(sel))
+    elif metric == "topic_counts":
+        actual = (stats.get("topic_counts") or {}).get(str(sel))
+    elif metric == "topic_year":
+        if isinstance(sel, dict):
+            actual = ((stats.get("topic_year") or {}).get(str(sel.get("topic"))) or {}).get(str(sel.get("year")))
+        else:
+            parts = str(sel or "").replace(":", "|").split("|")
+            actual = (((stats.get("topic_year") or {}).get(parts[0]) or {}).get(parts[1])
+                      if len(parts) == 2 else None)
+    elif metric == "growth":
+        if isinstance(sel, dict):
+            sel = sel.get("key") or sel.get("field")
+        actual = (stats.get("growth") or {}).get(str(sel)) if stats.get("growth") else None
+    elif metric == "stages":
+        if str(sel) in ("len", "count", "length"):
+            actual = len(stats.get("stages") or [])
+        else:
+            actual = next((s for s in (stats.get("stages") or []) if isinstance(s, dict)
+                           and str(s.get("stage")) == str(sel)), None)
+    elif metric == "year_range":
+        yr = stats.get("year_range") or []
+        if str(sel) == "start":
+            actual = yr[0] if yr else None
+        elif str(sel) == "end":
+            actual = yr[-1] if yr else None
+        elif str(sel) in ("len", "count"):
+            actual = len(yr)
+        elif str(sel) == "span":
+            actual = (yr[-1] - yr[0]) if len(yr) >= 2 else 0
+        else:
+            actual = None
+    elif metric in ("n_records", "n_included", "n_excluded"):
+        actual = stats.get(metric)
+    elif metric == "years":
+        actual = len(stats.get("years") or [])
+    elif metric in ("missing_year_ids", "source_missing_ids", "duplicate_record_ids"):
+        actual = len(stats.get(metric) or [])
+    else:
+        return False, None, "metric_not_allowed"
+    if actual is None:
+        return False, None, "selector_not_found"
+    reported = basis.get("reported")
+    if reported is None:
+        return False, actual, "reported_missing"
+    if not _num_equal(reported, actual):
+        return False, actual, "reported_mismatch"
+    return True, actual, "ok"
 
 
 def compute_stats(records):

@@ -45,7 +45,7 @@ def run(args):
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
-def build_fixture(root, boundary=False, bad_gap=False, bad_quote=False):
+def build_fixture(root, boundary=False, bad_gap=False, bad_quote=False, bad_pattern=None):
     inp = os.path.join(root, "input")
     w(os.path.join(inp, "case.json"), json.dumps({
         "case_id": "selftest-" + ("boundary" if boundary else "good"),
@@ -96,23 +96,42 @@ def build_fixture(root, boundary=False, bad_gap=False, bad_quote=False):
         "trends": [
             {"trend_id": "T1", "statement": "2020–2022 每年 1 条纳入记录，年度产出平稳。",
              "state": "directly_supported", "topic": "all",
+             "trend_basis": "yearly_counts",
+             "stat_basis": [{"metric": "yearly_counts", "selector": "2020", "reported": 1,
+                             "slice": "自检记录 R1–R3 按年统计"}],
              "evidence": [{"doc_id": "D001", "locator": "p001", "quote": q1}]},
             {"trend_id": "T2", "statement": "主题从钝化转向稳定性与评测协议。",
              "state": "reasonable_inference", "topic": "stability",
+             "trend_basis": "topic_counts",
+             "stat_basis": [{"metric": "topic_counts", "selector": "stability", "reported": 1,
+                             "slice": "自检记录 R1–R3 主题计数"}],
              "evidence": [{"doc_id": "D001", "locator": "p002",
                            "quote": "2021 年，R2 研究长期稳定性，报告 500 小时保持 82%。"}]}],
         "topic_evolution": [
-            {"evolution_id": "E1", "topic": "stability", "stage": "growth",
+            {"evolution_id": "E1", "topic": "stability", "canonical_topic": "stability",
+             "merge_basis": "topic_terms_from_records：按记录 topics 字段归并",
+             "stage": "growth", "stage_basis": "topic_year",
              "statement": "稳定性在 2021 出现并延续。", "state": "directly_supported",
              "evidence": [{"doc_id": "D001", "locator": "p002",
                            "quote": "2021 年，R2 研究长期稳定性，报告 500 小时保持 82%。"}]}],
         "representative_works": [
             {"rep_id": "RP1", "record_id": "R1", "stage": "early",
              "selection_basis": "method_first + stage_cover", "state": "directly_supported",
-             "evidence": [{"doc_id": "D001", "locator": "p001", "quote": q1}]}],
+             "evidence": [{"doc_id": "D001", "locator": "p001", "quote": q1}]},
+            {"rep_id": "RP2", "record_id": "R2", "stage": "middle",
+             "selection_basis": "stability milestone + stage_cover", "state": "directly_supported",
+             "evidence": [{"doc_id": "D001", "locator": "p002",
+                           "quote": "2021 年，R2 研究长期稳定性，报告 500 小时保持 82%。"}]},
+            {"rep_id": "RP3", "record_id": "R3", "stage": "late",
+             "selection_basis": "protocol gap report + stage_cover", "state": "directly_supported",
+             "evidence": [{"doc_id": "D001", "locator": "p003",
+                           "quote": "2022 年，R3 指出缺少统一老化协议与长期户外数据。"}]}],
         "gaps": [
             {"gap_id": "G1", "statement": "缺少统一老化协议与长期户外数据。",
-             "state": "directly_supported", "search_scope": "材料全部段落",
+             "state": "directly_supported", "gap_basis": "explicit_limitation",
+             "search_scope": "材料全部段落",
+             "stat_basis": [{"metric": "topic_counts", "selector": "protocol", "reported": 1,
+                             "slice": "自检记录主题计数"}],
              "evidence": [{"doc_id": "D001", "locator": "p003",
                            "quote": "2022 年，R3 指出缺少统一老化协议与长期户外数据。"}],
              "exclusion_evidence": gap_ex}],
@@ -124,6 +143,30 @@ def build_fixture(root, boundary=False, bad_gap=False, bad_quote=False):
                              "evidence": [{"doc_id": "D001", "locator": "p003",
                                            "quote": "2022 年，R3 指出缺少统一老化协议与长期户外数据。"}]}]
         ana["uncertainty"].append("materials/z_missing_notes.txt 为空，无法纳入；保留为缺失输入。")
+    if bad_pattern == "first_n":
+        ana["trends"][0]["trend_basis"] = "first_n_hits"
+    elif bad_pattern == "first_n_cn":
+        ana["trends"][0]["trend_basis"] = "前N条当前沿"
+    elif bad_pattern == "keyword_hot":
+        ana["trends"][0]["trend_basis"] = "keyword_frequency"
+    elif bad_pattern == "term_rename":
+        ana["topic_evolution"][0]["merge_basis"] = "alias_only"
+    elif bad_pattern == "term_rename_phrase":
+        ana["topic_evolution"][0]["merge_basis"] = "把旧称用新术语替换后作为新兴主题"
+    elif bad_pattern == "canonical_empty":
+        ana["topic_evolution"][0]["canonical_topic"] = ""
+    elif bad_pattern == "highest_citations":
+        ana["representative_works"][0]["selection_basis"] = "highest_citations"
+    elif bad_pattern == "highest_citations_natural":
+        ana["representative_works"][0]["selection_basis"] = "被引次数最高"
+    elif bad_pattern == "no_results":
+        ana["gaps"][0]["gap_basis"] = "no_results"
+        ana["gaps"][0]["search_scope"] = "检索不到结果"
+    elif bad_pattern == "no_results_natural":
+        ana["gaps"][0]["gap_basis"] = "evidence_gap"
+        ana["gaps"][0]["search_scope"] = "未检索到相关文献"
+    elif bad_pattern == "bad_stat":
+        ana["trends"][0]["stat_basis"][0]["reported"] = 0
     jwrite(os.path.join(inp, "analysis.json"), ana)
     return inp
 
@@ -162,8 +205,9 @@ def main():
         rcs, outs = pipeline(inp, work, out)
         res = jread(os.path.join(out, "result.json"))
         add("A1 prep/compute/check/assemble rc0", rcs == [0, 0, 0, 0], rcs)
-        add("A2 status ok and 12/12 checks pass", res.get("status") == "ok" and
-            all(c["status"] == "pass" for c in res.get("checks", [])), (res.get("status"), res.get("failed_hard")))
+        add("A2 status ok and 16/16 checks pass", res.get("status") == "ok" and
+            all(c["status"] == "pass" for c in res.get("checks", [])) and len(res.get("checks", [])) == 16,
+            (res.get("status"), res.get("failed_hard")))
         add("A3 four products present", set(res["products"].keys()) == {"trends", "topic_evolution", "representative_works", "gaps"} and
             all(len(res["products"][k]) >= 1 for k in res["products"]), {k: len(v) for k, v in res["products"].items()})
         add("A4 evidence matrix rows with quote_verified", len(res.get("evidence_matrix", [])) >= 5 and
@@ -177,6 +221,18 @@ def main():
         add("A7 stats yearly counts and growth", stats.get("yearly_counts") == {"2020": 1, "2021": 1, "2022": 1} and
             stats.get("year_range") == [2020, 2022] and stats.get("growth", {}).get("delta") == 0,
             (stats.get("yearly_counts"), stats.get("growth")))
+        add("A8 search protocol/time slice/rules present and stage coverage",
+            "protocol_and_scope_present" in [c["check"] for c in res.get("checks", []) if c["status"] == "pass"] and
+            "representative_stage_coverage" in [c["check"] for c in res.get("checks", []) if c["status"] == "pass"],
+            [c["check"] for c in res.get("checks", []) if c["check"] in
+             ("protocol_and_scope_present", "representative_stage_coverage")])
+        stale_ana = jread(os.path.join(work, "analysis.json"))
+        stale_ana["trends"][0]["trend_basis"] = "first_n_hits"
+        jwrite(os.path.join(work, "analysis.json"), stale_ana)
+        rc_st, so_st, _ = run([os.path.join(SCRIPTS, "ts_assemble.py"), "--work", work,
+                               "--out", os.path.join(a, "out_stale")])
+        add("A9 stale checks blocked when analysis changes after check",
+            rc_st == 2 and "stale_checks" in so_st and "analysis.json" in so_st, (rc_st, so_st))
 
         # B boundary missing + conflict fixture
         b = os.path.join(td, "boundary"); inp_b = build_fixture(b, boundary=True)
@@ -232,6 +288,33 @@ def main():
         chk_m = jread(os.path.join(mwork, "checks.json"))
         add("D2 mutation REQUIRE_GAP_EXCLUSION=False flips rc1 -> rc0", rc_m == 0 and
             "gap_exclusion_evidence" not in chk_m.get("failed_hard", []), (rc_m, chk_m.get("failed_hard")))
+
+        # F anti-pattern guards: all five official errors + stat mismatch must fail red
+        pattern_cases = [
+            ("first_n", "first_n_frontier", "anti_pattern_guards"),
+            ("first_n_cn", "first_n_frontier", "anti_pattern_guards"),
+            ("keyword_hot", "keyword_hotness_trend", "anti_pattern_guards"),
+            ("term_rename", "term_rename_topic", "anti_pattern_guards"),
+            ("term_rename_phrase", "term_rename_topic", "anti_pattern_guards"),
+            ("canonical_empty", "term_rename_topic", "anti_pattern_guards"),
+            ("highest_citations", "highest_citations_rep", "anti_pattern_guards"),
+            ("highest_citations_natural", "highest_citations_rep", "anti_pattern_guards"),
+            ("no_results", "no_results_gap", "anti_pattern_guards"),
+            ("no_results_natural", "no_results_gap", "anti_pattern_guards"),
+            ("bad_stat", "reported_mismatch", "statistical_support"),
+        ]
+        for tag, marker, check_name in pattern_cases:
+            root = os.path.join(td, "pat_" + tag)
+            inp_p = build_fixture(root, bad_pattern=tag)
+            wp, op = os.path.join(root, "work"), os.path.join(root, "out")
+            rcs_p, _ = pipeline(inp_p, wp, op)
+            chk_p = jread(os.path.join(wp, "checks.json"))
+            res_p = jread(os.path.join(op, "result.json"))
+            add("F-%s must fail red naming %s/%s" % (tag, check_name, marker),
+                rcs_p[2] == 1 and rcs_p[3] == 2 and res_p.get("status") == "blocked" and
+                check_name in chk_p.get("hard_failed", []) and
+                marker in json.dumps(chk_p, ensure_ascii=False),
+                (rcs_p, chk_p.get("hard_failed"), chk_p.get("detail", "")[:120]))
 
         # E hygiene
         n, total, mx, bad, pyc = count_files()

@@ -46,7 +46,7 @@
       "link_id": "L1",
       "from": "K1",
       "to": "K2",
-      "basis": "shared_annotation",
+      "basis": "shared_topic",
       "evidence": [
         {"annotation_id": "A4"}
       ]

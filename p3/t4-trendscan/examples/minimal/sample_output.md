@@ -4,7 +4,7 @@
 
 - `case_id`: `minimal-trend-demo`
 - `status`: `ok`
-- `checks`: 12/12 pass
+- `checks`: 16/16 pass（12 硬 + 4 软；含 `statistical_support`、`anti_pattern_guards`、`protocol_and_scope_present`、`representative_stage_coverage`）
 - `result.products`: `trends=2`、`topic_evolution=2`、`representative_works=3`、`gaps=1`
 - `evidence_matrix`（16 行：12 行产品/gap 证据 + 4 行 `record_screening`；`records` 表 5 条含 excluded R5）：
   - `T1`：`D001/p001`，`state=directly_supported`，`quote_verified=true`

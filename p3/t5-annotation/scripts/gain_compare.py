@@ -72,15 +72,25 @@ def main():
                 search_out = json.loads(p.stdout) if p.stdout.strip().startswith("{") else {}
         skill_seconds = round(time.perf_counter() - t1, 4)
         res = load(os.path.join(out, "result.json"))
+        manifest = load(os.path.join(out, "library_manifest.json"))
+        op_log = load(os.path.join(out, "operation_log.json"))
         search_out = search_out or {}
         entries = res.get("entries") or []
         anns_out = res.get("annotations") or []
         dup = res.get("duplicates") or []
+        lib_out = res.get("library") or {}
         cap_names = ["file_inventory", "annotations_with_types", "entries_with_evidence",
-                     "links", "duplicates", "search_index"]
+                     "links", "duplicates", "version_diffs", "directory_permission_source",
+                     "closed_loop_operation_log", "replay_record", "search_index"]
         base_caps = [False] * len(cap_names)
-        skill_caps = [bool(res.get("library", {}).get("files")), bool(anns_out), bool(entries),
-                      bool(res.get("links")), bool(dup), bool(res.get("search_index", {}).get("postings_count"))]
+        version_diffs = sum(len(g.get("diffs") or []) for g in (lib_out.get("version_groups") or []))
+        meta_ok = bool(lib_out.get("directory_tree")) and bool(lib_out.get("directories")) and all(
+            isinstance(f.get(k), dict) for f in (lib_out.get("files") or []) for k in ("permission", "source", "metadata"))
+        op_ok = len(res.get("closed_loop") or []) == 4 and len(op_log.get("stages") or []) == 4
+        replay_ok = bool((op_log.get("replay") or {}).get("commands")) and len((op_log.get("replay") or {}).get("outputs") or {}) == 7
+        skill_caps = [bool(lib_out.get("files")), bool(anns_out), bool(entries),
+                      bool(res.get("links")), bool(dup), version_diffs > 0, meta_ok,
+                      op_ok, replay_ok, bool(res.get("search_index", {}).get("postings_count"))]
         types_needed = ["highlight", "underline", "margin", "handwriting"]
         skill_types = sum(1 for t in types_needed if any(a.get("type") == t for a in anns_out))
         base_types = 0
@@ -107,8 +117,8 @@ def main():
                         (len(evidence_targets) - skill_ev) + (len(dup_targets) - skill_dup) + (1 - skill_search))
         gain = {
             "case": "T5 annotation",
-            "baseline_definition": "deterministic no-Skill control: plain quote snippets only; no structured annotations/entries/evidence links/duplicate flags/search index; not an LLM or leaderboard score",
-            "fixture": "examples/minimal (6 annotations incl. duplicate A6, duplicate file article_copy.md, 2 entries, 3 claims, 1 link, search query encapsulation 82%)",
+            "baseline_definition": "deterministic no-Skill control: plain quote snippets only; no structured annotations/entries/evidence links/duplicate flags/version diffs/coverage/operation log/search index; not an LLM or leaderboard score",
+            "fixture": "examples/minimal (6 annotations incl. duplicate A6, duplicate file article_copy.md, 2 entries, 3 claims, 1 link, directory metadata, operation log + replay record, search query encapsulation 82%)",
             "quality": {
                 "official_capability_completion": {"base": sum(base_caps), "skill": sum(skill_caps), "total": len(cap_names)},
                 "annotation_type_recall": {"base": base_types, "skill": skill_types, "total": len(types_needed)},
@@ -144,7 +154,8 @@ def main():
         "status": res.get("status"), "result": res.get("result"), "checks": res.get("checks"),
         "annotations": anns_out, "entries": entries, "links": res.get("links"),
         "conflicts": res.get("conflicts"), "duplicates": dup, "missing": res.get("missing"),
-        "search_index": res.get("search_index"), "search_output": search_out,
+        "closed_loop": res.get("closed_loop"), "library_manifest": manifest,
+        "operation_log": op_log, "search_index": res.get("search_index"), "search_output": search_out,
     })
     save(os.path.join(args.out_dir, "t5-gain.json"), gain)
     print(json.dumps(gain["net_gain"], ensure_ascii=False))

@@ -21,6 +21,7 @@ def main():
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
     work = args.work
+    t0 = C.utc_now()
     lib = C.read_json(os.path.join(work, "library.json"), {}) or {}
     docs = lib.get("docs") or []
     notes = C.read_json(os.path.join(work, "notes.json"), {}) or {}
@@ -81,6 +82,19 @@ def main():
         })
     entry_ids = {e["entry_id"] for e in entries_out}
 
+    def entry_context(e):
+        topics = set(str(x) for x in (e.get("topics") or [])) | set(str(x) for x in (e.get("tags") or []))
+        ann_ids, doc_ids = set(), set()
+        for c in e.get("claims", []):
+            ann_ids.update(str(x) for x in (c.get("annotation_ids") or []))
+            for ev in c.get("evidence", []):
+                if ev.get("annotation_id"):
+                    ann_ids.add(str(ev.get("annotation_id")))
+                if ev.get("doc_id"):
+                    doc_ids.add(str(ev.get("doc_id")))
+        return topics, ann_ids, doc_ids
+
+    entry_ctx = {e["entry_id"]: entry_context(e) for e in entries_out}
     links_out = []
     for l in notes.get("links") or []:
         if not isinstance(l, dict):
@@ -93,11 +107,39 @@ def main():
                            "page": (para or {}).get("page"), "locator": (para or {}).get("para_id"),
                            "quote": ev.get("quote") if isinstance(ev, dict) and ev.get("quote") else (ann_by_id.get((ev or {}).get("annotation_id"), {}) or {}).get("quote"),
                            "quote_verified": bool(ok), "why": why})
-        links_out.append({"link_id": str(l.get("link_id") or ""), "from": str(l.get("from") or ""),
-                          "to": str(l.get("to") or ""), "basis": str(l.get("basis") or ""),
+        frm, to = str(l.get("from") or ""), str(l.get("to") or "")
+        basis = str(l.get("basis") or "")
+        basis_ok, basis_reason = False, "entry_not_found"
+        if frm in entry_ids and to in entry_ids:
+            ft, fa, fd = entry_ctx.get(frm, (set(), set(), set()))
+            tt, ta, td = entry_ctx.get(to, (set(), set(), set()))
+            ev_docs = {str(e.get("doc_id")) for e in ev_res if e.get("doc_id")}
+            ev_anns = {str(e.get("annotation_id")) for e in ev_res if e.get("annotation_id")}
+            if basis == "shared_topic":
+                shared = sorted(ft & tt)
+                basis_ok = bool(shared)
+                basis_reason = "shared=" + ",".join(shared[:5]) if shared else "no_shared_topic_or_tag"
+            elif basis == "shared_document":
+                shared = sorted((fd & td) & ev_docs) if ev_docs else sorted(fd & td)
+                basis_ok = bool(shared)
+                basis_reason = "shared_doc=" + ",".join(shared[:5]) if shared else "no_shared_document"
+            elif basis == "shared_annotation":
+                shared = sorted((fa & ta) & ev_anns) if ev_anns else sorted(fa & ta)
+                basis_ok = bool(shared)
+                basis_reason = "shared_annotation=" + ",".join(shared[:5]) if shared else "no_shared_annotation"
+            elif basis == "explicit_note":
+                basis_ok = bool(ev_res) and all(e.get("quote_verified") for e in ev_res)
+                basis_reason = "explicit_note_with_evidence" if basis_ok else "explicit_note_evidence_unverified"
+            else:
+                basis_reason = "basis_invalid"
+        else:
+            basis_ok = False
+        links_out.append({"link_id": str(l.get("link_id") or ""), "from": frm,
+                          "to": to, "basis": basis,
                           "evidence": ev_res,
-                          "from_exists": str(l.get("from") or "") in entry_ids,
-                          "to_exists": str(l.get("to") or "") in entry_ids})
+                          "from_exists": frm in entry_ids,
+                          "to_exists": to in entry_ids,
+                          "basis_ok": basis_ok, "basis_reason": basis_reason})
 
     conflicts_out = []
     for cf in notes.get("conflicts") or []:
@@ -201,7 +243,7 @@ def main():
         toks = set()
         for t in texts:
             toks.update(tokenize(t))
-        for tok in toks:
+        for tok in sorted(toks):
             postings.setdefault(tok, []).append(e["entry_id"])
         for facet, key in (("topics", "topics"), ("tags", "tags"), ("entities", "entities")):
             for v in e.get(key) or []:
@@ -217,7 +259,36 @@ def main():
         "build_errors": errors, "annotation_count": len(anns),
     })
     C.write_json(os.path.join(work, "index.json"), index)
-    print(json.dumps({"entries": len(entries_out), "links": len(links_out),
+    claim_count = sum(len(e.get("claims") or []) for e in entries_out)
+    build_recoveries = []
+    for d in duplicates_out:
+        if d.get("source") == "auto":
+            build_recoveries.append({"recovery_id": "RC_%s" % d.get("duplicate_id"),
+                                     "trigger": d.get("kind"), "target": d.get("duplicate_id"),
+                                     "action": d.get("action") or "保留主项并显式标重复，不静默合并",
+                                     "status": "flagged_duplicate"})
+    for i, err in enumerate(errors, 1):
+        build_recoveries.append({"recovery_id": "RC_build_%d" % i, "trigger": err.get("why"),
+                                 "target": err.get("claim_id"),
+                                 "action": "保留错误 claim 的未通过证据记录，交由 hard check 阻断并可在修复后重跑",
+                                 "status": "flagged_failure"})
+    C.append_stage(work, {
+        "stage": "structure", "label": "笔记结构化、知识关联与检索入库",
+        "script": "an_build.py", "script_sha256": C.sha256_file(__file__),
+        "started_at": t0, "finished_at": C.utc_now(), "status": "done", "artifact_dir": "work",
+        "counts": {"entries": len(entries_out), "claims": claim_count, "links": len(links_out),
+                   "links_basis_ok": sum(1 for l in links_out if l.get("basis_ok")),
+                   "conflicts": len(conflicts_out), "duplicates": len(duplicates_out),
+                   "missing": len(missing_out), "build_errors": len(errors),
+                   "index_terms": len(postings), "index_entries": len(entries_out)},
+        "artifacts": C.file_hashes(work, ["entries.json", "index.json"]),
+        "skipped": [], "failures": [{"kind": "build_error", "claim_id": e.get("claim_id"),
+                                     "annotation_id": e.get("annotation_id"), "reason": e.get("why")}
+                                    for e in errors],
+        "recoveries": build_recoveries,
+    })
+    print(json.dumps({"entries": len(entries_out), "claims": claim_count, "links": len(links_out),
+                      "links_basis_ok": sum(1 for l in links_out if l.get("basis_ok")),
                       "conflicts": len(conflicts_out), "duplicates": len(duplicates_out),
                       "missing": len(missing_out), "build_errors": len(errors),
                       "index_terms": len(postings)}, ensure_ascii=False))

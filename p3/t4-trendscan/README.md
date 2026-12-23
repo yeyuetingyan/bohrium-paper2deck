@@ -13,7 +13,7 @@
 | `SUBMISSION.md` | 好任务/好作品/好效果与公开链接 |
 | `scripts/ts_*.py` | prep / compute / check / assemble 与公共原语 |
 | `scripts/gain_compare.py` | 可复跑增益对照 |
-| `tests/selftest.py` | 18 项自检（3 组夹具 + 注入 + 变异 + 包体卫生） |
+| `tests/selftest.py` | 31 项自检（3 组夹具 + 11 个反模式/统计注入 + stale checks 拦截 + 变异 + 包体卫生） |
 | `examples/minimal/` | 最小调用示例（**example，非正式案例结果**） |
 | `evidence-gain/` | 对照原始 JSON |
 | `GITHUB_URL.txt` | GitHub 链接（第一行） |

@@ -1,12 +1,12 @@
 {
   "case": "T5 annotation",
-  "baseline_definition": "deterministic no-Skill control: plain quote snippets only; no structured annotations/entries/evidence links/duplicate flags/search index; not an LLM or leaderboard score",
-  "fixture": "examples/minimal (6 annotations incl. duplicate A6, duplicate file article_copy.md, 2 entries, 3 claims, 1 link, search query encapsulation 82%)",
+  "baseline_definition": "deterministic no-Skill control: plain quote snippets only; no structured annotations/entries/evidence links/duplicate flags/version diffs/coverage/operation log/search index; not an LLM or leaderboard score",
+  "fixture": "examples/minimal (6 annotations incl. duplicate A6, duplicate file article_copy.md, 2 entries, 3 claims, 1 link, directory metadata, operation log + replay record, search query encapsulation 82%)",
   "quality": {
     "official_capability_completion": {
       "base": 0,
-      "skill": 6,
-      "total": 6
+      "skill": 10,
+      "total": 10
     },
     "annotation_type_recall": {
       "base": 0,
@@ -30,17 +30,17 @@
     },
     "checks_passed": {
       "base": 0,
-      "skill": 13,
-      "total": 13
+      "skill": 18,
+      "total": 18
     }
   },
   "efficiency": {
     "wall_seconds": {
       "base": 0.0,
-      "skill": 0.7978
+      "skill": 1.2444
     },
     "manual_rework_items": {
-      "base": 16,
+      "base": 20,
       "skill": 0
     },
     "needed_rerun_rounds": {
@@ -55,9 +55,9 @@
     "entry_evidence_recall_pp": 100.0,
     "duplicate_group_flags_pp": 100.0,
     "search_top_hit_pp": 100,
-    "manual_rework_items_reduced": 16,
+    "manual_rework_items_reduced": 20,
     "needed_rerun_rounds_reduced": 1,
-    "wall_seconds_added": 0.7978
+    "wall_seconds_added": 1.2444
   },
   "raw_outputs": {
     "baseline": "t5-base.json",
