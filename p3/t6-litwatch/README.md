@@ -4,14 +4,19 @@
 
 ## 快速开始
 
+容器内 Skill 安装在 `/skills/weekly-skill`（先读 `/input/case.json` 与 `/input/task.md`，有 `environment/resources.yaml` 一并读取）：
+
 ```bash
-python scripts/lw_prep.py --input /input --work /app/work
-python scripts/lw_scan.py --work /app/work
-python scripts/lw_check.py --work /app/work
-python scripts/lw_assemble.py --input /input --work /app/work --out /app/output
-python scripts/lw_replay.py --input /input --work /app/work --out /app/output
-python tests/selftest.py
+SK=/skills/weekly-skill
+python $SK/scripts/lw_prep.py --input /input --work /app/work
+python $SK/scripts/lw_scan.py --work /app/work
+python $SK/scripts/lw_check.py --work /app/work
+python $SK/scripts/lw_assemble.py --input /input --work /app/work --out /app/output
+python $SK/scripts/lw_replay.py --input /input --work /app/work --out /app/output
+python $SK/tests/selftest.py
 ```
+
+`subscription.json` 不是必需输入：`lw_prep.py` 支持只有 `case.json` 的形态，可按题面补全 `work/subscription.json` 后继续。
 
 ## 文件
 
@@ -24,7 +29,8 @@ python tests/selftest.py
 | `STATUS.md` | 当前版本状态与未验证项 |
 | `scripts/` | 纯标准库实现 |
 | `examples/minimal/` | **示例数据（非官方题目材料）** |
-| `tests/selftest.py` | 两窗夹具、负向注入、变异、恢复、幂等、包体预检 |
+| `templates/` | 订阅模板、去重键规则表、快照样本（**示例/合成数据**） |
+| `tests/selftest.py` | 两窗夹具、case.json-only 入口、output_contract 镜像、负向注入、变异、恢复、幂等、包体预检 |
 | `GITHUB_URL.txt` | 公开作品链接第一行（待 lead 同步推送） |
 
 ## 关键边界

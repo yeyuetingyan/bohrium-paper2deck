@@ -1,0 +1,28 @@
+{
+  "_note": "示例模板（非官方题目配置）：复制到 work/subscription.json 后按 task.md/case.json 填真实字段。",
+  "subscription_id": "example-subscription-id",
+  "topic": "示例主题（请替换为真实主题）",
+  "query": "示例查询式（请替换为真实查询）",
+  "sources": ["crossref", "europepmc", "publisher"],
+  "window": {
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-08T00:00:00Z",
+    "timezone": "UTC"
+  },
+  "watermark": "2026-01-01T00:00:00Z",
+  "dedupe": {
+    "key_priority": ["doi", "arxiv_id", "title_year_first_author"],
+    "title_normalization": "casefold_strip_punctuation",
+    "preprint_published_merge": true
+  },
+  "alerts": {
+    "types": ["new_paper", "preprint_to_published", "version_update", "retraction", "correction"],
+    "suppress_delayed_index": true,
+    "max_per_window": 20,
+    "quiet_hours": null,
+    "dedupe_key": "subscription_id+window.end+work_id+version"
+  },
+  "lookback_days": 0,
+  "continuity_note": "",
+  "notes": "示例模板；不要把示例日期/主题当作正式案例结果。"
+}

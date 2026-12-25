@@ -1,5 +1,5 @@
 {
-  "wall_ms": 1050.26,
+  "wall_ms": 1102.86,
   "rcs": [
     0,
     0,
@@ -7,7 +7,7 @@
     0,
     0
   ],
-  "status": "ok",
+  "status": "partial",
   "n_records": 3,
   "n_works": 3,
   "n_new": 1,

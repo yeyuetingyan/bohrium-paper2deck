@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -92,7 +93,22 @@ def make_window2(root, prior_path):
         fh.write("# Selftest task window 2\nNew window 2026-12-01..2026-12-08 with prior snapshot.\n")
     jdump(os.path.join(inp, "subscription.json"), make_sub("sub-selftest", "2026-12-01T00:00:00Z",
                                                           "2026-12-08T00:00:00Z"))
-    shutil.copyfile(prior_path, os.path.join(inp, "prior_snapshot.json"))
+    # Add a prior-snapshot work that is not returned in this window; snapshot_next must carry it.
+    prior = jload(prior_path)
+    prior.setdefault("works", {})["doi:10.1000/carry"] = {
+        "work_id": "doi:10.1000/carry", "doi": "10.1000/carry", "arxiv_id": None,
+        "title_norm": "carried forward known paper",
+        "version_hashes": ["carryhash_0001"], "latest_version_hash": "carryhash_0001",
+        "status": "active",
+        "versions": [{
+            "version_hash": "carryhash_0001", "title": "Carried forward known paper",
+            "doi": "10.1000/carry", "arxiv_id": None, "journal": "Journal of Tests",
+            "authors": ["Carry Author"], "published_date": "2026-11-15T00:00:00Z",
+            "updated_date": None, "imported_at": None, "event_date": "2026-11-15T00:00:00Z",
+            "status": "active", "source_type": "publisher",
+        }],
+    }
+    jdump(os.path.join(inp, "prior_snapshot.json"), prior)
     jdump(os.path.join(inp, "source1.json"), {"records": [
         rec("W1", "Preprint to published paper", doi="10.1000/pub1", authors=["Alice Zhang"],
             journal="Journal of Tests", published="2026-12-05", source_type="publisher"),
@@ -206,9 +222,14 @@ def main():
               res["window"]["previous_end"] == "2026-12-01T00:00:00Z",
               res["window"])
         check("snapshot_next_contract",
-              set(res["snapshot_next"]["works"]) == {w["work_id"] for w in res["works"]} and
+              {w["work_id"] for w in res["works"]}.issubset(set(res["snapshot_next"]["works"])) and
               {a["alert_key"] for a in res["alerts"]}.issubset(set(res["snapshot_next"]["delivered_alert_keys"])),
               res["snapshot_next"]["window"])
+        check("snapshot_carries_forward_known_work",
+              "doi:10.1000/carry" in res["snapshot_next"]["works"] and
+              res["snapshot_next"]["works"]["doi:10.1000/carry"]["version_hashes"] == ["carryhash_0001"] and
+              res["snapshot_next"]["works"]["doi:10.1000/carry"].get("carried_forward") is True,
+              res["snapshot_next"]["works"].get("doi:10.1000/carry"))
         sc_fields = (res.get("scoring_contract") or {}).get("fields") or {}
         required_terms = ["任务完成度", "结果正确性", "结果完整性", "结果可核验性",
                           "质量增益", "效率增益", "增益可验证性",
@@ -308,6 +329,12 @@ def main():
         prior = jload(os.path.join(idem_work, "snapshot_prev.json"))
         prior["delivered_alert_keys"] = sorted(set(prior.get("delivered_alert_keys") or []) | {key_new})
         jdump(os.path.join(idem_work, "snapshot_prev.json"), prior)
+        # Keep the prep-time prior snapshot hash in sync (as a fresh prep would record it).
+        with open(os.path.join(idem_work, "snapshot_prev.json"), "rb") as fh:
+            new_prior_sha = hashlib.sha256(fh.read()).hexdigest()
+        lib = jload(os.path.join(idem_work, "library.json"))
+        lib.setdefault("hashes", {})["prior_snapshot_sha256"] = new_prior_sha
+        jdump(os.path.join(idem_work, "library.json"), lib)
         p = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", idem_work)
         p_chk = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", idem_work)
         d_idem = jload(os.path.join(idem_work, "delta.json"))
@@ -317,6 +344,51 @@ def main():
               any(s.get("alert_key") == key_new and s.get("reason") == "already_delivered_idempotent"
                   for s in d_idem["suppressed"]),
               {"alerts": len(d_idem["alerts"]), "suppressed": d_idem["suppressed"]})
+
+        # Case.json-only fixture (Harbor contract: /input may contain only case.json + task.md).
+        ci = os.path.join(td, "caseonly", "input")
+        os.makedirs(ci, exist_ok=True)
+        contract_fields = ["case_id", "status", "summary", "new_items", "alerts", "sources",
+                           "uncertainty", "change_records", "custom_metric"]
+        jdump(os.path.join(ci, "case.json"), {
+            "case_id": "selftest-caseonly-001",
+            "title": "Case.json-only selftest",
+            "topic": "Case json only watch",
+            "query": "case json only watch",
+            "window": {"start": "2026-12-01T00:00:00Z", "end": "2026-12-08T00:00:00Z",
+                       "timezone": "UTC"},
+            "sources": ["crossref"],
+            "output_contract": {"required": contract_fields},
+        })
+        cw, co = os.path.join(td, "caseonly", "work"), os.path.join(td, "caseonly", "out")
+        p_prep = run(os.path.join(SCRIPTS, "lw_prep.py"), "--input", ci, "--work", cw)
+        check("casejson_only_prep_rc0",
+              p_prep.returncode == 0 and os.path.exists(os.path.join(cw, "subscription.json")) and
+              os.path.exists(os.path.join(cw, "records.json")),
+              p_prep.stdout + p_prep.stderr)
+        p_scan = run(os.path.join(SCRIPTS, "lw_scan.py"), "--work", cw)
+        p_chk = run(os.path.join(SCRIPTS, "lw_check.py"), "--work", cw)
+        p_asm = run(os.path.join(SCRIPTS, "lw_assemble.py"), "--input", ci, "--work", cw, "--out", co)
+        co_res = jload(os.path.join(co, "result.json")) if p_asm.returncode == 0 else {}
+        check("casejson_only_pipeline_rc0",
+              p_scan.returncode == 0 and p_chk.returncode == 0 and p_asm.returncode == 0 and
+              (jload(os.path.join(cw, "checks.json")).get("status") == "pass"),
+              {"scan": p_scan.returncode, "check": p_chk.returncode, "assemble": p_asm.returncode,
+               "out": (p_scan.stdout + p_chk.stdout + p_asm.stdout)[-500:]})
+        check("casejson_only_output_contract_mirrored",
+              co_res.get("case_id") == "selftest-caseonly-001" and
+              all(k in co_res for k in contract_fields) and
+              co_res.get("custom_metric") is None and
+              (co_res.get("contract") or {}).get("declared_fields") == contract_fields and
+              (co_res.get("contract") or {}).get("unresolved") == ["custom_metric"],
+              {"case_id": co_res.get("case_id"), "contract": co_res.get("contract"),
+               "missing": [k for k in contract_fields if k not in co_res]})
+        check("casejson_only_marks_empty_window_honestly",
+              co_res.get("status") == "partial" and co_res.get("new_items") == [] and
+              any(f.get("reason") == "no_records_parsed" for f in co_res.get("failures") or []) and
+              any(r.get("reason") == "empty_window_explicit" for r in co_res.get("recoveries") or []),
+              {"status": co_res.get("status"), "failures": co_res.get("failures")[:3],
+               "recoveries": co_res.get("recoveries")})
 
         # Package hygiene
         files, total, maxf, bad_ext, pycache, symlinks = [], 0, (None, 0), [], [], []

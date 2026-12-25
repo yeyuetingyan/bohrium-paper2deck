@@ -1,0 +1,44 @@
+{
+  "_note": "示例快照（合成数据，非正式案例结果）：展示 snapshot_prev/snapshot_next 的可复用结构；请勿当作真实检索记录。",
+  "subscription_id": "example-subscription-id",
+  "window": {
+    "start": "2025-12-25T00:00:00Z",
+    "end": "2026-01-01T00:00:00Z",
+    "timezone": "UTC"
+  },
+  "works": {
+    "doi:10.1000/example-known": {
+      "work_id": "doi:10.1000/example-known",
+      "doi": "10.1000/example-known",
+      "arxiv_id": null,
+      "title_norm": "example known paper",
+      "version_hashes": ["examplehash_0001"],
+      "latest_version_hash": "examplehash_0001",
+      "status": "active",
+      "versions": [
+        {
+          "version_hash": "examplehash_0001",
+          "title": "Example known paper",
+          "doi": "10.1000/example-known",
+          "arxiv_id": null,
+          "journal": "Example Journal",
+          "authors": ["Example Author"],
+          "published_date": "2025-12-28T00:00:00Z",
+          "updated_date": null,
+          "imported_at": null,
+          "event_date": "2025-12-28T00:00:00Z",
+          "status": "active",
+          "source_type": "publisher"
+        }
+      ]
+    }
+  },
+  "delivered_alert_keys": ["example_alert_key_do_not_use"],
+  "alert_policy": {
+    "types": ["new_paper", "preprint_to_published", "version_update", "retraction", "correction"],
+    "suppress_delayed_index": true,
+    "max_per_window": 20
+  },
+  "query": "example query",
+  "updated_marker": "2026-01-01T00:00:00Z"
+}

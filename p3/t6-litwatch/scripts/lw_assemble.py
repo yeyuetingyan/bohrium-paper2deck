@@ -234,6 +234,16 @@ def main():
         "trace": {"steps": trace_summary["steps"], "recoveries": trace_summary["recoveries"],
                   "n_steps": trace_summary["n_steps"], "n_recoveries": trace_summary["n_recoveries"]},
         "source_files": source_files,
+        "summary": {
+            "n_works": len(delta.get("works") or []),
+            "n_new_items": len(delta.get("new_items") or []),
+            "n_newly_indexed": len(delta.get("newly_indexed") or []),
+            "n_updates": len(delta.get("updates") or []),
+            "n_retractions": len(delta.get("retractions") or []),
+            "n_corrections": len(delta.get("corrections") or []),
+            "n_alerts": len(delta.get("alerts") or []),
+            "n_suppressed": len(delta.get("suppressed") or []),
+        },
         "change_records": [
             {"change": "initial_classification", "detail": "new_items only includes in-window first-seen works; delayed index separated"},
             {"change": "dedupe", "detail": "DOI/arXiv/title+year+author merged; duplicate versions keep all source locators"},
@@ -246,6 +256,7 @@ def main():
         "output_files": ["result.json", "new_items.json", "updates.json", "alerts.json",
                          "snapshot_next.json", "report.md", "replay.md", "trace.jsonl"],
     }
+    result = C.mirror_contract(library.get("case") if isinstance(library, dict) else {}, result)
     C.write_json(os.path.join(out_dir, "result.json"), result)
     C.write_json(os.path.join(out_dir, "new_items.json"), {"window": win, "items": result["new_items"]})
     C.write_json(os.path.join(out_dir, "updates.json"), {"window": win, "items": result["updates"],

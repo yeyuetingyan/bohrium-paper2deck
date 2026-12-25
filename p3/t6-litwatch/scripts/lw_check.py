@@ -281,7 +281,7 @@ def check_all(library, records_doc, sub, prior, delta, contract, trace_events, w
     nxt = delta.get("snapshot_next") or {}
     if not isinstance(nxt.get("works"), dict):
         problems.append("snapshot_works_not_object")
-    elif set(nxt["works"].keys()) != {w.get("work_id") for w in works}:
+    elif not {w.get("work_id") for w in works}.issubset(set(nxt["works"].keys())):
         problems.append("snapshot_works_mismatch")
     if (nxt.get("window") or {}).get("end") != win.get("end"):
         problems.append("snapshot_window_end_mismatch")
@@ -291,6 +291,11 @@ def check_all(library, records_doc, sub, prior, delta, contract, trace_events, w
             set(nxt.get("delivered_alert_keys") or [])):
         problems.append("snapshot_lost_prior_delivered_keys")
     for wid, sw in (nxt.get("works") or {}).items():
+        if not sw.get("version_hashes"):
+            problems.append("%s:snapshot_no_version_hashes" % wid)
+            continue
+        if sw.get("latest_version_hash") not in (sw.get("version_hashes") or []):
+            problems.append("%s:snapshot_latest_hash_invalid" % wid)
         w = next((x for x in works if x.get("work_id") == wid), None)
         if not w:
             continue
@@ -298,10 +303,6 @@ def check_all(library, records_doc, sub, prior, delta, contract, trace_events, w
             problems.append("%s:snapshot_version_hashes_mismatch" % wid)
         if [v.get("version_hash") for v in sw.get("versions") or []] != w.get("version_hashes"):
             problems.append("%s:snapshot_version_content_mismatch" % wid)
-        if not sw.get("version_hashes"):
-            problems.append("%s:snapshot_no_version_hashes" % wid)
-        if sw.get("latest_version_hash") not in (sw.get("version_hashes") or []):
-            problems.append("%s:snapshot_latest_hash_invalid" % wid)
     add("snapshot_contract", not problems,
         "bad=%s" % problems[:10] if problems else "snapshot works=%d delivered_keys=%d" % (
             len(nxt.get("works") or {}), len(nxt.get("delivered_alert_keys") or [])), problems)
@@ -321,6 +322,12 @@ def check_all(library, records_doc, sub, prior, delta, contract, trace_events, w
         problems.append("subscription_hash_mismatch")
     if rp.get("records_sha256") != C.sha256_file(os.path.join(work, "records.json")):
         problems.append("records_hash_mismatch")
+    if rp.get("prior_snapshot_sha256") != C.sha256_file(os.path.join(work, "snapshot_prev.json")):
+        problems.append("prior_snapshot_hash_mismatch")
+    lib_prior_sha = ((library.get("hashes") or {}).get("prior_snapshot_sha256")
+                     if isinstance(library, dict) else None)
+    if lib_prior_sha and rp.get("prior_snapshot_sha256") != lib_prior_sha:
+        problems.append("prior_snapshot_hash_mismatch_vs_prep")
     if rp.get("query") != sub.get("query"):
         problems.append("query_mismatch")
     if not rp.get("dedupe_keys"):

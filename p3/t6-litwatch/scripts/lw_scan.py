@@ -317,6 +317,12 @@ def main():
             has_pub = any(v.get("doi") for v in w["versions"])
             if has_pre and has_pub:
                 w["merge_relation"] = "preprint_to_published"
+            pubs = {v.get("published_date")[:10] for v in w["versions"]
+                    if v.get("published_date") and has_pre and has_pub}
+            if len(pubs) > 1 and not any(c.get("type") == "preprint_published_date_differs" and
+                                         c.get("work_id") == w["work_id"] for c in conflicts):
+                conflicts.append({"type": "preprint_published_date_differs", "work_id": w["work_id"],
+                                  "dates": sorted(pubs)})
         added = [v for v in w["versions"] if v["version_hash"] not in prior_hashes]
         # event date of newly added versions (or latest if new work)
         cand_versions = added if added else w["versions"]
@@ -509,6 +515,29 @@ def main():
                 "version_hash", "title", "doi", "arxiv_id", "journal", "authors",
                 "published_date", "updated_date", "imported_at", "event_date",
                 "status", "source_type")} for v in wk["versions"]],
+        }
+    # Carry forward prior snapshot works not returned in this window so multi-window
+    # comparisons never forget known works or re-report them as delayed/new.
+    prior_works_map = prior.get("works") if isinstance(prior.get("works"), dict) else {}
+    for pid, pv in prior_works_map.items():
+        if pid in snap_works or not isinstance(pv, dict):
+            continue
+        pversions = pv.get("versions") if isinstance(pv.get("versions"), list) else []
+        vhashes = pv.get("version_hashes") or [v.get("version_hash") for v in pversions if isinstance(v, dict)]
+        vhashes = [h for h in vhashes if h]
+        if not vhashes:
+            continue
+        snap_works[pid] = {
+            "work_id": pv.get("work_id") or pid, "doi": pv.get("doi"),
+            "arxiv_id": pv.get("arxiv_id"), "title_norm": pv.get("title_norm"),
+            "version_hashes": vhashes,
+            "latest_version_hash": pv.get("latest_version_hash") or vhashes[-1],
+            "status": pv.get("status") or "active",
+            "versions": [{k: v.get(k) for k in (
+                "version_hash", "title", "doi", "arxiv_id", "journal", "authors",
+                "published_date", "updated_date", "imported_at", "event_date",
+                "status", "source_type")} for v in pversions if isinstance(v, dict)],
+            "carried_forward": True,
         }
     snapshot_next = {
         "subscription_id": sub_id,

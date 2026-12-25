@@ -11,7 +11,7 @@
 
 | 输出 | 内容 |
 |---|---|
-| `result.json` | `status/closed_loop/new_items/newly_indexed/updates/retractions/corrections/alerts/suppressed/delivery_record/snapshot_next/replay/checks/scoring_contract/trace` |
+| `result.json` | `case_id/status/summary/closed_loop/new_items/newly_indexed/updates/retractions/corrections/alerts/suppressed/delivery_record/snapshot_next/replay/checks/scoring_contract/trace/contract`；`output_contract` 声明的字段全部镜像，未解析项在 `contract.unresolved` |
 | `new_items.json` | 窗口内新增清单 |
 | `updates.json` | 更新/预印本转正式发表/撤稿/更正/延迟索引 |
 | `alerts.json` | 提醒、抑制原因、投递记录 |
@@ -34,9 +34,12 @@
 | 基准 | `scripts/gain_compare.py` | 本地对照基准 | 不声称平台分 |
 | 测试 | `tests/selftest.py` | 两窗夹具 + 负向注入 + 变异 + 包体 | 独占临时目录 |
 | 示例 | `examples/minimal/` | 示例输入/输出（**示例数据，非官方题面**） | 不放进 `/input` |
+| 模板 | `templates/` | 订阅模板、去重键规则表、快照样本（**示例/合成数据**） | 可复制修改，不冒充正式案例 |
 | 文档 | `SKILL.md`、`EVIDENCE-GAIN.md`、`SUBMISSION.md`、`README.md`、`STATUS.md` | 使用/证据/提交状态 | 与脚本同步 |
 
 ## 3. 本地复现
+
+容器内 Skill 安装在 `/skills/weekly-skill` 时，用 `SK=/skills/weekly-skill` 与 `$SK/scripts/...` 绝对路径；若安装点不同先 `ls /skills/weekly-skill/scripts` 确认。包内本地复现：
 
 ```bash
 python scripts/lw_prep.py --input examples/minimal/input --work /tmp/lw/work

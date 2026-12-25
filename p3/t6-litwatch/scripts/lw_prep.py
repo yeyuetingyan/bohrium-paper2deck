@@ -30,6 +30,16 @@ def main():
             task_text = C.read_text(p)
             task_path = name
             break
+    resources_text = None
+    resources_path = None
+    for cand in (os.path.join("environment", "resources.yaml"),
+                 os.path.join("environment", "resources.yml"),
+                 "resources.yaml"):
+        rp = os.path.join(input_dir, cand)
+        if os.path.exists(rp):
+            resources_text = C.read_text(rp)
+            resources_path = cand.replace("\\", "/")
+            break
     files = C.iter_input_files(input_dir)
     file_rows = []
     records = []
@@ -41,7 +51,7 @@ def main():
         row = {"path": rel, "bytes": os.path.getsize(path), "sha256": sha,
                "kind": ext.lstrip(".") or "none"}
         file_rows.append(row)
-        if rel in ("case.json", task_path, "subscription.json", "prior_snapshot.json",
+        if rel in ("case.json", task_path, resources_path, "subscription.json", "prior_snapshot.json",
                    "snapshot_prev.json", "snapshot.json"):
             continue
         if ext in (".json", ".jsonl", ".ndjson", ".csv", ".tsv"):
@@ -117,6 +127,7 @@ def main():
     library = {
         "case_id": str(case.get("case_id") or case.get("caseId") or case.get("id") or "unknown-case"),
         "input_dir": input_dir, "task": {"task_text": task_text, "task_path": task_path},
+        "resources": {"path": resources_path, "text": resources_text},
         "case": case, "files": file_rows, "n_records": len(records),
         "records_source_files": sorted(set(r.get("_source_file") for r in records if r.get("_source_file"))),
         "subscription_source": sub_source, "prior_snapshot_source": prior_source,
@@ -129,8 +140,8 @@ def main():
              evidence_locator="work:library.json#files",
              command="python scripts/lw_prep.py --input %s --work %s" % (input_dir, work),
              extra={"n_files": len(file_rows), "n_records": len(records), "n_unsupported": len(unsupported)})
-    print("lw_prep: files=%d records=%d subscription_source=%s prior=%s warnings=%d" % (
-        len(file_rows), len(records), sub_source, prior_source, len(warnings)))
+    print("lw_prep: files=%d records=%d subscription_source=%s prior=%s resources=%s warnings=%d" % (
+        len(file_rows), len(records), sub_source, prior_source, resources_path or "none", len(warnings)))
     return 0
 
 

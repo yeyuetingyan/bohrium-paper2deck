@@ -19,4 +19,4 @@ python scripts/lw_assemble.py --input examples/minimal/input --work /tmp/lw-mini
 python scripts/lw_replay.py --input examples/minimal/input --work /tmp/lw-mini/work --out /tmp/lw-mini/out
 ```
 
-预期：`lw_check.py` 输出 14 项全通过；`result.json.status=partial`（示例中预印本与发表日差异被记录为 conflict，不是失败）；`new_items.json` 列出窗口内示例新增；窗外记录进 `excluded`。
+预期：`lw_check.py` 输出 14 项全通过；`result.json.status=partial`（跨窗预印本/发表日差异记录在 `conflicts`，不是失败）；`new_items.json` 列出窗口内示例新增；窗外记录进 `excluded`；预印本→正式发表进入 `updates`（`merge_relation=preprint_to_published`）。

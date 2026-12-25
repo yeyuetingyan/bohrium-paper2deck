@@ -1,12 +1,12 @@
 # EVIDENCE-GAIN（litwatch）
 
-本文件只记录**本地可复验**的增益证据，不声称平台分数，不编造真实论文/真实数据库结果。基准夹具在 `tests/selftest.py` 内构造，标注 `selftest fixture; not official case data`。
+本文件只记录**本地可复验**的增益证据，不声称平台分数，不编造真实论文/真实数据库结果。本地对照基准由 `scripts/gain_compare.py` 在 `examples/minimal/input` 的合成夹具上运行（**示例数据，非官方题目材料**）；`tests/selftest.py` 另有独立两窗夹具用于功能断言。
 
 ## 1. 对照设计
 
 - **base**：只做最朴素处理：按文件顺序读记录、按 DOI 精确去重、窗口内直接列出、不做快照/版本链/提醒抑制/回放。
 - **skill**：`lw_prep.py → lw_scan.py → lw_check.py → lw_assemble.py → lw_replay.py` 全链路，含快照对照、版本链、延迟索引、提醒抑制与回放。
-- 同一夹具、同一 Python 解释器（`D:\Python\python.exe -B`），记录墙钟时间与产物字段做对照；结果在 `evidence-gain/lw-gain.json`、`lw-base.json`、`lw-skill.json`。
+- 同一合成夹具、同一 Python 解释器（`D:\Python\python.exe -B`），记录墙钟时间与产物字段做对照；结果在 `evidence-gain/lw-gain.json`、`lw-base.json`、`lw-skill.json`。
 
 ## 2. 复验命令
 

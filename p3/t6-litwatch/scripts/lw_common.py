@@ -250,3 +250,70 @@ def parse_records_file(path, rel, sha):
         except Exception:
             pass
     return out
+
+
+def contract_field_names(case):
+    """Extract field names declared by case.json output_contract (mirrors T1/T3 behavior)."""
+    if not isinstance(case, dict):
+        return [], None
+    for key in ("output_contract", "result_contract", "expected_output",
+                "output_fields", "contract"):
+        v = case.get(key)
+        if isinstance(v, dict):
+            if isinstance(v.get("fields"), (dict, list)):
+                v = v["fields"]
+            elif isinstance(v.get("required"), list):
+                return [str(x) for x in v["required"]], key
+            else:
+                return [str(k) for k in v.keys()], key
+        if isinstance(v, list):
+            out = []
+            for item in v:
+                if isinstance(item, str):
+                    out.append(item)
+                elif isinstance(item, dict):
+                    for k in ("name", "field", "key", "id"):
+                        if k in item:
+                            out.append(str(item[k]))
+                            break
+            return out, key
+    return [], None
+
+
+def mirror_contract(case, result):
+    """Ensure every declared output_contract field exists; alias to computed values, else null."""
+    fields, where = contract_field_names(case)
+    aliases = {
+        "case_id": "case_id", "status": "status", "summary": "summary",
+        "results": "new_items", "result": "new_items", "new_items": "new_items",
+        "items": "new_items", "new_items_list": "new_items", "candidates": "works",
+        "works": "works", "papers": "works", "updates": "updates",
+        "retractions": "retractions", "corrections": "corrections",
+        "alerts": "alerts", "notifications": "alerts", "suppressed": "suppressed",
+        "delivery_record": "delivery_record", "snapshot_next": "snapshot_next",
+        "snapshot": "snapshot_next", "source_snapshot": "source_snapshot",
+        "sources": "source_files", "evidence": "sources", "provenance": "source_snapshot",
+        "uncertainty": "uncertainty", "limitations": "uncertainty",
+        "evidence_gaps": "evidence_gaps", "change_records": "change_records",
+        "output_files": "output_files", "report": "report", "replay": "replay",
+        "trace": "trace", "checks": "checks", "subscription": "subscription",
+        "window": "window", "query": "query", "task": "task",
+        "scoring_contract": "scoring_contract", "closed_loop": "closed_loop",
+    }
+    unresolved = []
+    for f in fields:
+        if f in result:
+            continue
+        target = aliases.get(str(f).lower())
+        if target == "sources":
+            result[f] = result.get("source_files") or result.get("sources") or []
+        elif target and target in result:
+            result[f] = result[target]
+        else:
+            result[f] = None
+            unresolved.append(f)
+    result["contract"] = {
+        "declared_fields": fields, "contract_key": where, "unresolved": unresolved,
+        "note": "declared fields mirrored from computed sections; unresolved not fabricated",
+    }
+    return result
