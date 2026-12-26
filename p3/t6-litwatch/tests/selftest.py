@@ -28,10 +28,12 @@ def jload(path):
         return json.load(fh)
 
 
-def run(script, *args):
+def run(script, *args, env_extra=None):
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    if env_extra:
+        env.update(env_extra)
     return subprocess.run([PY, "-B", script] + list(args), capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env)
 
@@ -407,9 +409,10 @@ def main():
               {"rc": p_ra.returncode, "keys": sorted(ra_res.keys()),
                "run_all": ra_res.get("run_all")})
         check("run_all_stdout_le_6_lines_and_summary",
-              len(ra_lines) <= 6 and
-              all(any(ln.startswith(pref) for ln in ra_lines)
-                  for pref in ["status=", "new_items=", "updates=", "retractions=", "outputs="]),
+              len(ra_lines) == 3 and ra_lines[0].startswith("status=") and
+              ra_lines[1].startswith("new_items=") and "updates=" in ra_lines[1] and
+              "retracted=" in ra_lines[1] and ra_lines[2].startswith("outputs=") and
+              all(f in ra_lines[2] for f in ("result.json", "report.md", "replay.md", "trace.jsonl")),
               {"n_lines": len(ra_lines), "lines": ra_lines})
 
         # run_all.py on case.json-only input (official Harbor shape): rc=0, honest partial, <=6 lines.
@@ -438,12 +441,121 @@ def main():
         badra_res = jload(os.path.join(bo2, "result.json")) if os.path.exists(os.path.join(bo2, "result.json")) else {}
         badra_lines = [ln for ln in p_badra.stdout.splitlines() if ln.strip()]
         check("run_all_tolerates_failure_without_stack",
-              p_badra.returncode == 0 and bool(badra_res) and len(badra_lines) <= 6 and
+              p_badra.returncode == 0 and bool(badra_res) and len(badra_lines) == 3 and
               badra_res.get("status") in ("partial", "failed") and
               "Traceback" not in (p_badra.stdout + p_badra.stderr) and
-              any(ln.startswith("FAIL ") for ln in badra_lines),
+              bool((badra_res.get("run_all") or {}).get("failures")),
               {"rc": p_badra.returncode, "status": badra_res.get("status"),
-               "n_lines": len(badra_lines), "lines": badra_lines})
+               "n_lines": len(badra_lines), "lines": badra_lines,
+               "run_all": badra_res.get("run_all")})
+
+        # v4: zero-argument run_all via official-layout env defaults (partial case.json-only).
+        zw, zo = os.path.join(td, "runall_zero_w"), os.path.join(td, "runall_zero_o")
+        p_zero = run(os.path.join(SCRIPTS, "run_all.py"),
+                     env_extra={"LITWATCH_INPUT": ci, "LITWATCH_WORK": zw, "LITWATCH_OUT": zo})
+        zero_res = jload(os.path.join(zo, "result.json")) if p_zero.returncode == 0 else {}
+        zero_lines = [ln for ln in p_zero.stdout.splitlines() if ln.strip()]
+        check("run_all_zero_args_required_fields_complete",
+              p_zero.returncode == 0 and len(zero_lines) == 3 and
+              zero_res.get("case_id") == "selftest-caseonly-001" and
+              zero_res.get("status") == "partial" and
+              all(k in zero_res for k in ["case_id", "status", "sources", "uncertainty", "change_records",
+                                          "检索结果", "证据记录", "状态说明"] + contract_fields) and
+              (zero_res.get("contract") or {}).get("unresolved") == ["custom_metric"],
+              {"rc": p_zero.returncode, "lines": zero_lines, "status": zero_res.get("status"),
+               "contract": zero_res.get("contract")})
+
+        # v4 shape 2: records.jsonl-only (no subscription.json / case.json / task.md).
+        ri = os.path.join(td, "records_only", "input")
+        os.makedirs(ri, exist_ok=True)
+        with open(os.path.join(ri, "records.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+            for row in [
+                rec("Q1", "Records only paper one", doi="10.2000/rec1", authors=["Ray One"],
+                    journal="Records Journal", published="2026-12-02", source_type="crossref"),
+                rec("Q2", "Records only paper two", doi="10.2000/rec2", authors=["Ray Two"],
+                    journal="Records Journal", published="2026-12-03", source_type="crossref"),
+            ]:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        rw2, ro2 = os.path.join(td, "records_only_w"), os.path.join(td, "records_only_o")
+        p_ro = run(os.path.join(SCRIPTS, "run_all.py"), "--input", ri, "--work", rw2, "--out", ro2)
+        ro_res = jload(os.path.join(ro2, "result.json")) if p_ro.returncode == 0 else {}
+        ro_checks = jload(os.path.join(rw2, "checks.json")) if os.path.exists(os.path.join(rw2, "checks.json")) else {}
+        ro_lines = [ln for ln in p_ro.stdout.splitlines() if ln.strip()]
+        check("records_jsonl_only_run_all_rc0",
+              p_ro.returncode == 0 and len(ro_lines) == 3 and ro_res.get("status") == "ok" and
+              ro_checks.get("status") == "pass" and len(ro_res.get("new_items") or []) == 2 and
+              bool(ro_res.get("default_fills")) and
+              any(c.get("change") == "default_filled" for c in ro_res.get("change_records") or []) and
+              any("默认值" in x or "default" in str(x) for x in (ro_res.get("uncertainty") or {}).get("limitations") or []),
+              {"rc": p_ro.returncode, "status": ro_res.get("status"),
+               "checks": (ro_checks.get("summary") or {}), "lines": ro_lines,
+               "default_fills": ro_res.get("default_fills")})
+
+        # v4 shape 3: case.json + prior_snapshot.json (no records, no subscription file).
+        pci = os.path.join(td, "case_plus_prior", "input")
+        os.makedirs(pci, exist_ok=True)
+        jdump(os.path.join(pci, "case.json"), {
+            "case_id": "selftest-case-prior-001", "topic": "Case plus prior",
+            "query": "case plus prior", "sources": ["crossref"],
+            "window": {"start": "2026-12-01T00:00:00Z", "end": "2026-12-08T00:00:00Z",
+                       "timezone": "UTC"},
+            "output_contract": {"required": ["case_id", "status", "new_items", "sources", "uncertainty"]},
+        })
+        jdump(os.path.join(pci, "prior_snapshot.json"), {
+            "window": {"start": "2026-11-24T00:00:00Z", "end": "2026-12-01T00:00:00Z", "timezone": "UTC"},
+            "works": {"doi:10.2000/prior1": {
+                "work_id": "doi:10.2000/prior1", "doi": "10.2000/prior1", "arxiv_id": None,
+                "title_norm": "prior known paper", "version_hashes": ["priorhash_0001"],
+                "latest_version_hash": "priorhash_0001", "status": "active",
+                "versions": [{"version_hash": "priorhash_0001", "title": "Prior known paper",
+                              "doi": "10.2000/prior1", "arxiv_id": None, "journal": "Prior Journal",
+                              "authors": ["Prior Author"], "published_date": "2026-11-27T00:00:00Z",
+                              "updated_date": None, "imported_at": None,
+                              "event_date": "2026-11-27T00:00:00Z", "status": "active",
+                              "source_type": "publisher"}]}},
+            "delivered_alert_keys": [],
+        })
+        pcp_w, pcp_o = os.path.join(td, "case_prior_w"), os.path.join(td, "case_prior_o")
+        p_cp = run(os.path.join(SCRIPTS, "run_all.py"), "--input", pci, "--work", pcp_w, "--out", pcp_o)
+        cp_res = jload(os.path.join(pcp_o, "result.json")) if p_cp.returncode == 0 else {}
+        cp_checks = jload(os.path.join(pcp_w, "checks.json")) if os.path.exists(os.path.join(pcp_w, "checks.json")) else {}
+        cp_lines = [ln for ln in p_cp.stdout.splitlines() if ln.strip()]
+        check("case_plus_prior_run_all_rc0",
+              p_cp.returncode == 0 and len(cp_lines) == 3 and cp_res.get("status") == "partial" and
+              cp_checks.get("status") == "pass" and
+              "doi:10.2000/prior1" in (cp_res.get("snapshot_next") or {}).get("works", {}) and
+              cp_res.get("case_id") == "selftest-case-prior-001",
+              {"rc": p_cp.returncode, "status": cp_res.get("status"),
+               "checks": (cp_checks.get("summary") or {}), "lines": cp_lines})
+
+        # v4 regression: explicit case.json nested window wins over the record time span.
+        nwi = os.path.join(td, "nested_window", "input")
+        os.makedirs(nwi, exist_ok=True)
+        jdump(os.path.join(nwi, "case.json"), {
+            "case_id": "selftest-nested-window-001", "topic": "Nested window precedence",
+            "query": "nested window precedence", "sources": ["crossref"],
+            "window": {"start": "2026-11-01T00:00:00Z", "end": "2026-11-08T00:00:00Z",
+                       "timezone": "UTC"},
+            "output_contract": {"required": ["case_id", "status", "new_items", "window"]},
+        })
+        with open(os.path.join(nwi, "records.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+            for row in [
+                rec("E1", "Nested window inside paper", doi="10.3000/nestin", authors=["A One"],
+                    journal="JW", published="2026-11-02", source_type="crossref"),
+                rec("E2", "Nested window outside paper", doi="10.3000/nestout", authors=["A Two"],
+                    journal="JW", published="2026-10-01", source_type="crossref"),
+            ]:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        nww, nwo = os.path.join(td, "nested_window_w"), os.path.join(td, "nested_window_o")
+        p_nw = run(os.path.join(SCRIPTS, "run_all.py"), "--input", nwi, "--work", nww, "--out", nwo)
+        nw_res = jload(os.path.join(nwo, "result.json")) if p_nw.returncode == 0 else {}
+        nw_doi = [w.get("doi") for w in nw_res.get("new_items") or []]
+        check("case_nested_window_not_overridden_by_record_span",
+              p_nw.returncode == 0 and nw_res.get("status") == "ok" and
+              str((nw_res.get("window") or {}).get("start", "")).startswith("2026-11-01") and
+              nw_doi == ["10.3000/nestin"],
+              {"rc": p_nw.returncode, "status": nw_res.get("status"),
+               "window": nw_res.get("window"), "new_dois": nw_doi})
 
         # Package hygiene
         files, total, maxf, bad_ext, pycache, symlinks = [], 0, (None, 0), [], [], []

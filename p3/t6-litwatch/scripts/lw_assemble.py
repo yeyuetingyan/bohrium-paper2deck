@@ -187,10 +187,15 @@ def main():
         limitations.append("%d 条记录缺日期，未推断为窗口内新增。" % len(missing_date))
     if failures:
         limitations.append("存在 %d 条跳过/失败（不支持的输入或空解析），未伪造记录。" % len(failures))
+    default_fills = delta.get("default_fills") or []
+    for f in default_fills:
+        limitations.append("subscription 字段 `%s` 缺失，脚本按保守规则补默认值（%s）：%s" % (
+            f.get("field"), f.get("reason"), f.get("value")))
     limitations.append("仅覆盖输入材料中的本地响应/快照；不声称实时远端检索、全域新颖性或引用次数。")
     uncertainty = {
         "status": "partial" if status != "ok" else "ok",
         "limitations": limitations,
+        "default_fills": default_fills,
         "missing_metadata": missing, "missing_date": missing_date,
         "failures": failures, "conflicts": conflicts,
         "unsupported_claims": delta.get("errors") or [],
@@ -249,7 +254,9 @@ def main():
             {"change": "dedupe", "detail": "DOI/arXiv/title+year+author merged; duplicate versions keep all source locators"},
             {"change": "version_chain", "detail": "preprint and published versions kept in one work"},
             {"change": "alerts", "detail": "suppressed already-delivered/disabled/delayed/over-limit alerts"},
-        ],
+        ] + [{"change": "default_filled", "field": f.get("field"),
+              "value": f.get("value"), "reason": f.get("reason")} for f in default_fills],
+        "default_fills": default_fills,
         "input_files": source_files,
         "report": "report.md",
         "replay_record": "replay.md",

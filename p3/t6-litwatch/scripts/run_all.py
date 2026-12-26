@@ -51,9 +51,9 @@ def add_fail(fails, name, detail):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="/input")
-    ap.add_argument("--work", default="/app/work")
-    ap.add_argument("--out", default="/app/output")
+    ap.add_argument("--input", default=os.environ.get("LITWATCH_INPUT", "/input"))
+    ap.add_argument("--work", default=os.environ.get("LITWATCH_WORK", "/app/work"))
+    ap.add_argument("--out", default=os.environ.get("LITWATCH_OUT", "/app/output"))
     args = ap.parse_args()
     input_dir, work, out_dir = os.path.abspath(args.input), os.path.abspath(args.work), os.path.abspath(args.out)
     try:
@@ -61,11 +61,8 @@ def main():
         os.makedirs(out_dir, exist_ok=True)
     except Exception as exc:
         print("status=partial")
-        print("new_items=0")
-        print("updates=0")
-        print("retractions=0")
+        print("new_items=0 updates=0 retracted=0")
         print("outputs=")
-        print("FAIL run_all::init :: %s:%s" % (type(exc).__name__, one_line(str(exc))))
         return 1
 
     stages = [
@@ -137,6 +134,15 @@ def main():
     if not isinstance(result.get("uncertainty"), dict):
         result["uncertainty"] = {"status": result["status"], "limitations": [d for _, d in all_fails],
                                  "unsupported_claims": []}
+    if not isinstance(result.get("sources"), list):
+        result["sources"] = result.get("source_files") if isinstance(result.get("source_files"), list) else []
+    if not isinstance(result.get("change_records"), list):
+        result["change_records"] = []
+    if not isinstance(result.get("summary"), dict):
+        result["summary"] = {"n_works": len(result.get("works") or []),
+                             "n_new_items": len(result["new_items"]),
+                             "n_updates": len(result["updates"]),
+                             "n_retractions": len(result["retractions"])}
     result["检索结果"] = result.get("检索结果") or {
         "候选文献": result.get("works") or [], "排序筛选结果": {"new_items": result["new_items"]},
         "元数据": [], "来源定位": result.get("source_files") or [],
@@ -191,13 +197,12 @@ def main():
     summary_status = "complete" if (run_status == "complete" and actual_status == "ok") else "partial"
 
     print("status=%s" % summary_status)
-    print("new_items=%d" % len(result.get("new_items") or []))
-    print("updates=%d" % len(result.get("updates") or []))
-    print("retractions=%d" % len(result.get("retractions") or []))
-    print("outputs=%s" % ",".join(outputs))
-    if all_fails:
-        items = ["FAIL %s :: %s" % (n, d) for n, d in all_fails[:3]]
-        print(" ; ".join(items))
+    print("new_items=%d updates=%d retracted=%d" % (
+        len(result.get("new_items") or []), len(result.get("updates") or []),
+        len(result.get("retractions") or [])))
+    preferred = [f for f in ("result.json", "report.md", "replay.md", "trace.jsonl") if f in outputs]
+    shown = preferred if preferred else outputs[:4]
+    print("outputs=%s" % ",".join(shown))
     return 0 if wrote_any else 1
 
 

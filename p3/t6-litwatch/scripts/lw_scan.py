@@ -606,6 +606,7 @@ def main():
         "duplicate_records": duplicate_records,
         "missing_metadata": missing_metadata, "missing_date": missing_date,
         "conflicts": conflicts, "failures": failures_out, "recoveries": recoveries,
+        "default_fills": library.get("default_fills") or [],
         "alerts": alerts, "suppressed": suppressed, "delivery_record": delivery_record,
         "alert_policy": alert_cfg, "snapshot_next": snapshot_next,
         "errors": errors, "warnings": warnings,

@@ -23,7 +23,7 @@
 
 | 资源 | 路径 | 用途 | 修改约定 |
 |---|---|---|---|
-| 单入口 | `scripts/run_all.py` | prep→scan→check→assemble→replay 一条命令，stdout ≤6 行，失败容错 | 官方日常入口 |
+| 单入口 | `scripts/run_all.py` | 零参数默认官方布局；prep→scan→check→assemble→replay 一条命令，自读/自愈/自齐字段，stdout 3 行，失败容错 | 官方日常入口 |
 | 命令入口 | `scripts/lw_prep.py` | 盘点与解析 | 不改输入文件 |
 | 命令入口 | `scripts/lw_scan.py` | 去重/版本链/增量/提醒 | 产出 `delta.json` |
 | 独立检查 | `scripts/lw_check.py` | 14 项硬检查 | 只读产物 |
@@ -40,7 +40,7 @@
 
 ## 3. 本地复现
 
-容器内 Skill 安装在 `/skills/weekly-skill` 时，官方入口是一条命令：`python /skills/weekly-skill/scripts/run_all.py --input /input --work /app/work --out /app/output`（内部顺序 prep→scan→check→assemble→replay，stdout ≤6 行，rc=0 表示成功或部分成功）。若安装点不同先 `ls /skills/weekly-skill/scripts` 确认。包内本地复现：
+容器内 Skill 安装在 `/skills/weekly-skill` 时，官方入口是一条零参数命令：`python /skills/weekly-skill/scripts/run_all.py`（默认 `/input`、`/app/work`、`/app/output`；内部顺序 prep→scan→check→assemble→replay，stdout 固定 3 行，rc=0 表示已产出含 partial）。也兼容显式 `--input/--work/--out`。若安装点不同先 `ls /skills/weekly-skill/scripts` 确认。包内本地复现：
 
 ```bash
 python scripts/run_all.py --input examples/minimal/input --work /tmp/lw/work --out /tmp/lw/out

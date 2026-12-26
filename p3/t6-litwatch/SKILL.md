@@ -13,19 +13,17 @@ description: 最新文献发现与追踪。用订阅配置、时间窗、去重�
 - 需要处理 DOI / arXiv / 标题+年份+作者去重、预印本→正式发表版本链、窗口边界、延迟入库、撤稿/更正、提醒抑制与幂等，以及缺失元数据/来源改版/空窗口。
 - 不适用于：没有本地材料却要求实时抓取远端数据库、要求给出全域新颖性结论、要求补造缺失元数据/全文/引用次数。
 
-## 工作流（在官方环境中）
+## 用法
 
-1. 读 `/input/case.json` 与 `task.md`（有 `environment/resources.yaml` 也读它）；不要假设 `/input` 下有 `subscription.json`。
-2. 跑一条命令：
+在官方环境中执行（无需先读任何文件）：
 
-   ```bash
-   python /skills/weekly-skill/scripts/run_all.py --input /input --work /app/work --out /app/output
-   ```
+```bash
+python /skills/weekly-skill/scripts/run_all.py
+```
 
-3. 打开 `/app/output/result.json`：确认有 `case_id`、全部 `output_contract` 字段、`status`、`sources`、`uncertainty`、`change_records`，以及根上的 `检索结果`、`证据记录`、`状态说明`。
-4. 若输出里有 `FAIL` 行：按提示把缺的字段补进 `/app/work/subscription.json` 或把任务要求的补充字段写齐后，重跑同一条命令。
-
-> 排障时仍可单独运行旧的分步脚本（`lw_prep.py`、`lw_scan.py`、`lw_check.py`、`lw_assemble.py`、`lw_replay.py`），日常入口统一为 `run_all.py`。
+结果：`/app/output/result.json`（必填字段齐全，含 `case_id` 与 `output_contract`）+
+`report.md` / `replay.md` / `trace.jsonl` / `new_items.json` / `updates.json` / `alerts.json` / `snapshot_next.json`。
+返回码 0 = 已产出（含诚实的 `partial`）；只有“什么都写不出来”才非 0。
 
 ## 判定与字段约定
 
