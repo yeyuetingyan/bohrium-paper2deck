@@ -519,13 +519,23 @@ def main():
     # Carry forward prior snapshot works not returned in this window so multi-window
     # comparisons never forget known works or re-report them as delayed/new.
     prior_works_map = prior.get("works") if isinstance(prior.get("works"), dict) else {}
+    current_hashes = {v.get("version_hash") for wk in works for v in wk.get("versions") or []
+                      if v.get("version_hash")}
+    current_ids = {wk.get("work_id") for wk in works}
     for pid, pv in prior_works_map.items():
-        if pid in snap_works or not isinstance(pv, dict):
+        if pid in snap_works or pid in current_ids or not isinstance(pv, dict):
             continue
         pversions = pv.get("versions") if isinstance(pv.get("versions"), list) else []
         vhashes = pv.get("version_hashes") or [v.get("version_hash") for v in pversions if isinstance(v, dict)]
         vhashes = [h for h in vhashes if h]
         if not vhashes:
+            continue
+        # Skip prior works already merged into a current work (shared version hash or arxiv/doi identity).
+        if set(vhashes) & current_hashes:
+            continue
+        if pv.get("doi") and any(wk.get("doi") == pv.get("doi") for wk in works):
+            continue
+        if pv.get("arxiv_id") and any(wk.get("arxiv_id") == pv.get("arxiv_id") for wk in works):
             continue
         snap_works[pid] = {
             "work_id": pv.get("work_id") or pid, "doi": pv.get("doi"),

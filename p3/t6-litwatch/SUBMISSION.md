@@ -8,7 +8,8 @@
 
 ## 2. 好作品：可运行、可检查、可回放、边界诚实
 
-- 8 件交付：`result.json`、`new_items.json`、`updates.json`、`alerts.json`、`snapshot_next.json`、`report.md`、`replay.md`、`trace.jsonl`（+ `replay_verification.json`）。
+- 8 件交付：`result.json`、`new_items.json`、`updates.json`、`alerts.json`、`snapshot_next.json`、`report.md`、`replay.md`、`trace.jsonl`（+ `replay_verification.json`）；官方 Agent 一条命令 `run_all.py` 跑完全流程（stdout ≤6 行，失败容错、不抛栈、rc=0 表示成功或部分成功）。
+- `result.json` 根上含 `case_id`、全部 `output_contract` 字段，以及题面要求的 `检索结果`（候选文献/排序筛选结果/元数据/来源定位）、`证据记录`（查询/筛选或追踪依据）、`状态说明`（空结果/冲突/权限或接口异常/不补造文献）。
 - 14 项独立硬检查覆盖订阅、窗口连续性、来源可追、元数据、去重、版本链、提醒抑制、快照、回放、缺失/冲突、闭环、评分契约、轨迹。
 - 显式不声称：实时远端覆盖、全域新颖性、引用次数、补造元数据/全文；只覆盖输入材料中的本地响应与快照。
 - 示例目录 `examples/minimal/` 与模板目录 `templates/`（订阅模板、去重键规则表、快照样本）均明确标注“示例/合成数据（非官方题目材料）”。
@@ -28,7 +29,7 @@
 
 ## 3. 好效果：本地自检 + 盲验
 
-- 自检：`python tests/selftest.py` 覆盖 37 项断言（含两窗夹具、只有 case.json 的 Harbor 入口夹具、output_contract 镜像、负向注入、变异、恢复、幂等、包体预检）。
-- 盲验：由独立子代理从零复跑并另写 `bohrium/status/BLIND-T6-v2-2026-12-24.md`，记录复现/未复现/夹具/注入/验不了。
+- 自检：`python tests/selftest.py` 覆盖 41 项断言（含 `run_all.py` 单入口、stdout ≤6 行、case.json-only 入口、output_contract 镜像、两窗夹具、负向注入、变异、恢复、幂等、包体预检）。
+- 盲验：由独立子代理从零复跑并另写 `bohrium/status/BLIND-T6-v3-2026-12-25.md`，记录复现/未复现/夹具/注入/验不了。
 - 公开链接：`GITHUB_URL.txt` 第一行 `https://github.com/yeyuetingyan/bohrium-paper2deck/tree/main/p3/t6-litwatch`（待 lead 同步 `repo-sync/p3/t6-litwatch` 并推送后生效）。
 - 提交权只在 lead：本轮包不执行 `playground submit` 或 dry-run 提交。

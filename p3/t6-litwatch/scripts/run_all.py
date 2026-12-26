@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Single-entry runner: prep -> scan -> check -> assemble -> replay with fault tolerance."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import lw_common as C  # noqa: E402
+
+
+def run_stage(script, args):
+    cmd = [sys.executable, "-B", os.path.join(HERE, script)] + args
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=300)
+        out = (p.stdout or "").strip()
+        err = (p.stderr or "").strip()
+        last = ""
+        for line in (out + "\n" + err).splitlines():
+            if line.strip():
+                last = line.strip()
+        return {"script": script, "rc": p.returncode, "stdout": out[-1200:],
+                "stderr": err[-1200:], "error": last[:240] if p.returncode else ""}
+    except Exception as exc:  # never throw a stack to the calling agent
+        return {"script": script, "rc": 99, "stdout": "", "stderr": "",
+                "error": "%s:%s" % (type(exc).__name__, str(exc)[:200])}
+
+
+def one_line(x, limit=180):
+    s = " ".join(str(x or "").split())
+    return s[:limit]
+
+
+def add_fail(fails, name, detail):
+    name = one_line(name, 80) or "run_all"
+    detail = one_line(detail)
+    item = (name, detail)
+    if item not in fails:
+        fails.append(item)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input", default="/input")
+    ap.add_argument("--work", default="/app/work")
+    ap.add_argument("--out", default="/app/output")
+    args = ap.parse_args()
+    input_dir, work, out_dir = os.path.abspath(args.input), os.path.abspath(args.work), os.path.abspath(args.out)
+    try:
+        os.makedirs(work, exist_ok=True)
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception as exc:
+        print("status=partial")
+        print("new_items=0")
+        print("updates=0")
+        print("retractions=0")
+        print("outputs=")
+        print("FAIL run_all::init :: %s:%s" % (type(exc).__name__, one_line(str(exc))))
+        return 1
+
+    stages = [
+        ("lw_prep.py", ["--input", input_dir, "--work", work]),
+        ("lw_scan.py", ["--work", work]),
+        ("lw_check.py", ["--work", work]),
+        ("lw_assemble.py", ["--input", input_dir, "--work", work, "--out", out_dir]),
+        ("lw_replay.py", ["--input", input_dir, "--work", work, "--out", out_dir]),
+    ]
+    stage_results = []
+    fails = []
+    for script, sargs in stages:
+        res = run_stage(script, sargs)
+        stage_results.append(res)
+        if res.get("rc") != 0:
+            add_fail(fails, "stage:" + script, "rc=%s %s" % (res.get("rc"), res.get("error")))
+    stages_ok = all(r.get("rc") == 0 for r in stage_results)
+
+    # Collect hard check failures (top 3 most important after stage errors).
+    check_fails = []
+    for src in (os.path.join(work, "checks.json"), os.path.join(out_dir, "result.json")):
+        doc = C.read_json(src, default=None)
+        if not isinstance(doc, dict):
+            continue
+        hf = []
+        if isinstance(doc.get("hard_failures"), list):
+            hf = doc.get("hard_failures")
+        elif isinstance(doc.get("checks"), dict):
+            hf = doc.get("checks").get("hard_failures") or []
+        for h in hf:
+            if isinstance(h, dict):
+                add_fail(check_fails, h.get("check") or "check", h.get("detail") or "")
+    all_fails = []
+    for x in check_fails + fails:
+        if x not in all_fails:
+            all_fails.append(x)
+
+    result_path = os.path.join(out_dir, "result.json")
+    result = C.read_json(result_path, default=None)
+    library = C.read_json(os.path.join(work, "library.json"), default={}) or {}
+    case = library.get("case") if isinstance(library, dict) and isinstance(library.get("case"), dict) else {}
+    if result is None:
+        result = C.read_json(os.path.join(input_dir, "case.json"), default={}) or {}
+        if not isinstance(result, dict):
+            result = {}
+        case = result
+    case_id = str((result.get("case_id") if isinstance(result, dict) else None) or
+                  (library.get("case_id") if isinstance(library, dict) else None) or
+                  case.get("case_id") or case.get("caseId") or case.get("id") or "unknown-case")
+    if not isinstance(result, dict):
+        result = {}
+
+    # Determine honest status; any stage failure or non-ok result is partial.
+    if result.get("status") == "blocked":
+        result["status"] = "failed"
+    if not stages_ok and result.get("status") in (None, "ok"):
+        result["status"] = "partial"
+    if not result.get("status"):
+        result["status"] = "failed" if all_fails else "partial"
+    if not isinstance(result.get("new_items"), list):
+        result["new_items"] = []
+    if not isinstance(result.get("updates"), list):
+        result["updates"] = []
+    if not isinstance(result.get("retractions"), list):
+        result["retractions"] = []
+    if not isinstance(result.get("failure_reasons"), list):
+        result["failure_reasons"] = [{"stage": n, "reason": d} for n, d in all_fails]
+    result["case_id"] = case_id
+    if not isinstance(result.get("uncertainty"), dict):
+        result["uncertainty"] = {"status": result["status"], "limitations": [d for _, d in all_fails],
+                                 "unsupported_claims": []}
+    result["检索结果"] = result.get("检索结果") or {
+        "候选文献": result.get("works") or [], "排序筛选结果": {"new_items": result["new_items"]},
+        "元数据": [], "来源定位": result.get("source_files") or [],
+    }
+    result["证据记录"] = result.get("证据记录") or {
+        "查询": {"query": result.get("query"), "window": result.get("window")},
+        "筛选或追踪依据": {"dedupe_keys": result.get("dedupe_keys") or [],
+                    "alert_policy": result.get("alert_policy") or {},
+                    "replay": result.get("replay") or {},
+                    "trace": result.get("trace") or {}},
+    }
+    result["状态说明"] = result.get("状态说明") or {
+        "status": result["status"], "空结果": len(result["new_items"]) == 0,
+        "冲突": result.get("conflicts") or [], "权限或接口异常": result.get("failures") or [],
+        "已完成": [], "未完成": {"failures": result.get("failures") or [], "limitations": [d for _, d in all_fails]},
+        "不补造文献": "缺失元数据/日期/冲突/失败均显式列出，不补造记录、全文或引用次数",
+    }
+    if isinstance(result.get("状态说明"), dict):
+        result["状态说明"]["status"] = result["status"]
+    if not isinstance(result.get("contract"), dict):
+        try:
+            result = C.mirror_contract(case, result)
+        except Exception:
+            pass
+    run_status = "complete" if (stages_ok and result.get("status") == "ok") else "partial"
+    result["run_all"] = {
+        "status": run_status, "pipeline_status": result.get("status"),
+        "stages": [{"script": r.get("script"), "rc": r.get("rc"), "error": r.get("error")}
+                   for r in stage_results],
+        "failures": [{"check": n, "detail": d} for n, d in all_fails[:3]],
+    }
+
+    wrote_any = False
+    try:
+        C.write_json(result_path, result)
+        wrote_any = True
+    except Exception as exc:
+        add_fail(all_fails, "run_all:write_result", "%s:%s" % (type(exc).__name__, exc))
+    try:
+        C.write_json(os.path.join(work, "run_all.json"),
+                     {"status": run_status, "stages": stage_results,
+                      "failures": [{"check": n, "detail": d} for n, d in all_fails]})
+    except Exception:
+        pass
+    outputs = []
+    try:
+        outputs = sorted(os.listdir(out_dir))
+        wrote_any = wrote_any or bool(outputs)
+    except Exception:
+        outputs = []
+    actual_status = result.get("status") if wrote_any else "failed"
+    summary_status = "complete" if (run_status == "complete" and actual_status == "ok") else "partial"
+
+    print("status=%s" % summary_status)
+    print("new_items=%d" % len(result.get("new_items") or []))
+    print("updates=%d" % len(result.get("updates") or []))
+    print("retractions=%d" % len(result.get("retractions") or []))
+    print("outputs=%s" % ",".join(outputs))
+    if all_fails:
+        items = ["FAIL %s :: %s" % (n, d) for n, d in all_fails[:3]]
+        print(" ; ".join(items))
+    return 0 if wrote_any else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

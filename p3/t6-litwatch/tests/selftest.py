@@ -228,7 +228,8 @@ def main():
         check("snapshot_carries_forward_known_work",
               "doi:10.1000/carry" in res["snapshot_next"]["works"] and
               res["snapshot_next"]["works"]["doi:10.1000/carry"]["version_hashes"] == ["carryhash_0001"] and
-              res["snapshot_next"]["works"]["doi:10.1000/carry"].get("carried_forward") is True,
+              res["snapshot_next"]["works"]["doi:10.1000/carry"].get("carried_forward") is True and
+              "arxiv:2612.00001" not in res["snapshot_next"]["works"],
               res["snapshot_next"]["works"].get("doi:10.1000/carry"))
         sc_fields = (res.get("scoring_contract") or {}).get("fields") or {}
         required_terms = ["任务完成度", "结果正确性", "结果完整性", "结果可核验性",
@@ -389,6 +390,60 @@ def main():
               any(r.get("reason") == "empty_window_explicit" for r in co_res.get("recoveries") or []),
               {"status": co_res.get("status"), "failures": co_res.get("failures")[:3],
                "recoveries": co_res.get("recoveries")})
+
+        # Single-entry run_all.py: one command produces the full result with task-facing fields.
+        rw, ro = os.path.join(td, "runall_w"), os.path.join(td, "runall_o")
+        p_ra = run(os.path.join(SCRIPTS, "run_all.py"), "--input", inp2, "--work", rw, "--out", ro)
+        ra_res = jload(os.path.join(ro, "result.json")) if p_ra.returncode == 0 else {}
+        ra_lines = [ln for ln in p_ra.stdout.splitlines() if ln.strip()]
+        check("run_all_single_entry_result_fields",
+              p_ra.returncode == 0 and ra_res.get("case_id") == "selftest-litwatch-001" and
+              all(k in ra_res for k in ["status", "sources", "uncertainty", "change_records",
+                                        "检索结果", "证据记录", "状态说明"]) and
+              all(k in (ra_res.get("检索结果") or {}) for k in ["候选文献", "排序筛选结果", "元数据", "来源定位"]) and
+              all(k in (ra_res.get("证据记录") or {}) for k in ["查询", "筛选或追踪依据"]) and
+              all(k in (ra_res.get("状态说明") or {}) for k in ["status", "空结果", "冲突", "权限或接口异常"]) and
+              (ra_res.get("run_all") or {}).get("status") in ("complete", "partial"),
+              {"rc": p_ra.returncode, "keys": sorted(ra_res.keys()),
+               "run_all": ra_res.get("run_all")})
+        check("run_all_stdout_le_6_lines_and_summary",
+              len(ra_lines) <= 6 and
+              all(any(ln.startswith(pref) for ln in ra_lines)
+                  for pref in ["status=", "new_items=", "updates=", "retractions=", "outputs="]),
+              {"n_lines": len(ra_lines), "lines": ra_lines})
+
+        # run_all.py on case.json-only input (official Harbor shape): rc=0, honest partial, <=6 lines.
+        caw, cao = os.path.join(td, "runall_caseonly_w"), os.path.join(td, "runall_caseonly_o")
+        p_ca = run(os.path.join(SCRIPTS, "run_all.py"), "--input", ci, "--work", caw, "--out", cao)
+        ca_res = jload(os.path.join(cao, "result.json")) if p_ca.returncode == 0 else {}
+        ca_lines = [ln for ln in p_ca.stdout.splitlines() if ln.strip()]
+        check("casejson_only_run_all_rc0_honest",
+              p_ca.returncode == 0 and ca_res.get("case_id") == "selftest-caseonly-001" and
+              ca_res.get("status") == "partial" and len(ca_lines) <= 6 and
+              all(k in ca_res for k in contract_fields) and ca_res.get("custom_metric") is None and
+              (ca_res.get("contract") or {}).get("unresolved") == ["custom_metric"] and
+              "检索结果" in ca_res and "证据记录" in ca_res and "状态说明" in ca_res,
+              {"rc": p_ca.returncode, "status": ca_res.get("status"), "lines": ca_lines,
+               "contract": ca_res.get("contract")})
+
+        # run_all.py tolerates a failing stage: no traceback, still writes result, rc=0.
+        badci = os.path.join(td, "runall_badinput")
+        os.makedirs(badci, exist_ok=True)
+        jdump(os.path.join(badci, "case.json"), {
+            "case_id": "selftest-runall-bad", "topic": "missing window case", "query": "missing window",
+            "output_contract": {"required": ["case_id", "status", "new_items", "alerts", "sources"]},
+        })
+        bw2, bo2 = os.path.join(td, "runall_bad_w"), os.path.join(td, "runall_bad_o")
+        p_badra = run(os.path.join(SCRIPTS, "run_all.py"), "--input", badci, "--work", bw2, "--out", bo2)
+        badra_res = jload(os.path.join(bo2, "result.json")) if os.path.exists(os.path.join(bo2, "result.json")) else {}
+        badra_lines = [ln for ln in p_badra.stdout.splitlines() if ln.strip()]
+        check("run_all_tolerates_failure_without_stack",
+              p_badra.returncode == 0 and bool(badra_res) and len(badra_lines) <= 6 and
+              badra_res.get("status") in ("partial", "failed") and
+              "Traceback" not in (p_badra.stdout + p_badra.stderr) and
+              any(ln.startswith("FAIL ") for ln in badra_lines),
+              {"rc": p_badra.returncode, "status": badra_res.get("status"),
+               "n_lines": len(badra_lines), "lines": badra_lines})
 
         # Package hygiene
         files, total, maxf, bad_ext, pycache, symlinks = [], 0, (None, 0), [], [], []

@@ -13,27 +13,19 @@ description: 最新文献发现与追踪。用订阅配置、时间窗、去重�
 - 需要处理 DOI / arXiv / 标题+年份+作者去重、预印本→正式发表版本链、窗口边界、延迟入库、撤稿/更正、提醒抑制与幂等，以及缺失元数据/来源改版/空窗口。
 - 不适用于：没有本地材料却要求实时抓取远端数据库、要求给出全域新颖性结论、要求补造缺失元数据/全文/引用次数。
 
-## 工作流（Skill 安装在 `/skills/weekly-skill`）
+## 工作流（在官方环境中）
 
-1. **先读输入**：读 `/input/case.json` 与 `/input/task.md`；若存在 `environment/resources.yaml` 一并读取；查看 `/input` 下实际材料（不要按文件名猜内容）。
-2. **执行流水线**（安装位置若不同，先 `ls /skills/weekly-skill/scripts` 确认路径）：
+1. 读 `/input/case.json` 与 `task.md`（有 `environment/resources.yaml` 也读它）；不要假设 `/input` 下有 `subscription.json`。
+2. 跑一条命令：
 
-```bash
-SK=/skills/weekly-skill
-python $SK/scripts/lw_prep.py    --input /input --work /app/work
-# 阅读 case.json/task.md 与 work/subscription.json；缺字段时按题面补全 work/subscription.json
-python $SK/scripts/lw_scan.py    --work /app/work
-python $SK/scripts/lw_check.py   --work /app/work
-python $SK/scripts/lw_assemble.py --input /input --work /app/work --out /app/output
-python $SK/scripts/lw_replay.py   --input /input --work /app/work --out /app/output
-```
+   ```bash
+   python /skills/weekly-skill/scripts/run_all.py --input /input --work /app/work --out /app/output
+   ```
 
-3. `lw_prep.py`：盘点 `/input`，解析记录到 `work/records.json`，载入/生成 `work/subscription.json` 与 `work/snapshot_prev.json`，写 `work/library.json`；支持**只有 `case.json`** 的输入形态（无独立 `subscription.json`/记录时也正常生成工作文件）。
-4. Agent 在 `subscription.json` 缺字段时按题面补 `subscription_id/topic/query/window/sources/dedupe/alerts`；不要改材料原始文件。`templates/subscription.template.json` 可作字段参考（示例模板）。
-5. `lw_scan.py`：按 DOI、arXiv、标题+年份+一作、`related_doi/preprint_of` 合并记录与版本；对照上一快照分类 `new/delayed_index/update/retraction/correction/unchanged`；生成提醒、抑制与 `snapshot_next`；写 `work/delta.json`（内嵌 `scoring_contract`）。
-6. `lw_check.py`：14 项独立硬检查，失败时在 stdout 用 `FAIL <check> :: ...` 指名；写 `work/checks.json`。
-7. `lw_assemble.py`：输出 `result.json`（带 `case_id`、`output_contract` 声明的全部字段及 `contract.unresolved` 诚实标记）、`new_items.json`、`updates.json`、`alerts.json`、`snapshot_next.json`、`report.md`、`replay.md`、`trace.jsonl`（`replay_verification.json` 由 replay 追加）。
-8. `lw_replay.py`：校验输入哈希、subscription/records 哈希，并在临时目录重跑 `lw_scan.py` 逐字节比较 `delta.json`；写 `replay_verification.json`。
+3. 打开 `/app/output/result.json`：确认有 `case_id`、全部 `output_contract` 字段、`status`、`sources`、`uncertainty`、`change_records`，以及根上的 `检索结果`、`证据记录`、`状态说明`。
+4. 若输出里有 `FAIL` 行：按提示把缺的字段补进 `/app/work/subscription.json` 或把任务要求的补充字段写齐后，重跑同一条命令。
+
+> 排障时仍可单独运行旧的分步脚本（`lw_prep.py`、`lw_scan.py`、`lw_check.py`、`lw_assemble.py`、`lw_replay.py`），日常入口统一为 `run_all.py`。
 
 ## 判定与字段约定
 

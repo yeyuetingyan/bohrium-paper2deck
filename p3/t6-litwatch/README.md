@@ -4,19 +4,13 @@
 
 ## 快速开始
 
-容器内 Skill 安装在 `/skills/weekly-skill`（先读 `/input/case.json` 与 `/input/task.md`，有 `environment/resources.yaml` 一并读取）：
+容器内 Skill 安装在 `/skills/weekly-skill`（先读 `/input/case.json` 与 `/input/task.md`，有 `environment/resources.yaml` 一并读取）；官方 Agent 只需一条命令：
 
 ```bash
-SK=/skills/weekly-skill
-python $SK/scripts/lw_prep.py --input /input --work /app/work
-python $SK/scripts/lw_scan.py --work /app/work
-python $SK/scripts/lw_check.py --work /app/work
-python $SK/scripts/lw_assemble.py --input /input --work /app/work --out /app/output
-python $SK/scripts/lw_replay.py --input /input --work /app/work --out /app/output
-python $SK/tests/selftest.py
+python /skills/weekly-skill/scripts/run_all.py --input /input --work /app/work --out /app/output
 ```
 
-`subscription.json` 不是必需输入：`lw_prep.py` 支持只有 `case.json` 的形态，可按题面补全 `work/subscription.json` 后继续。
+`run_all.py` 内部依次执行 `lw_prep → lw_scan → lw_check → lw_assemble → lw_replay`，stdout 最多 6 行，失败不抛栈并尽量写出已有产物。排障时仍可单独运行旧的 5 个脚本；自检用 `python /skills/weekly-skill/tests/selftest.py`。
 
 ## 文件
 
@@ -27,7 +21,7 @@ python $SK/tests/selftest.py
 | `EVIDENCE-GAIN.md` | 本地对照基准与复验命令 |
 | `SUBMISSION.md` | 好任务/好作品/好效果自查 |
 | `STATUS.md` | 当前版本状态与未验证项 |
-| `scripts/` | 纯标准库实现 |
+| `scripts/` | 纯标准库实现；单入口 `run_all.py` + 旧分步脚本 |
 | `examples/minimal/` | **示例数据（非官方题目材料）** |
 | `templates/` | 订阅模板、去重键规则表、快照样本（**示例/合成数据**） |
 | `tests/selftest.py` | 两窗夹具、case.json-only 入口、output_contract 镜像、负向注入、变异、恢复、幂等、包体预检 |
