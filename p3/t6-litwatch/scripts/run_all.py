@@ -147,6 +147,33 @@ def main():
         "候选文献": result.get("works") or [], "排序筛选结果": {"new_items": result["new_items"]},
         "元数据": [], "来源定位": result.get("source_files") or [],
     }
+    result["selection_basis"] = result.get("selection_basis") or {
+        "query": result.get("query"), "scope": "fallback: result assembled without scan basis",
+        "sources": result.get("sources") or [], "criteria": [],
+        "ranking_rule": "no candidates ranked in fallback result",
+        "candidates": [],
+    }
+    result["omissions"] = result.get("omissions") or [
+        {"kind": "空窗口", "where": "fallback", "what": "扫描阶段未完整产出；空窗口/非空窗口以 new_items 为准",
+         "why": "stage failure", "impact": "不将空结果当作全域无新论文"},
+        {"kind": "无结果", "where": "fallback", "what": "未找到可确认的额外遗漏记录（pipeline 失败）",
+         "why": "stage failure", "impact": "遗漏说明可能不完整，未补造"},
+        {"kind": "来源未覆盖", "where": "input", "what": "仅覆盖输入材料中的本地文件，未实时访问外部来源",
+         "why": "离线读取", "impact": "外部数据库/全文中的文献可能未纳入"},
+        {"kind": "权限失败", "where": "input", "what": "pipeline 阶段未报告可用的权限失败明细",
+         "why": "stage failure", "impact": "对应来源内容未覆盖"},
+        {"kind": "接口失败", "where": "pipeline", "what": "scan/assemble 阶段未产出完整结果，详见 failure_reasons",
+         "why": "stage failure", "impact": "候选筛选依据/遗漏说明不完整，未补造"},
+    ]
+    if not result.get("window_coverage"):
+        win_fb = result.get("window") if isinstance(result.get("window"), dict) else {}
+        if win_fb.get("start") and win_fb.get("end"):
+            result["window_coverage"] = [{"window_id": win_fb.get("current_window_id") or "W1",
+                                          "start": win_fb.get("start"), "end": win_fb.get("end"),
+                                          "scanned": True, "new": len(result["new_items"]),
+                                          "delayed_index": len(result.get("newly_indexed") or [])}]
+        else:
+            result["window_coverage"] = []
     result["证据记录"] = result.get("证据记录") or {
         "查询": {"query": result.get("query"), "window": result.get("window")},
         "筛选或追踪依据": {"dedupe_keys": result.get("dedupe_keys") or [],

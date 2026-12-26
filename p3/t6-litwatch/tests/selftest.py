@@ -261,6 +261,38 @@ def main():
         check("check_all_green", checks_doc["status"] == "pass" and not checks_doc["hard_failures"] and
               len(checks_doc["checks"]) == 14, checks_doc.get("summary"))
 
+        # v5: result.json top-level selection_basis and omissions (task-required fields).
+        sb = res.get("selection_basis") or {}
+        cands = sb.get("candidates") or []
+        omission_kinds = {o.get("kind") for o in res.get("omissions") or []}
+        check("result_has_selection_basis_reasons_and_omissions",
+              bool(sb.get("query")) and bool(sb.get("scope")) and bool(sb.get("sources")) and
+              bool(sb.get("criteria")) and bool(sb.get("ranking_rule")) and bool(cands) and
+              all(c.get("relevance_reason") and c.get("filter_reason") and
+                  isinstance(c.get("rank"), int) and "score" in c and "included" in c for c in cands) and
+              any(c.get("included") and c.get("work_id") in {x["work_id"] for x in res.get("new_items") or []}
+                  for c in cands) and
+              {"空窗口", "来源未覆盖", "权限失败", "接口失败", "无结果"}.issubset(omission_kinds) and
+              all(all(k in o for k in ("kind", "where", "what", "why", "impact"))
+                  for o in res.get("omissions") or []),
+              {"n_candidates": len(cands), "omission_kinds": sorted(omission_kinds),
+               "sample_candidate": cands[0] if cands else None})
+        # Real file-level negative injection: delete top-level omissions from a copied result.json
+        # and confirm a task-field validator names it as missing.
+        bad_res_path = os.path.join(td, "bad_result_missing_omissions.json")
+        bad_res = jload(os.path.join(o2, "result.json"))
+        bad_res.pop("omissions", None)
+        jdump(bad_res_path, bad_res)
+
+        def missing_top_fields(path):
+            doc = jload(path)
+            return [k for k in ("selection_basis", "omissions", "window_coverage") if k not in doc]
+
+        check("neg_delete_omissions_named",
+              missing_top_fields(os.path.join(o2, "result.json")) == [] and
+              missing_top_fields(bad_res_path) == ["omissions"],
+              {"mutated_file": bad_res_path, "missing": missing_top_fields(bad_res_path)})
+
         # Negative injection 1: tamper excluded event into window; check must name delta_window_valid.
         bad = os.path.join(td, "bad_delta")
         shutil.copytree(w2, bad)
@@ -556,6 +588,65 @@ def main():
               nw_doi == ["10.3000/nestin"],
               {"rc": p_nw.returncode, "status": nw_res.get("status"),
                "window": nw_res.get("window"), "new_dois": nw_doi})
+
+        # v5 gap/catch-up fixture: prior snapshot covers W1, current window is W3,
+        # records include one in the W2 gap and one in current W3.
+        gpi = os.path.join(td, "gap_catchup", "input")
+        os.makedirs(gpi, exist_ok=True)
+        jdump(os.path.join(gpi, "case.json"), {
+            "case_id": "selftest-gap-001", "topic": "Gap catch-up watch",
+            "query": "gap catch-up watch", "sources": ["crossref"],
+            "window": {"start": "2026-12-15T00:00:00Z", "end": "2026-12-22T00:00:00Z",
+                       "timezone": "UTC"},
+            "output_contract": {"required": ["case_id", "status", "new_items", "window_coverage",
+                                             "selection_basis", "omissions"]},
+        })
+        jdump(os.path.join(gpi, "prior_snapshot.json"), {
+            "window": {"start": "2026-12-01T00:00:00Z", "end": "2026-12-05T00:00:00Z",
+                       "timezone": "UTC"},
+            "works": {"doi:10.5000/prior": {
+                "work_id": "doi:10.5000/prior", "doi": "10.5000/prior", "arxiv_id": None,
+                "title_norm": "prior gap baseline", "version_hashes": ["gap_prior_hash"],
+                "latest_version_hash": "gap_prior_hash", "status": "active",
+                "versions": [{"version_hash": "gap_prior_hash", "title": "Prior gap baseline",
+                              "doi": "10.5000/prior", "arxiv_id": None, "journal": "Gap J",
+                              "authors": ["Gap Prior"], "published_date": "2026-12-03T00:00:00Z",
+                              "updated_date": None, "imported_at": None,
+                              "event_date": "2026-12-03T00:00:00Z", "status": "active",
+                              "source_type": "publisher"}]}},
+            "delivered_alert_keys": [],
+        })
+        with open(os.path.join(gpi, "records.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+            for row in [
+                rec("G1", "Gap catch-up watch in W2", doi="10.5000/gap1", authors=["Gap One"],
+                    journal="Gap J", published="2026-12-10", source_type="crossref"),
+                rec("G2", "Gap catch-up watch current W3", doi="10.5000/cur1", authors=["Gap Two"],
+                    journal="Gap J", published="2026-12-18", source_type="crossref"),
+            ]:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        gw, go = os.path.join(td, "gap_w"), os.path.join(td, "gap_o")
+        p_gap = run(os.path.join(SCRIPTS, "run_all.py"), "--input", gpi, "--work", gw, "--out", go)
+        gap_res = jload(os.path.join(go, "result.json")) if p_gap.returncode == 0 else {}
+        gap_checks = jload(os.path.join(gw, "checks.json")) if os.path.exists(os.path.join(gw, "checks.json")) else {}
+        cov = gap_res.get("window_coverage") or []
+        gap_new = {x.get("doi"): x for x in gap_res.get("new_items") or []}
+        check("gap_window_coverage_contiguous_w1_w2_w3",
+              p_gap.returncode == 0 and [c.get("window_id") for c in cov] == ["W1", "W2", "W3"] and
+              all(c.get("scanned") is True for c in cov) and
+              all(cov[i].get("end") == cov[i + 1].get("start") for i in range(len(cov) - 1)) and
+              cov[1].get("new") == 1 and cov[2].get("new") == 1,
+              {"rc": p_gap.returncode, "coverage": cov, "lines": p_gap.stdout.splitlines()})
+        check("gap_catchup_new_items_window_ids_and_checks",
+              gap_res.get("status") == "ok" and gap_checks.get("status") == "pass" and
+              gap_new.get("10.5000/gap1", {}).get("window_id") == "W2" and
+              gap_new.get("10.5000/cur1", {}).get("window_id") == "W3" and
+              gap_res.get("window", {}).get("catch_up") is True and
+              bool((gap_res.get("selection_basis") or {}).get("candidates")) and
+              bool(gap_res.get("omissions")),
+              {"status": gap_res.get("status"), "checks": gap_checks.get("summary"),
+               "new": [{k: x.get(k) for k in ("doi", "window_id", "event_date", "change_type")}
+                        for x in gap_res.get("new_items") or []],
+               "window": gap_res.get("window")})
 
         # Package hygiene
         files, total, maxf, bad_ext, pycache, symlinks = [], 0, (None, 0), [], [], []

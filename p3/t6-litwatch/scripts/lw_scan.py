@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -74,6 +76,49 @@ def find_prior(work, pidx):
     return None
 
 
+def build_window_coverage(prior_win, sub_start, sub_end):
+    """Return contiguous coverage segments: prior W1 (only on gap), gap catch-up windows, current."""
+    prior_win = prior_win if isinstance(prior_win, dict) else {}
+    prev_start = C.parse_ts(prior_win.get("start"))
+    prev_end = C.parse_ts(prior_win.get("end"))
+    window_valid = bool(sub_start and sub_end and sub_start < sub_end)
+    has_gap = bool(window_valid and prev_end and prev_end < sub_start)
+    coverage = []
+    prior_id = None
+    if has_gap:
+        if prev_start and prev_end and prev_start < prev_end:
+            prior_id = "W1"
+            coverage.append({"window_id": prior_id, "start": C.iso(prev_start), "end": C.iso(prev_end),
+                             "scanned": True, "new": 0, "delayed_index": 0})
+        cur = prev_end
+        while cur < sub_start:
+            nxt = min(cur + dt.timedelta(days=30), sub_start)
+            coverage.append({"window_id": "W%d" % (len(coverage) + 1), "start": C.iso(cur),
+                             "end": C.iso(nxt), "scanned": True, "new": 0, "delayed_index": 0})
+            cur = nxt
+    current_id = "W%d" % (len(coverage) + 1)
+    coverage.append({"window_id": current_id, "start": C.iso(sub_start), "end": C.iso(sub_end),
+                     "scanned": window_valid, "new": 0, "delayed_index": 0})
+    return coverage, has_gap, prev_start, prev_end, prior_id, current_id
+
+
+def window_id_for(event_dt, coverage, prior_id, current_id, sub_start, sub_end):
+    if not event_dt:
+        return None
+    for seg in coverage:
+        if seg.get("window_id") == prior_id:
+            continue
+        s, e = C.parse_ts(seg.get("start")), C.parse_ts(seg.get("end"))
+        if not (s and e):
+            continue
+        if seg.get("window_id") == current_id:
+            if sub_start <= event_dt <= sub_end:
+                return current_id
+        elif s <= event_dt < e:
+            return seg.get("window_id")
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default="/app/work")
@@ -101,7 +146,12 @@ def main():
     win_cfg = sub.get("window") if isinstance(sub.get("window"), dict) else {}
     start = C.parse_ts(win_cfg.get("start"))
     end = C.parse_ts(win_cfg.get("end"))
+    sub_start, sub_end = start, end
     window_valid = bool(start and end and start < end)
+    prior_win_cfg = prior.get("window") if isinstance(prior.get("window"), dict) else {}
+    coverage, has_gap, prev_start, prev_end, prior_wid, current_wid = build_window_coverage(
+        prior_win_cfg, sub_start, sub_end)
+    scan_start = prev_end if (has_gap and prev_end) else sub_start
     errors = []
     if not window_valid:
         errors.append("subscription_window_invalid_or_missing")
@@ -330,8 +380,9 @@ def main():
         event_dt = max(event_dts) if event_dts else None
         pub_dts = [C.parse_ts(v.get("published_date")) for v in w["versions"] if v.get("published_date")]
         published_dt = min(pub_dts) if pub_dts else None
-        in_window = bool(window_valid and event_dt and start <= event_dt <= end)
-        published_before = bool(published_dt and start and published_dt < start)
+        in_window = bool(window_valid and event_dt and scan_start <= event_dt <= end)
+        published_before = bool(published_dt and scan_start and published_dt < scan_start)
+        wid = window_id_for(event_dt, coverage, prior_wid, current_wid, sub_start, sub_end)
         current_status = "retracted" if any(v.get("status") == "retracted" for v in added or w["versions"]) else (
             "correction" if any(v.get("status") == "correction" for v in added or w["versions"]) else "active")
         if not event_dt:
@@ -382,7 +433,7 @@ def main():
             change_type = "unchanged"
 
         base_item = {
-            "work_id": w["work_id"], "title": w.get("title"), "doi": w.get("doi"),
+            "work_id": w["work_id"], "window_id": wid, "title": w.get("title"), "doi": w.get("doi"),
             "arxiv_id": w.get("arxiv_id"), "authors": w.get("authors"), "journal": w.get("journal"),
             "published_date": w.get("published_date"), "updated_date": w.get("updated_date"),
             "event_date": C.iso(event_dt), "is_new_in_window": in_window,
@@ -396,11 +447,12 @@ def main():
             "metadata_status": "complete" if not miss else "missing:" + ",".join(miss),
         }
         w["change_type"] = change_type
+        w["window_id"] = wid
         w["event_date"] = C.iso(event_dt)
         w["is_new_in_window"] = in_window
         w["prior_known"] = bool(pw)
         w["new_version_hashes"] = [v["version_hash"] for v in added]
-        work_views.append({k: w[k] for k in ("work_id", "title", "doi", "arxiv_id", "authors", "journal",
+        work_views.append({k: w[k] for k in ("work_id", "window_id", "title", "doi", "arxiv_id", "authors", "journal",
                                               "published_date", "updated_date", "event_date",
                                               "is_new_in_window", "change_type", "merge_relation",
                                               "version_hashes", "new_version_hashes", "prior_known")})
@@ -423,23 +475,42 @@ def main():
                               "change_type": change_type})
 
     out_of_scope = [w["work_id"] for w in works if w.get("change_type") == "excluded"]
-    # Window continuity
+
+    # Count catch-up/current segments for window_coverage (prior segment stays 0 here).
+    by_id = {seg["window_id"]: seg for seg in coverage}
+    for it in new_items:
+        wid_i = it.get("window_id")
+        if wid_i in by_id:
+            by_id[wid_i]["new"] += 1
+    for it in newly_indexed:
+        wid_i = it.get("window_id")
+        if wid_i in by_id:
+            by_id[wid_i]["delayed_index"] += 1
+
+    # Window continuity (catch-up closes a gap by scanning contiguous subwindows).
     if prev_end is None:
         continuity = "first_window"
-    elif start and end and start == prev_end:
+    elif sub_start and end and sub_start == prev_end:
         continuity = "continuous"
-    elif start and prev_end and start < prev_end:
+    elif sub_start and prev_end and sub_start < prev_end:
         continuity = "overlap"
-    elif start and prev_end and start > prev_end:
+    elif sub_start and prev_end and sub_start > prev_end:
         continuity = "gap"
     else:
         continuity = "unknown"
     continuity_note = str(sub.get("continuity_note") or "").strip()
+    if has_gap:
+        continuity = "continuous"
+        if not continuity_note:
+            continuity_note = "catch-up scanned contiguous subwindows from prior window to current window"
     window_obj = {
-        "start": C.iso(start), "end": C.iso(end), "timezone": win_cfg.get("timezone") or "UTC",
+        "start": C.iso(scan_start), "end": C.iso(end), "timezone": win_cfg.get("timezone") or "UTC",
+        "subscription_start": C.iso(sub_start), "subscription_end": C.iso(end),
         "previous_end": C.iso(prev_end), "continuity_status": continuity,
         "continuity_ok": continuity in ("first_window", "continuous") or bool(continuity_note),
         "continuity_note": continuity_note,
+        "catch_up": has_gap, "current_window_id": current_wid,
+        "window_coverage": coverage,
         "boundary_rule": "[start,end] inclusive UTC; delayed index explicitly separated",
         "window_valid": window_valid,
     }
@@ -592,6 +663,91 @@ def main():
     if window_valid and not (new_items or updates or retractions or corrections):
         recoveries.append({"stage": "scan", "reason": "empty_window_explicit",
                            "action": "no new/update/retraction/correction in this window"})
+    if has_gap:
+        recoveries.append({"stage": "scan", "reason": "catch_up_scanned",
+                           "windows": [seg["window_id"] for seg in coverage],
+                           "action": "scanned contiguous subwindows from prior window end to current window end"})
+
+    # Task-facing selection basis: every candidate (included or filtered) gets a reason/rank/score.
+    type_prio = {"retraction": 0, "correction": 1, "preprint_to_published": 2, "version_update": 3,
+                 "new": 4, "delayed_index": 5, "unchanged": 6, "excluded": 7}
+    q = str(sub.get("query") or "").strip()
+    topic = str(sub.get("topic") or "").strip()
+    qnorm = C.norm_title(q) or ""
+    q_tokens = [tok for tok in q.lower().split() if len(tok) >= 3]
+    included_types = {"new", "delayed_index", "preprint_to_published", "version_update",
+                      "retraction", "correction"}
+    ex_by_id = {e.get("work_id"): e for e in excluded}
+    cand_rows = []
+    for w in works:
+        ct = w.get("change_type")
+        inc = ct in included_types
+        tnorm = w.get("title_norm") or ""
+        matched = bool((qnorm and tnorm and qnorm in tnorm) or
+                       any(tok in tnorm for tok in q_tokens))
+        meta_ok = bool(w.get("title") and w.get("authors") and (w.get("journal") or w.get("arxiv_id")))
+        score = round((0.4 if matched else 0.0) + (0.2 if meta_ok else 0.0) + (0.4 if inc else 0.0), 4)
+        if inc:
+            reason = "included: change_type=%s event_date=%s window_id=%s" % (
+                ct, w.get("event_date"), w.get("window_id"))
+        elif ct == "excluded":
+            ex = ex_by_id.get(w.get("work_id")) or {}
+            reason = "filtered: reason=%s event_date=%s outside_scan_window=[%s,%s]" % (
+                ex.get("reason") or "excluded", ex.get("event_date") or w.get("event_date"),
+                C.iso(scan_start), C.iso(end))
+        else:
+            reason = "filtered: unchanged against prior snapshot (same version hashes)"
+        rel_reason = ("标题/主题词项比对%s；query=%s；topic=%s；title=%s" % (
+            "命中" if matched else "未命中", q, topic, w.get("title")))
+        cand_rows.append({"work_id": w.get("work_id"), "title": w.get("title"),
+                          "change_type": ct, "window_id": w.get("window_id"),
+                          "event_date": w.get("event_date"), "included": inc,
+                          "rank": 0, "score": score,
+                          "relevance_reason": rel_reason, "filter_reason": reason})
+    cand_rows.sort(key=lambda c: (0 if c["included"] else 1, type_prio.get(c.get("change_type"), 9),
+                                  c.get("event_date") or "", c.get("work_id") or ""))
+    for i, c in enumerate(cand_rows):
+        c["rank"] = i + 1
+    selection_basis = {
+        "query": q, "scope": "topic=%s; query=%s; scan_window=%s..%s; sources=%s" % (
+            topic, q, C.iso(scan_start), C.iso(end), ",".join(sub.get("sources") or [])),
+        "sources": sub.get("sources") or [],
+        "criteria": [
+            {"name": "相关性", "rule": "标题/主题词项与订阅 query/topic 比对；每个候选保留 relevance_reason"},
+            {"name": "时间窗", "rule": "事件日期须在连续扫描窗口（含回溯子窗）内；窗口外或缺失日期进入 excluded 并注明"},
+            {"name": "版本去重", "rule": "按 DOI/arXiv/标题归一化合并同一作品，保留全部来源定位"},
+            {"name": "提醒规则", "rule": "仅启用类型且未投递过的变更生成提醒；延迟入库单列并抑制提醒"},
+        ],
+        "ranking_rule": "先按 included 在前，再按 change_type 优先级 retraction>correction>preprint_to_published>version_update>new>delayed_index>unchanged>excluded，同优先级按 event_date 升序、work_id 字典序；rank 从 1 连续编号，可复算",
+        "candidates": cand_rows,
+    }
+
+    fail_texts = [json.dumps(f, ensure_ascii=False).lower() for f in failures_out]
+    perm_fails = [failures_out[i] for i, t in enumerate(fail_texts)
+                  if re.search(r"\b(permission|forbidden|unauthorized|auth)\b|40[13]", t)]
+    api_fails = [f for f in failures_out if f not in perm_fails]
+    om_where = "%s..%s" % (C.iso(scan_start), C.iso(end))
+    omissions = [
+        {"kind": "空窗口", "where": om_where,
+         "what": ("本窗口没有窗口内新增（new_items=0；空窗口已显式记录）" if not new_items else
+                  "本窗口有 %d 条窗口内新增，非空窗口" % len(new_items)),
+         "why": "按当前窗口与输入材料判定", "impact": "空窗口不推论全域无新论文" if not new_items else "无"},
+        {"kind": "无结果", "where": om_where,
+         "what": ("本次未找到符合条件的窗口内新增/更新/撤稿/更正" if not (new_items or updates or retractions or corrections)
+                  else "本次未找到除已列出候选外的其他可确认记录"),
+         "why": "输入记录与查询/窗口筛选后的结果", "impact": "遗漏仅限未覆盖来源与失败项"},
+        {"kind": "来源未覆盖", "where": ",".join(sub.get("sources") or []) or "input",
+         "what": "仅覆盖输入材料中的本地响应/快照与记录；未实时访问外部数据库或全文",
+         "why": "Skill 离线读取 /input，不发起网络请求", "impact": "外部数据库/全文中的文献可能未纳入"},
+        {"kind": "权限失败", "where": "input/sources",
+         "what": ("输入报告权限/认证失败：%s" % json.dumps(perm_fails, ensure_ascii=False) if perm_fails
+                  else "输入未报告权限/认证失败（无权限失败记录）"),
+         "why": "按输入材料与失败记录如实列出", "impact": "若存在权限失败，对应来源内容未覆盖"},
+        {"kind": "接口失败", "where": "input/sources",
+         "what": ("输入报告解析/接口失败：%s" % json.dumps(api_fails, ensure_ascii=False) if api_fails
+                  else "输入未报告解析/接口失败（无接口失败记录）"),
+         "why": "按输入材料与失败记录如实列出", "impact": "失败来源的记录未解析，不补造"},
+    ]
 
     delta = {
         "schema": C.VERSION,
@@ -607,6 +763,8 @@ def main():
         "missing_metadata": missing_metadata, "missing_date": missing_date,
         "conflicts": conflicts, "failures": failures_out, "recoveries": recoveries,
         "default_fills": library.get("default_fills") or [],
+        "selection_basis": selection_basis, "omissions": omissions,
+        "window_coverage": coverage,
         "alerts": alerts, "suppressed": suppressed, "delivery_record": delivery_record,
         "alert_policy": alert_cfg, "snapshot_next": snapshot_next,
         "errors": errors, "warnings": warnings,

@@ -24,6 +24,7 @@ python /skills/weekly-skill/scripts/run_all.py
 结果：`/app/output/result.json`（必填字段齐全，含 `case_id` 与 `output_contract`）+
 `report.md` / `replay.md` / `trace.jsonl` / `new_items.json` / `updates.json` / `alerts.json` / `snapshot_next.json`。
 返回码 0 = 已产出（含诚实的 `partial`）；只有“什么都写不出来”才非 0。
+`result.json` 顶层另含 `selection_basis`（排序/筛选依据）、`omissions`（遗漏说明）与 `window_coverage`（连续窗口覆盖，断档时回溯子窗并给新增标 `window_id`）。
 
 ## 判定与字段约定
 

@@ -10,7 +10,7 @@
 python /skills/weekly-skill/scripts/run_all.py
 ```
 
-`run_all.py` 默认使用官方布局 `/input`、`/app/work`、`/app/output`（也兼容显式 `--input/--work/--out`），内部依次执行 `lw_prep → lw_scan → lw_check → lw_assemble → lw_replay`；缺 subscription/window/query 时按保守规则自愈并记录到 `uncertainty`/`change_records`；stdout 固定 3 行，失败不抛栈并尽量写出已有产物。排障时仍可单独运行旧的 5 个脚本；自检用 `python /skills/weekly-skill/tests/selftest.py`。
+`run_all.py` 默认使用官方布局 `/input`、`/app/work`、`/app/output`（也兼容显式 `--input/--work/--out`），内部依次执行 `lw_prep → lw_scan → lw_check → lw_assemble → lw_replay`；缺 subscription/window/query 时按保守规则自愈并记录到 `uncertainty`/`change_records`；`result.json` 顶层含 `selection_basis`（排序/筛选依据）、`omissions`（遗漏说明）、`window_coverage`（连续窗覆盖，断档时自动拆子窗回溯）；stdout 固定 3 行，失败不抛栈并尽量写出已有产物。排障时仍可单独运行旧的 5 个脚本；自检用 `python /skills/weekly-skill/tests/selftest.py`。
 
 ## 文件
 
