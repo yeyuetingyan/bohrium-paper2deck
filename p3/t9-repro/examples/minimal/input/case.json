@@ -1,0 +1,8 @@
+{
+  "case_id": "example-repro-minimal",
+  "title": "示例：复现验算最小输入（非正式案例）",
+  "parameters": {"alpha": 0.1, "seed": 42},
+  "tolerance": {"accuracy": 0.05, "atol": 0.01, "rtol": 0.02},
+  "expected_metrics": {"accuracy": 0.90},
+  "output_contract": {"required": ["case_id", "status", "阅读/解析结果", "证据与边界", "运行状态", "selection_basis", "omissions"]}
+}

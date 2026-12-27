@@ -1,0 +1,15 @@
+{
+  "records": [
+    {
+      "title": "Example catalyst hydrogen yield study",
+      "authors": ["Example Author"],
+      "year": 2026,
+      "venue": "Example Journal",
+      "doi": "10.0000/example.topic.1",
+      "abstract": "Catalyst X improves hydrogen yield in an example experiment.",
+      "conclusion": "Catalyst X improves hydrogen yield",
+      "stance": "supports",
+      "page": "p.1"
+    }
+  ]
+}

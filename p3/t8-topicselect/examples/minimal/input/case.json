@@ -1,0 +1,9 @@
+{
+  "case_id": "example-topicselect-minimal",
+  "title": "示例：选题评估最小输入（非正式案例）",
+  "research_question": "Does catalyst X improve hydrogen yield?",
+  "topic": "catalyst hydrogen yield",
+  "innovation_claims": ["Catalyst X method improves hydrogen yield"],
+  "feasibility": {"data": "example dataset provided"},
+  "output_contract": {"required": ["case_id", "status", "研究产物", "证据矩阵", "不确定性", "selection_basis", "omissions"]}
+}

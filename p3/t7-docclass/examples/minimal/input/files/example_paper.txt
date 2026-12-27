@@ -1,0 +1,1 @@
+Example catalyst review text for the minimal example (synthetic, marked example).

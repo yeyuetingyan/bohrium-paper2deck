@@ -1,0 +1,14 @@
+{
+  "records": [
+    {
+      "filename": "example_paper.txt",
+      "title": "Example Catalyst Review",
+      "authors": ["Example Author"],
+      "year": 2026,
+      "journal": "Example Journal",
+      "doi": "10.0000/example.1",
+      "category": "综述",
+      "tags": ["示例", "方法"]
+    }
+  ]
+}

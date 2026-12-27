@@ -1,0 +1,44 @@
+---
+name: topicselect
+description: Evaluate research topic selection and innovation: five-element problem definition, evidence matrix, prior-work comparison, material-bounded novelty coverage, feasibility conditions and conflict evidence. Use when /input provides a research question, proposal claims and literature records that must be assessed with traceable evidence.
+---
+
+# 科研选题与创新性评估
+
+在官方环境中执行（无需先读任何文件）：
+
+```bash
+python /skills/weekly-skill/scripts/run_all.py
+```
+
+结果写入 `/app/output/result.json`、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl`；返回码 0 = 已产出（含诚实的 `partial`）；只有什么也写不出来才非 0。
+
+## 适用条件
+
+- 输入为 `/input/case.json`（研究问题/创新陈述/可行性材料）、`task.md` 与文献记录（JSON/JSONL/CSV/TSV）；可选 `environment/resources.yaml`。
+- 适合“研究问题定义、已有工作比较、创新点识别、可行性判断、证据回链与冲突证据”的选题评估；不要求覆盖整个领域，不做实时数据库检索。
+
+## 判定与字段约定
+
+- `result.json` 顶层含 `case_id`、`status`、`summary`、`研究产物`、`证据矩阵`、`不确定性`、`selection_basis`、`omissions`、`reproducible_basis`、`sources`、`uncertainty`、`change_records`，并镜像全部 `output_contract` 字段（缺失值 null + `contract.unresolved`，不补造）。
+- `研究产物`：`问题定义`（object/variables/baseline/expected_conclusion/falsifiable_conditions，缺项保持 null/空并列入 missing_elements）、`已有工作比较`（task/method/data/evaluation/conclusion 矩阵、closest_works、不可比原因）、`创新点识别`（逐条 claim 与提供材料比对，`covered_in_provided_materials`/`not_found_in_provided_materials`，不宣称全球新颖性）、`可行性判断`（数据/算力/实验/时间/人员前提逐项 provided 或 missing + failure_risks + 条件结论）、`研究空白`、`综合结论`。
+- `证据矩阵`：每条文献含 source_file/sha256、evidence_locator/quote、纳排理由、缺失字段；冲突证据单列 `stance=contradicts/mixed`，不静默删除。
+- `不确定性`：冲突证据、偏倚、空白、无法确定项、limitations、failures、missing_fields。
+- `omissions` 覆盖空窗口/无结果/来源未覆盖/权限失败/接口失败；`selection_basis` 每个候选有 relevance_reason/filter_reason/rank/score/included；`reproducible_basis` 含检索问题、纳排标准、评分公式与输入哈希。
+
+## 异常处理
+
+- 单文件读取/解析失败不终止全流程：写入 `不确定性.failures` 与 `omissions`，状态诚实写 `partial`，仍输出其余材料结果。
+- 文献记录缺失字段（作者/年份/DOI/方法/数据等）保留 null 并列入 missing_fields；不补造文献或页码。
+- 研究问题要素缺失、无文献记录或没有显式创新陈述时输出明确边界与 `insufficient_claims`/空值，不把“未提供”写成“尚无人研究”。
+- 顶层异常由 `run_all.py` 捕获，不抛栈；仍尽量写 `result.json`。
+
+## 边界
+
+- 仅使用 `/input` 提供的材料；未做实时数据库/全文检索，不声称全球完整性、全球新颖性或已完成实验。
+- 可行性结论是条件性的材料核对结果，缺失前提一律标为风险；创新覆盖判断是词项/陈述级比对，需结合领域专家复核。
+- 事实、推断与假设在 `source`/`missing_fields`/`boundary` 中区分，不越过证据范围扩展结论。
+
+## 最小示例
+
+见 `examples/minimal/`（显式示例数据，不是正式案例或固定答案）。

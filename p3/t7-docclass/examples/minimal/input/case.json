@@ -1,0 +1,9 @@
+{
+  "case_id": "example-docclass-minimal",
+  "title": "示例：资料整理最小输入（非正式案例）",
+  "topic": "示例主题",
+  "query": "example catalyst",
+  "output_contract": {
+    "required": ["case_id", "status", "资料结果", "操作证据", "失败与恢复", "selection_basis", "omissions", "reproducible_basis"]
+  }
+}
