@@ -22,7 +22,8 @@ def fallback_result(input_dir, exc):
     result = {
         "case_id": C.case_id_of(case), "status": "failed",
         "summary": {"n_records": 0, "n_included": 0, "n_conflicts": 0, "n_claims": 0,
-                    "n_covered_claims": 0, "question": str(case.get("research_question") or "")},
+                    "n_covered_claims": 0, "question": str(case.get("research_question") or ""),
+                    "n_workorder_items": 0, "n_workorder_done": 0},
         "研究产物": {"问题定义": {"question": str(case.get("research_question") or case.get("title") or ""),
                               "object": None, "variables": [], "baseline": None,
                               "expected_conclusion": None, "falsifiable_conditions": [],
@@ -50,6 +51,9 @@ def fallback_result(input_dir, exc):
         ],
         "reproducible_basis": {"script_version": C.VERSION, "protocol": "fallback", "input_hashes": []},
         "sources": [], "change_records": [{"change": "fallback", "detail": "exception caught; honest partial result written"}],
+        "workorder": {"source": None, "n_items": 0, "items": []},
+        "workorder_completion": [],
+        "workorder_artifacts": {},
     }
     return C.mirror_contract(case, result)
 
@@ -66,7 +70,7 @@ def main():
         os.makedirs(out, exist_ok=True)
     except Exception:
         print("status=partial")
-        print("records=0 claims=0 conflicts=0")
+        print("records=0 claims=0 conflicts=0 workorder=0/0")
         print("outputs=")
         return 1
     try:
@@ -91,8 +95,12 @@ def main():
     status = result.get("status") if isinstance(result, dict) else "failed"
     print("status=%s" % ("complete" if ok and status == "ok" else "partial"))
     s = result.get("summary") if isinstance(result, dict) else {}
-    print("records=%d claims=%d conflicts=%d" % (s.get("n_records", 0), s.get("n_claims", 0), s.get("n_conflicts", 0)))
-    preferred = [x for x in ("result.json", "evidence_matrix.json", "evaluation_report.md", "trace.jsonl") if x in outputs]
+    print("records=%d claims=%d conflicts=%d workorder=%d/%d" % (
+        s.get("n_records", 0), s.get("n_claims", 0), s.get("n_conflicts", 0),
+        s.get("n_workorder_done", 0), s.get("n_workorder_items", 0)))
+    preferred = [x for x in ("result.json", "workorder_audit.json", "evidence_matrix.json",
+                             "index.json", "aliases.json", "queries.json", "recovery_log.json",
+                             "evaluation_report.md", "trace.jsonl") if x in outputs]
     print("outputs=%s" % ",".join(preferred or outputs[:4]))
     return 0 if ok else 1
 

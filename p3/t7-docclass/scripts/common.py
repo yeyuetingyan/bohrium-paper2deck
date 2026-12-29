@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-VERSION = "1.0-2026-12-26"
+VERSION = "1.1-2026-12-28"
 
 
 def sha256_file(path):
@@ -225,6 +225,7 @@ ALIASES = {
     "阅读/解析结果": ["阅读/解析结果", "阅读解析结果", "reading_result"],
     "证据与边界": ["证据与边界", "证据与边界说明"],
     "运行状态": ["运行状态"],
+    "workorder_completion": ["workorder_completion", "工单完成情况"],
 }
 
 

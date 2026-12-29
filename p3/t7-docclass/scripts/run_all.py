@@ -22,7 +22,7 @@ def fallback_result(input_dir, out_dir, exc):
     result = {
         "case_id": C.case_id_of(case), "status": "failed",
         "summary": {"n_files": 0, "n_copied": 0, "n_duplicates": 0, "n_version_groups": 0,
-                    "n_failures": 1, "categories": []},
+                    "n_failures": 1, "categories": [], "n_workorder_items": 0, "n_workorder_done": 0},
         "资料结果": {"文件清单": [], "目录结构": {}, "元数据": [], "版本关系": [],
                   "重复文件": [], "知识结构": {"categories": {}, "tags": {}}},
         "操作证据": {"哈希": [], "来源": [], "权限": {"readable": [], "unreadable": [],
@@ -50,6 +50,9 @@ def fallback_result(input_dir, out_dir, exc):
                                        "missing_metadata": [], "failures": [{"stage": "run_all", "detail": err}],
                                        "conflicts": [], "unsupported_claims": []},
         "change_records": [{"change": "fallback", "detail": "exception caught; partial result written honestly"}],
+        "workorder": {"source": None, "n_items": 0, "items": []},
+        "workorder_completion": [],
+        "workorder_artifacts": {},
     }
     return C.mirror_contract(case, result)
 
@@ -66,7 +69,7 @@ def main():
         os.makedirs(out, exist_ok=True)
     except Exception as exc:
         print("status=partial")
-        print("files=0 duplicates=0 versions=0")
+        print("files=0 duplicates=0 versions=0 workorder=0/0")
         print("outputs=")
         return 1
     try:
@@ -90,11 +93,15 @@ def main():
     ok = os.path.exists(os.path.join(out, "result.json"))
     status = result.get("status") if isinstance(result, dict) else "failed"
     print("status=%s" % ("complete" if ok and status == "ok" else "partial"))
-    print("files=%d duplicates=%d versions=%d" % (
+    sm = result.get("summary") if isinstance(result, dict) else {}
+    print("files=%d duplicates=%d versions=%d workorder=%d/%d" % (
         len((result.get("资料结果") or {}).get("文件清单") or []) if isinstance(result, dict) else 0,
         len((result.get("资料结果") or {}).get("重复文件") or []) if isinstance(result, dict) else 0,
-        len((result.get("资料结果") or {}).get("版本关系") or []) if isinstance(result, dict) else 0))
-    preferred = [x for x in ("result.json", "manifest.json", "operations.jsonl", "rollback.json", "report.md", "trace.jsonl") if x in outputs]
+        len((result.get("资料结果") or {}).get("版本关系") or []) if isinstance(result, dict) else 0,
+        sm.get("n_workorder_done", 0), sm.get("n_workorder_items", 0)))
+    preferred = [x for x in ("result.json", "workorder_audit.json", "index.json", "aliases.json",
+                             "version_notes.json", "queries.json", "recovery_log.json", "manifest.json",
+                             "operations.jsonl", "rollback.json", "report.md", "trace.jsonl") if x in outputs]
     print("outputs=%s" % ",".join(preferred or outputs[:6]))
     return 0 if ok else 1
 

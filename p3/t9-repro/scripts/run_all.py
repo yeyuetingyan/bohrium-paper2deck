@@ -22,7 +22,8 @@ def fallback_result(input_dir, exc):
     result = {
         "case_id": C.case_id_of(case), "status": "failed",
         "summary": {"n_sources": 0, "n_candidates": 0, "n_executed_ok": 0, "n_within": 0,
-                    "n_outside": 0, "n_missing": 0, "grade": "insufficient_materials"},
+                    "n_outside": 0, "n_missing": 0, "grade": "insufficient_materials",
+                    "n_workorder_items": 0, "n_workorder_done": 0},
         "阅读/解析结果": {"reported_parameters": [], "parameter_conflicts": [], "expected_metrics": {},
                     "expected_metric_sources": {}, "paper_text_sources": [], "task_text": ""},
         "证据与边界": {"sources": [], "source_locators": [], "expected_metric_locators": {},
@@ -50,6 +51,9 @@ def fallback_result(input_dir, exc):
                                        "conflicts": [], "failures": [{"stage": "run_all", "detail": err}],
                                        "unsupported_claims": []},
         "change_records": [{"change": "fallback", "detail": "exception caught; honest partial result written"}],
+        "workorder": {"source": None, "n_items": 0, "items": []},
+        "workorder_completion": [],
+        "workorder_artifacts": {},
     }
     return C.mirror_contract(case, result)
 
@@ -66,7 +70,7 @@ def main():
         os.makedirs(out, exist_ok=True)
     except Exception:
         print("status=partial")
-        print("candidates=0 within=0 outside=0")
+        print("candidates=0 within=0 outside=0 workorder=0/0")
         print("outputs=")
         return 1
     try:
@@ -91,9 +95,11 @@ def main():
     status = result.get("status") if isinstance(result, dict) else "failed"
     s = result.get("summary") if isinstance(result, dict) else {}
     print("status=%s" % ("complete" if ok and status == "ok" else "partial"))
-    print("candidates=%d within=%d outside=%d" % (s.get("n_candidates", 0), s.get("n_within", 0),
-                                                  s.get("n_outside", 0)))
-    preferred = [x for x in ("result.json", "comparison.json", "comparison.csv",
+    print("candidates=%d within=%d outside=%d workorder=%d/%d" % (
+        s.get("n_candidates", 0), s.get("n_within", 0), s.get("n_outside", 0),
+        s.get("n_workorder_done", 0), s.get("n_workorder_items", 0)))
+    preferred = [x for x in ("result.json", "workorder_audit.json", "comparison.json", "comparison.csv",
+                             "index.json", "aliases.json", "queries.json", "recovery_log.json",
                              "reproduction_report.md", "trace.jsonl") if x in outputs]
     print("outputs=%s" % ",".join(preferred or outputs[:5]))
     return 0 if ok else 1

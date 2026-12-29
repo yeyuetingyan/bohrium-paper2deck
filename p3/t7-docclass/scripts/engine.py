@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 import common as C
+import workorder as W
 
 CONTROL_NAMES = {"case.json", "task.md", "task.txt", "requirement.md", "instructions.md",
                  "resources.yaml", "resources.yml", "environment/resources.yaml",
@@ -31,6 +32,8 @@ def _skip_control(rel):
     if rel in CONTROL_NAMES or base in CONTROL_NAMES:
         return True
     if base.startswith(CONTROL_PREFIXES) and base.endswith((".json", ".yaml", ".yml")):
+        return True
+    if W.is_workorder_control(rel):
         return True
     return False
 
@@ -186,6 +189,9 @@ def analyze(input_dir, work, out):
         if os.path.exists(os.path.join(input_dir, cand)):
             resources_path = cand
             break
+    # Workorder first: parse task.md/case.json and execute local library repair before the rest.
+    plan = W.parse_workorder(case, task_text, library_context=True)
+    wo_state = W.process_library(input_dir, out, case, task_text, plan)
     files = C.list_input_files(input_dir)
     source_rows, meta_rows, physical = [], [], []
     failures = []
@@ -237,13 +243,18 @@ def analyze(input_dir, work, out):
             used_meta.add(id(meta))
         ext = os.path.splitext(rel)[1].lower()
         text = _read_pdf_text(path, rel) if ext == ".pdf" else C.read_text(path)
+        q = W.assess_file(path, rel)
         title = str(meta.get("title") or "").strip() or os.path.splitext(os.path.basename(rel))[0].replace("_", " ").replace("-", " ")
         title_source = "metadata" if meta.get("title") else "filename_stem"
         content_status = "text_available"
-        if size == 0:
+        if q.get("content_status") == "empty":
             content_status = "empty_file"
             failures.append({"stage": "content", "path": rel, "reason": "empty_file",
                              "detail": "file has 0 bytes; indexed honestly without content extraction"})
+        elif q.get("content_status") == "corrupt":
+            content_status = "corrupt_file"
+            failures.append({"stage": "content", "path": rel, "reason": q.get("failure_reason") or "corrupt_file",
+                             "detail": "corrupted/unparseable file detected by structural check; not fabricated"})
         elif ext in (".pdf", ".txt", ".md", ".markdown", ".rst") and not (text or "").strip():
             content_status = "no_text_layer_or_unreadable"
             failures.append({"stage": "content", "path": rel, "reason": "no_text_layer_or_unreadable",
@@ -268,6 +279,7 @@ def analyze(input_dir, work, out):
             missing.append("journal_or_identifier")
         items.append({
             "item_id": "F%03d" % (len(items) + 1),
+            "metadata_id": str(meta.get("id") or meta.get("record_id") or meta.get("doc_id") or meta.get("item_id") or "") or None,
             "source_path": rel, "source_sha256": sha, "bytes": size,
             "title": title, "title_source": title_source, "authors": authors,
             "first_author": C.first_author(authors), "year": str(year) if year else None,
@@ -293,6 +305,7 @@ def analyze(input_dir, work, out):
         title = str(r.get("title") or target).strip()
         items.append({
             "item_id": "F%03d" % (len(items) + 1),
+            "metadata_id": str(r.get("id") or r.get("record_id") or r.get("doc_id") or r.get("item_id") or "") or None,
             "source_path": str(target).replace("\\", "/"), "source_sha256": None, "bytes": None,
             "title": title, "title_source": "metadata", "authors": _norm_list(r.get("authors") or r.get("author")),
             "first_author": C.first_author(_norm_list(r.get("authors") or r.get("author"))),
@@ -432,6 +445,96 @@ def analyze(input_dir, work, out):
                                                        "path": it["dest_rel"]}}
         ops.append(op)
 
+    # ---- Workorder results are already computed first; annotate inventory items now ----
+    for it in items:
+        W.annotate_item(it, wo_state)
+    recovered_paths = set()
+    for rec in wo_state["records"]:
+        if rec.get("recovered") and rec.get("path"):
+            recovered_paths.add(str(rec["path"]).replace("\\", "/"))
+        if rec.get("file_status") != "recovered" or not rec.get("restored_path"):
+            continue
+        target = next((x for x in items if x.get("record_id") == rec["record_id"]), None)
+        if target is None:
+            target = {
+                "item_id": "F%03d" % (len(items) + 1), "metadata_id": rec["record_id"],
+                "record_id": rec["record_id"], "source_path": rec.get("path"),
+                "source_sha256": None, "bytes": None, "title": rec.get("title"),
+                "title_source": "metadata", "authors": rec.get("authors") or [],
+                "first_author": rec.get("first_author") or C.first_author(rec.get("authors")),
+                "year": rec.get("year"), "year_source": "metadata" if rec.get("year") else "missing",
+                "journal": rec.get("journal"), "doi": rec.get("doi"), "arxiv_id": rec.get("arxiv_id"),
+                "published_date": None, "category": rec.get("category") or "其他资料",
+                "category_reason": "recovered from deletion log", "tags": rec.get("tags") or [],
+                "tag_source": "explicit+vocabulary",
+                "version_label": _version_label(rec, rec.get("category") or "其他资料"),
+                "abstract": rec.get("abstract") or "", "text_chars": len(rec.get("content") or ""),
+                "content_status": "recovered", "metadata_source": rec.get("metadata_source") or "deletion_log",
+                "missing_fields": [], "readable": True,
+            }
+            items.append(target)
+        if target.get("source_sha256") is None and rec.get("sha256"):
+            src_recovered = os.path.join(out, *rec["restored_path"].split("/"))
+            ext = os.path.splitext(rec.get("path") or "")[1].lower() or ".txt"
+            author = C.slug(target.get("first_author") or "unknown-author", 24)
+            year = str(target.get("year") or "unknown-year")
+            tslug = C.slug(target.get("title") or "untitled", 60)
+            new_name = "%s-%s-%s-%s%s" % (author, year, tslug, rec["sha256"][:8], ext)
+            dest_rel = ("library/" + C.slug(target["category"], 30) + "/" + new_name).replace("\\", "/")
+            dest_abs = os.path.join(out, *dest_rel.split("/"))
+            os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
+            restored_ok, dest_sha, err = False, None, None
+            try:
+                if os.path.exists(src_recovered):
+                    if not (os.path.exists(dest_abs) and C.sha256_file(dest_abs) == rec["sha256"]):
+                        shutil.copy2(src_recovered, dest_abs)
+                    dest_sha = C.sha256_file(dest_abs)
+                    restored_ok = dest_sha == rec["sha256"]
+                else:
+                    err = "recovered_file_missing_in_output"
+            except Exception as exc:
+                err = "%s:%s" % (type(exc).__name__, str(exc)[:160])
+            target["recovered_sha256"] = rec["sha256"]
+            target["bytes"] = rec.get("bytes")
+            target["sha_source"] = "recovery_log"
+            target["source_sha256"] = rec["sha256"] if restored_ok else None
+            target["content_status"] = "recovered" if restored_ok else "recovery_copy_failed"
+            target["new_name"] = new_name
+            target["dest_rel"] = dest_rel if restored_ok else None
+            target["operation"] = "restore_rename" if restored_ok else "restore_failed"
+            target["missing_fields"] = [x for x in (target.get("missing_fields") or [])
+                                        if x != "source_file_missing"]
+            target["readable"] = bool(restored_ok)
+            op = {"op_id": "OP%03d" % (len(ops) + 1), "item_id": target["item_id"],
+                  "action": target["operation"], "source_path": target.get("source_path"),
+                  "dest_path": target.get("dest_rel"), "source_sha256": rec["sha256"],
+                  "dest_sha256": dest_sha, "bytes": rec.get("bytes"),
+                  "rollback": {"action": "remove_generated_copy", "path": target.get("dest_rel")}}
+            ops.append(op)
+            if not restored_ok:
+                failures.append({"stage": "organize", "path": target.get("source_path"),
+                                 "reason": "restore_copy_failed", "detail": err or "hash_mismatch"})
+    # drop resolved missing-file failures and dedupe failures
+    dedup = []
+    seen_fail = set()
+    for f in failures:
+        p = str(f.get("path") or "").replace("\\", "/")
+        if f.get("reason") == "source_file_missing" and p in recovered_paths:
+            continue
+        key = (f.get("stage"), p, f.get("reason"))
+        if key in seen_fail:
+            continue
+        seen_fail.add(key)
+        dedup.append(f)
+    failures = dedup
+    for q in wo_state.get("quality_issues") or []:
+        qp = q.get("path") or q.get("record_id")
+        if qp and any(str(f.get("path") or "").replace("\\", "/") == str(qp).replace("\\", "/")
+                      for f in failures):
+            continue
+        failures.append({"stage": "content", "path": qp, "reason": q.get("reason") or q.get("file_status"),
+                         "detail": "workorder quality check: empty/corrupt file kept honest"})
+
     if not items:
         failures.append({"stage": "inventory", "reason": "no_document_files",
                          "detail": "input contained no document files or metadata records"})
@@ -447,6 +550,19 @@ def analyze(input_dir, work, out):
         for t in it.get("tags") or []:
             tag_index.setdefault(t, []).append(it["item_id"])
     by_category = {c: [x["item_id"] for x in items if x["category"] == c] for c in categories}
+    notes_by_record = wo_state["version_notes"]["notes_by_record"]
+    for group in version_groups:
+        group_notes = []
+        for m in group["members"]:
+            item_match = next((x for x in items if x["item_id"] == m["item_id"]), None)
+            rid = item_match.get("record_id") if item_match else None
+            m["record_id"] = rid
+            m["aliases"] = list(item_match.get("aliases") or []) if item_match else []
+            if rid:
+                group_notes.extend(notes_by_record.get(rid) or [])
+        group["administrative_notes"] = group_notes
+    recovered_now = [e.get("original_path") for e in wo_state["recovery"]["entries"]
+                     if e.get("status") in ("restored", "already_present")]
 
     # Omissions (honest gaps; never invented metadata).
     miss_meta = [it["item_id"] for it in items if it.get("missing_fields") and
@@ -478,18 +594,27 @@ def analyze(input_dir, work, out):
                  "resources_path": resources_path},
         "status": status,
         "summary": {"n_files": len(items), "n_copied": sum(1 for x in ops if x["action"].startswith("copy_rename")),
+                    "n_recovered": len(recovered_paths), "n_workorder_items": len(plan["items"]),
+                    "n_workorder_done": 0,
                     "n_duplicates": len(duplicate_groups), "n_version_groups": len(version_groups),
                     "n_failures": len(failures), "categories": categories},
         "资料结果": {
             "文件清单": items,
             "目录结构": directory_tree,
-            "元数据": [{"item_id": x["item_id"], "title": x["title"], "authors": x["authors"],
+            "元数据": [{"item_id": x["item_id"], "record_id": x.get("record_id"),
+                       "title": x["title"], "authors": x["authors"],
                        "year": x["year"], "journal": x["journal"], "doi": x["doi"],
                        "arxiv_id": x["arxiv_id"], "category": x["category"], "tags": x["tags"],
+                       "aliases": x.get("aliases") or [], "alias_of": x.get("alias_of"),
+                       "version_notes": x.get("version_notes") or [],
                        "missing_fields": x["missing_fields"]} for x in items],
             "版本关系": version_groups,
+            "version_relations": wo_state["version_notes"]["version_relations"],
+            "notes": notes_by_record,
+            "aliases": wo_state["aliases"],
             "重复文件": duplicate_groups,
             "知识结构": {"categories": by_category, "tags": tag_index},
+            "索引": {"path": "index.json", "rebuilt": True, "n_records": wo_state["index"]["n_records"]},
         },
         "操作证据": {
             "哈希": [{"item_id": x["item_id"], "path": x["source_path"], "sha256": x["source_sha256"],
@@ -504,6 +629,7 @@ def analyze(input_dir, work, out):
                      for x in ops],
             "回滚": {"mode": "copy_only_originals_untouched", "rollback_manifest": "rollback.json",
                      "operations": len(ops)},
+            "工单操作日志": {"path": "workorder_operations.jsonl", "n_ops": len(wo_state["operations"])},
         },
         "失败与恢复": {
             "跳过": [f for f in failures if f.get("reason") == "unsupported_file_type"],
@@ -512,9 +638,12 @@ def analyze(input_dir, work, out):
                      for g in version_groups],
             "无权限": [f for f in failures if f.get("reason") == "permission_or_io"],
             "缺失文件": missing_files,
+            "已恢复": recovered_now,
+            "恢复记录": wo_state["recovery"]["entries"],
             "重复": duplicate_groups,
-            "恢复": {"strategy": "index_only_and_record_failure; copy-only so rollback removes generated copies",
-                     "failures_recorded": len(failures), "originals_modified": False},
+            "恢复": {"strategy": "recover_deleted_from_log_then_reindex; index_only_and_record_failure for unresolved; copy-only so rollback removes generated copies",
+                     "failures_recorded": len(failures), "originals_modified": False,
+                     "recovery_summary": wo_state["recovery"]["summary"]},
             "失败记录": failures,
         },
         "selection_basis": {
@@ -535,6 +664,7 @@ def analyze(input_dir, work, out):
                             "rank": i + 1, "score": round(1.0 - 0.1 * len(x["missing_fields"]), 2),
                             "included": "source_file_missing" not in x["missing_fields"],
                             "category": x["category"]} for i, x in enumerate(items)],
+            "workorder_items": plan["items"],
         },
         "omissions": omissions,
         "reproducible_basis": {
@@ -542,17 +672,23 @@ def analyze(input_dir, work, out):
             "deterministic_inputs": "按相对路径排序、稳定 JSON 键、sha256 命名，无随机数/当前时间",
             "rerun": "python /skills/weekly-skill/scripts/run_all.py（同一输入字节应得到相同清单）",
             "input_hashes": source_rows,
+            "workorder_input_hashes": wo_state["sources"],
             "rules": {"rename_template": "{first_author}-{year}-{title_slug}-{sha8}{ext}",
                       "category_fallback": "其他资料", "duplicate_policy": "保留副本到 library/_duplicates",
-                      "version_policy": "同作品多版本归入版本链，优先正式版为 canonical"},
+                      "version_policy": "同作品多版本归入版本链，优先正式版为 canonical",
+                      "workorder_policy": "先解析 task.md/case.json 工单，逐条执行并回链 aliases/version_notes/queries/recovery/index 产物"},
         },
-        "sources": [{"path": r["path"], "sha256": r["sha256"], "bytes": r["bytes"]} for r in source_rows],
+        "sources": sorted(
+            [{"path": r["path"], "sha256": r["sha256"], "bytes": r["bytes"]} for r in source_rows] +
+            [{"path": s["path"], "sha256": s.get("sha256"), "bytes": s.get("bytes")} for s in wo_state["sources"]
+             if s["path"] not in {r["path"] for r in source_rows}], key=lambda x: x["path"]),
         "uncertainty": {
             "status": "partial" if status != "ok" else "ok",
             "limitations": [
                 "仅基于输入文件和元数据整理，未访问外部数据库；缺失作者/年份/DOI 不补造。",
                 "分类与标签依据显式元数据与可解释关键词规则，边界文档可能需人工复核。",
                 "复制到 /app/output/library 为新增副本，原 /input 未修改；回滚清单可撤销副本。",
+                "工单条目按输入明示要求逐条执行；别名/版本备注/检索/恢复均回链具体产物，做不了的条目标 partial/not_done 而不补造。",
             ],
             "missing_metadata": miss_meta,
             "failures": failures,
@@ -561,16 +697,26 @@ def analyze(input_dir, work, out):
         },
         "change_records": [
             {"change": "inventory", "detail": "盘点 %d 个输入文件，产生 %d 个资料条目" % (len(source_rows), len(items))},
+            {"change": "workorder", "detail": "解析 %d 条工单要求；执行别名合并/版本备注/本地检索/恢复与索引重建，逐条写 workorder_completion" % len(plan["items"])},
             {"change": "classify_tag", "detail": "按显式元数据与受控词表分类/打标签；缺失字段标记不补造"},
             {"change": "dedupe_version", "detail": "sha256 判重；DOI/arXiv/title+year+author 建版本链"},
             {"change": "organize_copy", "detail": "生成 %d 个副本到 output/library 并写 rollback.json；原文件未改动" % len(ops)},
         ],
     }
+    result["workorder"] = plan
+    result["workorder_artifacts"] = wo_state["artifacts"]
+    result["workorder_completion"] = W.finalize(plan, wo_state, result, library_context=True, out_dir=out)
+    result["summary"]["n_workorder_done"] = sum(1 for x in result["workorder_completion"] if x["status"] == "done")
+    if any(x["status"] != "done" for x in result["workorder_completion"]) and result["status"] == "ok":
+        result["status"] = "partial"
+        result["uncertainty"]["status"] = "partial"
+        result["uncertainty"]["limitations"].append("部分工单要求为 partial/not_done，见 workorder_completion 的 evidence/uncertainty。")
+    status = result["status"]
     # contract mirror before writing artifacts? result contains all fields; call after.
     result = C.mirror_contract(case, result)
     manifest = {"case_id": result["case_id"], "status": status, "summary": result["summary"],
                 "items": items, "duplicates": duplicate_groups, "versions": version_groups,
-                "directory_tree": directory_tree}
+                "directory_tree": directory_tree, "workorder_completion": result["workorder_completion"]}
     C.write_json(os.path.join(out, "manifest.json"), manifest)
     C.write_json(os.path.join(out, "result.json"), result)
     C.jsonl_write(os.path.join(out, "operations.jsonl"), ops)
@@ -589,6 +735,10 @@ def analyze(input_dir, work, out):
         lines.append("- [%s] %s -> %s | tags=%s | missing=%s" % (
             it["item_id"], it["source_path"], it.get("dest_rel"), ",".join(it.get("tags") or []),
             ",".join(it.get("missing_fields") or [])))
+    lines += ["", "## 工单完成情况", ""]
+    for wc in result.get("workorder_completion") or []:
+        lines.append("- [%s] %s :: %s | evidence=%s | uncertainty=%s" % (
+            wc.get("id"), wc.get("status"), wc.get("requirement"), wc.get("evidence"), wc.get("uncertainty")))
     lines += ["", "## 版本关系", ""]
     for g in version_groups:
         lines.append("- %s: %s" % (g["identity"], ", ".join(

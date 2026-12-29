@@ -3,6 +3,7 @@
 """Self-test for t8-topicselect (>=25 assertions, fixtures, negative injection, mutation)."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -13,6 +14,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.dirname(HERE)
 SCRIPTS = os.path.join(PKG, "scripts")
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+import workorder as W  # noqa: E402
 PY = sys.executable
 PASS = FAIL = 0
 
@@ -90,6 +94,101 @@ def make_fixture(root):
          "conclusion": "surface area correlates with hydrogen yield"},
     ]})
     return inp
+
+
+def make_workorder_fixture(root, case_extra=None, extra_files=None):
+    """9-document workorder fixture (author-generated minimum shape, not an official case)."""
+    inp = os.path.join(root, "input")
+    for d in ("files", "metadata", "environment"):
+        os.makedirs(os.path.join(inp, d), exist_ok=True)
+    case = {
+        "case_id": "selftest-workorder-9docs-t8",
+        "title": "Selftest workorder fixture (author-generated, not official)",
+        "topic": "catalyst hydrogen yield",
+        "research_question": "Which catalyst improves hydrogen yield under mild conditions?",
+        "innovation_claims": ["A new catalyst method improves hydrogen yield under mild conditions"],
+        "feasibility": {"data": "provided in input", "compute": "CPU"},
+        "workorder": {"title": "9-document local library repair", "requirements_ref": "task.md"},
+        "output_contract": {"required": ["case_id", "status", "summary", "sources", "uncertainty",
+                                         "change_records", "研究产物", "证据矩阵", "不确定性",
+                                         "workorder_completion"]},
+    }
+    if case_extra:
+        case.update(case_extra)
+    jdump(os.path.join(inp, "case.json"), case)
+    with open(os.path.join(inp, "task.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# Workorder · 9-document local library repair\n\n## Requirements\n\n"
+                 "1. 别名合并：把 `aliases.json` 里的别名条目合并到主记录，保留 `alias_of` 映射与来源定位。\n"
+                 "2. 行政版本备注：读入 `version_notes.json` 并写进 `version_relations`/`notes`，一条不丢。\n"
+                 "3. 检索问题：按 `queries.json` 在本地资料库检索并给出带来源定位的答案（不联网）。\n"
+                 "4. 恢复与重建索引：\"删除\"过的那份按日志恢复，并重建索引；损坏/空的文件诚实标 `partial`。\n")
+    with open(os.path.join(inp, "environment", "resources.yaml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# fixture resources: local only\nnetwork: disabled\ntools: []\n")
+    jdump(os.path.join(inp, "aliases.json"), {"aliases": [
+        {"alias": "Catalyst A (legacy)", "alias_of": "D1", "source": "legacy catalogue"},
+        {"alias": "A-study-old", "alias_of": "D1", "source": "old filename"}]})
+    jdump(os.path.join(inp, "version_notes.json"), {"version_notes": [
+        {"note_id": "VN001", "record_id": "D1", "editor": "admin", "at": "2026-12-01T09:00:00Z",
+         "reason": "duplicate title cleanup", "note": "Merged legacy alias into main record."},
+        {"note_id": "VN002", "record_id": "D9", "editor": "admin", "at": "2026-12-02T10:30:00Z",
+         "reason": "administrative review", "note": "Marked legacy report before accidental deletion."}]})
+    jdump(os.path.join(inp, "queries.json"), {"queries": [
+        {"id": "Q1", "question": "Which catalyst improves hydrogen yield under mild conditions?"},
+        {"id": "Q2", "question": "Catalyst B review"}]})
+    jdump(os.path.join(inp, "deleted_log.json"), {"entries": [{
+        "id": "D9", "path": "files/doc9_deleted.txt", "deleted_at": "2026-11-30T12:00:00Z",
+        "reason": "accidental delete during migration",
+        "content": "Catalyst H legacy report. Hydrogen yield and catalyst stability notes recovered from the deletion log."}]})
+    rows = [
+        ("D1", "Catalyst A improves hydrogen yield under mild conditions", ["Alice Zhang"], 2024, "10.1000/d1",
+         "files/doc1_catalyst_a.txt", "期刊论文", "Catalyst A improves hydrogen yield under mild conditions in a flow reactor."),
+        ("D2", "Catalyst A improves hydrogen yield under mild conditions", ["Alice Zhang"], 2023, None,
+         "files/doc2_catalyst_a_preprint.txt", "预印本", "Preprint version: catalyst A hydrogen yield under mild conditions."),
+        ("D3", "Catalyst B: a review of hydrogen production", ["Bob Li"], 2022, "10.1000/d3",
+         "files/doc3_catalyst_b_review.txt", "综述", "Review of catalyst B and hydrogen production routes."),
+        ("D4", "Catalyst C experimental protocol", ["Carol Wu"], None, "10.1000/d4",
+         "files/doc4_catalyst_c_protocol.txt", "期刊论文", "Protocol for catalyst C experiments; year missing."),
+        ("D5", "Catalyst D dataset for hydrogen yield", ["Dan Xu"], 2021, "10.1000/d5",
+         "files/doc5_catalyst_d_dataset.txt", "数据集", "Dataset of catalyst D hydrogen yield measurements."),
+        ("D6", "Catalyst E doctoral thesis", ["Eve Sun"], 2020, None,
+         "files/doc6_catalyst_e_thesis.txt", "学位论文", "Doctoral thesis on catalyst E materials and experiments."),
+        ("D7", "Catalyst F notes", [], 2019, None, "files/doc7_empty.txt", None,
+         "Notes about catalyst F; attached file is empty."),
+        ("D8", "Catalyst G malformed supplemental", ["Frank Yu"], 2018, None,
+         "files/doc8_bad.json", "补充材料", None),
+        ("D9", "Catalyst H legacy report", ["Grace He"], 2017, "10.1000/d9",
+         "files/doc9_deleted.txt", "期刊论文", "Legacy report on catalyst H; file deleted and restorable from log."),
+    ]
+    records = []
+    for rid, title, authors, year, doi, path, cat, abstract in rows:
+        r = {"id": rid, "title": title, "authors": authors, "year": year, "doi": doi, "path": path,
+             "abstract": abstract or "", "category": cat or _cat_from_path(path)}
+        if rid == "D2":
+            r.update({"arxiv_id": "2401.00002", "source_type": "preprint"})
+        records.append(r)
+    jdump(os.path.join(inp, "metadata", "records.json"), {"records": records})
+    docs = {
+        "files/doc1_catalyst_a.txt": "Catalyst A improves hydrogen yield under mild conditions.\n",
+        "files/doc2_catalyst_a_preprint.txt": "Preprint: Catalyst A hydrogen yield under mild conditions.\n",
+        "files/doc3_catalyst_b_review.txt": "Catalyst B: a review of hydrogen production.\n",
+        "files/doc4_catalyst_c_protocol.txt": "Catalyst C experimental protocol.\n",
+        "files/doc5_catalyst_d_dataset.txt": "Catalyst D dataset: hydrogen yield measurements.\n",
+        "files/doc6_catalyst_e_thesis.txt": "Catalyst E doctoral thesis.\n",
+        "files/doc7_empty.txt": "",
+        "files/doc8_bad.json": "{\"title\": \"Catalyst G malformed supplemental\", \"broken\": [1, 2,\n",
+    }
+    if extra_files:
+        docs.update(extra_files)
+    for rel, text in docs.items():
+        p = os.path.join(inp, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+    return inp
+
+
+def _cat_from_path(path):
+    return "期刊论文" if path.endswith(".txt") else "补充材料"
 
 
 def main():
@@ -242,6 +341,78 @@ def main():
         mex = [r for r in mres.get("证据矩阵", {}).get("文献证据") or [] if not r["included"]]
         check("mutation_exclusion_detected", pm.returncode == 0 and len(mex) == 0 and len(excluded) == 1,
               {"mut_excluded": len(mex), "base_excluded": len(excluded)})
+
+        # Workorder fixture (9 docs; aliases/version notes/queries/recovery/index).
+        wroot = os.path.join(td, "workorder_fixture")
+        winp = make_workorder_fixture(wroot)
+        ww, wo = os.path.join(wroot, "w"), os.path.join(wroot, "o")
+        pw = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", ww, "--out", wo)
+        wres = jload(os.path.join(wo, "result.json")) if pw.returncode == 0 else {}
+        wcomp = wres.get("workorder_completion") or []
+        check("workorder_completion_present_every_item_has_status_evidence",
+              pw.returncode == 0 and len(wcomp) == 4 and
+              all(x.get("status") in ("done", "partial", "not_done") and str(x.get("evidence") or "").strip()
+                  for x in wcomp), {"rc": pw.returncode, "wc": wcomp})
+        check("workorder_four_requirements_all_done",
+              [x.get("status") for x in wcomp] == ["done", "done", "done", "done"] and
+              not W.validate_completion(wres, out_dir=wo), wcomp)
+        alias_out = jload(os.path.join(wo, "aliases.json")) if os.path.exists(os.path.join(wo, "aliases.json")) else {}
+        idx = jload(os.path.join(wo, "index.json")) if os.path.exists(os.path.join(wo, "index.json")) else {}
+        d1 = next((x for x in idx.get("records") or [] if x.get("record_id") == "D1"), {})
+        check("workorder_alias_merged_with_alias_of_and_locator",
+              alias_out.get("n_resolved") == 2 and "Catalyst A (legacy)" in (d1.get("aliases") or []) and
+              alias_out.get("entries") and alias_out["entries"][0].get("source_locator"),
+              {"alias_out": alias_out, "d1": d1.get("aliases")})
+        vn = jload(os.path.join(wo, "version_notes.json")) if os.path.exists(os.path.join(wo, "version_notes.json")) else {}
+        check("workorder_version_notes_retained_one_not_lost",
+              vn.get("input_count") == 2 and vn.get("retained_count") == 2 and
+              len(vn.get("version_relations") or []) == 2, vn.get("retained_count"))
+        qout = jload(os.path.join(wo, "queries.json")) if os.path.exists(os.path.join(wo, "queries.json")) else {}
+        check("workorder_queries_answered_with_source_locators",
+              qout.get("n_queries") == 2 and
+              all(q.get("status") == "answered" and q.get("hits") and q["hits"][0].get("source_locator")
+                  for q in qout.get("queries") or []), qout.get("queries"))
+        recout = jload(os.path.join(wo, "recovery_log.json")) if os.path.exists(os.path.join(wo, "recovery_log.json")) else {}
+        rec_entries = recout.get("entries") or []
+        check("workorder_recovery_restored_and_index_rebuilt",
+              len(rec_entries) == 1 and rec_entries[0].get("status") == "restored" and
+              rec_entries[0].get("record_id") == "D9" and idx.get("rebuilt") is True and
+              idx.get("n_records") == 9 and
+              os.path.exists(os.path.join(wo, *rec_entries[0]["restored_path"].split("/"))),
+              {"rec": rec_entries, "index": idx.get("n_records")})
+        audit = jload(os.path.join(wo, "workorder_audit.json")) if os.path.exists(os.path.join(wo, "workorder_audit.json")) else {}
+        check("workorder_empty_and_corrupt_files_honest_partial",
+              wres.get("status") == "partial" and len(audit.get("quality_issues") or []) == 2 and
+              {q.get("record_id") for q in audit.get("quality_issues") or []} == {"D7", "D8"} and
+              any(f.get("stage") == "workorder_quality" for f in wres.get("不确定性", {}).get("failures") or []),
+              audit.get("quality_issues"))
+        check("workorder_artifacts_exist",
+              all(os.path.exists(os.path.join(wo, f)) for f in
+                  ["workorder_audit.json", "aliases.json", "version_notes.json", "metadata_audit.json",
+                   "queries.json", "recovery_log.json", "index.json", "search_index.json",
+                   "workorder_operations.jsonl"]) and
+              (wres.get("workorder_artifacts") or {}).get("index") == "index.json", os.listdir(wo))
+        badw = copy.deepcopy(wres)
+        if badw.get("workorder_completion"):
+            badw["workorder_completion"][0].pop("evidence", None)
+        winput_issues = W.validate_completion(badw)
+        check("neg_delete_workorder_evidence_named", winput_issues == ["W1:missing_evidence"], winput_issues)
+        fakew = copy.deepcopy(wres)
+        if fakew.get("workorder_completion"):
+            fakew["workorder_completion"][0]["evidence"] = "definitely_not_a_real_artifact.json#NOPE"
+        fake_issues = W.validate_completion(fakew, out_dir=wo)
+        check("neg_fake_workorder_anchor_named",
+              fake_issues == ["W1:missing_evidence_artifact=definitely_not_a_real_artifact.json"], fake_issues)
+        fakeid = copy.deepcopy(wres)
+        if fakeid.get("workorder_completion"):
+            fakeid["workorder_completion"][0]["evidence"] = "version_notes.json#VN-999"
+        fakeid_issues = W.validate_completion(fakeid, out_dir=wo)
+        check("neg_fake_workorder_id_named",
+              fakeid_issues == ["W1:missing_evidence_anchor=version_notes.json#VN-999"], fakeid_issues)
+        beforew = open(os.path.join(wo, "result.json"), "rb").read()
+        pw2 = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", ww, "--out", wo)
+        afterw = open(os.path.join(wo, "result.json"), "rb").read()
+        check("workorder_idempotent_rerun_bytes_same", pw2.returncode == 0 and beforew == afterw, len(beforew))
 
         all_files = []
         for base, dirs, names in os.walk(PKG):

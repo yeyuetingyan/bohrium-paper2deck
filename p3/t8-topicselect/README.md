@@ -12,16 +12,17 @@ python /skills/weekly-skill/scripts/run_all.py
 
 ## 输入与输出
 
-- 输入：`case.json`（research_question/question、topic、innovation_claims/claims、feasibility、resources、output_contract）、`task.md`、文献记录 JSON/JSONL/CSV（title/authors/year/venue/doi/abstract/method/data/evaluation/conclusion/stance/locator/quote 等）。
-- 输出：`result.json`、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl`。
+- 输入：`case.json`（research_question/question、topic、innovation_claims/claims、feasibility、resources、workorder、output_contract）、`task.md`、文献记录 JSON/JSONL/CSV（title/authors/year/venue/doi/abstract/method/data/evaluation/conclusion/stance/locator/quote 等）。
+- 可选工单资料库输入：`aliases.json`、`version_notes.json`、`queries.json`、`deleted_log.json`/`recovery_*.json`、`metadata/`、`files/`。
+- 输出：`result.json`（含 `workorder_completion`）、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl`；有工单时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`。
 
 ## 方法与适用条件
 
-五步流程：盘点材料 → 五要素问题定义（缺项诚实）→ 证据矩阵与纳排 → 已有工作比较/创新覆盖（仅提供材料边界）→ 可行性前提与冲突证据汇总；最后生成 omissions/uncertainty 与可复算依据。适用于选题立项前的快速、可核验评估；不替代系统综述、实时检索或实验验证。
+五步流程：先解析 `case.json`/`task.md` 的 workorder，逐条执行本地资料库修复（别名合并、行政版本备注保留、本地检索、恢复与索引重建）并写 `workorder_completion`（`done/partial/not_done` + evidence）；再盘点材料 → 五要素问题定义（缺项诚实）→ 证据矩阵与纳排 → 已有工作比较/创新覆盖（仅提供材料边界）→ 可行性前提与冲突证据汇总；最后生成 omissions/uncertainty 与可复算依据。适用于选题立项前的快速、可核验评估；不替代系统综述、实时检索或实验验证。
 
 ## 版本与依赖
 
-`1.0-2026-12-26`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/engine.py`、`scripts/run_all.py`；自检 `tests/selftest.py`。
+`1.1-2026-12-28`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`；自检 `tests/selftest.py`（45 项，含 9 文档工单夹具与负向注入）。
 
 ## 最小示例
 

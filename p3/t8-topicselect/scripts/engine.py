@@ -8,6 +8,7 @@ import os
 import re
 
 import common as C
+import workorder as W
 
 CONTROL = {"case.json", "task.md", "task.txt", "requirement.md", "instructions.md",
            "resources.yaml", "resources.yml", "environment/resources.yaml", "environment/resources.yml"}
@@ -51,9 +52,29 @@ def _list_str(v):
     return [x.strip() for x in re.split(r"[;\n]", str(v)) if x.strip()]
 
 
+STOPWORDS = {
+    "and", "the", "for", "with", "from", "that", "this", "under", "into", "over", "are", "was",
+    "were", "has", "have", "its", "their", "our", "you", "not", "but", "can", "may", "does",
+    "did", "how", "why", "what", "when", "which", "who", "use", "used", "using", "based",
+    "new", "novel", "method", "methods", "approach", "approaches", "framework", "model", "models",
+    "study", "studies", "paper", "papers", "result", "results", "analysis", "we", "our",
+    "a", "an", "of", "in", "on", "to", "by", "as", "is", "at", "or", "be", "it", "than", "then",
+}
+
+# Generic infrastructure/observation words do not by themselves establish that a prior work
+# already covers an innovation claim; at least one specific overlapping term is required.
+GENERIC_EVIDENCE_TERMS = {
+    "tower", "network", "networks", "observation", "observations", "measurement", "measurements",
+    "instrument", "instruments", "station", "stations", "platform", "platforms", "site", "sites",
+    "region", "regional", "system", "systems", "data", "dataset", "datasets", "experiment",
+    "experiments", "protocol", "protocols", "analysis", "study", "tool", "tools",
+    "网络", "观测", "测量", "平台", "站点", "区域", "系统", "数据", "实验", "协议", "工具",
+}
+
+
 def _tokens(text):
     low = str(text or "").lower()
-    words = set(re.findall(r"[a-z0-9]{3,}", low))
+    words = set(re.findall(r"[a-z0-9]{3,}", low)) - STOPWORDS
     zh = re.findall(r"[\u4e00-\u9fff]{2,}", str(text or ""))
     words.update(zh)
     return words
@@ -71,14 +92,34 @@ def _first_line(text):
     return ""
 
 
+def _task_question(text):
+    """Extract an explicit research question from task.md, ignoring workorder headings."""
+    for raw in (text or "").splitlines():
+        s = re.sub(r"^[#>*\-\d\.\、\)\s]+", "", raw.strip()).strip()
+        if not s:
+            continue
+        low = s.lower()
+        if any(k in low for k in ("workorder", "工单", "requirements", "要求", "deliverable", "交付")):
+            continue
+        for marker in ("research question:", "research question：", "研究问题：", "研究问题:", "question:"):
+            if marker in low:
+                part = s.split(":", 1)[-1] if ":" in s else s.split("：", 1)[-1]
+                return part.strip()[:240]
+        if "?" in s or "？" in s:
+            return s[:240]
+        if low.startswith(("does ", "do ", "is ", "are ", "can ", "how ", "what ", "why ", "which ", "will ")):
+            return s[:240]
+    return ""
+
+
 def _stance(row):
     explicit = str(row.get("stance") or row.get("position") or "").lower()
-    if any(k in explicit for k in ("contradict", "oppose", "refute", "negative", "不支持", "相反", "反对")):
+    if any(k in explicit for k in ("mixed", "partial", "partly", "部分支持", "混合")):
+        return "mixed"
+    if any(k in explicit for k in ("contradict", "oppose", "refute", "negative", "no support", "不支持", "相反", "反对")):
         return "contradicts"
     if any(k in explicit for k in ("support", "consistent", "confirm", "支持", "一致")):
         return "supports"
-    if any(k in explicit for k in ("mixed", "partial", "混合")):
-        return "mixed"
     if row.get("contradicts"):
         return "contradicts"
     if row.get("supports") is True:
@@ -92,9 +133,19 @@ def _stance(row):
 def analyze(input_dir, work, out):
     os.makedirs(work, exist_ok=True)
     os.makedirs(out, exist_ok=True)
-    case = C.read_json(os.path.join(input_dir, "case.json"), default={}) or {}
-    if not isinstance(case, dict):
+    case_path = os.path.join(input_dir, "case.json")
+    raw_case = C.read_json(case_path, default=None) if os.path.exists(case_path) else {}
+    case_malformed = False
+    if os.path.exists(case_path) and not isinstance(raw_case, dict):
+        case_malformed = True
         case = {}
+    else:
+        case = raw_case if isinstance(raw_case, dict) else {}
+    case_sha = C.sha256_file(case_path) if os.path.exists(case_path) else None
+    failures_early = []
+    if case_malformed:
+        failures_early.append({"stage": "prep", "path": "case.json", "reason": "case_json_malformed",
+                               "detail": "case.json could not be parsed as a JSON object; running honestly partial"})
     task_text = ""
     for name in ("task.md", "task.txt", "requirement.md", "instructions.md"):
         p = os.path.join(input_dir, name)
@@ -106,8 +157,16 @@ def analyze(input_dir, work, out):
         if os.path.exists(os.path.join(input_dir, cand)):
             resources_path = cand
             break
+    library_present = W.library_inputs_present(input_dir)
+    plan = W.parse_workorder(case, task_text, library_context=library_present)
+    lib_caps_in_plan = any(c in W.LIB_CAPS for x in plan.get("items", [])
+                           for c in (x.get("capabilities") or []))
+    wo_state = W.process_library(input_dir, out, case, task_text, plan) if (library_present or lib_caps_in_plan) else None
     files = C.list_input_files(input_dir)
-    sources, records, failures = [], [], []
+    sources, records, failures = [], [], list(failures_early)
+    resources_text = None
+    if resources_path:
+        resources_text = C.read_text(os.path.join(input_dir, resources_path))
     for rel, path in files:
         base = os.path.basename(rel).lower()
         if rel in CONTROL or base in CONTROL or (base.startswith("subscription") and base.endswith(".json")):
@@ -119,7 +178,13 @@ def analyze(input_dir, work, out):
                              "detail": "%s:%s" % (type(exc).__name__, str(exc)[:160])})
             continue
         sources.append({"path": rel, "sha256": sha, "bytes": size})
+        if W.is_workorder_control(rel):
+            continue
         ext = os.path.splitext(rel)[1].lower()
+        if library_present and rel.replace("\\", "/").startswith("files/") and ext == ".json" \
+                and C.read_json(path, default=None) is None:
+            # corrupt library document: the workorder quality check records it once as invalid_json
+            continue
         rows = _rows_from_file(rel, path) if ext in (".json", ".jsonl", ".ndjson", ".csv", ".tsv") else []
         if rows:
             for i, r in enumerate(rows):
@@ -139,13 +204,23 @@ def analyze(input_dir, work, out):
                 if isinstance(r, dict):
                     rr = dict(r)
                     rr["_source_file"] = "case.json#" + key
-                    rr["_source_sha256"] = None
+                    rr["_source_sha256"] = case_sha
                     rr["_row_index"] = i + 1
                     records.append(rr)
 
-    question = str(case.get("research_question") or case.get("question") or case.get("title") or
-                   _first_line(task_text) or "").strip()
-    topic = str(case.get("topic") or case.get("title") or question[:120] or "").strip()
+    explicit_q = str(case.get("research_question") or case.get("question") or "").strip()
+    explicit_topic = str(case.get("topic") or "").strip()
+    has_workorder = bool(case.get("workorder") or case.get("workorder_items")) or any(
+        c in W.LIB_CAPS for x in plan.get("items", []) for c in (x.get("capabilities") or []))
+    if has_workorder and not explicit_q and not explicit_topic:
+        # Workorder-only case: do not mistake a workorder heading/title for a research question.
+        derived = _task_question(task_text)
+        question = derived
+        topic = derived
+    else:
+        question = str(explicit_q or case.get("title") or _task_question(task_text) or
+                       _first_line(task_text) or "").strip()
+        topic = str(explicit_topic or case.get("title") or question[:120] or "").strip()
     # Problem definition: five required elements; never invent variables/results.
     pd_in = case.get("problem_definition") if isinstance(case.get("problem_definition"), dict) else {}
     def _pd(key, aliases):
@@ -181,6 +256,11 @@ def analyze(input_dir, work, out):
     }
 
     # Evidence matrix rows.
+    bad_library_files = {}
+    if wo_state:
+        for q in wo_state.get("quality_issues") or []:
+            if q.get("file_status") in ("empty", "corrupt"):
+                bad_library_files[os.path.basename(str(q.get("path") or ""))] = q.get("file_status")
     rows = []
     for i, r in enumerate(records):
         title = str(r.get("title") or "").strip()
@@ -200,8 +280,13 @@ def analyze(input_dir, work, out):
             if not v:
                 miss.append(k)
         excluded_reason = None
+        linked_basename = os.path.basename(str(r.get("path") or r.get("file") or r.get("filename") or
+                                             r.get("source_file") or "").replace("\\", "/"))
+        linked_status = bad_library_files.get(linked_basename)
         if not title:
             excluded_reason = "missing_title"
+        elif linked_status:
+            excluded_reason = "linked_file_%s" % linked_status
         elif str(r.get("exclude") or "").lower() in ("true", "1", "yes") or r.get("excluded") is True:
             excluded_reason = str(r.get("exclusion_reason") or "marked_excluded")
         elif str(r.get("relevance") or "").lower() in ("out_of_scope", "irrelevant", "excluded"):
@@ -265,12 +350,14 @@ def analyze(input_dir, work, out):
             stmt, ctype = str(c).strip(), None
         if not stmt:
             continue
-        toks = _tokens(stmt)
+        toks = _tokens(stmt) - _tokens(question + " " + topic)
         matched = []
         for row in included:
             overlap = sorted(toks & _tokens(row["_text"]))
-            if overlap:
+            specific = [t for t in overlap if t not in GENERIC_EVIDENCE_TERMS]
+            if specific:
                 matched.append({"ref_id": row["ref_id"], "overlap_terms": overlap[:8],
+                                "specific_terms": specific[:8],
                                 "evidence_locator": row["evidence_locator"]})
         if not ctype:
             low = stmt.lower()
@@ -363,7 +450,8 @@ def analyze(input_dir, work, out):
                               "tradeoff": "保留冲突证据；不把它静默平均成支持性结论"})
     gaps = []
     if isinstance(case.get("research_gap"), (str, list)):
-        gaps = case["research_gap"] if isinstance(case["research_gap"], list) else [case["research_gap"]]
+        raw_gaps = case["research_gap"] if isinstance(case["research_gap"], list) else [case["research_gap"]]
+        gaps = ["材料声明的研究空白（仅材料范围，非全球空白证明）：" + str(g) for g in raw_gaps]
     for c in claims:
         if c["coverage_status"] == "not_found_in_provided_materials":
             gaps.append("提供的材料中未找到对创新陈述「%s」的覆盖（仅材料边界，不是全球空白证明）" %
@@ -461,8 +549,10 @@ def analyze(input_dir, work, out):
             ],
             "failures": failures,
             "missing_fields": [{"ref_id": r["ref_id"], "missing": r["missing_fields"]} for r in rows if r["missing_fields"]],
+            "resources": {"path": resources_path, "text": resources_text},
             "unsupported_claims": [],
         },
+        "uncertainty": None,
         "selection_basis": selection_basis,
         "omissions": omissions,
         "reproducible_basis": {
@@ -481,11 +571,36 @@ def analyze(input_dir, work, out):
             {"change": "feasibility", "detail": "逐项核对数据/算力/实验/时间/人员前提；缺失条件标为风险"},
         ],
     }
+    result["uncertainty"] = result["不确定性"]
+    result["workorder"] = plan
+    result["workorder_artifacts"] = wo_state["artifacts"] if wo_state else {}
+    result["workorder_completion"] = W.finalize(plan, wo_state, result, library_context=library_present,
+                                                out_dir=out)
+    result["summary"]["n_workorder_items"] = len(plan.get("items", []))
+    result["summary"]["n_workorder_done"] = sum(1 for x in result["workorder_completion"]
+                                                if x["status"] == "done")
+    if wo_state and W.quality_issue_count(wo_state) > 0:
+        result["不确定性"]["limitations"].append("工单资料库含空/损坏文件，已诚实标注并保持 partial。")
+        for q in wo_state.get("quality_issues") or []:
+            result["不确定性"]["failures"].append({"stage": "workorder_quality", "path": q.get("path"),
+                                                "reason": q.get("reason") or q.get("file_status")})
+        result["reproducible_basis"]["workorder_input_hashes"] = wo_state.get("sources") or []
+        if result["status"] == "ok":
+            result["status"] = "partial"
+    if any(x["status"] != "done" for x in result["workorder_completion"]) and result["status"] == "ok":
+        result["status"] = "partial"
+        result["不确定性"]["limitations"].append("部分工单要求为 partial/not_done，见 workorder_completion。")
+    if wo_state:
+        result["change_records"].append({"change": "workorder",
+                                         "detail": "解析 %d 条工单要求并写 workorder_completion；产物见 workorder_artifacts" %
+                                                   len(plan.get("items", []))})
+    status = result["status"]
     result = C.mirror_contract(case, result)
     C.write_json(os.path.join(out, "result.json"), result)
     C.write_json(os.path.join(out, "evidence_matrix.json"), {
         "case_id": result["case_id"], "rows": rows, "prior_work": prior_work,
-        "conflicts": conflicts, "missing_fields": result["不确定性"]["missing_fields"]})
+        "conflicts": conflicts, "missing_fields": result["不确定性"]["missing_fields"],
+        "workorder_completion": result["workorder_completion"]})
     lines = ["# 科研选题与创新性评估报告（实际产物）", "",
              "- case_id: %s" % result["case_id"], "- status: %s" % status,
              "- 研究问题: %s" % (question or "（材料未给出）"),
@@ -504,6 +619,10 @@ def analyze(input_dir, work, out):
     lines += ["", "## 冲突证据", ""]
     for c in conflicts:
         lines.append("- %s: %s at %s" % (c["ref_id"], c["stance"], c["evidence_locator"]))
+    lines += ["", "## 工单完成情况", ""]
+    for wc in result.get("workorder_completion") or []:
+        lines.append("- [%s] %s :: %s | evidence=%s | uncertainty=%s" % (
+            wc.get("id"), wc.get("status"), wc.get("requirement"), wc.get("evidence"), wc.get("uncertainty")))
     lines += ["", "## 局限性", ""] + ["- " + x for x in result["不确定性"]["limitations"]]
     with open(os.path.join(out, "evaluation_report.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")

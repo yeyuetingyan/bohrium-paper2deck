@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 import common as C
+import workorder as W
 
 CONTROL = {"case.json", "task.md", "task.txt", "requirement.md", "instructions.md",
            "resources.yaml", "resources.yml", "environment/resources.yaml", "environment/resources.yml"}
@@ -103,8 +104,9 @@ def _parse_expected(case, text_files):
     for rel, txt in text_files:
         for m in re.finditer(r"(?m)^\s*([A-Za-z_][\w.\-]*)\s*[:=]\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*$", txt):
             k = m.group(1)
-            if any(x in k.lower() for x in ("acc", "auc", "f1", "precision", "recall", "loss", "mae", "rmse",
-                                            "r2", "score", "metric", "error", "mse")):
+            if any(x in k.lower() for x in ("acc", "auc", "auroc", "auprc", "roc", "f1", "precision", "recall",
+                                            "loss", "mae", "rmse", "r2", "score", "metric", "error", "mse",
+                                            "correlation", "kappa", "bleu", "rouge")):
                 expected.setdefault(k, float(m.group(2)))
                 source.setdefault(k, rel)
     return expected, source
@@ -135,7 +137,9 @@ def _tolerance_for(case, name):
             return x, 0.0, "case." + key
     for k in ("atol", "abs_tol", "rtol", "rel_tol"):
         if _num(case.get(k)) is not None:
-            return _num(case.get(k)), 0.0, "case." + k
+            atol = _num(case.get("atol", case.get("abs_tol"))) or 0.0
+            rtol = _num(case.get("rtol", case.get("rel_tol"))) or 0.0
+            return atol, rtol, "case.atol+rtol"
     return 0.0, 0.0, "missing_tolerance_default_zero (assumption)"
 
 
@@ -220,8 +224,17 @@ def _run_candidate(spec, input_dir, workspace, timeout=25):
         with open(sp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(str(spec["code"]))
         cmd = [sys.executable, "-B", sp] + [str(x) for x in (spec.get("args") or [])]
+    pre_metric_files = {}
+    for nm in ("metrics.json", "results.json", "output.json", "result.json"):
+        pth = os.path.join(rundir, nm)
+        if os.path.exists(pth):
+            try:
+                pre_metric_files[nm] = C.sha256_file(pth)
+            except Exception:
+                pre_metric_files[nm] = None
     if not cmd:
-        return {"rc": None, "error": "no_runnable_code", "stdout": "", "stderr": "", "observed": {}, "rundir": rundir}
+        return {"rc": None, "error": "no_runnable_code", "stdout": "", "stderr": "", "observed": {},
+                "rundir": rundir, "cmd": []}
     try:
         p = subprocess.run(cmd, cwd=rundir, env=env, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
@@ -231,8 +244,24 @@ def _run_candidate(spec, input_dir, workspace, timeout=25):
     except Exception as exc:
         rc, out, err = 125, "", "%s:%s" % (type(exc).__name__, str(exc)[:200])
     observed = _extract_metrics(out)
-    # collect generated metric files (only known names inside rundir, not input copies)
-    for nm in ("metrics.json", "results.json", "output.json", "result.json"):
+    # collect generated metric files only when newly created or changed by the candidate;
+    # never treat a pre-existing input file named results.json/metrics.json as candidate output.
+    for nm, pre_sha in pre_metric_files.items():
+        pth = os.path.join(rundir, nm)
+        if not os.path.exists(pth):
+            continue
+        if pre_sha is not None and C.sha256_file(pth) == pre_sha:
+            continue
+        obj = C.read_json(pth, default=None)
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                x = _num(v)
+                if x is not None:
+                    observed.setdefault(str(k), x)
+    # also collect a metric file newly written without a pre-existing copy
+    for nm in ("metrics.json", "results.json", "output.json"):
+        if nm in pre_metric_files:
+            continue
         pth = os.path.join(rundir, nm)
         if os.path.exists(pth):
             obj = C.read_json(pth, default=None)
@@ -243,7 +272,8 @@ def _run_candidate(spec, input_dir, workspace, timeout=25):
                         observed.setdefault(str(k), x)
     return {"rc": rc, "error": None if rc == 0 else (err.strip().splitlines()[-1] if err.strip() else "exit_%s" % rc),
             "stdout_tail": out[-1200:], "stderr_tail": err[-800:],
-            "stdout_sha256": C.sha256_text(out), "observed": observed, "rundir": rundir}
+            "stdout_sha256": C.sha256_text(out), "observed": observed, "rundir": rundir,
+            "cmd": [str(x).replace(rundir, "<run_dir>") for x in cmd]}
 
 
 def analyze(input_dir, work, out):
@@ -263,6 +293,11 @@ def analyze(input_dir, work, out):
         if os.path.exists(os.path.join(input_dir, cand)):
             resources_path = cand
             break
+    library_present = W.library_inputs_present(input_dir)
+    plan = W.parse_workorder(case, task_text, library_context=library_present)
+    lib_caps_in_plan = any(c in W.LIB_CAPS for x in plan.get("items", [])
+                           for c in (x.get("capabilities") or []))
+    wo_state = W.process_library(input_dir, out, case, task_text, plan) if (library_present or lib_caps_in_plan) else None
     files = C.list_input_files(input_dir)
     sources, text_files, py_files, data_files, failures = [], [], [], [], []
     for rel, path in files:
@@ -276,7 +311,17 @@ def analyze(input_dir, work, out):
                              "detail": "%s:%s" % (type(exc).__name__, str(exc)[:160])})
             continue
         sources.append({"path": rel, "sha256": sha, "bytes": size})
+        if W.is_workorder_control(rel):
+            continue
         ext = os.path.splitext(rel)[1].lower()
+        rel2 = rel.replace("\\", "/").lower()
+        if library_present and rel2.startswith("metadata/"):
+            # workorder library metadata is not a reproduction dataset/paper
+            continue
+        if library_present and rel2.startswith("files/") and ext == ".json" \
+                and C.read_json(path, default=None) is None:
+            # corrupt library document: recorded once by the workorder quality check
+            continue
         if ext in (".md", ".txt", ".log"):
             text_files.append((rel, C.read_text(path)))
         elif ext == ".py":
@@ -333,6 +378,7 @@ def analyze(input_dir, work, out):
     if not specs:
         for rel, path in py_files:
             specs.append({"name": os.path.splitext(os.path.basename(rel))[0], "script_path": path, "script_rel": rel})
+    specs.sort(key=lambda s: str(s.get("name") or ""))
     workspace = os.path.join(work, "runs")
     os.makedirs(workspace, exist_ok=True)
     env = _env_snapshot()
@@ -357,6 +403,7 @@ def analyze(input_dir, work, out):
         observed = run.get("observed") or {}
         cand = {"candidate_id": "C%d" % (idx + 1), "name": name,
                 "code_file": spec.get("script_rel") or spec.get("code_path") or spec.get("file"),
+                "command": run.get("cmd") or [],
                 "rc": run.get("rc"), "error": run.get("error"),
                 "stdout_sha256": run.get("stdout_sha256"), "stdout_tail": run.get("stdout_tail"),
                 "stderr_tail": run.get("stderr_tail"), "observed_metrics": observed,
@@ -377,7 +424,7 @@ def analyze(input_dir, work, out):
                 reason = "missing_expected_metric"
             elif obs_v is None:
                 row["status"] = "missing_observation"
-                reason = ("run_failed" if run.get("rc") != 0 else "candidate_produced_no_metric")
+                reason = "missing_observation"
             else:
                 ad = abs(obs_v - exp_v)
                 rd = ad / abs(exp_v) if exp_v != 0 else (0.0 if ad == 0 else None)
@@ -389,9 +436,16 @@ def analyze(input_dir, work, out):
             cand_rows.append(row)
             comparison.append(row)
             if reason:
-                if run.get("rc") not in (None, 0) and obs_v is None:
-                    cause = "implementation_or_runtime_error"
-                    ev = "rc=%s error=%s" % (run.get("rc"), run.get("error"))
+                if reason in ("missing_observation", "missing_expected"):
+                    if run.get("rc") not in (None, 0) and obs_v is None:
+                        cause = "implementation_or_runtime_error"
+                        ev = "rc=%s error=%s" % (run.get("rc"), run.get("error"))
+                    elif reason == "missing_expected":
+                        cause = "missing_expected_metric"
+                        ev = "no expected metric/source in provided materials"
+                    else:
+                        cause = "candidate_produced_no_metric"
+                        ev = "candidate rc=0 but produced no parseable metric"
                 elif env_differences:
                     cause = "environment_difference"
                     ev = json.dumps(env_differences, ensure_ascii=False)[:300]
@@ -486,7 +540,7 @@ def analyze(input_dir, work, out):
             "source_locators": [{"path": s["path"], "sha256": s["sha256"], "locator": "input:" + s["path"]}
                                 for s in sources],
             "expected_metric_locators": expected_source,
-            "missing_materials": [],
+            "missing_materials": result_missing(py_files, data_files, expected, parameter_table),
             "unreported_items": [k for k in ("data", "code", "environment", "seed") if not {
                 "data": data_files, "code": py_files, "environment": resources_path or case.get("paper_environment"),
                 "seed": case.get("seed") or case.get("seeds")}.get(k)],
@@ -539,7 +593,8 @@ def analyze(input_dir, work, out):
             "script_version": C.VERSION,
             "protocol": "inventory -> locate sources/params/expected -> environment snapshot -> run candidates -> compare with pre-declared tolerance -> attribute differences -> grade",
             "commands": [{"candidate": c["name"], "rc": c["rc"],
-                          "command": "python -B <copied input>/%s" % (c.get("code_file") or "")} for c in candidates],
+                          "command": " ".join(str(x) for x in (c.get("command") or []))}
+                         for c in candidates],
             "tolerance_basis": "case.json tolerance/tolerances/atol/rtol; missing -> 0.0 recorded as assumption",
             "rerun": "python /skills/weekly-skill/scripts/run_all.py（同一输入/同环境下指标应可复算）",
             "input_hashes": sources,
@@ -561,6 +616,32 @@ def analyze(input_dir, work, out):
             {"change": "grade", "detail": "复现分级=%s；原因=%s" % (grade, grade_reason)},
         ],
     }
+    result["workorder"] = plan
+    result["workorder_artifacts"] = wo_state["artifacts"] if wo_state else {}
+    result["workorder_completion"] = W.finalize(plan, wo_state, result, library_context=library_present,
+                                                out_dir=out)
+    result["summary"]["n_workorder_items"] = len(plan.get("items", []))
+    result["summary"]["n_workorder_done"] = sum(1 for x in result["workorder_completion"]
+                                                if x["status"] == "done")
+    if wo_state and W.quality_issue_count(wo_state) > 0:
+        result["uncertainty"]["limitations"].append("工单资料库含空/损坏文件，已诚实标注并保持 partial。")
+        for q in wo_state.get("quality_issues") or []:
+            result["uncertainty"]["failures"].append({"stage": "workorder_quality", "path": q.get("path"),
+                                                      "reason": q.get("reason") or q.get("file_status")})
+        result["reproducible_basis"]["workorder_input_hashes"] = wo_state.get("sources") or []
+        if result["status"] == "ok":
+            result["status"] = "partial"
+    if any(x["status"] != "done" for x in result["workorder_completion"]) and result["status"] == "ok":
+        result["status"] = "partial"
+        result["uncertainty"]["limitations"].append("部分工单要求为 partial/not_done，见 workorder_completion。")
+    if result["status"] != "ok":
+        result["uncertainty"]["status"] = "partial"
+        result["运行状态"]["status"] = result["status"]
+    if wo_state:
+        result["change_records"].append({"change": "workorder",
+                                         "detail": "解析 %d 条工单要求并写 workorder_completion；产物见 workorder_artifacts" %
+                                                   len(plan.get("items", []))})
+    status = result["status"]
     result = C.mirror_contract(case, result)
     C.write_json(os.path.join(out, "result.json"), result)
     C.write_json(os.path.join(out, "comparison.json"), {"comparison": comparison, "differences": differences,
@@ -588,6 +669,10 @@ def analyze(input_dir, work, out):
     lines += ["", "## 差异归因", ""]
     for d in differences:
         lines.append("- %s / %s: %s (%s)" % (d["candidate"], d["metric"], d["cause"], d["evidence"]))
+    lines += ["", "## 工单完成情况", ""]
+    for wc in result.get("workorder_completion") or []:
+        lines.append("- [%s] %s :: %s | evidence=%s | uncertainty=%s" % (
+            wc.get("id"), wc.get("status"), wc.get("requirement"), wc.get("evidence"), wc.get("uncertainty")))
     lines += ["", "## 诚实限制", ""] + ["- " + x for x in result["uncertainty"]["limitations"]]
     with open(os.path.join(out, "reproduction_report.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
