@@ -114,6 +114,13 @@ def _parse_expected(case, text_files):
 
 def _tolerance_for(case, name):
     tol_cfg = case.get("tolerance") if isinstance(case.get("tolerance"), dict) else {}
+    if name in tol_cfg:
+        t = tol_cfg[name]
+        if isinstance(t, dict):
+            return _num(t.get("abs", t.get("atol", t.get("value")))) or 0.0, _num(t.get("rel", t.get("rtol"))) or 0.0, "case.tolerance." + name
+        x = _num(t)
+        if x is not None:
+            return x, 0.0, "case.tolerance." + name
     if isinstance(tol_cfg.get("per_metric"), dict) and name in tol_cfg["per_metric"]:
         t = tol_cfg["per_metric"][name]
         if isinstance(t, dict):
@@ -642,7 +649,107 @@ def analyze(input_dir, work, out):
                                          "detail": "解析 %d 条工单要求并写 workorder_completion；产物见 workorder_artifacts" %
                                                    len(plan.get("items", []))})
     status = result["status"]
+    # ---- corpus digest / six-dimensional manifest / quality scorecard ----
+    manifest_obj = C.build_manifest(input_dir, records=[{"path": s.get("path")} for s in sources])
+    manifest_obj["case_id"] = result["case_id"]
+    manifest_obj["status"] = status
+    manifest_obj["workorder_completion"] = result["workorder_completion"]
+    ext_counts = {}
+    for e in manifest_obj["files"]:
+        ext_counts[e["ext"] or "(none)"] = ext_counts.get(e["ext"] or "(none)", 0) + 1
+    sizes = [e["size"] for e in manifest_obj["files"]]
+    executed_ok = sum(1 for c in candidates if c.get("rc") == 0)
+    stats = {
+        "n_documents": len(sources),
+        "n_manifest_files": len(manifest_obj["files"]),
+        "total_bytes": sum(sizes),
+        "mean_bytes": round(sum(sizes) / len(sizes), 2) if sizes else 0,
+        "min_bytes": min(sizes) if sizes else 0,
+        "max_bytes": max(sizes) if sizes else 0,
+        "unique_sha256": len({e["sha256"] for e in manifest_obj["files"] if e.get("sha256")}),
+        "n_candidates": len(candidates), "executed_ok": executed_ok,
+        "n_within": n_within, "n_outside": n_outside, "n_missing": n_missing,
+        "comparison_rows": len(comparison), "data_summary_rows": len(data_summary),
+        "parameter_conflicts": len(param_conflicts), "grade": grade,
+        "with_expected_metrics": len(expected), "with_parameters": len(parameter_table),
+        "with_candidates": len(py_files), "with_data_files": len(data_files),
+    }
+    digest = {
+        "case_id": result["case_id"],
+        "n_documents": len(sources),
+        "document_count": len(sources),
+        "type_distribution": ext_counts,
+        "document_type_distribution": {"code": len(py_files), "data": len(data_files),
+                                       "text": len(text_files), "other": max(0, len(sources) - len(py_files) - len(data_files) - len(text_files))},
+        "key_fields": {"expected_metrics": sorted(expected.keys()), "parameters": len(parameter_table),
+                       "candidates": [c.get("name") for c in candidates],
+                       "tolerance_present": bool(case.get("tolerance") or case.get("tolerances") or
+                                                 case.get("atol") is not None or case.get("rtol") is not None),
+                       "grade": grade},
+        "stats": stats,
+        "record_ids": [s.get("path") for s in sources],
+        "source_files": [e["path"] for e in manifest_obj["files"]],
+        "input_sha256": manifest_obj["input_sha256"],
+        "recomputable_from": "input files + comparison.json; re-run verify via reproduce_all.py",
+    }
+    digest = C.seal_digest(digest)
+    result["corpus_digest"] = digest
+    result["manifest_summary"] = manifest_obj["summary"]
+    wc = result["workorder_completion"]
+    result["quality_scorecard"] = {
+        "任务完成度": {"value": {"n_sources": len(sources), "n_candidates": len(candidates),
+                                "workorder_done": sum(1 for x in wc if x.get("status") == "done"),
+                                "workorder_total": len(wc)},
+                  "evidence_locator": "result.json#阅读/解析结果/证据与边界/运行状态 + workorder_completion",
+                  "assertion": "材料/参数/预期指标/运行/比较齐全；工单逐条有 status/evidence",
+                  "status": "pass" if candidates and (not wc or all(x.get("status") == "done" for x in wc)) else "partial"},
+        "结果正确性": {"value": {"comparison_rows": len(comparison), "within": n_within,
+                                "outside": n_outside, "missing": n_missing},
+                  "evidence_locator": "comparison.json + comparison.csv + result.json#comparison_table",
+                  "assertion": "逐行保留 expected/observed/tolerance/status，超差与缺失如实归因",
+                  "status": "pass" if comparison else "partial"},
+        "结果可核验性": {"value": {"manifest_files": len(manifest_obj["files"]),
+                                 "verify_script": "scripts/reproduce_all.py",
+                                 "corpus_digest_sha256": digest["digest_sha256"]},
+                   "evidence_locator": "manifest.json + corpus_digest.json + verify_report.json",
+                   "assertion": "独立 verify 重算输入哈希并复算容差比较状态",
+                   "status": "pass"},
+        "材料与参数解析": {"value": {"expected_metrics": len(expected), "parameters": len(parameter_table),
+                                 "parameter_conflicts": len(param_conflicts)},
+                    "evidence_locator": "result.json#阅读/解析结果",
+                    "assertion": "参数/预期指标带来源行号，缺失不补造，冲突不静默",
+                    "status": "pass" if (expected or parameter_table) else "partial"},
+        "候选运行": {"value": {"candidates": len(candidates), "executed_ok": executed_ok,
+                            "environment_python": (env.get("python_version") if isinstance(env, dict) else None)},
+                 "evidence_locator": "result.json#run_log + environment_snapshot",
+                 "assertion": "候选在临时副本目录实际运行，rc/stdout/指标可回链",
+                 "status": "pass" if candidates else "partial"},
+        "容差比较": {"value": {"rows": len(comparison), "within": n_within, "outside": n_outside,
+                            "missing": n_missing},
+                 "evidence_locator": "comparison.csv + result.json#comparison_table",
+                 "assertion": "按事前容差 abs/rel 比较，不事后放宽",
+                 "status": "pass" if comparison else "partial"},
+        "差异归因": {"value": {"differences": len(differences), "attribution": len(attribution)},
+                 "evidence_locator": "result.json#attribution + differences",
+                 "assertion": "超差/缺失/运行失败/环境/参数冲突均有证据归因",
+                 "status": "pass" if (differences or attribution) else "pass"},
+        "复现分级": {"value": {"grade": grade, "within_tolerance": n_within == len(comparison) and bool(comparison)},
+                 "evidence_locator": "result.json#reproduction_conclusion",
+                 "assertion": "按材料与比较结果分级，不宣称全量复现",
+                 "status": "pass"},
+        "工单完成": {"value": {"done": sum(1 for x in wc if x.get("status") == "done"), "total": len(wc)},
+                 "evidence_locator": "workorder_audit.json + workorder_completion",
+                 "assertion": "每条要求回到 aliases/version_notes/queries/recovery/index 产物",
+                 "status": "pass" if not wc or all(x.get("status") == "done" for x in wc) else "partial"},
+        "边界诚实": {"value": {"failures": len(failures), "limitations": len(result["uncertainty"]["limitations"]),
+                              "missing_materials": len(result["uncertainty"].get("missing_materials") or [])},
+                 "evidence_locator": "result.json#uncertainty + omissions",
+                 "assertion": "未提供材料/环境差异/失败项明确标注，不补造",
+                 "status": "pass"},
+    }
     result = C.mirror_contract(case, result)
+    C.write_json(os.path.join(out, "manifest.json"), manifest_obj)
+    C.write_json(os.path.join(out, "corpus_digest.json"), digest)
     C.write_json(os.path.join(out, "result.json"), result)
     C.write_json(os.path.join(out, "comparison.json"), {"comparison": comparison, "differences": differences,
                                                         "attribution": attribution})

@@ -7,6 +7,7 @@ import copy
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -279,6 +280,66 @@ def main():
                   ["result.json", "comparison.json", "comparison.csv", "reproduction_report.md", "trace.jsonl"]) and
               len([x for x in open(os.path.join(o, "trace.jsonl"), encoding="utf-8") if x.strip()]) == 4,
               os.listdir(o))
+
+        # Rev3 high-scorer features.
+        mf = jload(os.path.join(o, "manifest.json"))
+        mfiles = mf.get("files") or []
+        check("manifest_six_dimensions_and_perm_octal",
+              bool(mfiles) and all(all(k in f for k in ("name", "ext", "size", "dir_tier", "perm_octal",
+                                                         "sha256", "dup_group", "version_lineage")) and
+                                   re.match(r"^0o[0-7]{3}$", str(f.get("perm_octal") or "")) for f in mfiles),
+              mfiles[:2])
+        cd = jload(os.path.join(o, "corpus_digest.json"))
+        check("corpus_digest_matches_input_docs",
+              cd.get("n_documents") == len(res.get("sources") or []) and
+              (res.get("corpus_digest") or {}).get("n_documents") == len(res.get("sources") or []) and
+              len(cd.get("input_sha256") or {}) == len(mfiles),
+              {"digest": cd.get("n_documents"), "sources": len(res.get("sources") or []), "manifest": len(mfiles)})
+        unique_hashes = {f.get("sha256") for f in mfiles if f.get("sha256")}
+        check("manifest_summary_unique_sha_recomputed",
+              (mf.get("summary") or {}).get("n_unique_sha") == len(unique_hashes) ==
+              (cd.get("stats") or {}).get("unique_sha256"),
+              {"summary": (mf.get("summary") or {}).get("n_unique_sha"),
+               "recomputed": len(unique_hashes), "digest": (cd.get("stats") or {}).get("unique_sha256")})
+        v0 = run(os.path.join(SCRIPTS, "reproduce_all.py"), "--input", inp, "--out", o)
+        vrep = jload(os.path.join(o, "verify_report.json")) if os.path.exists(os.path.join(o, "verify_report.json")) else {}
+        check("reproduce_all_recomputes_rc0",
+              v0.returncode == 0 and vrep.get("ok") is True and vrep.get("n_checks", 0) >= 8,
+              {"rc": v0.returncode, "issues": vrep.get("issues")})
+        baddir = os.path.join(td, "verify_bad")
+        shutil.copytree(o, baddir)
+        bmf = jload(os.path.join(baddir, "manifest.json"))
+        bmf["files"][0]["sha256"] = "0" * 64
+        jdump(os.path.join(baddir, "manifest.json"), bmf)
+        vb = run(os.path.join(SCRIPTS, "reproduce_all.py"), "--input", inp, "--out", baddir)
+        bvr = jload(os.path.join(baddir, "verify_report.json")) if os.path.exists(os.path.join(baddir, "verify_report.json")) else {}
+        check("reproduce_all_detects_tampered_sha",
+              vb.returncode != 0 and bvr.get("ok") is False and
+              any("sha" in str(x).lower() or "mismatch" in str(x).lower() for x in bvr.get("issues") or []),
+              {"rc": vb.returncode, "issues": bvr.get("issues")})
+        baddir2 = os.path.join(td, "verify_bad_digest")
+        shutil.copytree(o, baddir2)
+        bdg = jload(os.path.join(baddir2, "corpus_digest.json"))
+        bres = jload(os.path.join(baddir2, "result.json"))
+        bdg["digest_sha256"] = "b" * 64
+        bres["corpus_digest"]["digest_sha256"] = "b" * 64
+        jdump(os.path.join(baddir2, "corpus_digest.json"), bdg)
+        jdump(os.path.join(baddir2, "result.json"), bres)
+        vb2 = run(os.path.join(SCRIPTS, "reproduce_all.py"), "--input", inp, "--out", baddir2)
+        bvr2 = jload(os.path.join(baddir2, "verify_report.json")) if os.path.exists(os.path.join(baddir2, "verify_report.json")) else {}
+        check("reproduce_all_detects_tampered_digest_sha",
+              vb2.returncode != 0 and bvr2.get("ok") is False and
+              any("corpus_digest_self_hash" in str(x) for x in bvr2.get("issues") or []),
+              {"rc": vb2.returncode, "issues": bvr2.get("issues")})
+        cf = res.get("contract_fields") or {}
+        check("contract_fields_merge_summary",
+              cf.get("declared") == declared and
+              all((cf.get("fields") or {}).get(k) == res.get(k) for k in declared) and
+              cf.get("unresolved") == (res.get("contract") or {}).get("unresolved"), cf)
+        qs = res.get("quality_scorecard") or {}
+        check("quality_scorecard_named_terms",
+              bool(qs) and all(isinstance(v, dict) and all(k in v for k in ("value", "evidence_locator", "assertion", "status"))
+                               for v in qs.values()), list(qs))
         check("csv_comparison_contains_rows",
               len(list(csv.DictReader(open(os.path.join(o, "comparison.csv"), encoding="utf-8")))) == 6, "csv rows")
 
@@ -341,7 +402,7 @@ def main():
         winp = make_workorder_fixture(
             wroot,
             case_extra={"expected_metrics": {"accuracy": 0.90, "rmse": 0.20},
-                        "tolerance": {"accuracy": 0.05, "rmse": 0.05}},
+                        "tolerance": {"accuracy": {"abs": 0.05}, "rmse": {"abs": 0.05}}},
             extra_files={"candidate.py": "import json\nprint(json.dumps({'accuracy': 0.91, 'rmse': 0.205}))\n"})
         ww, wo = os.path.join(wroot, "w"), os.path.join(wroot, "o")
         pw = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", ww, "--out", wo)
@@ -394,6 +455,12 @@ def main():
               wres.get("reproduction_conclusion", {}).get("grade") == "reproducible" and
               wres.get("run_log") and wres["run_log"][0].get("rc") == 0,
               wres.get("reproduction_conclusion"))
+        check("workorder_tolerance_direct_metric_dict_recognized",
+              any(r.get("metric") == "accuracy" and (r.get("tolerance") or {}).get("source") == "case.tolerance.accuracy"
+                  and r.get("status") == "within_tolerance" for r in wres.get("comparison_table") or []) and
+              any(r.get("metric") == "rmse" and (r.get("tolerance") or {}).get("source") == "case.tolerance.rmse"
+                  for r in wres.get("comparison_table") or []),
+              wres.get("comparison_table"))
         badw = copy.deepcopy(wres)
         if badw.get("workorder_completion"):
             badw["workorder_completion"][0].pop("evidence", None)
@@ -415,6 +482,18 @@ def main():
         pw2 = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", ww, "--out", wo)
         afterw = open(os.path.join(wo, "result.json"), "rb").read()
         check("workorder_idempotent_rerun_bytes_same", pw2.returncode == 0 and beforew == afterw, len(beforew))
+        ans_path = os.path.join(td, "custom_answer.md")
+        azw, azo = os.path.join(td, "aw"), os.path.join(td, "ao")
+        pa = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", azw, "--out", azo,
+                 "--answer-file", ans_path)
+        ares = jload(os.path.join(azo, "result.json")) if pa.returncode == 0 else {}
+        atext = open(ans_path, encoding="utf-8").read() if os.path.exists(ans_path) else ""
+        check("answer_file_custom_matches_result",
+              pa.returncode == 0 and bool(atext) and
+              all(str(w.get(k) or "") in atext for w in (ares.get("workorder_completion") or [])
+                  for k in ("id", "status", "evidence")) and
+              (ares.get("answer_file") or {}).get("path") == ans_path,
+              {"rc": pa.returncode, "answer_file": ares.get("answer_file")})
 
         all_files = []
         for base, dirs, names in os.walk(PKG):

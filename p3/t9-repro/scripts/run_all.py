@@ -63,6 +63,7 @@ def main():
     ap.add_argument("--input", default=os.environ.get("REPRO_INPUT", "/input"))
     ap.add_argument("--work", default=os.environ.get("REPRO_WORK", "/app/work"))
     ap.add_argument("--out", default=os.environ.get("REPRO_OUT", "/app/output"))
+    ap.add_argument("--answer-file", default=None)
     args = ap.parse_args()
     input_dir, work, out = os.path.abspath(args.input), os.path.abspath(args.work), os.path.abspath(args.out)
     try:
@@ -86,6 +87,25 @@ def main():
             C.write_json(os.path.join(out, "result.json"), result)
     except Exception:
         pass
+    answer_path = os.path.abspath(args.answer_file) if args.answer_file else os.path.join(out, "answer.md")
+    try:
+        if isinstance(result, dict) and result:
+            meta = C.write_answer(result, answer_path, "t9-repro")
+            try:
+                rel = os.path.relpath(answer_path, out).replace("\\", "/")
+                meta["path"] = rel if not rel.startswith("..") else answer_path
+            except Exception:
+                meta["path"] = answer_path
+            result["answer_file"] = meta
+            C.write_json(os.path.join(out, "result.json"), result)
+    except Exception:
+        pass
+    try:
+        import reproduce_all as V
+        V.verify(input_dir, out)
+    except Exception as exc:
+        C.write_json(os.path.join(out, "verify_report.json"),
+                     {"ok": False, "issues": ["verify_error:%s" % exc], "checks": []})
     outputs = []
     try:
         outputs = sorted(os.listdir(out))
@@ -98,7 +118,8 @@ def main():
     print("candidates=%d within=%d outside=%d workorder=%d/%d" % (
         s.get("n_candidates", 0), s.get("n_within", 0), s.get("n_outside", 0),
         s.get("n_workorder_done", 0), s.get("n_workorder_items", 0)))
-    preferred = [x for x in ("result.json", "workorder_audit.json", "comparison.json", "comparison.csv",
+    preferred = [x for x in ("result.json", "corpus_digest.json", "manifest.json", "verify_report.json",
+                             "answer.md", "workorder_audit.json", "comparison.json", "comparison.csv",
                              "index.json", "aliases.json", "queries.json", "recovery_log.json",
                              "reproduction_report.md", "trace.jsonl") if x in outputs]
     print("outputs=%s" % ",".join(preferred or outputs[:5]))

@@ -11,7 +11,9 @@ description: Verify reproduction of computational papers and execute the input w
 python /skills/weekly-skill/scripts/run_all.py
 ```
 
-**运行顺序：先读 `/input/task.md` 与 `/input/case.json` 的工单，逐条解析并回链证据，再完成复现验算。** 结果写入 `/app/output/result.json`、`comparison.json`、`comparison.csv`、`reproduction_report.md`、`trace.jsonl`，并在有工单/资料库时写出 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`queries.json`、`recovery_log.json`、`index.json` 等工单产物；返回码 0 = 已产出（含诚实的 `partial`）；只有什么也写不出来才非 0。
+**运行顺序：先读 `/input/task.md` 与 `/input/case.json` 的工单，逐条解析并回链证据，再完成复现验算。** 结果写入 `/app/output/result.json`（含 `corpus_digest`、`quality_scorecard`、`contract_fields`、`workorder_completion`）、`corpus_digest.json`、`manifest.json`（六维每文件字段）、`verify_report.json`、`answer.md`（默认，支持 `--answer-file`）、`comparison.json`、`comparison.csv`、`reproduction_report.md`、`trace.jsonl`；有工单/资料库时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`queries.json`、`recovery_log.json`、`index.json` 等工单产物。返回码 0 = 已产出（含诚实的 `partial`）；只有什么也写不出来才非 0。
+
+独立复核：`scripts/reproduce_all.py --input /input --out /app/output` 重算输入哈希、corpus digest、comparison 状态与工单锚点，写 `verify_report.json`（rc 0/1），与 selftest 分开。
 
 ## 适用条件
 

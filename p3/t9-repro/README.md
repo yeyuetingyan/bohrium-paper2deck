@@ -16,7 +16,7 @@ python /skills/weekly-skill/scripts/run_all.py
 
 ## 输出
 
-`result.json`（题面 `阅读/解析结果`、`证据与边界`、`运行状态` + 比较/归因/分级/`workorder_completion`/`selection_basis`/`omissions`/`reproducible_basis`）、`comparison.json`、`comparison.csv`、`reproduction_report.md`、`trace.jsonl`；有工单时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`。
+`result.json`（题面 `阅读/解析结果`、`证据与边界`、`运行状态` + 比较/归因/分级/`workorder_completion`/`corpus_digest`/`quality_scorecard`/`contract_fields`/`selection_basis`/`omissions`/`reproducible_basis`）、`corpus_digest.json`、`manifest.json`（六维每文件字段）、`verify_report.json`、`answer.md`（默认，支持 `--answer-file`）、`comparison.json`、`comparison.csv`、`reproduction_report.md`、`trace.jsonl`；有工单时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`。
 
 ## 方法与条件
 
@@ -31,7 +31,7 @@ python /skills/weekly-skill/scripts/run_all.py
 
 ## 版本与依赖
 
-`1.1-2026-12-28`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`；自检 `tests/selftest.py`（50 项，含 9 文档工单夹具与负向注入）。
+`1.2-2026-12-30`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`、`scripts/reproduce_all.py`；自检 `tests/selftest.py`（60 项，含 9 文档工单夹具与负向注入）。
 
 ## 最小示例
 

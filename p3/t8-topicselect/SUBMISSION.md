@@ -12,11 +12,11 @@
 python /skills/weekly-skill/scripts/run_all.py
 ```
 
-第一步读取 case.json/task.md 的 workorder，逐条生成 `workorder_completion`（`done/partial/not_done` + 证据回链）；若输入提供 `aliases.json`/`version_notes.json`/`queries.json`/删除日志，则执行本地别名合并、版本备注保留、检索回答（带来源定位）、恢复与 `index.json` 重建，空/损坏文件诚实 `partial`。随后自动读取 case.json/task.md/文献记录，输出 `result.json`（含 `研究产物`/`证据矩阵`/`不确定性`、`workorder_completion`、`selection_basis`、`omissions`、`reproducible_basis`、case_id 与全部 output_contract 字段）、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl` 及工单产物。关键约束：缺失要素/字段为 null 并列 missing；创新覆盖只限提供材料、不宣称全球新颖性；冲突证据单列；可行性逐项列前提与失败风险。
+第一步读取 case.json/task.md 的 workorder，逐条生成 `workorder_completion`（`done/partial/not_done` + 证据回链）；若输入提供 `aliases.json`/`version_notes.json`/`queries.json`/删除日志，则执行本地别名合并、版本备注保留、检索回答（带来源定位）、恢复与 `index.json` 重建，空/损坏文件诚实 `partial`。随后自动读取 case.json/task.md/文献记录，输出 `result.json`（含 `研究产物`/`证据矩阵`/`不确定性`、`workorder_completion`、`corpus_digest`、`quality_scorecard`、`contract_fields`、`selection_basis`、`omissions`、`reproducible_basis`、case_id 与全部 output_contract 字段）、`corpus_digest.json`、`manifest.json`（六维每文件字段）、`verify_report.json`（独立 `verify_evaluation.py`，rc 0/1）、`answer.md`（默认，支持 `--answer-file`）、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl` 及工单产物。关键约束：缺失要素/字段为 null 并列 missing；创新覆盖只限提供材料、不宣称全球新颖性；冲突证据单列；可行性逐项列前提与失败风险。
 
 ## 好效果
 
-作者自检 45/45 与独立盲验覆盖：支持/相反证据、无关文献排除、缺失元数据、未覆盖创新陈述、缺失可行性前提、空输入、负向注入与变异检测；新增 9 文档工单夹具验证 2 条别名合并、2 条行政版本备注、2 个本地检索答案、1 个删除恢复与索引重建、空/损坏文件 partial 与负向删除 evidence/伪造锚点/伪造条目指名变红；复盲发现的中文 workorder-only 误判研究问题已修。**不写实测分数或与基础 Agent 对比数字**；平台对照与评分由组织方生成。可核验性体现在每条判断都有 evidence_locator/quote 与 source_file/sha256 回链，工单每条要求都有 status/evidence，缺失与冲突单列。
+作者自检 54/54 与独立盲验覆盖：支持/相反证据、无关文献排除、缺失元数据、未覆盖创新陈述、缺失可行性前提、空输入、负向注入与变异检测；新增 9 文档工单夹具验证 2 条别名合并、2 条行政版本备注、2 个本地检索答案、1 个删除恢复与索引重建、空/损坏文件 partial 与负向删除 evidence/伪造锚点/伪造条目指名变红；复盲发现的中文 workorder-only 误判研究问题已修；六维 manifest、corpus digest、verify 独立复核及篡改 sha 失败、`--answer-file`、contract_fields、quality_scorecard 已加。**不写实测分数或与基础 Agent 对比数字**；平台对照与评分由组织方生成。可核验性体现在每条判断都有 evidence_locator/quote 与 source_file/sha256 回链，工单每条要求都有 status/evidence，缺失与冲突单列。
 
 ## 运行合同对齐
 

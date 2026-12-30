@@ -17,7 +17,7 @@ import shutil
 
 import common as C
 
-VERSION = "1.1-2026-12-28"
+VERSION = "1.2-2026-12-30"
 STATUS_VALUES = ("done", "partial", "not_done")
 
 STOPWORDS = {

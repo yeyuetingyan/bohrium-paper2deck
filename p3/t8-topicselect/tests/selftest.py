@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -283,6 +284,66 @@ def main():
               len([x for x in open(os.path.join(o, "trace.jsonl"), encoding="utf-8") if x.strip()]) == 4,
               os.listdir(o))
 
+        # Rev3 high-scorer features.
+        mf = jload(os.path.join(o, "manifest.json"))
+        mfiles = mf.get("files") or []
+        check("manifest_six_dimensions_and_perm_octal",
+              bool(mfiles) and all(all(k in f for k in ("name", "ext", "size", "dir_tier", "perm_octal",
+                                                         "sha256", "dup_group", "version_lineage")) and
+                                   re.match(r"^0o[0-7]{3}$", str(f.get("perm_octal") or "")) for f in mfiles),
+              mfiles[:2])
+        cd = jload(os.path.join(o, "corpus_digest.json"))
+        check("corpus_digest_matches_input_docs",
+              cd.get("n_documents") == len(rows) and
+              (res.get("corpus_digest") or {}).get("n_documents") == len(rows) and
+              len(cd.get("input_sha256") or {}) == len(mfiles),
+              {"digest": cd.get("n_documents"), "rows": len(rows), "manifest": len(mfiles)})
+        unique_hashes = {f.get("sha256") for f in mfiles if f.get("sha256")}
+        check("manifest_summary_unique_sha_recomputed",
+              (mf.get("summary") or {}).get("n_unique_sha") == len(unique_hashes) ==
+              (cd.get("stats") or {}).get("unique_sha256"),
+              {"summary": (mf.get("summary") or {}).get("n_unique_sha"),
+               "recomputed": len(unique_hashes), "digest": (cd.get("stats") or {}).get("unique_sha256")})
+        v0 = run(os.path.join(SCRIPTS, "verify_evaluation.py"), "--input", inp, "--out", o)
+        vrep = jload(os.path.join(o, "verify_report.json")) if os.path.exists(os.path.join(o, "verify_report.json")) else {}
+        check("verify_evaluation_recomputes_rc0",
+              v0.returncode == 0 and vrep.get("ok") is True and vrep.get("n_checks", 0) >= 8,
+              {"rc": v0.returncode, "issues": vrep.get("issues")})
+        baddir = os.path.join(td, "verify_bad")
+        shutil.copytree(o, baddir)
+        bmf = jload(os.path.join(baddir, "manifest.json"))
+        bmf["files"][0]["sha256"] = "0" * 64
+        jdump(os.path.join(baddir, "manifest.json"), bmf)
+        vb = run(os.path.join(SCRIPTS, "verify_evaluation.py"), "--input", inp, "--out", baddir)
+        bvr = jload(os.path.join(baddir, "verify_report.json")) if os.path.exists(os.path.join(baddir, "verify_report.json")) else {}
+        check("verify_evaluation_detects_tampered_sha",
+              vb.returncode != 0 and bvr.get("ok") is False and
+              any("sha" in str(x).lower() or "mismatch" in str(x).lower() for x in bvr.get("issues") or []),
+              {"rc": vb.returncode, "issues": bvr.get("issues")})
+        baddir2 = os.path.join(td, "verify_bad_digest")
+        shutil.copytree(o, baddir2)
+        bdg = jload(os.path.join(baddir2, "corpus_digest.json"))
+        bres = jload(os.path.join(baddir2, "result.json"))
+        bdg["digest_sha256"] = "b" * 64
+        bres["corpus_digest"]["digest_sha256"] = "b" * 64
+        jdump(os.path.join(baddir2, "corpus_digest.json"), bdg)
+        jdump(os.path.join(baddir2, "result.json"), bres)
+        vb2 = run(os.path.join(SCRIPTS, "verify_evaluation.py"), "--input", inp, "--out", baddir2)
+        bvr2 = jload(os.path.join(baddir2, "verify_report.json")) if os.path.exists(os.path.join(baddir2, "verify_report.json")) else {}
+        check("verify_evaluation_detects_tampered_digest_sha",
+              vb2.returncode != 0 and bvr2.get("ok") is False and
+              any("corpus_digest_self_hash" in str(x) for x in bvr2.get("issues") or []),
+              {"rc": vb2.returncode, "issues": bvr2.get("issues")})
+        cf = res.get("contract_fields") or {}
+        check("contract_fields_merge_summary",
+              cf.get("declared") == declared and
+              all((cf.get("fields") or {}).get(k) == res.get(k) for k in declared) and
+              cf.get("unresolved") == (res.get("contract") or {}).get("unresolved"), cf)
+        qs = res.get("quality_scorecard") or {}
+        check("quality_scorecard_named_terms",
+              bool(qs) and all(isinstance(v, dict) and all(k in v for k in ("value", "evidence_locator", "assertion", "status"))
+                               for v in qs.values()), list(qs))
+
         # Real negative injection: delete omissions from copied result file and name it.
         bad = dict(res)
         bad.pop("omissions", None)
@@ -413,6 +474,18 @@ def main():
         pw2 = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", ww, "--out", wo)
         afterw = open(os.path.join(wo, "result.json"), "rb").read()
         check("workorder_idempotent_rerun_bytes_same", pw2.returncode == 0 and beforew == afterw, len(beforew))
+        ans_path = os.path.join(td, "custom_answer.md")
+        azw, azo = os.path.join(td, "aw"), os.path.join(td, "ao")
+        pa = run(os.path.join(SCRIPTS, "run_all.py"), "--input", winp, "--work", azw, "--out", azo,
+                 "--answer-file", ans_path)
+        ares = jload(os.path.join(azo, "result.json")) if pa.returncode == 0 else {}
+        atext = open(ans_path, encoding="utf-8").read() if os.path.exists(ans_path) else ""
+        check("answer_file_custom_matches_result",
+              pa.returncode == 0 and bool(atext) and
+              all(str(w.get(k) or "") in atext for w in (ares.get("workorder_completion") or [])
+                  for k in ("id", "status", "evidence")) and
+              (ares.get("answer_file") or {}).get("path") == ans_path,
+              {"rc": pa.returncode, "answer_file": ares.get("answer_file")})
 
         all_files = []
         for base, dirs, names in os.walk(PKG):

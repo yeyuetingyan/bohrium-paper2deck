@@ -22,7 +22,11 @@ python /skills/weekly-skill/scripts/run_all.py
 
 | 文件 | 内容 |
 |---|---|
-| `result.json` | `case_id`、全部 `output_contract` 字段、`workorder_completion`、`资料结果`、`操作证据`、`失败与恢复`、`selection_basis`、`omissions`、`reproducible_basis`、`sources`、`uncertainty`、`change_records` |
+| `result.json` | `case_id`、全部 `output_contract` 字段、`contract_fields`、`workorder_completion`、`corpus_digest`、`quality_scorecard`、`资料结果`、`操作证据`、`失败与恢复`、`selection_basis`、`omissions`、`reproducible_basis`、`sources`、`uncertainty`、`change_records` |
+| `corpus_digest.json` | 全语料摘要：文档数、类型分布、关键字段覆盖、可复算统计、输入哈希 |
+| `manifest.json` | 六维每文件清单：name/ext/size/dir_tier/perm_octal/sha256/dup_group/version_lineage |
+| `verify_report.json` | `verify_library.py` 独立复核报告（哈希/锚点/产物，rc 0/1） |
+| `answer.md` | 人类可读最终答复（工单逐条 status/evidence；`--answer-file` 可改路径） |
 | `workorder_audit.json` | 工单原句/动词/对象/能力、每条完成状态与证据、质量检查与输入哈希 |
 | `aliases.json` | 别名→主记录映射（含 `alias_of`/来源定位/未解析项） |
 | `version_notes.json` | 逐条保留的行政版本备注与 `version_relations`/`notes_by_record` |
@@ -59,8 +63,8 @@ python /skills/weekly-skill/scripts/run_all.py
 
 ## 版本与依赖
 
-- 脚本版本：`1.1-2026-12-28`；Python 3 标准库，无第三方依赖（`pdftotext` 为可选系统工具）。
-- 脚本：`scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`；自检：`tests/selftest.py`。
+- 脚本版本：`1.2-2026-12-30`；Python 3 标准库，无第三方依赖（`pdftotext` 为可选系统工具）。
+- 脚本：`scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`、`scripts/verify_library.py`；自检：`tests/selftest.py`。
 
 ## 最小调用示例（示意）
 

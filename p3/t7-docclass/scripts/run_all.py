@@ -62,6 +62,7 @@ def main():
     ap.add_argument("--input", default=os.environ.get("DOCLASS_INPUT", "/input"))
     ap.add_argument("--work", default=os.environ.get("DOCLASS_WORK", "/app/work"))
     ap.add_argument("--out", default=os.environ.get("DOCLASS_OUT", "/app/output"))
+    ap.add_argument("--answer-file", default=None)
     args = ap.parse_args()
     input_dir, work, out = os.path.abspath(args.input), os.path.abspath(args.work), os.path.abspath(args.out)
     try:
@@ -85,6 +86,26 @@ def main():
             C.write_json(os.path.join(out, "result.json"), result)
     except Exception:
         pass
+    # Human-readable final answer derived from result.json (custom --answer-file supported).
+    answer_path = os.path.abspath(args.answer_file) if args.answer_file else os.path.join(out, "answer.md")
+    try:
+        if isinstance(result, dict) and result:
+            meta = C.write_answer(result, answer_path, "t7-docclass")
+            try:
+                rel = os.path.relpath(answer_path, out).replace("\\", "/")
+                meta["path"] = rel if not rel.startswith("..") else answer_path
+            except Exception:
+                meta["path"] = answer_path
+            result["answer_file"] = meta
+            C.write_json(os.path.join(out, "result.json"), result)
+    except Exception:
+        pass
+    try:
+        import verify_library as V
+        V.verify(input_dir, out)
+    except Exception as exc:
+        C.write_json(os.path.join(out, "verify_report.json"),
+                     {"ok": False, "issues": ["verify_error:%s" % exc], "checks": []})
     outputs = []
     try:
         outputs = sorted(os.listdir(out))
@@ -99,8 +120,9 @@ def main():
         len((result.get("资料结果") or {}).get("重复文件") or []) if isinstance(result, dict) else 0,
         len((result.get("资料结果") or {}).get("版本关系") or []) if isinstance(result, dict) else 0,
         sm.get("n_workorder_done", 0), sm.get("n_workorder_items", 0)))
-    preferred = [x for x in ("result.json", "workorder_audit.json", "index.json", "aliases.json",
-                             "version_notes.json", "queries.json", "recovery_log.json", "manifest.json",
+    preferred = [x for x in ("result.json", "corpus_digest.json", "manifest.json", "verify_report.json",
+                             "answer.md", "workorder_audit.json", "index.json", "aliases.json",
+                             "version_notes.json", "queries.json", "recovery_log.json",
                              "operations.jsonl", "rollback.json", "report.md", "trace.jsonl") if x in outputs]
     print("outputs=%s" % ",".join(preferred or outputs[:6]))
     return 0 if ok else 1

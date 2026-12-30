@@ -12,11 +12,11 @@
 python /skills/weekly-skill/scripts/run_all.py
 ```
 
-脚本第一步读取 `/input/case.json`/`task.md` 的工单，逐条生成 `workorder_completion`（`done`/`partial`/`not_done` + 证据回链），然后执行本地资料库修复：`aliases.json` 别名合并到主记录并保留 `alias_of`/来源定位；`version_notes.json` 行政版本备注逐条写入 `version_relations`/`notes`（一条不丢）；`queries.json` 本地检索并给出带来源定位的答案（不联网）；按删除日志恢复文件并重建 `index.json`；空/损坏文件诚实 `partial`。同时输出 `result.json`、`manifest.json`、`operations.jsonl`、`rollback.json`、`report.md`、`trace.jsonl`、`aliases.json`、`version_notes.json`、`queries.json`、`recovery_log.json`、`index.json` 以及按类别组织的 `library/` 副本。核心规则：显式元数据优先、确定性命名（缺失字段降级不补造）、sha256 判重、DOI/arXiv/title+year+author 版本链、仅复制不改原文件、回滚只删生成副本；失败与缺失字段写入 `失败与恢复`/`uncertainty`，状态诚实（`ok`/`partial`/`failed`）。适用条件与边界见 `SKILL.md`。
+脚本第一步读取 `/input/case.json`/`task.md` 的工单，逐条生成 `workorder_completion`（`done`/`partial`/`not_done` + 证据回链），然后执行本地资料库修复：`aliases.json` 别名合并到主记录并保留 `alias_of`/来源定位；`version_notes.json` 行政版本备注逐条写入 `version_relations`/`notes`（一条不丢）；`queries.json` 本地检索并给出带来源定位的答案（不联网）；按删除日志恢复文件并重建 `index.json`；空/损坏文件诚实 `partial`。同时输出 `result.json`、`corpus_digest.json`（全语料摘要）、`manifest.json`（每文件 name/ext/size/dir_tier/perm_octal/sha256/dup_group/version_lineage 六维字段）、`verify_report.json`（独立 `verify_library.py` 重算哈希/锚点，rc 0/1）、`answer.md`（默认最终答复，支持 `--answer-file`）、`operations.jsonl`、`rollback.json`、`report.md`、`trace.jsonl`、`aliases.json`、`version_notes.json`、`queries.json`、`recovery_log.json`、`index.json` 以及按类别组织的 `library/` 副本；`result.json` 含 `contract_fields` 汇总与 `quality_scorecard`。核心规则：显式元数据优先、确定性命名（缺失字段降级不补造）、sha256 判重、DOI/arXiv/title+year+author 版本链、仅复制不改原文件、回滚只删生成副本；失败与缺失字段写入 `失败与恢复`/`uncertainty`，状态诚实（`ok`/`partial`/`failed`）。适用条件与边界见 `SKILL.md`。
 
 ## 好效果
 
-作者自检 45/45（含 9 文档工单夹具：2 条别名合并、2 条行政版本备注保留、2 个本地检索答案、1 个删除恢复与索引重建、空/损坏文件 partial、负向删除 evidence/伪造锚点/伪造条目指名变红、幂等与包体预检）；独立盲验 rev2 与复盲 rev2B 发现均已修（检索定位落到实际内容/恢复件、evidence 枚举全部条目并校验产物与条目存在、先执行工单、t8/t9 工单防污染、中文 workorder-only 不误当研究问题）。**不宣称任何实测分数或与基础 Agent 对比数字**（平台对照与评分由组织方生成）。效果以可复核产物为准：工单每条要求的 `status/evidence`、每份文件的归属/哈希/命名/复制前后对照与回滚映射均可在 `/app/output` 独立检查。
+作者自检 55/55（含 9 文档工单夹具：2 条别名合并、2 条行政版本备注保留、2 个本地检索答案、1 个删除恢复与索引重建、空/损坏文件 partial、负向删除 evidence/伪造锚点/伪造条目指名变红、六维 manifest、corpus digest、verify 独立复核及篡改 sha/自哈希失败、`--answer-file`、contract_fields、quality_scorecard、幂等与包体预检）；独立盲验 rev2/rev2B/rev2C 发现均已修，rev3 独立盲验见 `bohrium/status/BLIND-W5-REV3-2026-12-30.md`。**不宣称任何实测分数或与基础 Agent 对比数字**（平台对照与评分由组织方生成）。效果以可复核产物为准：工单每条要求的 `status/evidence`、每份文件的归属/哈希/命名/复制前后对照与回滚映射均可在 `/app/output` 独立检查。
 
 ## 运行合同对齐
 

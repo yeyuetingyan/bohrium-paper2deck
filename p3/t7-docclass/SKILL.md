@@ -11,7 +11,9 @@ description: Organize research document libraries and execute the input workorde
 python /skills/weekly-skill/scripts/run_all.py
 ```
 
-**运行顺序：先读 `/input/task.md` 与 `/input/case.json` 的工单，逐条解析后再执行本地资料库修复与整理。** 结果写入 `/app/output/`：`result.json`、`workorder_audit.json`、`manifest.json`、`operations.jsonl`、`rollback.json`、`report.md`、`trace.jsonl`，以及按工单生成的 `aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`；并在 `/app/output/library/` 生成按类别组织的副本（恢复件也进入 `library/`）。原 `/input` 不修改、不删除。返回码 0 = 已产出（含诚实的 `partial`）；只有什么也写不出来才非 0。
+**运行顺序：先读 `/input/task.md` 与 `/input/case.json` 的工单，逐条解析后再执行本地资料库修复与整理。** 结果写入 `/app/output/`：`result.json`（含 `corpus_digest`、`quality_scorecard`、`contract_fields`、`workorder_completion`）、`corpus_digest.json`、`manifest.json`（每文件 name/ext/size/dir_tier/perm_octal/sha256/dup_group/version_lineage）、`verify_report.json`、`answer.md`（默认最终答复，支持 `--answer-file`）、`workorder_audit.json`、`operations.jsonl`、`rollback.json`、`report.md`、`trace.jsonl`，以及按工单生成的 `aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`；并在 `/app/output/library/` 生成按类别组织的副本（恢复件也进入 `library/`）。原 `/input` 不修改、不删除。返回码 0 = 已产出（含诚实的 `partial`）；只有什么也写不出来才非 0。
+
+独立复核：`scripts/verify_library.py --input /input --out /app/output` 重算输入/副本哈希、六维 manifest、corpus digest 与工单 evidence 锚点，写 `verify_report.json`（rc 0/1），与 selftest 分开。
 
 ## 适用条件
 

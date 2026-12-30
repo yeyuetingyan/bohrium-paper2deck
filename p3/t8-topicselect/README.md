@@ -14,7 +14,7 @@ python /skills/weekly-skill/scripts/run_all.py
 
 - 输入：`case.json`（research_question/question、topic、innovation_claims/claims、feasibility、resources、workorder、output_contract）、`task.md`、文献记录 JSON/JSONL/CSV（title/authors/year/venue/doi/abstract/method/data/evaluation/conclusion/stance/locator/quote 等）。
 - 可选工单资料库输入：`aliases.json`、`version_notes.json`、`queries.json`、`deleted_log.json`/`recovery_*.json`、`metadata/`、`files/`。
-- 输出：`result.json`（含 `workorder_completion`）、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl`；有工单时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`。
+- 输出：`result.json`（含 `workorder_completion`、`corpus_digest`、`quality_scorecard`、`contract_fields`）、`corpus_digest.json`、`manifest.json`（六维每文件字段）、`verify_report.json`、`answer.md`（默认，支持 `--answer-file`）、`evidence_matrix.json`、`evaluation_report.md`、`trace.jsonl`；有工单时另写 `workorder_audit.json`、`aliases.json`、`version_notes.json`、`metadata_audit.json`、`queries.json`、`recovery_log.json`、`index.json`、`search_index.json`、`workorder_operations.jsonl`、`recovered/`。
 
 ## 方法与适用条件
 
@@ -22,7 +22,7 @@ python /skills/weekly-skill/scripts/run_all.py
 
 ## 版本与依赖
 
-`1.1-2026-12-28`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`；自检 `tests/selftest.py`（45 项，含 9 文档工单夹具与负向注入）。
+`1.2-2026-12-30`，Python 3 标准库，无第三方依赖；脚本 `scripts/common.py`、`scripts/workorder.py`、`scripts/engine.py`、`scripts/run_all.py`、`scripts/verify_evaluation.py`；自检 `tests/selftest.py`（54 项，含 9 文档工单夹具与负向注入）。
 
 ## 最小示例
 

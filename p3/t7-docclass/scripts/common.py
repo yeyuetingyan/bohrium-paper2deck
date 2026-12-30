@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-VERSION = "1.1-2026-12-28"
+VERSION = "1.2-2026-12-30"
 
 
 def sha256_file(path):
@@ -256,7 +256,255 @@ def mirror_contract(case, result, extra=None):
         "unresolved": unresolved,
         "note": "declared fields mirrored verbatim; missing values stay null and are listed in unresolved",
     }
+    result["contract_fields"] = {
+        "declared": fields,
+        "fields": {f: result.get(f) for f in fields},
+        "resolved": [f for f in fields if f not in unresolved],
+        "unresolved": unresolved,
+        "note": "output_contract merge: every declared field is copied verbatim to the top level",
+    }
     return result
+
+
+def _norm_rel(p):
+    s = str(p or "").replace("\\", "/")
+    while s.startswith("./"):
+        s = s[2:]
+    return s
+
+
+def _perm_octal(path):
+    try:
+        mode = os.stat(path).st_mode & 0o777
+    except Exception:
+        mode = 0
+    return "0o%03o" % mode
+
+
+def build_manifest(input_dir, records=None):
+    """Six-dimensional manifest for every input file: name/ext/size/dir_tier/perm_octal/sha256/dup_group/version_lineage."""
+    files = list_input_files(input_dir)
+    sha_map, size_map = {}, {}
+    for rel, path in files:
+        try:
+            sha_map[rel] = sha256_file(path)
+            size_map[rel] = os.path.getsize(path)
+        except Exception:
+            sha_map[rel] = None
+            size_map[rel] = 0
+    counts = {}
+    for s in sha_map.values():
+        if s:
+            counts[s] = counts.get(s, 0) + 1
+    dup_ids, n = {}, 0
+    for s in sorted([k for k, v in counts.items() if v > 1]):
+        n += 1
+        dup_ids[s] = "D%03d" % n
+    # Version lineage from record metadata (DOI / arXiv / title+year / title), plus optional explicit override.
+    recs_by_rel, explicit_lineage = {}, {}
+    for r in records or []:
+        if not isinstance(r, dict):
+            continue
+        p = _norm_rel(r.get("path") or r.get("file") or r.get("filename") or r.get("source_file") or "")
+        if p not in sha_map and p:
+            bn = os.path.basename(p)
+            match = [rel for rel in sha_map if os.path.basename(rel) == bn]
+            if match:
+                p = match[0]
+        if not p:
+            continue
+        recs_by_rel.setdefault(p, []).append(r)
+        if isinstance(r.get("version_lineage"), list):
+            explicit_lineage[p] = sorted(set(str(x) for x in r["version_lineage"] if x))
+    def _vkey(r):
+        doi = norm_doi(r.get("doi"))
+        if doi:
+            return "doi:" + doi
+        ar = norm_arxiv(r.get("arxiv_id") or r.get("arxiv"))
+        if ar:
+            return "arxiv:" + ar
+        title = norm_title(r.get("title") or r.get("name") or "")
+        year = str(r.get("year") or r.get("published_date") or "")[:4]
+        if title and year:
+            return "titleyear:%s|%s" % (title, year)
+        if title:
+            return "title:" + title
+        return None
+    groups = {}
+    for rel, rs in recs_by_rel.items():
+        for r in rs:
+            k = _vkey(r)
+            if k:
+                groups.setdefault(k, set()).add(rel)
+    lineage = {rel: [] for rel in sha_map}
+    for k, rels in groups.items():
+        rels = sorted(rels)
+        if len(rels) > 1:
+            for rel in rels:
+                lineage[rel] = sorted(x for x in rels if x != rel)
+    for rel, vals in explicit_lineage.items():
+        lineage[rel] = vals
+    entries = []
+    for rel, path in files:
+        parts = rel.split("/")
+        s = sha_map.get(rel)
+        entries.append({
+            "name": os.path.basename(rel),
+            "path": rel,
+            "ext": os.path.splitext(rel)[1].lower(),
+            "size": size_map.get(rel, 0),
+            "dir_tier": len(parts),
+            "perm_octal": _perm_octal(path),
+            "sha256": s,
+            "dup_group": dup_ids.get(s) if s else None,
+            "version_lineage": lineage.get(rel, []),
+            "readable": True,
+        })
+    summary = {
+        "n_files": len(entries),
+        "n_unique_sha": len({s for s in sha_map.values() if s}),
+        "n_duplicate_groups": len(dup_ids),
+        "n_version_groups": len({tuple(sorted([rel] + lineage.get(rel, []))) for rel in lineage if lineage.get(rel)}),
+        "perm_octal_format": "0o%03o",
+        "six_dimensions": ["name", "ext", "size", "dir_tier", "perm_octal", "sha256", "dup_group", "version_lineage"],
+    }
+    return {"files": entries, "entries": entries, "summary": summary,
+            "input_sha256": {rel: sha_map.get(rel) for rel, _ in files},
+            "note": "every input file carries six-dimensional manifest fields; sha256 recomputable from /input"}
+
+
+def seal_digest(digest):
+    """Attach a deterministic self-hash over the digest content (excluding the hash itself)."""
+    tmp = dict(digest)
+    tmp.pop("digest_sha256", None)
+    digest["digest_sha256"] = sha256_text(json.dumps(tmp, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    return digest
+
+
+def write_answer(result, path, label="W5"):
+    """Human-readable final reply derived verbatim from result.json (workorder item by item)."""
+    result = result if isinstance(result, dict) else {}
+    lines = ["# 最终答复（%s）" % label, "",
+             "- case_id: %s" % result.get("case_id"),
+             "- status: %s" % result.get("status"),
+             "- script_version: %s" % VERSION, ""]
+    summary = result.get("summary") or {}
+    lines.append("- summary: " + json.dumps(summary, ensure_ascii=False, sort_keys=True))
+    lines += ["", "## 工单逐条回答", ""]
+    rows = result.get("workorder_completion") or []
+    if not rows:
+        lines.append("- 本输入没有单独列出的工单要求（workorder_completion=[]）。")
+    for r in rows:
+        lines.append("- [%s] %s :: %s" % (r.get("id"), r.get("status"), r.get("requirement")))
+        lines.append("  - verb: %s | object: %s" % (r.get("verb"), r.get("object")))
+        lines.append("  - evidence: %s" % r.get("evidence"))
+        lines.append("  - uncertainty: %s" % (r.get("uncertainty") or "无"))
+    lines += ["", "## 主要产物与结论", ""]
+    digest = result.get("corpus_digest") or {}
+    if digest:
+        lines.append("- corpus_digest: n_documents=%s, type_distribution=%s" % (
+            digest.get("n_documents"), json.dumps(digest.get("type_distribution") or {}, ensure_ascii=False, sort_keys=True)))
+    for key in ("资料结果", "研究产物", "证据矩阵", "阅读/解析结果", "证据与边界", "运行状态"):
+        if isinstance(result.get(key), dict):
+            lines.append("- %s: 已写入 result.json（%s）" % (key, ",".join(sorted(result[key].keys())[:8])))
+    unc = result.get("uncertainty") if isinstance(result.get("uncertainty"), dict) else result.get("不确定性") or {}
+    for lim in (unc.get("limitations") or [])[:5]:
+        lines.append("- 边界: " + str(lim))
+    text = "\n".join(lines) + "\n"
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    return {"path": os.path.basename(path), "sha256": sha256_text(text),
+            "bytes": len(text.encode("utf-8"))}
+
+
+def verify_base(input_dir, out_dir):
+    """Shared independent recomputation checks for verify_*.py (reads /input + output only)."""
+    checks, issues = [], []
+
+    def ck(name, cond, detail=None):
+        checks.append({"check": name, "ok": bool(cond), "detail": "" if cond else str(detail)})
+        if not cond:
+            issues.append("%s:%s" % (name, detail))
+
+    result = read_json(os.path.join(out_dir, "result.json"), default={}) or {}
+    ck("result_exists", isinstance(result, dict) and bool(result), "result.json missing")
+    manifest = read_json(os.path.join(out_dir, "manifest.json"), default={}) or {}
+    files = manifest.get("files") if isinstance(manifest, dict) else []
+    files = files if isinstance(files, list) else []
+    ck("manifest_has_files", bool(files), "manifest files empty")
+    req = ("name", "ext", "size", "dir_tier", "perm_octal", "sha256", "dup_group", "version_lineage")
+    bad = [str(e.get("path")) for e in files if not isinstance(e, dict) or
+           any(k not in e for k in req) or
+           not re.match(r"^0o[0-7]{3}$", str(e.get("perm_octal") or ""))]
+    ck("manifest_six_dimensions", not bad, bad[:5])
+    mism = []
+    for e in files:
+        if not isinstance(e, dict):
+            continue
+        rel = _norm_rel(e.get("path"))
+        fp = os.path.join(input_dir, *rel.split("/")) if rel else ""
+        if not rel or not os.path.exists(fp):
+            mism.append((rel, "missing_input"))
+        elif sha256_file(fp) != e.get("sha256") or os.path.getsize(fp) != e.get("size"):
+            mism.append((rel, "sha_or_size_mismatch"))
+    ck("manifest_sha256_size_recomputed", not mism, mism[:5])
+    digest = read_json(os.path.join(out_dir, "corpus_digest.json"), default={}) or {}
+    ck("corpus_digest_file_valid", isinstance(digest, dict) and digest.get("n_documents") is not None,
+       "corpus_digest.json invalid")
+    rd = result.get("corpus_digest") if isinstance(result, dict) else None
+    ck("result_corpus_digest_matches_file",
+       isinstance(rd, dict) and isinstance(digest, dict) and rd.get("n_documents") == digest.get("n_documents") and
+       rd.get("digest_sha256") == digest.get("digest_sha256"),
+       {"result": (rd or {}).get("n_documents"), "file": digest.get("n_documents")})
+    dh = digest.get("input_sha256") if isinstance(digest, dict) else {}
+    dm = []
+    for rel, h in (dh or {}).items():
+        fp = os.path.join(input_dir, *str(rel).split("/"))
+        if not os.path.exists(fp) or sha256_file(fp) != h:
+            dm.append(rel)
+    ck("corpus_digest_input_hashes_recomputed", not dm, dm[:5])
+    dtmp = dict(digest) if isinstance(digest, dict) else {}
+    claimed = dtmp.pop("digest_sha256", None)
+    dcalc = sha256_text(json.dumps(dtmp, ensure_ascii=False, sort_keys=True, separators=(",", ":"))) if dtmp else None
+    ck("corpus_digest_self_hash_recomputed", bool(claimed) and claimed == dcalc,
+       {"claimed": claimed, "recomputed": dcalc})
+    cf = result.get("contract_fields") if isinstance(result, dict) else {}
+    declared = (cf or {}).get("declared") or []
+    ck("contract_fields_summary_matches",
+       isinstance(cf, dict) and all(result.get(f) == (cf.get("fields") or {}).get(f) for f in declared) and
+       (cf.get("unresolved") or []) == ((result.get("contract") or {}).get("unresolved") or []),
+       {"declared": declared})
+    try:
+        import workorder as W
+        wo_issues = W.validate_completion(result, out_dir=out_dir)
+    except Exception as exc:
+        wo_issues = ["workorder_validator_error:%s" % exc]
+    ck("workorder_evidence_anchors", not wo_issues, wo_issues)
+    ans_path = os.path.join(out_dir, "answer.md")
+    try:
+        _af_probe = result.get("answer_file") if isinstance(result, dict) else None
+        if isinstance(_af_probe, dict) and _af_probe.get("path"):
+            _p = str(_af_probe["path"])
+            ans_path = _p if os.path.isabs(_p) else os.path.join(out_dir, *_p.split("/"))
+    except Exception:
+        pass
+    ans = read_text(ans_path) if os.path.exists(ans_path) else ""
+    ck("answer_file_exists", bool(ans.strip()), "answer.md missing")
+    ans_bad = []
+    for r in (result.get("workorder_completion") or []):
+        for k in ("id", "status", "evidence"):
+            if str(r.get(k) or "") not in ans:
+                ans_bad.append("%s:%s" % (r.get("id"), k))
+    ck("answer_file_matches_workorder", not ans_bad, ans_bad[:8])
+    af = result.get("answer_file") if isinstance(result, dict) else {}
+    ck("answer_file_hash_matches",
+       isinstance(af, dict) and af.get("sha256") == sha256_text(ans) if ans else bool(af),
+       {"answer_file": af})
+    return {"ok": not issues, "checks": checks, "issues": issues,
+            "case_id": result.get("case_id") if isinstance(result, dict) else None,
+            "n_manifest_files": len(files), "n_checks": len(checks)}
 
 
 def jsonl_write(path, rows):
